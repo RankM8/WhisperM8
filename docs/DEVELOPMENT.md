@@ -36,7 +36,9 @@ Other targets:
 Run `scripts/setup-codesign-cert.sh` once for a persistent local signing identity; otherwise
 ad-hoc signing re-prompts for permissions on every rebuild.
 
-Tests: `swift test` (with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`).
+Tests: `swift test --build-system native` (with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`). The flag is
+required for `swift build` too: the default build system of Swift 6.4 fails on SwiftTerm's Metal file and uses a
+different output layout than the Makefile expects (`SWIFTPM_FLAGS` in the Makefile).
 Before every `swift build` or `swift test`, run `scripts/wait-for-build-slot.sh`: it waits until no build or test
 run is active on the machine (process names `swift-build`, `swift-test`, `swift-package`, `xctest`; with Xcode,
 `swift-test` is a link to `swift-package`) and gives up after 10 minutes with exit 1. Only one build at a time

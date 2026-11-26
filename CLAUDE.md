@@ -28,9 +28,12 @@ make clean-install             # löscht ALLE App-Daten + Neuinstallation (nur O
 
 ```bash
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer   # Pflicht für swift build/test (SwiftUI-Makros)
-swift test                                    # volle Suite
-swift test --filter AgentSessionStoreTests    # eine Klasse
+swift test --build-system native                                  # volle Suite
+swift test --build-system native --filter AgentSessionStoreTests  # eine Klasse
 ```
+
+`--build-system native` ist Pflicht, auch bei `swift build`: Der neue Standard von Swift 6.4 scheitert an der
+Metal-Datei von SwiftTerm und legt die Ergebnisse anders ab, als das Makefile erwartet.
 
 `make dev`: [DEVELOPMENT](docs/DEVELOPMENT.md).
 
