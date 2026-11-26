@@ -24,7 +24,7 @@ cd "$REPO_ROOT"
 
 LOG="$(mktemp "${TMPDIR:-/tmp}/whisperm8-ui-snapshots.XXXXXX")"
 if ! WHISPERM8_SNAPSHOT_DIR="$OUT" WHISPERM8_SNAPSHOT_ONLY="$ONLY" \
-    swift test --filter UISnapshotGallery >"$LOG" 2>&1; then
+    swift test --build-system native --filter UISnapshotGallery >"$LOG" 2>&1; then
     grep -E "error:|failed" "$LOG" | sort -u | head -20 >&2 || true
     echo "UI-Snapshots fehlgeschlagen — volles Log: $LOG" >&2
     exit 1

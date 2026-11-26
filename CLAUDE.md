@@ -27,9 +27,9 @@ make clean-install             # löscht ALLE App-Daten + Neuinstallation (nur O
 ```
 
 ```bash
-export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer   # Pflicht für swift build/test (SwiftUI-Makros)
-swift test                                    # volle Suite
-swift test --filter AgentSessionStoreTests    # eine Klasse
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer   # Pflicht (SwiftUI-Makros)
+swift test --build-system native   # volle Suite; Schalter Pflicht, auch bei swift build
+swift test --build-system native --filter <Klasse>
 ```
 
 `make dev`: [DEVELOPMENT](docs/DEVELOPMENT.md).

@@ -822,17 +822,20 @@ class ClaudeGPTMixRouterTests: XCTestCase {
     }
 
     func testRouterPassesSemanticTextThenSameErrorSentenceByteExactly() throws {
-        let stream = Data((
-            "event: message_start\n"
-                + #"data: {"type":"message_start","message":{"role":"assistant","content":[]}}"#
-                + "\n\nevent: content_block_start\n"
-                + #"data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#
-                + "\n\nevent: content_block_delta\n"
-                + #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Prompt is too long"}}"#
-                + "\n\nevent: error\ndata: "
-                + #"{"type":"error","error":{"type":"api_error","message":"Prompt is too long"}}"#
-                + "\n\n"
-        ).utf8)
+        // Als Liste statt als lange `+`-Kette: Swift 6.4 gibt die Typprüfung der
+        // Kette mit „unable to type-check this expression in reasonable time“ auf.
+        let streamParts: [String] = [
+            "event: message_start\n",
+            #"data: {"type":"message_start","message":{"role":"assistant","content":[]}}"#,
+            "\n\nevent: content_block_start\n",
+            #"data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#,
+            "\n\nevent: content_block_delta\n",
+            #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Prompt is too long"}}"#,
+            "\n\nevent: error\ndata: ",
+            #"{"type":"error","error":{"type":"api_error","message":"Prompt is too long"}}"#,
+            "\n\n",
+        ]
+        let stream = Data(streamParts.joined().utf8)
         let upstream = try LocalHTTPMockServer(
             status: 200,
             responseChunks: [Data(stream.prefix(23)), Data(stream.dropFirst(23))]

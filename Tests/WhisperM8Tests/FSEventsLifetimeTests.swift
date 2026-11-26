@@ -161,6 +161,39 @@ final class FSEventsLifetimeTests: XCTestCase {
         XCTAssertEqual(counter.value, afterDrop, "Stream läuft nach dem Ende der Subscription weiter")
     }
 
+    /// Der Handler wird bei jedem Datei-Ereignis einmal aus der Box gelesen.
+    /// Das Lesen darf ihn nicht verändern: Vorher legte jeder Lesevorgang eine
+    /// Schicht um die gespeicherte Funktion, und ein Aufruf brauchte nach
+    /// 1.000 Lesevorgängen 79 KB Stapel, nach rund 6.500 mehr als der Faden hat
+    /// (Absturz der App nach ein bis zwei Tagen Laufzeit).
+    func testReadingHandlerDoesNotGrowCallDepth() throws {
+        final class Depth: @unchecked Sendable {
+            var value: UInt = 0
+        }
+        let depth = Depth()
+        let box = FSEventsSubscription.Box(handler: { _, _ in
+            var marker = 0
+            let top = UInt(bitPattern: pthread_get_stackaddr_np(pthread_self()))
+            depth.value = withUnsafePointer(to: &marker) { top - UInt(bitPattern: $0) }
+        })
+        // Aufruf über eine eigene, nicht eingebettete Funktion: beide Messungen
+        // starten so von derselben Stapeltiefe.
+        @inline(never) func call() throws -> UInt {
+            try XCTUnwrap(box.handler)(["/tmp/a.jsonl"], [0])
+            return depth.value
+        }
+        let first = try call()
+        for _ in 0..<1_000 { _ = box.handler }
+        let later = try call()
+        XCTAssertLessThan(
+            later, first + 1_024,
+            "Der Handler wächst mit jedem Lesen (Stapel beim Aufruf \(first) → \(later) Byte)"
+        )
+
+        box.disarm()
+        XCTAssertNil(box.handler)
+    }
+
     func testNoPathsMeansNoSubscription() {
         XCTAssertNil(FSEventsSubscription(paths: [], latency: 1, flags: 0, queue: .main, handler: { _, _ in }))
     }

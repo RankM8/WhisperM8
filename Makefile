@@ -5,6 +5,12 @@ APP_BUNDLE = $(APP_NAME).app
 INSTALLED_APP = /Applications/$(APP_BUNDLE)
 # Build-Ordner für _bundle (dev nutzt .build-dev, alles andere .build).
 BUILD_DIR ?= .build
+# Seit Swift 6.4 (Xcode 27.2) ist „Swift Build“ das Standard-Build-System. Es
+# übersetzt die Metal-Datei von SwiftTerm (braucht die Metal-Toolchain) und legt
+# die Ergebnisse unter .build/out ab; `_bundle` und patch-resource-accessors.sh
+# erwarten die bisherige Ablage. Bis der Umstieg geprüft ist, bleibt es beim
+# bisherigen System.
+SWIFTPM_FLAGS ?= --build-system native
 
 # Use Xcode toolchain for SwiftUI Preview macro support
 export DEVELOPER_DIR = /Applications/Xcode.app/Contents/Developer
@@ -127,16 +133,16 @@ _guard_chat:
 _build_dev:
 	@echo "🔨 Building $(APP_NAME) (release, inkrementell, $(DEV_SCRATCH))..."
 	@rm -rf "$(APP_BUNDLE)"
-	@swift build -c release -Xswiftc -no-whole-module-optimization -Xswiftc -incremental --disable-sandbox --scratch-path $(DEV_SCRATCH) || { \
+	@swift build $(SWIFTPM_FLAGS) -c release -Xswiftc -no-whole-module-optimization -Xswiftc -incremental --disable-sandbox --scratch-path $(DEV_SCRATCH) || { \
 		echo "♻️  Build fehlgeschlagen — entsperre Resource-Accessors und versuche Regeneration (Self-Healing)..."; \
 		find $(DEV_SCRATCH) -path "*/release/*/DerivedSources/resource_bundle_accessor.swift" -exec chmod u+w {} + 2>/dev/null || true; \
-		swift build -c release -Xswiftc -no-whole-module-optimization -Xswiftc -incremental --disable-sandbox --scratch-path $(DEV_SCRATCH); \
+		swift build $(SWIFTPM_FLAGS) -c release -Xswiftc -no-whole-module-optimization -Xswiftc -incremental --disable-sandbox --scratch-path $(DEV_SCRATCH); \
 	}
 	@scripts/patch-resource-accessors.sh release $(DEV_SCRATCH); status=$$?; \
 	if [ $$status -eq 3 ]; then \
 		echo "♻️  Resource-Accessors frisch gepatcht — Rebuild..."; \
 		find $(DEV_SCRATCH) -path "*/release/*/DerivedSources/resource_bundle_accessor.swift" -exec chmod u+w {} + 2>/dev/null || true; \
-		swift build -c release -Xswiftc -no-whole-module-optimization -Xswiftc -incremental --disable-sandbox --scratch-path $(DEV_SCRATCH) || exit 1; \
+		swift build $(SWIFTPM_FLAGS) -c release -Xswiftc -no-whole-module-optimization -Xswiftc -incremental --disable-sandbox --scratch-path $(DEV_SCRATCH) || exit 1; \
 		find $(DEV_SCRATCH) -path "*/release/*/DerivedSources/resource_bundle_accessor.swift" -exec chmod 444 {} + 2>/dev/null || true; \
 	elif [ $$status -ne 0 ]; then \
 		exit $$status; \
@@ -178,16 +184,16 @@ snapshots:
 build:
 	@echo "🔨 Building $(APP_NAME) (release)..."
 	@rm -rf "$(APP_BUNDLE)"
-	@swift build -c release --disable-sandbox || { \
+	@swift build $(SWIFTPM_FLAGS) -c release --disable-sandbox || { \
 		echo "♻️  Build fehlgeschlagen — entsperre Resource-Accessors und versuche Regeneration (Self-Healing)..."; \
 		find .build -path "*/release/*/DerivedSources/resource_bundle_accessor.swift" -exec chmod u+w {} + 2>/dev/null || true; \
-		swift build -c release --disable-sandbox; \
+		swift build $(SWIFTPM_FLAGS) -c release --disable-sandbox; \
 	}
 	@scripts/patch-resource-accessors.sh release; status=$$?; \
 	if [ $$status -eq 3 ]; then \
 		echo "♻️  Resource-Accessors frisch gepatcht — Rebuild..."; \
 		find .build -path "*/release/*/DerivedSources/resource_bundle_accessor.swift" -exec chmod u+w {} + 2>/dev/null || true; \
-		swift build -c release --disable-sandbox || exit 1; \
+		swift build $(SWIFTPM_FLAGS) -c release --disable-sandbox || exit 1; \
 		find .build -path "*/release/*/DerivedSources/resource_bundle_accessor.swift" -exec chmod 444 {} + 2>/dev/null || true; \
 	elif [ $$status -ne 0 ]; then \
 		exit $$status; \
@@ -201,7 +207,7 @@ build:
 run: _guard_chat
 	@echo "Building debug..."
 	@rm -rf "$(APP_BUNDLE)"
-	@swift build
+	@swift build $(SWIFTPM_FLAGS)
 	@$(MAKE) _bundle BUILD=debug
 	@$(MAKE) kill
 	@env -u CLAUDE_CONFIG_DIR -u CLAUDECODE open "$(APP_BUNDLE)"
