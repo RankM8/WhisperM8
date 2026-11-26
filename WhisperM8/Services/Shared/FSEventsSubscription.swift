@@ -1,6 +1,5 @@
 import CoreServices
 import Foundation
-import os
 
 /// Ein FSEvents-Stream auf einer Dispatch-Queue, dessen Rückruf nie ein
 /// freigegebenes Objekt erreicht.
@@ -36,16 +35,34 @@ final class FSEventsSubscription: @unchecked Sendable {
     typealias Handler = @Sendable (_ paths: [String], _ flags: [FSEventStreamEventFlags]) -> Void
 
     /// Vom Stream gehalten; trägt den Handler, solange die Subscription scharf ist.
+    ///
+    /// Der Handler liegt in einem schlichten Feld hinter einem `NSLock`, nicht
+    /// in einem `OSAllocatedUnfairLock<Handler?>`: Als generischer Zustand wird
+    /// eine Funktion bei jedem `withLock` neu verpackt und wieder
+    /// zurückgeschrieben, auch beim bloßen Lesen. Die Kette wuchs so mit jedem
+    /// Datei-Ereignis um eine Schicht (gemessen rund 80 Byte Stapel je
+    /// Lesevorgang), bis ein einziger Aufruf nach einigen tausend Ereignissen
+    /// den Stapel des Fadens sprengte (SIGBUS am 24. und 26.11.2026, jeweils
+    /// nach ein bis zwei Tagen Laufzeit).
     final class Box: @unchecked Sendable {
-        private let lock = OSAllocatedUnfairLock<Handler?>(initialState: nil)
+        private let lock = NSLock()
+        private var storage: Handler?
 
         init(handler: @escaping Handler) {
-            lock.withLock { $0 = handler }
+            storage = handler
         }
 
-        var handler: Handler? { lock.withLock { $0 } }
+        var handler: Handler? {
+            lock.lock()
+            defer { lock.unlock() }
+            return storage
+        }
 
-        func disarm() { lock.withLock { $0 = nil } }
+        func disarm() {
+            lock.lock()
+            storage = nil
+            lock.unlock()
+        }
     }
 
     let queue: DispatchQueue
