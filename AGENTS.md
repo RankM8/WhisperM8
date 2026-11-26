@@ -18,14 +18,18 @@ Background-Agents, Subagent-Jobs). Ausführliche Architektur-Doku: `CLAUDE.md`.
 
 ```bash
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer   # Pflicht (SwiftUI-Makros)
-swift build                                   # Debug-Build
-swift test                                    # volle Suite
-swift test --filter <TestKlasse>              # gezielt
+swift build --build-system native                         # Debug-Build
+swift test --build-system native                          # volle Suite
+swift test --build-system native --filter <TestKlasse>    # gezielt
 ```
+
+- `--build-system native` ist Pflicht: Der neue Standard von Swift 6.4 scheitert an
+  der Metal-Datei von SwiftTerm und legt die Ergebnisse anders ab, als das Makefile
+  erwartet.
 
 - Als headless Agent NICHT `make dev`/`make run` starten (öffnet die GUI,
   braucht TCC-Permissions).
-- Vor dem Committen: `swift test` muss komplett grün sein.
+- Vor dem Committen: `swift test --build-system native` muss komplett grün sein.
 
 ## Test-Konventionen
 
