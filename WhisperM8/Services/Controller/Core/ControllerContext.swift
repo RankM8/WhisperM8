@@ -29,7 +29,11 @@ struct ControllerChatState: Equatable, Sendable {
     }
 
     enum Profile: String, CaseIterable, Sendable {
-        case claude, codex, shell, other
+        /// `antigravity`: Googles agy. Hat bis zur Statuszeilen-Brücke keinen
+        /// Status, gilt also immer als ruhend — der Controller schickt dort
+        /// nie Enter, Text mit Enter oder Shift+Tab (eine offene Freigabe
+        /// in agy würde sonst bestätigt bzw. der Modus gewechselt).
+        case claude, codex, shell, other, antigravity
     }
 
     var status: Status

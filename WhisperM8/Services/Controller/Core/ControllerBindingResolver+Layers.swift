@@ -136,7 +136,7 @@ extension ControllerBindingResolver {
         switch state.profile {
         case .claude, .codex: return true
         case .shell: return state.shellAtPrompt
-        case .other: return false
+        case .other, .antigravity: return false
         }
     }
 

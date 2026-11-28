@@ -587,6 +587,8 @@ struct ControllerQuickDrawSlots: Equatable, Sendable {
             return fieldHasText ? .send : .continueWork
         case .shell, .other, nil:
             return .continueWork
+        case .antigravity:
+            return nil
         }
     }
 

@@ -153,6 +153,32 @@ final class AntigravityChatTypeTests: XCTestCase {
         XCTAssertNil(AgentProvider.antigravity.assetName)
     }
 
+    // MARK: Controller (Auflage A): nie Enter, nie Shift+Tab
+
+    func testControllerKeysWithoutEnterOrBackTab() {
+        for status: AgentSessionRuntimeStatus? in [nil, .idle, .working, .awaitingInput] {
+            for key in [TerminalControlKey.enter, .sendNow, .backTab] {
+                XCTAssertFalse(TerminalControlKey.controllerAllows(key, status: status, profile: .antigravityChat,
+                                                                   choiceListOpen: false),
+                               "\(key) bei \(String(describing: status))")
+            }
+            XCTAssertTrue(TerminalControlKey.controllerAllows(.escape, status: status, profile: .antigravityChat,
+                                                              choiceListOpen: false))
+        }
+        // Für Codex bleibt Enter erlaubt (unverändert).
+        XCTAssertTrue(TerminalControlKey.controllerAllows(.enter, status: .idle, profile: .codexChat,
+                                                          choiceListOpen: false))
+    }
+
+    func testQuickCrossIsOffForAntigravity() {
+        for fieldHasText in [false, true] {
+            XCTAssertNil(ControllerQuickDrawSlots.crossAction(
+                profile: .antigravity, busy: false, dialogOpen: false, viewOpen: false,
+                fieldHasText: fieldHasText, queuedOwnPrompts: 0))
+        }
+        XCTAssertTrue(ControllerSlashCommands.list(for: .antigravity).isEmpty)
+    }
+
     func testRuntimeTextAndColor() {
         let session = AgentChatSession(provider: .antigravity, projectID: project.id, title: "A")
         XCTAssertEqual(session.runtimeDisplayText, "Antigravity · agy")

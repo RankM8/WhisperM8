@@ -739,6 +739,24 @@ final class ControllerActionDispatcherTests: XCTestCase {
         XCTAssertNil(ui.menu)
     }
 
+    /// Antigravity (WM8-142): „Weiter“ und „Modus wechseln“ fehlen im Menü
+    /// und schicken auch direkt ausgelöst nichts.
+    func testContinueAndCycleModeNeverReachAntigravity() {
+        setTerminal(status: .idle, profile: .antigravity)
+        perform(.menuToggle)
+        XCTAssertNotEqual(ui.menu?.selected, .continueWork)
+        if let setup = ui.menu?.setup {
+            XCTAssertFalse(ControllerMenuModel.isVisible(.continueWork, setup: setup))
+            XCTAssertFalse(ControllerMenuModel.isEnabled(.cycleMode, setup: setup))
+            dispatcher.perform(.continueWork, setup: setup)
+            dispatcher.perform(.cycleMode, setup: setup)
+        } else {
+            XCTFail("Menü erwartet")
+        }
+        XCTAssertTrue(terminals.texts.isEmpty)
+        XCTAssertTrue(terminals.keys.isEmpty)
+    }
+
     func testContinueWritesIntoTheChat() {
         perform(.menuToggle)
         perform(.menuActivate)

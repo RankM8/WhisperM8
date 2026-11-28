@@ -42,7 +42,7 @@ enum ControllerSlashCommands {
         switch profile {
         case .claude: return claudeChoiceLists.contains(command.text)
         case .codex: return codexChoiceLists.contains(command.text)
-        case .shell, .other, nil: return false
+        case .shell, .other, .antigravity, nil: return false
         }
     }
 
@@ -52,7 +52,7 @@ enum ControllerSlashCommands {
         switch profile {
         case .claude: texts = claude
         case .codex: texts = codex
-        case .shell, .other, nil: texts = []
+        case .shell, .other, .antigravity, nil: texts = []
         }
         return texts.map(ControllerSlashCommand.init(text:))
     }

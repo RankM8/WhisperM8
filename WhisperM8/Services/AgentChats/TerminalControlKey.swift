@@ -78,6 +78,11 @@ enum TerminalControlKey: String, CaseIterable, Sendable {
         composerMayHaveText: Bool = false
     ) -> Bool {
         let isAgentChat = profile == .claudeCodeChat || profile == .codexChat || profile == .antigravityChat
+        // agy meldet noch keinen Status: Enter bestätigte eine offene
+        // Freigabe, Shift+Tab wechselte den Modus. Beides nie vom Controller.
+        if profile == .antigravityChat, [.enter, .sendNow, .backTab].contains(key) {
+            return false
+        }
         switch key {
         // Links bei Claude nie ins vermutlich leere Eingabefeld: Dort schickt
         // ← die ganze Sitzung in Claudes Agent-Ansicht (zwei verlorene

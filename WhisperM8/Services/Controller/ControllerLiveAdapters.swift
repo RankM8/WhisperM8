@@ -18,7 +18,8 @@ final class LiveControllerTerminals: ControllerTerminalControlling {
         case .claudeCodeChat: profile = .claude
         case .codexChat: profile = .codex
         case .plainShell: profile = .shell
-        case .claudeAgentsView, .antigravityChat: profile = .other
+        case .claudeAgentsView: profile = .other
+        case .antigravityChat: profile = .antigravity
         }
         let screen = controller.controllerScreenSnapshot()
         return ControllerTerminalState(
@@ -83,6 +84,8 @@ final class LiveControllerTerminals: ControllerTerminalControlling {
 
     func sendText(_ text: String, submit: Bool, to sessionID: UUID) -> Bool {
         guard let controller = controller(for: sessionID), controller.isRunning else { return false }
+        // Letzte Sperre für agy: kein Text mit Enter (siehe Profil `.antigravity`).
+        guard !(submit && controller.command.keyboardProfile == .antigravityChat) else { return false }
         controller.sendPrompt(text, submit: submit)
         controller.noteControllerDraftInput(submitted: submit)
         return true
