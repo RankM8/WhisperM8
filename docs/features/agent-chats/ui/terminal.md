@@ -165,6 +165,26 @@ macOS-Sonderzeichen wie `@` oder `{` weiterhin eingegeben werden können.
 Einzelne Meta-Kombinationen wie Option-P für Claude/Codex werden deshalb
 explizit gemappt.
 
+Schaltet ein Programm im Terminal die erweiterte Tastatur-Übertragung ein
+(Kitty-Protokoll), kodiert SwiftTerm die Tasten selbst. Zwei Korrekturen im
+Fork halten dabei getippten Text richtig, auch auf nicht-amerikanischen
+Belegungen:
+
+- Verlangt das Programm nicht alle Tasten als Code, bleiben getippte Zeichen
+  Text, auch wenn es Zusatzangaben zur Taste verlangt (Backport von Upstream
+  `1ca2441`).
+- Muss ein Zeichen mit Umschalt als Tastenmeldung gehen, steht darin die Taste
+  ohne Umschalt und das getippte Zeichen als Alternative: Umschalt+7 auf
+  deutscher Belegung ist `55:47`. Das gilt nur, wenn das Programm
+  Alternativen oder den Text verlangt hat; sonst könnte es das Zeichen nicht
+  mehr erkennen. Kombinationen mit Control bleiben wie bisher.
+- Verlangt das Programm alle Tasten als Code, aber keinen Text, fällt bei
+  Umschalt oder Feststelltaste die Taste der US-Belegung weg, weil manche
+  Programme sie als Umschalt-Zeichen lesen. Mit Control, Alt oder Command
+  bleibt sie für Kürzel erhalten.
+
+Anlass: Die Antigravity-CLI zeigte „7“ statt „/“ (28.11.2026).
+
 ## Link-Klicks
 
 Die WhisperM8-Integration installiert einen `AgentTerminalLinkInterceptor`,
