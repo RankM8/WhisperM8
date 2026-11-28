@@ -143,7 +143,7 @@ extension HandoverTakeService {
         var starting: [UUID] = []
         // Der Beleg kostet einen Blick in die Verläufe; nur für Chats ohne ID.
         let needsEvidence = { (session: AgentChatSession) in
-            session.hasLaunchedInitialPrompt && (session.externalSessionID?.isEmpty ?? true) && !session.isTerminal
+            session.hasLaunchedInitialPrompt && (session.externalSessionID?.isEmpty ?? true) && !session.hasStaticStatus
         }
         for id in plan.start {
             guard let session = sessions[id] else { starting.append(id); continue }
@@ -194,6 +194,7 @@ extension HandoverTakeService {
         // sortiert; ein seit Stunden ruhender Chat läge sonst außerhalb (Vic).
         case .claude: indexed = ClaudeSessionIndexer().indexedSessionResult(limit: 500, cache: &cache).sessions
         case .codex: indexed = CodexSessionIndexer().indexedSessionResult(limit: 500, cache: &cache).sessions
+        case .antigravity: indexed = []
         }
         return HandoverFallbackStart.hasUnboundTranscript(
             for: session, projectPath: project.path, indexed: indexed,

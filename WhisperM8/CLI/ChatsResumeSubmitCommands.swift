@@ -65,7 +65,11 @@ enum ChatsResumeCommand {
         case .failed(let code): return code
         }
         let resumed: ChatsControlResponse
-        switch ChatsLiveSupport.perform(method: "session.resume", params: ["targetSessionID": targetID.uuidString]) {
+        var resumeParams: [String: Any] = ["targetSessionID": targetID.uuidString]
+        // Die App lehnt dann Chats ab, die den Auftrag nicht annähmen, bevor
+        // sie starten (Antigravity).
+        if parsed.prompt != nil { resumeParams["withPrompt"] = true }
+        switch ChatsLiveSupport.perform(method: "session.resume", params: resumeParams) {
         case .failed(let code): return code
         case .ok(let response):
             guard response.ok else { return ChatsLiveSupport.mapError(response) }

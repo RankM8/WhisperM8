@@ -1251,6 +1251,46 @@
         }
       }
     },
+    "Added to each agy launch, for example a mode. Whitespace-separated; quotes are supported.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird jedem agy-Start mitgegeben, zum Beispiel ein Modus. Durch Leerzeichen getrennt; Anführungszeichen sind möglich."
+          }
+        }
+      }
+    },
+    "Adds “New Antigravity chat” to the plus menu. The tab runs Google's own agy program with the login agy manages itself; WhisperM8 reads no token and never talks to Google's servers. The status dot stays grey for now, and a chat starts a new Antigravity conversation each time it is opened.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fügt „Neuer Antigravity-Chat“ ins Plus-Menü ein. Im Tab läuft Googles eigenes Programm agy mit dem Login, den agy selbst verwaltet; WhisperM8 liest kein Token und spricht nie mit Googles Servern. Der Status-Punkt bleibt vorerst grau, und ein Chat beginnt bei jedem Öffnen eine neue Antigravity-Konversation."
+          }
+        }
+      }
+    },
+    "agy not found": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "agy nicht gefunden"
+          }
+        }
+      }
+    },
+    "agy · extra arguments": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "agy · zusätzliche Argumente"
+          }
+        }
+      }
+    },
     "AI Output": {
       "localizations": {
         "de": {
@@ -1277,6 +1317,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "KI-Modi (Bereinigen, E-Mail, Slack …) nutzen die Codex-CLI mit deinem ChatGPT-Login. Das ist optional – du kannst es jetzt überspringen und später in den Einstellungen verbinden."
+          }
+        }
+      }
+    },
+    "Antigravity chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity-Chats"
+          }
+        }
+      }
+    },
+    "Antigravity CLI": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity-CLI"
           }
         }
       }
@@ -3287,6 +3347,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tasten im Hintergrund"
+          }
+        }
+      }
+    },
+    "Chat type": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat-Typ"
           }
         }
       }
@@ -6161,6 +6231,16 @@
         }
       }
     },
+    "e.g. --mode accept-edits": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "z. B. --mode accept-edits"
+          }
+        }
+      }
+    },
     "Escape to Claude": {
       "localizations": {
         "de": {
@@ -6171,12 +6251,32 @@
         }
       }
     },
+    "Experimental: Google's Antigravity CLI as a chat type next to Claude and Codex.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimentell: Googles Antigravity-CLI als Chat-Typ neben Claude und Codex."
+          }
+        }
+      }
+    },
     "Experimental: recurring Claude runs at a set time.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Experimentell: wiederkehrende Claude-Läufe zu einer festen Zeit."
+          }
+        }
+      }
+    },
+    "Google's Antigravity CLI as a chat type next to Claude and Codex.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Googles Antigravity-CLI als Chat-Typ neben Claude und Codex."
           }
         }
       }
@@ -6241,12 +6341,32 @@
         }
       }
     },
+    "New and experimental. Off by default.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu und experimentell. Ab Werk aus."
+          }
+        }
+      }
+    },
     "New and experimental. Off by default. Runs only start while WhisperM8 is running; a run missed while the Mac slept or the app was closed is caught up within 12 hours.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Neu und experimentell. Ab Werk aus. Läufe starten nur, solange WhisperM8 läuft; ein Lauf, der verpasst wurde, weil der Mac schlief oder die App zu war, wird bis zu 12 Stunden später nachgeholt."
+          }
+        }
+      }
+    },
+    "New Antigravity chat": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Antigravity-Chat"
           }
         }
       }
@@ -21290,6 +21410,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stimme"
+          }
+        }
+      }
+    },
+    "WhisperM8 leaves out %@: in a tab, agy always runs with its interface.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WhisperM8 lässt %@ weg: Im Tab läuft agy immer mit seiner Oberfläche."
           }
         }
       }

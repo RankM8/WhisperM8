@@ -13,6 +13,7 @@ final class LocalizationCatalogTests: XCTestCase {
     /// Dateien, deren sichtbare Texte vollständig über den Katalog laufen.
     /// Neue oder umgestellte Ansichten hier eintragen.
     static let localizedFiles: [String] = [
+        "WhisperM8/Views/Settings/Pages/AntigravitySettingsPage.swift",
         "WhisperM8/Views/Controller/ControllerLabels.swift",
         "WhisperM8/Views/Controller/ControllerLabels+Family.swift",
         "WhisperM8/Views/Controller/ControllerLegendBar.swift",

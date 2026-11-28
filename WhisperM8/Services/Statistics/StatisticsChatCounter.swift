@@ -39,8 +39,13 @@ final class StatisticsChatCounter: @unchecked Sendable {
         case .backgroundChat:
             return .background
         case .chat:
-            if session.provider == .codex { return .codex }
-            return session.claudeBackendModel == nil ? .claude : .gpt
+            switch session.provider {
+            case .codex: return .codex
+            case .claude: return session.claudeBackendModel == nil ? .claude : .gpt
+            // Noch keine eigene Kategorie: Antigravity-Chats zählen nicht als
+            // Claude oder Codex mit.
+            case .antigravity: return nil
+            }
         }
     }
 

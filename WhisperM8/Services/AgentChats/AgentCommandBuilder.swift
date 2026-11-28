@@ -99,6 +99,7 @@ struct AgentCommandBuilder {
         switch provider {
         case .codex: raw = AppPreferences.shared.codexExtraArguments
         case .claude: raw = AppPreferences.shared.claudeExtraArguments
+        case .antigravity: raw = AppPreferences.shared.antigravityExtraArguments
         }
         return Self.parseArguments(raw)
     }
@@ -617,7 +618,46 @@ struct AgentCommandBuilder {
             return try codexCommand(for: session, project: project)
         case .claude:
             return try claudeCommand(for: session, project: project)
+        case .antigravity:
+            return try antigravityCommand(for: session, project: project)
         }
+    }
+
+    /// Googles Antigravity-CLI im Projektordner. Ein Startauftrag geht als
+    /// `--prompt-interactive` mit (die Sitzung bleibt danach interaktiv).
+    /// Kein `--mode`, kein `--model`: Das entscheidet agy nach den eigenen
+    /// Einstellungen des Nutzers, Zusatz-Argumente kommen aus den
+    /// Einstellungen. Noch ohne Fortsetzen: Ein erneuter Start beginnt eine
+    /// neue Konversation (die Bindung der Sitzung folgt mit der
+    /// Statuszeilen-Brücke). Nie `-p`/`--print`.
+    /// Entfernt den kopflosen Lauf (`-p`/`--print`/`--prompt` samt Wert) aus
+    /// den Zusatz-Argumenten: Im Tab läuft agy immer mit seiner Oberfläche.
+    static func withoutHeadlessFlags(_ arguments: [String]) -> [String] {
+        let result = AntigravityLaunchArguments.filter(arguments)
+        if !result.removed.isEmpty {
+            Logger.agentStore.notice("antigravity_headless_flag_dropped count=\(result.removed.count)")
+        }
+        return result.kept
+    }
+
+    private func antigravityCommand(for session: AgentChatSession, project: AgentProject) throws -> AgentLaunchCommand {
+        guard let executable = commandResolver(AgentProvider.antigravity.cliCommandName) else {
+            throw AgentCommandError.commandNotFound("Antigravity")
+        }
+        // Eigene Argumente vor die Zusatz-Argumente: Steht dort ein `--`, läse
+        // agy alles danach als freie Argumente.
+        var arguments: [String] = []
+        if !session.hasLaunchedInitialPrompt,
+           let initialPrompt = session.initialPrompt, !initialPrompt.isEmpty {
+            arguments.append(contentsOf: ["--prompt-interactive", initialPrompt])
+        }
+        arguments.append(contentsOf: Self.withoutHeadlessFlags(extraArgumentsResolver(.antigravity)))
+        return AgentLaunchCommand(
+            executablePath: executable,
+            arguments: arguments,
+            workingDirectory: project.path,
+            keyboardProfile: .antigravityChat
+        )
     }
 
     /// Terminal-Tab mit festem Befehl (`chats new --provider terminal

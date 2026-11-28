@@ -64,6 +64,7 @@ enum AgentTranscriptParser {
         switch provider {
         case .claude: return parseClaudeLine(obj)
         case .codex: return parseCodexLine(obj)
+        case .antigravity: return nil
         }
     }
 
@@ -540,6 +541,8 @@ enum AgentTranscriptLocator {
             return locateClaude(externalSessionID: externalSessionID, cwd: cwd, globFallback: globFallback)
         case .codex:
             return locateCodex(externalSessionID: externalSessionID)
+        case .antigravity:
+            return nil
         }
     }
 
@@ -736,6 +739,9 @@ enum AgentTranscriptPresence {
                 if !presentCodexIDs.contains(ext.lowercased()) {
                     missing.insert(session.id)
                 }
+            case .antigravity:
+                // Kein Verlauf, den die App liest: nie „gelöscht“.
+                break
             }
         }
         return missing

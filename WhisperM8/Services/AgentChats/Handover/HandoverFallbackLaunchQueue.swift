@@ -75,7 +75,7 @@ enum HandoverFallbackStart: Equatable {
 
     static func decide(for session: AgentChatSession, hadTurn: Bool, claudeRecoverable: Bool) -> HandoverFallbackStart {
         let hasID = !(session.externalSessionID?.isEmpty ?? true)
-        guard session.hasLaunchedInitialPrompt, !hasID, !session.isTerminal else { return .resume }
+        guard session.hasLaunchedInitialPrompt, !hasID, !session.hasStaticStatus else { return .resume }
         // Claude-Fork setzt von der Quelle fort; ein Claude-Chat, dessen
         // Hook-Ereignisse die Sitzung nennen, wird über sie fortgesetzt.
         if session.provider == .claude,

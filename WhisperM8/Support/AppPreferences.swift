@@ -299,6 +299,13 @@ struct AppPreferences {
         nonmutating set { defaults.set(newValue, forKey: Keys.claudeExtraArguments) }
     }
 
+    /// Zusätzliche Argumente für jeden `agy`-Start (Antigravity-Chats), etwa
+    /// `--mode accept-edits`. WhisperM8 selbst erzwingt keinen Modus.
+    var antigravityExtraArguments: String {
+        get { defaults.string(forKey: Keys.antigravityExtraArguments) ?? "" }
+        nonmutating set { defaults.set(newValue, forKey: Keys.antigravityExtraArguments) }
+    }
+
     /// Zentraler Kill-Switch: bei `false` werden vorhandene GPT-Stempel
     /// ignoriert und Claude startet ohne Proxy-Argumente oder Proxy-Env.
     var claudeGPTBackendEnabled: Bool {
@@ -539,6 +546,15 @@ struct AppPreferences {
     var isClaudeSharedMemoryEnabled: Bool {
         get { boolWithDefault(true, forKey: Keys.claudeSharedMemoryEnabled) }
         nonmutating set { defaults.set(newValue, forKey: Keys.claudeSharedMemoryEnabled) }
+    }
+
+    /// Labs „Antigravity-Chats“ (Plan antigravity-chat.md), ab Werk aus. An =
+    /// „Neuer Antigravity-Chat“ im Plus-Menü startet Googles `agy` im Tab.
+    /// Aus = kein neuer Antigravity-Chat; bestehende bleiben sichtbar und
+    /// lassen sich öffnen (Entscheidung 28.11.2026).
+    var isAntigravityChatsEnabled: Bool {
+        get { boolWithDefault(false, forKey: Keys.antigravityChatsEnabled) }
+        nonmutating set { defaults.set(newValue, forKey: Keys.antigravityChatsEnabled) }
     }
 
     /// Labs „Neustart ohne Chatverlust“ (Plan neustart-ohne-chatverlust.md),
@@ -1195,6 +1211,8 @@ enum PreferenceKeys {
     static let isTerminalBellEnabled = "isTerminalBellEnabled"
     static let codexExtraArguments = "codexExtraArguments"
     static let claudeExtraArguments = "claudeExtraArguments"
+    static let antigravityExtraArguments = "antigravityExtraArguments"
+    static let antigravityChatsEnabled = "antigravityChatsEnabled"
     static let claudeGPTBackendEnabled = "claudeGPTBackendEnabled"
     static let agentAdvancedFeaturesEnabled = "agentAdvancedFeaturesEnabled"
     static let claudeGPTBackendPort = "claudeGPTBackendPort"

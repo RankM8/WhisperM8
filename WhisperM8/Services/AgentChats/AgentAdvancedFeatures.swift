@@ -63,6 +63,8 @@ enum NewChatMenuItem: Equatable {
     case claudeChat
     case codexChat
     case gptChat
+    /// Googles Antigravity-CLI, nur mit dem Labs-Schalter „Antigravity-Chats“.
+    case antigravityChat
     /// Normale Login-Shell — wie bisher auf oberster Ebene, aber nur mit dem Schalter.
     case terminal
     /// Untermenü „Advanced" mit den erweiterten Einträgen.
@@ -77,10 +79,16 @@ enum NewChatMenuAdvancedItem: Equatable {
 
 enum NewChatMenuPlan {
     /// Claude vor Codex; GPT-Chat nur mit aktivem GPT-Backend (eigener Opt-in);
-    /// Terminal und das Untermenü „Advanced" nur bei eingeschaltetem Schalter.
-    static func items(advancedEnabled: Bool, gptBackendEnabled: Bool) -> [NewChatMenuItem] {
+    /// Antigravity nur mit dem Labs-Schalter; Terminal und das Untermenü
+    /// „Advanced" nur bei eingeschaltetem Schalter.
+    static func items(
+        advancedEnabled: Bool,
+        gptBackendEnabled: Bool,
+        antigravityEnabled: Bool = false
+    ) -> [NewChatMenuItem] {
         var items: [NewChatMenuItem] = [.claudeChat, .codexChat]
         if gptBackendEnabled { items.append(.gptChat) }
+        if antigravityEnabled { items.append(.antigravityChat) }
         if advancedEnabled {
             items.append(.terminal)
             items.append(.advanced([.backgroundAgent, .agentView, .subAgentLibrary]))

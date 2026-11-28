@@ -7,7 +7,8 @@ updated: 2026-07-09
 
 Das Agent-Chats-Fenster ist die gemeinsame Oberfläche für interaktive Claude-
 und Codex-Sessions, Terminal-Tabs, Claude-Background-Chats und headless
-Codex-Jobs. Diese Seite ordnet die sichtbaren Flächen ihren Teilsystemen zu;
+Codex-Jobs. Mit dem Labs-Schalter „Antigravity chats“ kommen Chats mit Googles
+`agy` dazu (siehe unten). Diese Seite ordnet die sichtbaren Flächen ihren Teilsystemen zu;
 Lebenszyklen, Persistenzformate und Bedienungsdetails stehen in den verlinkten
 Detaildokumenten.
 
@@ -65,6 +66,37 @@ Codex-Exec ist die geteilte Prozessintegrationsschicht für nicht-interaktive
 Codex-Läufe. Sie vereinheitlicht JSONL-Streaming, Thread-Resume,
 Sandbox-Argumente, Status-Proben und den strukturierten Report-Vertrag. Job-
 und UI-Zustand bleiben bewusst bei den aufrufenden Teilsystemen.
+
+## Antigravity-Chats (Labs)
+
+Mit dem Schalter `antigravityChatsEnabled` (Einstellungen → Labs →
+„Antigravity chats“, ab Werk aus) steht „New Antigravity chat“ im Plus-Menü.
+Ist er aus, lässt sich kein neuer Antigravity-Chat anlegen; bestehende bleiben
+sichtbar und lassen sich öffnen.
+Der Chat ist ein eigener Provider (`AgentProvider.antigravity`) und startet
+Googles `agy` im Projektordner, mit einem Startauftrag als
+`--prompt-interactive` und den Zusatz-Argumenten aus den Einstellungen;
+WhisperM8 setzt weder Modus noch Modell und nutzt nie `-p` (auch nicht aus den
+Zusatz-Argumenten). Bisher hat er wie ein Terminal einen festen Status-Punkt,
+keine Bindung an eine agy-Sitzung (`AgentChatSession.hasStaticStatus`) und
+keinen Verlauf. Beim Neustart ohne Chatverlust wird er wie ein Terminal
+übergeben (Art `antigravity`), agy läuft also weiter; sonst beginnt ein
+erneuter Start eine neue Konversation. Weil noch kein Status eine offene
+Freigabe in agy meldet, lehnt die App `chats new --provider antigravity`,
+`chats send` (auch mit `--force`), `chats enqueue` und `chats resume --prompt`
+an Antigravity-Chats ab und stellt keine Warteschlange zu
+(`AgentControlRequestHandler.cliDeliveryRefusal`); der Controller schickt dort
+weder „Weiter“ noch Enter, Ctrl+J oder Shift+Tab (Profil `antigravity`; Kreuz
+meldet „geht nicht“), `chats interrupt --clear-input` ist abgelehnt, ein Diktat
+landet ohne Enter im Eingabefeld. `-p`/`--print`/`--prompt` in den
+Zusatz-Argumenten fallen samt Wert weg (`AntigravityLaunchArguments`). Was folgt
+(Status über agys Statuszeile, Fortsetzen, Supervisor, Skills), steht im
+[Plan](../../plans/antigravity-chat.md).
+
+Ein Workspace mit Chats eines unbekannten Providers (aus einer neueren
+App-Version) wird nicht mehr verworfen: Solche Einträge bleiben als rohes
+JSON erhalten (`AgentWorkspace.unknownProviderSessions`) und werden
+unverändert mitgeschrieben.
 
 ## Einzeldokumente
 

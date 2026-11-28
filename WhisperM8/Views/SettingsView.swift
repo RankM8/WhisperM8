@@ -22,6 +22,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case tickets
     case restart
     case scheduledTasks = "scheduled-tasks"
+    case antigravity
 
     var id: String { rawValue }
 
@@ -73,6 +74,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             return String(localized: "Restart without losing chats")
         case .scheduledTasks:
             return String(localized: "Scheduled tasks")
+        case .antigravity:
+            return String(localized: "Antigravity chats")
         }
     }
 
@@ -120,6 +123,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             return "arrow.triangle.2.circlepath"
         case .scheduledTasks:
             return "clock"
+        case .antigravity:
+            return "atom"
         }
     }
 
@@ -167,6 +172,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             return String(localized: "Experimental: running chats keep working while WhisperM8 restarts.")
         case .scheduledTasks:
             return String(localized: "Experimental: recurring Claude runs at a set time.")
+        case .antigravity:
+            return String(localized: "Experimental: Google's Antigravity CLI as a chat type next to Claude and Codex.")
         }
     }
 }
@@ -378,6 +385,8 @@ struct SettingsView: View {
             RestartSettingsPage()
         case .scheduledTasks:
             ScheduledTasksSettingsPage()
+        case .antigravity:
+            AntigravitySettingsPage()
         }
     }
 

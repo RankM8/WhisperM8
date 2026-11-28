@@ -203,7 +203,7 @@ private struct AgentResourcePopover: View {
                                 ProviderIcon(
                                     provider: session.provider,
                                     size: 12,
-                                    tint: Color(hex: session.provider == .codex ? "#32D74B" : "#FF9F0A")
+                                    tint: Color(hex: AgentChatColor.providerTint(session.provider))
                                 )
                             }
                         }

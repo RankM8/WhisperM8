@@ -110,6 +110,10 @@ struct AgentChatLaunchService {
                     provider: .claude, projectPath: project.path, title: effectiveTitle,
                     initialPrompt: prompt, shouldLaunchOnOpen: true,
                     claudeProfile: claudeProfile)
+            case .antigravity:
+                session = try store.createSession(
+                    provider: .antigravity, projectPath: project.path, title: effectiveTitle,
+                    initialPrompt: prompt, shouldLaunchOnOpen: true)
             }
             WindowRequestCenter.shared.request(.agentChats)
             WindowRequestCenter.shared.requestSessionFocus(sessionID: session.id)

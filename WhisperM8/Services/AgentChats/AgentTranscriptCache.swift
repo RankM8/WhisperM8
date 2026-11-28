@@ -180,6 +180,8 @@ actor AgentTranscriptCache {
             ) ?? ClaudeTranscriptReader.transcriptURL(forCwd: key.cwd, sessionID: key.externalSessionID)
         case .codex:
             return CodexTranscriptReader.transcriptURL(forSessionID: key.externalSessionID)
+        case .antigravity:
+            return nil
         }
     }
 
@@ -201,6 +203,8 @@ actor AgentTranscriptCache {
             return CodexTranscriptReader.readTail(
                 sessionID: key.externalSessionID, tailBytes: key.tailBytes
             )
+        case .antigravity:
+            return nil
         }
     }
 }

@@ -82,6 +82,8 @@ enum AgentChatTailExtractor {
             transcript = ClaudeTranscriptReader.readTail(cwd: ref.projectPath, sessionID: externalID)
         case .codex:
             transcript = CodexTranscriptReader.readTail(sessionID: externalID)
+        case .antigravity:
+            transcript = nil
         }
         guard let transcript, !transcript.messages.isEmpty else { return nil }
         return summarize(messages: transcript.messages, maxCharacters: maxCharacters)

@@ -179,6 +179,7 @@ enum AgentTranscriptActivityExtractor {
                     switch provider {
                     case .claude: outcome = claudeOutcome(line)
                     case .codex: outcome = codexOutcome(line)
+                    case .antigravity: return nil
                     }
                     switch outcome {
                     case .skip: break

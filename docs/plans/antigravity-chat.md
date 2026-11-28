@@ -1,0 +1,464 @@
+---
+status: plan
+stand: 2026-11-28
+ticket: WM8-142
+---
+
+# Antigravity-Chat als dritter Chat-Typ
+
+**Stand:** 28.11.2026 · **Ticket:** WM8-142 (Antigravity-Chat: das echte `agy` im Tab, per Schalter)
+· **Branch:** `feat/WM8-142-antigravity-chat` · **Gemessen mit:** `agy` 1.5.19
+
+Dieser Plan ist das Ergebnis einer Messung. Freigegeben sind die Pakete 1 bis 4 (Abschnitt
+„Entscheidungen“).
+
+## Kurzfassung
+
+**Was du bekommst.** Ein Eintrag „Neuer Antigravity-Chat“ neben Claude und Codex. Im Tab läuft
+das echte `agy`, mit deinem eigenen Google-Login, genau wie heute im Terminal. Der Chat steht in
+der Seitenleiste, hat einen Status-Punkt und überlebt einen App-Neustart. Jarvis kann ihn mit
+`whisperm8 chats …` starten, ihm Aufträge schicken, ihn unterbrechen und stoppen. Ab Werk ist das
+aus, eingeschaltet wird es unter Labs.
+
+**Der Status wird gut.** agy meldet seinen Zustand selbst an ein kleines Skript, das WhisperM8
+beim Start pro Tab mitgibt. Damit sieht die App sicher „arbeitet“, „wartet auf Freigabe“ und
+„bereit“, und sie erfährt die Sitzungs-Nummer direkt vom Programm im eigenen Tab. Eine fremde
+agy-Sitzung kann sie dabei nicht greifen. Das ist zuverlässiger als bei Codex, wo die App den
+Bildschirm lesen muss.
+
+**Was du nicht bekommst.**
+- Keine eigenen agy-Sitzungen aus normalen Terminals in der Seitenleiste. Sichtbar sind nur Chats,
+  die WhisperM8 selbst startet.
+- Kein Kontowechsel und keine mehreren Google-Konten (bleibt außen vor, wie im Ticket).
+- Jarvis beantwortet keine Freigabe-Fragen von agy. Wartet agy auf eine Freigabe, meldet die App
+  das, und du entscheidest im Tab.
+- Eine Rückfrage von agy am Ende einer Antwort sieht für die App aus wie „fertig“. Das ist bei
+  Codex genauso.
+
+**Was unsicher ist.**
+- Der Verlauf (die Lese-Ansicht neben dem Terminal) hängt an einer Datei, die Google nicht
+  dokumentiert. Sie ist gut lesbar, kann sich aber mit einem agy-Update ändern. Deshalb kommt sie
+  als eigenes, späteres Paket.
+- Für die Skills muss WhisperM8 einmal etwas unter `~/.gemini` ablegen. Das geschieht nur auf
+  Knopfdruck. Welcher der beiden Ablageorte richtig ist, prüft das Skill-Paket zuerst; ohne
+  Schreibzugriff dort ließ sich das jetzt nicht testen.
+- Googles Nutzungsbedingungen verbieten den Zugriff auf den Dienst über fremde Programme. WhisperM8
+  greift nicht auf den Dienst zu: Es startet Googles eigenes Programm in einem Terminal und tippt
+  dort, wie du. Es liest kein Token und spricht keinen Google-Server an. Ein Restrisiko bleibt,
+  weil die Bedingungen Automatisierung nicht ausdrücklich erlauben. Abschnitt „Risiken“ unten.
+
+## Entscheidungen
+
+Freigegeben am 28.11.2026:
+
+1. **Gebaut werden die Pakete 1 bis 4** (Chat-Typ und Start, Statuszeilen-Brücke, Supervisor,
+   Skills), eins nach dem anderen. Paket 5 (Verlauf) ist nicht freigegeben; darüber wird später
+   entschieden.
+2. **Status aus der Statuszeile** per `--settings`, pro Tab. Kein Bildschirm-Lesen, keine globalen
+   Hooks unter `~/.gemini/config`.
+3. **Skills als Plugin-Ordner** `~/.gemini/config/plugins/whisperm8/` (echte Kopie), Rückfall
+   `~/.gemini/skills/<name>`. Welcher Weg trägt, misst Paket 4 zuerst nach. Symlinks gehen in
+   beiden Fällen nicht (gemessen).
+4. **Skill-Auswahl:** `whisperm8-chats`, `tickets`, `whisperm8-cli`, `clipboard`, `callout`,
+   `whisperm8-transcription`, dazu der Jarvis-Skill. Der Jarvis-Skill wird für agy umgeschrieben
+   und ist ein eigenes Paket 6 nach Paket 4, mit eigenem Go. Nicht dabei: `codex-subagent`,
+   `gpt-coworker`, `gpt-workflow` (setzen Claudes Agent- oder Workflow-Werkzeug voraus).
+5. **Kein erzwungener Freigabe-Modus.** `--mode` nur auf ausdrücklichen Wunsch, wie `--model` bei
+   Claude; agy nimmt sonst die Einstellung des Nutzers.
+6. **Schalter in Labs**, „Antigravity-Chats“, ab Werk aus.
+7. **Fremde agy-Sitzungen** (in normalen Terminals gestartet) werden nicht angezeigt. Das bräuchte
+   eine Suche über alle Sitzungs-Dateien und brächte genau die Verwechslungsgefahr zurück, die der
+   Statuszeilen-Weg vermeidet.
+
+## Befunde
+
+### 1. Status
+
+**Gemessen:** Die Statuszeile ist die verlässliche Quelle. agy ruft bei jedem Zustandswechsel ein
+Skript auf und gibt ihm den Zustand als JSON auf stdin (höchstens alle 300 ms, Laufzeit bis 5 s,
+nach 30 Fehlern in Folge abgeschaltet; Doku `antigravity.google/docs/cli/statusline`). Das Skript
+lässt sich pro Sitzung setzen:
+
+```bash
+agy --settings '{"statusLine":{"type":"command","command":"<skript>","stack_with_default":true}}'
+```
+
+`--settings` steht in `agy --help` („Settings for this session only, never saved“), aber nicht in
+der Online-Doku. Nach allen Probeläufen waren `~/.gemini/antigravity-cli/settings.json`,
+`~/.gemini/config/config.json` und `~/.gemini/settings.json` laut `shasum` unverändert.
+
+Felder, die der Status braucht (Mitschnitt eigener Probeläufe, Zeiten relativ):
+
+| Zeit | Ereignis | `agent_state` | weitere Felder |
+|---|---|---|---|
+| 0,0 s | Start | `authenticating` | `conversation_id: ""` |
+| 0,1 s | bereit | `idle` | `conversation_id: ""` |
+| 13,9 s | Enter auf ersten Auftrag | `working` | `conversation_id` gesetzt |
+| 16,2 s | Antwort fertig | `idle` | – |
+| Lauf 2 | Shell-Befehl braucht Freigabe | `tool_use` | `tool_confirmation_pending: true` |
+| Lauf 2 | Freigabe erteilt, Befehl läuft | `working` | – |
+| Lauf 2 | zweite Nachricht während der Arbeit | `working` | `pending_input_count: 1` |
+| Lauf 2 | Esc | `idle` | `task_count: 1` (Befehl lief im Hintergrund weiter) |
+
+Im Leerlauf ruft agy das Skript nicht auf (23 s ohne Aufruf in Lauf 1). Weitere Werte laut Doku:
+`reviewing`, `initializing`, `error`. Gibt das Skript nichts aus und steht `stack_with_default` auf
+`true`, bleibt agys eigene Statuszeile sichtbar (Lauf 8).
+
+Zuordnung für WhisperM8:
+
+| agy meldet | Status in WhisperM8 |
+|---|---|
+| `working`, `tool_use` ohne offene Freigabe | arbeitet (grün) |
+| `tool_confirmation_pending: true` | wartet auf Freigabe (`awaitingInput`, Art „permission“) |
+| `idle` | bereit (Rückfrage und „fertig“ sind nicht unterscheidbar, wie bei Codex) |
+| `idle` mit `task_count > 0` | bereit; Hintergrund-Befehl läuft (eigener Hinweis, kein Grün) |
+| `authenticating`, `initializing` | startet |
+| `error` | Fehler |
+| `reviewing` | nicht gemessen; vermutlich Artefakt-Freigabe, im Status-Paket prüfen |
+| Prozess beendet | beendet: WhisperM8 besitzt den PTY und sieht das Ende selbst |
+
+**Die Kandidaten, die es nicht werden:**
+- *Sperrdatei* `presence/<id>.lock`: bleibt nach dem Beenden liegen (eigene Probe-Sitzungen
+  hinterließen ihre `.lock`). Ob eine Sitzung lebt, zeigt nur die `flock`-Sperre: ein
+  `flock(LOCK_SH|LOCK_NB)` scheiterte mit „Resource temporarily unavailable“, solange agy lief.
+  `agy conversations list` zeigt „active“ genau dann. Für „arbeitet“ taugt das nicht.
+- *Sitzungs-Datenbank*: Änderungszeit springt bei jedem Schritt, sagt aber nicht, ob gerade
+  gearbeitet oder auf Freigabe gewartet wird.
+- *Hooks*: gibt es (`SessionStart`, `PreInvocation`, `PostInvocation`, `PreToolUse`,
+  `PostToolUse`, `Stop`; Doku im eingebauten Skill
+  `~/.gemini/antigravity-cli/builtin/skills/agy-customizations/docs/hooks.md`), aber kein Ereignis
+  für eine offene Freigabe, und sie laden nur aus Dateien (`~/.gemini/config/hooks.json`, Projekt
+  oder Plugin), nie pro Sitzung. Gemessen in einem Projekt-Plugin: alle Ereignisse kommen mit
+  `conversationId`, der Hook erbt die Umgebung des Tabs. **Falle:** Ein `PreToolUse`-Hook, der `{}`
+  zurückgibt, sperrt das Werkzeug („tool call denied by pre-tool hook“).
+- *Log* `~/.gemini/antigravity-cli/log/cli-*.log`: Diagnose, kein Vertrag.
+- *Terminal-Ausgabe*: nur noch als Rückfall. agy setzt den Fenstertitel nur mit eigenem
+  `title`-Skript und läutet ohne `notifications: true` keine Glocke (in Lauf 1: 0 BEL, OSC 2 nur
+  mit Titel-Skript).
+
+**Vergleich mit Codex:** Codex liest das Rollout-JSONL und rät mit Prozess-Lebenszeichen
+(`AgentSessionTranscript.swift:399-500`, `CodexProcessLiveness.swift:20`); Freigaben erkennt die
+App am Bildschirm (`ControllerScreenReading.swift:182`). agy liefert beides direkt.
+
+### 2. Bindung
+
+**Gemessen:** Das Statuszeilen-Skript läuft im Kind-Prozess von agy und erbt dessen Umgebung
+(`tab=tab-A` in jedem Aufruf). Es meldet die `conversation_id` der Sitzung, in der es läuft. Zwei
+gleichzeitig gestartete Probe-Sitzungen im selben Ordner meldeten je ihre eigene ID an ihren Tab.
+
+Damit braucht WhisperM8 keine Suche nach der „neuesten Datei“: Jeder Tab bekommt eine eigene
+Settings-Datei, deren Skript in eine Datei mit der lokalen Chat-ID schreibt. Die ID kommt so aus
+dem Programm im eigenen PTY. Die Lehre aus „Bindung: fremdes Transcript“ ist damit erfüllt; der
+Rückfall über `fallbackBindingCandidate` (`AgentSessionStore+FallbackBinding.swift:127`) wird für
+agy nicht gebraucht und sollte ausgeschaltet bleiben.
+
+Zeitpunkte:
+- Neuer Chat ohne Startauftrag: keine ID, keine `.db`, keine Sperre, bis zum ersten Enter. Erst
+  dann entstehen ID, `conversations/<id>.db` und `presence/<id>.lock` (Lauf 1: alles bei 13,9 s).
+- Mit `--prompt-interactive "…"`: ID nach etwa 1,6 s (Lauf 4).
+- Fortsetzen mit `--conversation <id>`: ID sofort beim Start, Sperre sofort gehalten (Lauf 3).
+- Beim Beenden druckt agy `agy --conversation=<id>` (Lauf 1, 2, 4).
+
+Nicht verwenden: `--continue`. Es nimmt die letzte Sitzung des Ordners aus
+`cache/last_conversations.json`; mit zwei Tabs im selben Projekt wäre das geraten.
+
+### 3. Verlauf
+
+Die Datenbank `conversations/<id>.db` ist SQLite mit Tabellen `trajectory_meta`, `steps`,
+`gen_metadata`, `executor_metadata`, `parent_references`, `trajectory_metadata_blob`,
+`battle_mode_infos`. Die Nachrichten liegen als Protobuf-Blobs ohne veröffentlichtes Schema
+(`steps.step_payload`, `step_type` 14/15/132 in einer eigenen Probe). **Nicht als Quelle geeignet.**
+
+Lesbar ist dagegen ein JSONL je Sitzung:
+`~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` (dazu
+`transcript_full.jsonl` mit ungekürzten Werkzeug-Argumenten). Felder über zehn vorhandene
+Transkripte (nur Schlüssel gezählt, keine Inhalte gelesen): `step_index`, `source`
+(`USER_EXPLICIT`, `MODEL`, `SYSTEM`), `type` (`USER_INPUT`, `PLANNER_RESPONSE`, `GENERIC`,
+`SYSTEM_MESSAGE`), `status` (`DONE`, `RUNNING`, `ERROR`), `created_at`, `content`, `thinking`,
+`tool_calls`, `model`, Token-Zahlen, `truncated_fields`, `error`. Die Nutzer-Eingabe steht in
+`<USER_REQUEST>…</USER_REQUEST>`. Das reicht für Verlauf, Titel, Suche und Diktat-Kontext.
+
+Zwei Haken: Das Format ist undokumentiert (die Hooks-Doku nennt nur den Pfad). Und das Feld
+`transcript_path` in der Statuszeile zeigt auf `~/.gemini/antigravity/brain/…` (Ordner der
+Desktop-App), die Datei liegt aber unter `~/.gemini/antigravity-cli/brain/…`. WhisperM8 baut den
+Pfad deshalb selbst aus der ID. Ein abgebrochener Turn hinterlässt keinen eigenen Schritt.
+
+### 4. Fortsetzen und Übergabe beim Neustart
+
+- **Fortsetzen:** `agy --conversation <id>` im Projektordner. Die ID kommt aus der Bindung.
+- **Doppelstart:** agy verhindert ihn **nicht**. Zweimal `--conversation` mit derselben ID: beide
+  liefen, beide meldeten `idle` mit derselben ID, die Sperre hielt nur der erste (`lsof`). Vor
+  jedem Fortsetzen muss WhisperM8 deshalb die `flock`-Sperre auf `presence/<id>.lock` prüfen: ist
+  sie gehalten, läuft die Sitzung schon (Gegenstück zu `codexStartGuardEnabled`,
+  `AgentCommandBuilder.swift:672-683`).
+- **Übergabe (Neustart ohne Chatverlust):** Mit Aufbewahrer läuft agy weiter, und das
+  Statuszeilen-Skript schreibt weiter in die Datei der lokalen Chat-ID. Die neue App hängt sich
+  wieder an. Nötig: eine eigene Art `.antigravity` in `HandoverChatKind`
+  (`Services/AgentChats/Handover/HandoverManifestParts.swift:121-139`; heute würde ein
+  Antigravity-Chat dort still zu `.claude`), der Parser dazu (`:51-66`) und das Lesen in
+  `HandoverRestartService.swift:178-230`. Im Manifest reicht die externe ID; Settings- und
+  Statusdatei folgen aus der lokalen Chat-ID.
+- **Ohne Aufbewahrer** (Absturz, normaler Neustart): Fortsetzen über `--conversation`, mit
+  Sperr-Prüfung (`AgentCrashRecovery.swift:288`).
+- **Ordner-Vertrauen:** Ein neuer Ordner fragt „Do you trust the contents of this project?“ mit
+  Vorauswahl „Yes“. Ein Ja trägt agy laut Doku in `trustedWorkspaces` seiner `settings.json` ein. WhisperM8 beantwortet das nicht;
+  ein ferngestarteter Chat steht dann mit Freigabe-Hinweis. In der Statuszeile meldete agy dabei
+  `initializing`.
+
+### 5. Supervisor
+
+| Befehl | Gemessen | Für agy nötig |
+|---|---|---|
+| `chats new --provider antigravity` | – | Provider zulassen (`CLI/ChatsLiveCommands.swift:582`), Socket-Seite (`AgentControlRequestHandler+SessionNew.swift:93`), `--prompt` als `--prompt-interactive` |
+| `send` | Bracketed Paste kam mehrzeilig ins Feld, ohne abzuschicken; Enter schickte ab | wie heute: Paste plus verzögertes Enter (`TerminalPasteSanitizer.swift:54-59`) |
+| `enqueue` | Nachricht während der Arbeit: agy hält sie selbst (`pending_input_count: 1`, Standard `queuedMessages: queue`) | Warteschlange der App wie bei Codex; agys eigene Warteschlange nicht nutzen, weil Esc sie ins Eingabefeld zurücklegt |
+| `interrupt` | Esc (`0x1B`): Turn sofort beendet, „Interrupted · What should Antigravity CLI do instead?“, Zustand `idle` | passt zu `sendInterrupt()` (`Views/AgentTerminalView.swift:755`) |
+| `close --stop` | Zweimal Ctrl+C im Leerlauf beendet agy (Exit 0). **Während der Arbeit** bricht das erste Ctrl+C nur ab, das zweite zählt als erstes im Leerlauf; agy lief weiter | `terminate()` (`:1044-1056`) beendet danach hart, das reicht. Sauberer: bei `working` erst Esc, dann zweimal Ctrl+C |
+| Rückfrage offen? | `tool_confirmation_pending` | `send` blockt wie bei Codex-Freigaben. Wichtig: Option 3 im Freigabe-Dialog schreibt dauerhaft in `settings.json`; ein blindes Enter oder eine Ziffer darf nie in einen offenen Dialog gehen (`DelayedEnterGuard.swift:30-45` mit agy-Quelle) |
+
+**Nicht gemessen:** Ob ein einzelnes `0x1B` oder `0x03` auch dann wirkt, wenn agy in SwiftTerm das
+Kitty-Tastaturprotokoll einschaltet. Im Probe-PTY bekam agy auf seine Abfrage `ESC[?u` keine
+Antwort; in der App antwortet SwiftTerm (WM8-140). Das prüft Paket 3 an der echten App.
+
+### 6. Skills
+
+Was agy liest (Doku `antigravity.google/docs/customization-discovery` und Messung):
+
+- `~/.gemini/skills/<name>/SKILL.md` und `~/.gemini/antigravity-cli/skills/`: nur die CLI, mit
+  Vorrang vor allem anderen. In `/skills` als „Shared skills · From ~/.gemini/skills“ zu sehen.
+- `~/.agents/skills/`: ebenfalls gelesen („From ~/.agents“).
+- `~/.gemini/config/skills/` und `~/.gemini/config/plugins/<name>/`: CLI und Desktop-App.
+
+Gemessen im Projekt-Ordner `.agents/` (nicht unter `~/.gemini`):
+
+| Variante | Ergebnis |
+|---|---|
+| echter Ordner `.agents/skills/<name>` | geladen |
+| echter Plugin-Ordner `.agents/plugins/<name>/` mit `skills/` und `hooks.json` | geladen, Hooks feuern |
+| Symlink auf einen Skill- oder Plugin-Ordner | **nicht geladen** |
+| `.agents/plugins.json` / `skills.json` mit Pfad außerhalb des Projekts | **nicht geladen**; agy begründete das selbst mit der Projektgrenze |
+
+Folgen für WhisperM8:
+- Der Symlink-Tausch, mit dem das Claude-Plugin umgestellt wird, geht hier nicht. Installiert wird
+  als echte Kopie, aktualisiert per Kopie in einen Nachbarordner und `rename(2)`.
+- Neuer Schreibzugriff außerhalb der eigenen Daten, nutzerausgelöst (Knopf in den Einstellungen).
+  Eintrag in die Ausnahmen-Liste der `CLAUDE.md` gehört in dasselbe Paket.
+- Die Skill-Texte nennen Claude-Werkzeuge: `whisperm8-chats` sechsmal `SendMessage` und viermal
+  das Fragetool, `jarvis` beides, `whisperm8-agent-skill` sechsmal das Agent-Werkzeug,
+  `gpt-workflow` das Workflow-Werkzeug. `cli`, `clipboard`, `callout`, `tickets` nennen keins.
+  Für agy reicht beim Kopieren ein kurzer Vorspann je Skill („Werkzeuge, die es hier nicht gibt,
+  überspringen; Rückfragen als Text“) statt eigener Fassungen.
+- `WHISPERM8_SESSION_ID`: Hooks erbten die Umgebung des Tabs. Dass agys Shell-Befehle sie auch
+  sehen, ist wahrscheinlich, aber nicht gemessen.
+- Heute gibt es den Abgleich nur für `~/.claude/skills` und das Claude-Plugin
+  (`Services/Shared/CLISkillExporter.swift`, `scripts/sync-skills.sh`).
+
+### 7. Wo der neue Typ hinein muss
+
+Pfade relativ zu `WhisperM8/`.
+
+**Achtung:** An Stellen mit `provider == .claude ? … : …` fiele Antigravity still auf den
+Codex-Weg, ohne dass der Build bricht: `Views/AgentSessionDetailView.swift:602`,
+`CLI/ChatsOutput.swift:469`, `CLI/AgentChatsCLICommand.swift:829`,
+`Views/AgentResourceSummaryButton.swift:206`, `Views/AgentCLIInstallPanel.swift:227/233`,
+`Services/Statistics/StatisticsChatCounter.swift:42`; umgekehrt auf Claude:
+`Services/AgentChats/Handover/HandoverManifestParts.swift:136`.
+
+| Bereich | Fundstellen |
+|---|---|
+| Modell | `Models/AgentChat.swift:3-37` (`AgentProvider`: Fall, Name, Bild, Logo), `:452` (Provider wird streng gelesen: ein älterer Build könnte den ganzen Workspace nicht mehr öffnen; nachsichtiges Lesen wie `AgentSessionKind` `:87`), `:502`, `:555`, `:688`; Index-Cache `Services/AgentChats/AgentSessionStore.swift:1606` |
+| Start | `Services/AgentChats/AgentCommandBuilder.swift:89`, `:99-101`, `:615-619`, Vorlage `:650-722`, Sperre `:672-683`; `Views/AgentTerminalView.swift:383-388` (Tastaturprofil), `:477`; `Services/AgentChats/TerminalControlKey.swift:80-101`; `Services/AgentChats/AgentChatLaunchService.swift:96-112`; `Views/AgentChatsView+SessionLifecycle.swift:53`; `WhisperM8App.swift:355`; `Services/Shared/AgentCLIInstaller.swift:6-30` |
+| Bindung und Status | neu: Statuszeilen-Brücke nach Vorbild `Services/AgentChats/ClaudeHookBridge.swift` und `ClaudeHookSettingsBuilder.swift` (eigene Settings-Datei pro Chat, Ereignisdatei, `DispatchSource`); Anschluss in `Views/AgentSessionDetailView.swift:969-972`, `:1121-1130`; `Services/AgentChats/AgentSessionStatusCoordinator.swift:450-455`, `:510`; `Services/AgentChats/AgentSessionRuntimeWatcher.swift:392-462` |
+| Supervisor | `CLI/ChatsLiveCommands.swift:511-590`; `Services/AgentChats/AgentControlRequestHandler+SessionNew.swift:31`, `:65-94`; `AgentControlRequestHandler+Send.swift:10-145`; `AgentControlRequestHandler+Interrupt.swift:9-52`; `CLI/ChatsStatusProbe.swift:46-50`, `:85-88`; `CLI/ChatsArchiveCommands.swift:151-154`; `CLI/AgentChatsCLICommand.swift:901`, `:1007`; `Services/AgentChats/DelayedEnterGuard.swift:30-45`; `Services/Dictation/DictationChatWriter.swift:31` |
+| Übergabe | `Services/AgentChats/Handover/HandoverManifestParts.swift:51-66`, `:121-139`; `HandoverRestartService.swift:66`, `:178-230`; `HandoverTakeService+Live.swift:192-206`; `Services/AgentChats/AgentCrashRecovery.swift:288` |
+| UI | `Services/AgentChats/AgentAdvancedFeatures.swift:62-91` (`NewChatMenuPlan`); `Views/AgentChatsView+AdvancedMenu.swift:16-37`; `Views/AgentChatsView.swift:2089-2090`; Logo nach `Resources/` (braucht `Package.swift` und Makefile-Schritt `_bundle`); `Views/AgentStatusIndicator.swift` bleibt unverändert |
+| Einstellungen | `Support/AppPreferences.swift:211-236`, `:290`, `:1199`; `Views/Settings/Models/PreferenceBedienweg.swift:29-50`; `Views/Settings/Models/SettingsNavigation.swift:37-76` (Labs); `Views/Settings/Pages/AgentChatsSettingsPage.swift:64-66`, `:172-182`, `:475-483` |
+| Verlauf | `Services/AgentChats/AgentTranscriptCache.swift:170-205` (neuer Reader nach Vorbild `CodexTranscriptReader.swift`); `AgentSessionTranscript.swift:57-67`, `:530-545`, `:727-758`; `AgentChatTailExtractor.swift:80-85`; `Search/ChatSearchContentExtractor.swift:29-34`; `NativeSessionTitle.swift:39-41`; `AgentSessionAutoNamer.swift:62-66`; `AgentSessionSummarizer.swift`; `AgentWorkingLocationExtractor.swift:19-25` |
+| Skills | `Services/Shared/CLISkillExporter.swift`; `Views/Settings/Pages/CLISkillsSettingsPage.swift`; `scripts/sync-skills.sh` |
+| Statistik, Controller | `Services/Statistics/StatisticsChatCounter.swift:42`; `Services/Controller/Core/ControllerContext.swift:32`; `Services/Controller/ControllerLiveAdapters.swift:17-21` |
+| Lokalisierung | `Localization/Localizable.xcstrings` (Vorlagen „New Codex chat“, „Codex“) |
+| Doku | `docs/features/agent-chats/README.md`, `sessions/README.md`, `ui/terminal.md`, `neustart-aufbewahrer.md`, `docs/features/agent-chats-cli.md`, Skill `whisperm8-chats`, Ausnahmen-Liste in `CLAUDE.md` |
+| Tests | `Tests/WhisperM8Tests/AgentTestSupport.swift` (Fixtures), `AgentCommandBuilderTests`, `ChatsCLITests`, `AgentAdvancedFeaturesTests`, `HandoverAppFoundationTests`, `TerminalPasteSanitizerTests`, `PreferenceBedienwegGuardTests`, `LocalizationCatalogTests` |
+
+## Pakete
+
+Jedes Paket ist einzeln mergebar und hinter dem Schalter. Ist er aus, ändert sich nichts.
+Freigegeben: Pakete 1 bis 4. Paket 5 ist offen, Paket 6 braucht ein eigenes Go.
+
+### Paket 1: Chat-Typ und Start
+
+- `AgentProvider.antigravity`, nachsichtig gelesen (unbekannter Provider macht den Workspace nicht
+  kaputt). Das nachsichtige Lesen geht als erster Commit allein, damit ein Zurückgehen auf einen
+  älteren Build ab dann sicher ist.
+- Labs-Schalter `antigravityChatsEnabled`, ab Werk aus; Eintrag „Neuer Antigravity-Chat“, Logo.
+- Start `agy` im Projektordner in der Login-Shell-Umgebung, eigenes Tastaturprofil (Shift+Enter,
+  Paste), Zusatz-Argumente in den Einstellungen; `--prompt-interactive` für einen Startauftrag.
+- Alle ternären Provider-Stellen aus Befund 7 auf `switch` umstellen.
+- Status zunächst wie beim Terminal-Typ: grau, kein Fortsetzen.
+
+**Stand 28.11.2026:** gebaut auf dem Branch, Auflagen der Prüfung erledigt. Abweichend vom
+Entwurf:
+- Beim Neustart ohne Chatverlust wird der Chat schon wie ein Terminal übergeben (Art
+  `antigravity`).
+- Bis Paket 2 nimmt ein Antigravity-Chat nichts an, was ein Enter oder Shift+Tab schicken
+  könnte: `chats send` (auch mit `--force`), `chats enqueue`, `chats resume --prompt` (abgelehnt,
+  bevor der Chat startet) und die Warteschlange werden abgelehnt; der Controller schickt dort weder
+  „Weiter“ noch Enter noch Shift+Tab; ein Diktat geht ohne Enter ins Feld.
+- `-p`/`--print`/`--prompt` aus den Zusatz-Argumenten werden samt Wert und in jeder Schreibweise
+  entfernt; die Befehlsvorschau zeigt den tatsächlichen Start und nennt, was wegfällt.
+
+**Fertig, wenn:** Ein Antigravity-Chat startet aus dem Menü, steht in Seitenleiste und Tab-Leiste,
+`agy` läuft im Tab mit richtiger Tastatur. Bei ausgeschaltetem Schalter lässt sich kein neuer
+Antigravity-Chat anlegen; bestehende bleiben sichtbar und lassen sich öffnen (Entscheidung
+28.11.2026). Ein Workspace mit Antigravity-Chat lässt sich von einem Build ohne den neuen Fall
+öffnen (Test). `swift test` grün, Snapshots angesehen.
+
+### Paket 2: Statuszeilen-Brücke (Bindung, Status, Fortsetzen)
+
+- Pro Chat eine Settings-Datei unter `Application Support/WhisperM8/agy-settings/<chat-id>.json`
+  mit `statusLine` (`stack_with_default: true`, Skript ohne Ausgabe), Start mit
+  `--settings <datei>`. Das Skript schreibt den Zustand in
+  `agy-session-events/<chat-id>.jsonl` (Ordner 0700, Dateien 0600: im JSON steht die
+  Google-Konto-Adresse, die App übernimmt nur die nötigen Felder und loggt nie den Rohinhalt).
+- Watcher mit `DispatchSource` wie bei der Claude-Hook-Brücke, kein Polling.
+- Bindung aus `conversation_id`; Status nach der Tabelle in Befund 1; „beendet“ aus dem PTY.
+- Fortsetzen nach App-Neustart mit `--conversation <id>`, vorher `flock`-Prüfung der Sperrdatei.
+- `HandoverChatKind.antigravity` samt Parser.
+
+**Fertig, wenn:** Der Status-Punkt ist grün nur während agy arbeitet, zeigt eine offene Freigabe als
+„wartet auf dich“ und sonst „bereit“. Die ID wird gebunden, auch wenn gleichzeitig eine zweite
+agy-Sitzung im selben Ordner startet (Test mit zwei Ereignisdateien). Der Chat überlebt einen
+App-Neustart mit und ohne „Neustart ohne Chatverlust“. Ein zweites Fortsetzen derselben Sitzung
+wird verhindert. Ist ein eigenes Statuszeilen-Skript des Nutzers betroffen, steht das in der Doku.
+
+### Paket 3: Supervisor
+
+- `chats new --provider antigravity` (mit `--prompt`, ohne `--account`), `send`, `enqueue`,
+  `interrupt`, `close --stop`, `status`.
+- `send` blockt bei `tool_confirmation_pending`; das verzögerte Enter wird bei offener Freigabe
+  verworfen. Bei `close --stop` während der Arbeit erst Esc.
+- An der echten App prüfen: Esc, Ctrl+C und Enter unter Kitty-Tastatur; Paste langer Aufträge.
+- Skill `whisperm8-chats` und `docs/features/agent-chats-cli.md` nachziehen.
+- Startauftrag als `--prompt-interactive=<auftrag>` statt als eigenes Argument (ein Auftrag, der
+  mit `-` beginnt, könnte sonst als Schalter gelesen werden).
+- Die Sperren aus Paket 1 (send, enqueue, resume `--prompt`, Warteschlange, Controller, Diktat
+  ohne Enter) an den echten Status binden statt an den Provider.
+
+**Fertig, wenn:** Jarvis startet einen Antigravity-Chat mit Auftrag, sieht „arbeitet“ und „bereit“,
+reiht einen zweiten Auftrag ein, unterbricht und stoppt ihn; eine offene Freigabe meldet die CLI als
+„wartet auf dich“, und kein Befehl schickt dabei Tasten in den Dialog. CLI-Tests grün.
+
+### Paket 4: Skills (nutzerausgelöst)
+
+- Zuerst messen: lädt agy einen echten Plugin-Ordner unter `~/.gemini/config/plugins/` wie im
+  Projekt, und erscheinen die Skills in `/skills`? Je nach Ergebnis Weg (b) oder (a) aus
+  Entscheidung 2.
+- Knopf „Für Antigravity installieren…“ in den Einstellungen, Kopie mit Vorspann je Skill,
+  Aktualisieren per Nachbarordner und `rename(2)`, Entfernen-Knopf.
+- Eintrag in die Ausnahmen-Liste der `CLAUDE.md`.
+
+**Fertig, wenn:** Nach einem Klick sind die gewählten Skills in einem Antigravity-Chat unter
+`/skills` sichtbar und aufrufbar; Entfernen hinterlässt nichts; ohne Klick schreibt die App nichts
+unter `~/.gemini`.
+
+### Paket 5: Verlauf (optional)
+
+- Reader für `brain/<id>/.system_generated/logs/transcript.jsonl` nach Vorbild des
+  Codex-Readers: Verlauf, Titel, Suche, Diktat-Kontext.
+- Fehlt die Datei oder ändert sich das Format, zeigt die Ansicht „Verlauf nur im Terminal“ statt
+  eines Fehlers.
+
+**Fertig, wenn:** Die Verlaufs-Ansicht eines Antigravity-Chats zeigt Auftrag und Antworten, auch
+von fortgesetzten Sitzungen; Tests mit eingefrorenen Beispielzeilen.
+
+### Paket 6: Jarvis-Skill für agy (eigenes Go nach Paket 4)
+
+Der Jarvis-Skill (`WhisperM8/Resources/whisperm8-jarvis-skill.md`, rund 900 Zeilen) setzt an
+mehreren Stellen Claude voraus. Für agy entsteht eine eigene Fassung, die Paket 4 dann mit
+installiert. Umzuschreiben ist:
+
+- **Rückfragen an den Nutzer** (Abschnitt 2, „Fragetool“): agy hat kein Fragetool; Fragen als
+  nummerierte Liste mit Empfehlung im Text.
+- **Delegation** (Abschnitt 4, 17 Stellen zu Subagents): Claudes Agent-Werkzeug und
+  `SendMessage` fehlen. Delegiert wird nur über `whisperm8 chats new`/`enqueue`; agys eigene
+  Subagents und `/swarm` erst nach eigener Messung erwähnen.
+- **Board** (Abschnitt 6): Das Jarvis-Board hängt am Claude-Plugin (Werkzeug `board`); die CLI
+  hat dafür keinen Befehl. Entweder bekommt agy den MCP-Server des Plugins (`agy mcp add`, ein
+  weiterer Schreibzugriff unter `~/.gemini`, eigene Entscheidung), oder der Abschnitt entfällt
+  für agy.
+- **Watch-Disziplin** (Abschnitt 7, „Monitor“): Hintergrund-Warten mit Claudes Monitor-Werkzeug
+  gibt es nicht; agy hat Hintergrund-Befehle (`task_count`). Die Regeln zum Warten werden auf
+  `whisperm8 chats wait`/`watch` umgestellt.
+- **Neustart der App** (Abschnitt 12) und **Bedienoberfläche** (Abschnitt 10): prüfen, ob die
+  Wege dort Claude-Sitzungen voraussetzen (Hooks, Konten, `--bg`).
+- **Vorspann:** gleiche Arbeitsweise wie in Claude, aber Werkzeuge nur über die Shell.
+
+**Fertig, wenn:** Ein Antigravity-Chat mit installiertem Skill übernimmt auf „sei mein Jarvis“
+die Supervisor-Rolle, listet die Chats, startet einen Chat mit Auftrag, reiht nach, meldet Stand
+und offene Fragen im Lagebild-Format, und die Fassung nennt kein Werkzeug, das es in agy nicht
+gibt (Prüfung per Test über den Skill-Text). Die Claude-Fassung bleibt unverändert.
+
+## Risiken
+
+- **Ältere Version liest den Workspace nicht:** Eine Version ohne Commit 3b759a1b (nachsichtiges
+  Lesen) kann einen Workspace mit Antigravity-Chat nicht dekodieren und beginnt mit einem leeren
+  Workspace (`AgentWorkspaceRepository.swift:65-81`); eine Kopie `.decode-failed.*.bak` bleibt
+  liegen. Ob das nachsichtige Lesen eine Version früher ausgeliefert wird, entscheidet der Nutzer
+  beim Release.
+- **Verweise auf unbekannte Chats:** Ein Build, der nachsichtig liest, den Provider aber nicht
+  kennt, verliert Verweise auf solche Chats in Tabs, Pins, Grid und Warteschlange
+  (`AgentUIState.swift:525-534`). Nur festgehalten.
+- **Shift+Enter:** WhisperM8 schickt für Shift+Enter Ctrl+J (0x0A). Dass agy das als neue Zeile
+  liest, ist nur aus der Doku belegt; Handtest an der echten App.
+
+- **Undokumentiertes:** `--settings` steht nur in `agy --help`, das Transkript-Format nirgends. Ein
+  agy-Update kann beides ändern. Gegenmittel: Versionsprüfung beim Start, Statuszeilen-Ausfall
+  sichtbar machen (Status „unbekannt“ statt falsch grün), Verlauf mit Rückfall.
+- **Statuszeile des Nutzers:** Ein eigenes `statusLine`-Skript in agys Einstellungen wird in
+  WhisperM8-Tabs von unserem überdeckt. Beim Messen war keins eingerichtet.
+- **Freigabe-Dialog:** Option 3 schreibt dauerhaft in `settings.json`. Ein Enter oder eine Ziffer
+  zur falschen Zeit gibt etwas frei oder ändert Einstellungen. Deshalb blockt Paket 3 jede Eingabe
+  bei offener Freigabe.
+- **Doppelstart:** agy schützt eine Sitzung nicht vor zweimaligem Fortsetzen; ohne `flock`-Prüfung
+  arbeiten zwei Tabs auf derselben Sitzung.
+- **Nutzungsbedingungen:** Punkt 6 der Bedingungen (`antigravity.google/terms`) nennt den Zugriff
+  über Drittsoftware als Verstoß, Beispiel ist das Fremdnutzen des Antigravity-Logins. WhisperM8
+  tut das nicht: Es startet Googles Programm im Terminal und nutzt nur dessen dokumentierte
+  Erweiterungen (Statuszeile, Skills). Dass Jarvis per Tastendruck Aufträge schickt, ist
+  Automatisierung der echten Oberfläche; die Doku bewirbt Skripte selbst, die Bedingungen sagen
+  dazu nichts. Restrisiko gering, aber nicht null.
+- **Kosten:** Ein `sh`-Aufruf je Zustandswechsel, im Leerlauf keiner. Vernachlässigbar.
+
+## Was ausdrücklich nicht geht
+
+- `agy -p`/`--print`/`--prompt` ohne `-interactive`, `--dangerously-skip-permissions`, Tokens,
+  `oauth_creds.json`, direkte Aufrufe von Googles Servern, Proxy: nicht verwendet, nicht geplant.
+- Freigaben im Namen des Nutzers erteilen.
+- Unterscheiden, ob agy am Ende einer Antwort eine Frage stellt oder fertig ist.
+- Status für agy-Sitzungen, die nicht WhisperM8 gestartet hat.
+- Symlinks für Skills oder Plugins.
+- `--continue` für Chats.
+
+## Berührung mit WM8-141 (Gemini als Hintergrund-Job über `agy acp`)
+
+Beide teilen sich Erkennung und Pfad von `agy`, den Provider-Fall und das Logo. Gemessen am
+28.11.2026: Eine Sitzung aus `agy acp` steht danach mit Titel in `agy conversations list`, liegt
+also als gewöhnliche Konversation vor. Ein Job ließe sich damit über `agy --conversation <id>` im
+Tab übernehmen, mit `flock`-Prüfung, damit Job und Tab nicht gleichzeitig laufen. Das Fortsetzen
+im Tab ist **nicht gemessen**.
+
+## Messprotokoll
+
+- Passiv: Datei-Zeiten, `lsof` auf `presence/`, Schema und Feldnamen per
+  `sqlite3 "file:…?mode=ro&immutable=1"` (keine Sperren, nie geschrieben), Feldnamen der
+  Transkripte gezählt. Keine Inhalte aus fremden Sitzungen gelesen oder zitiert.
+- Aktiv: 13 eigene Starts in einem Python-PTY im Scratchpad, zusammen fünf kurze Turns
+  (`low`-Aufwand), jeder Start wieder beendet; kein `-p`, keine übersprungenen Freigaben.
+  Ordner-Vertrauen über `--settings` nur für den Scratchpad-Ordner.
+- Hinterlassen hat die Messung, wie jede agy-Nutzung: fünf kleine Probe-Sitzungen unter
+  `~/.gemini/antigravity-cli/conversations/` und `brain/`, ihre Sperrdateien, Einträge in
+  `history.jsonl` und `cache/last_conversations.json`. Entfernen lassen sie sich bei Bedarf mit
+  `agy conversations clean`. Sonst wurde unter `~/.gemini` nichts geändert (Prüfsummen der drei
+  Einstellungsdateien vorher und nachher gleich).
+- Online-Doku: `antigravity.google/docs/cli/reference.md`, `…/cli/statusline`, `…/cli/title`,
+  `…/settings?tab=cli`, `…/hooks`, `…/customization-discovery`, `…/cli/headless`, `…/terms`.

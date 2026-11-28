@@ -14,6 +14,9 @@ struct AgentSummaryGenerator {
             switch provider {
             case .claude: return AgentCommandBuilder.commandPath("claude")
             case .codex: return AgentCommandBuilder.commandPath("codex")
+            // Keine Zusammenfassung über agy: das ginge nur headless (`-p`),
+            // und das nutzt WhisperM8 für Antigravity nie.
+            case .antigravity: return nil
             }
         },
         runner: { executable, arguments, environment, standardInput in
@@ -58,6 +61,8 @@ struct AgentSummaryGenerator {
         case .codex:
             // `-` erzwingt: Instruktionen kommen von stdin.
             args = ["exec", "--skip-git-repo-check", "--ephemeral"] + launch.extraArguments + ["-"]
+        case .antigravity:
+            throw AgentTitleGeneratorError.executableNotFound(provider)
         }
         let environment = LoginShellEnvironment.shared.processEnvironment()
             .merging(launch.environment) { _, override in override }
@@ -248,6 +253,8 @@ final class AgentSessionSummarizer {
             )
         case .codex:
             return CodexTranscriptReader.transcriptURL(forSessionID: externalID)
+        case .antigravity:
+            return nil
         }
     }
 

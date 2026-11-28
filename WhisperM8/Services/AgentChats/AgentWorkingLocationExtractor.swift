@@ -27,6 +27,8 @@ enum AgentWorkingLocationExtractor {
                       let cwd = payload["cwd"] as? String, !cwd.isEmpty else { continue }
                 let git = payload["git"] as? [String: Any]
                 return AgentWorkingLocation(cwd: cwd, branch: git?["branch"] as? String)
+            case .antigravity:
+                return nil
             }
         }
         return nil

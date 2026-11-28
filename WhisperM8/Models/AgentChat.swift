@@ -3,6 +3,9 @@ import Foundation
 enum AgentProvider: String, CaseIterable, Identifiable, Codable, Equatable {
     case codex
     case claude
+    /// Googles Antigravity-CLI (`agy`) im PTY. Nur mit dem Labs-Schalter
+    /// `antigravityChatsEnabled` anlegbar.
+    case antigravity
 
     var id: String { rawValue }
 
@@ -12,6 +15,8 @@ enum AgentProvider: String, CaseIterable, Identifiable, Codable, Equatable {
             return "Codex"
         case .claude:
             return "Claude"
+        case .antigravity:
+            return "Antigravity"
         }
     }
 
@@ -21,17 +26,35 @@ enum AgentProvider: String, CaseIterable, Identifiable, Codable, Equatable {
             return "sparkles"
         case .claude:
             return "seal"
+        case .antigravity:
+            return "atom"
         }
     }
 
     /// Bundle-Asset-Name für das offizielle Provider-Logo.
-    /// Liegt in `WhisperM8/Resources/<assetName>.png` (+ @2x).
-    var assetName: String {
+    /// Liegt in `WhisperM8/Resources/<assetName>.png` (+ @2x). `nil` =
+    /// kein Logo im Bundle (Antigravity): `ProviderIcon` zeigt dann gleich
+    /// das `systemImage`, ohne bei jedem Rendern vergeblich zu suchen.
+    var assetName: String? {
         switch self {
         case .codex:
             return "ProviderCodex"
         case .claude:
             return "ProviderClaude"
+        case .antigravity:
+            return nil
+        }
+    }
+
+    /// Name des Programms im `PATH`, das der Chat startet.
+    var cliCommandName: String {
+        switch self {
+        case .codex:
+            return "codex"
+        case .claude:
+            return "claude"
+        case .antigravity:
+            return "agy"
         }
     }
 }
@@ -524,6 +547,13 @@ struct AgentChatSession: Identifiable, Codable, Equatable, Hashable {
     /// (Login-Shell im Projekt-cwd, kein Agent).
     var isTerminal: Bool { effectiveKind == .terminal }
 
+    /// Chats ohne Verlauf und ohne Hooks, die die App liest: Terminals und
+    /// Antigravity-Chats (bis ihr Status über agys Statuszeile kommt). Sie
+    /// bekommen einen festen Bereit-Punkt, keinen Watch und keine Bindung an
+    /// eine externe Sitzung — eine Bindung über den Index würde sonst die
+    /// zeitlich nächste Claude- oder Codex-Sitzung im Projekt greifen.
+    var hasStaticStatus: Bool { isTerminal || provider == .antigravity }
+
     /// `true` wenn der Background-Agent bereits vom Supervisor registriert
     /// ist (Short-ID vorhanden) — Voraussetzung fuer `claude attach/logs/stop`.
     var hasBackgroundShortID: Bool {
@@ -557,6 +587,8 @@ struct AgentChatSession: Identifiable, Codable, Equatable, Hashable {
             return "Codex · \(model) · \(reasoningEffort)"
         case .claude:
             return "Claude · Claude Code"
+        case .antigravity:
+            return "Antigravity · agy"
         }
     }
 }
@@ -633,6 +665,12 @@ struct AgentWorkspace: Codable, Equatable {
     var schemaVersion: Int
     var projects: [AgentProject]
     var sessions: [AgentChatSession]
+    /// Chats mit einem Provider, den dieser Build nicht kennt (geschrieben
+    /// von einer neueren App-Version). Sie bleiben unsichtbar, werden aber
+    /// unverändert wieder mitgeschrieben. Sonst würde ein älterer Build den
+    /// ganzen Workspace als kaputt verwerfen oder diese Chats beim nächsten
+    /// Speichern verlieren.
+    var unknownProviderSessions: [RawJSONValue] = []
 
     static let empty = AgentWorkspace(projects: [], sessions: [])
 
@@ -652,7 +690,41 @@ struct AgentWorkspace: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 0
         projects = try container.decode([AgentProject].self, forKey: .projects)
-        sessions = try container.decode([AgentChatSession].self, forKey: .sessions)
+
+        // Je Eintrag erst nur den Provider lesen, dann denselben Eintrag
+        // passend: bekannte als Chat (mit den Datums-Regeln des Decoders),
+        // unbekannte als rohes JSON. Andere Fehler bleiben Fehler.
+        var entries = try container.nestedUnkeyedContainer(forKey: .sessions)
+        var known: [AgentChatSession] = []
+        var unknown: [RawJSONValue] = []
+        while !entries.isAtEnd {
+            let entry = try entries.superDecoder()
+            let probe = try ProviderProbe(from: entry)
+            if let raw = probe.provider, AgentProvider(rawValue: raw) == nil {
+                unknown.append(try RawJSONValue(from: entry))
+            } else {
+                known.append(try AgentChatSession(from: entry))
+            }
+        }
+        sessions = known
+        unknownProviderSessions = unknown
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(schemaVersion, forKey: .schemaVersion)
+        try container.encode(projects, forKey: .projects)
+        var entries = container.nestedUnkeyedContainer(forKey: .sessions)
+        for session in sessions {
+            try entries.encode(session)
+        }
+        for raw in unknownProviderSessions {
+            try entries.encode(raw)
+        }
+    }
+
+    private struct ProviderProbe: Decodable {
+        let provider: String?
     }
 }
 
@@ -685,11 +757,18 @@ enum AgentChatColor {
         if let color = session.color, !color.isEmpty {
             return color
         }
-        switch session.provider {
+        return providerTint(session.provider)
+    }
+
+    /// Feste Farbe je Provider (Icons, Fallback der Chat-Farbe).
+    static func providerTint(_ provider: AgentProvider) -> String {
+        switch provider {
         case .codex:
             return "#32D74B"
         case .claude:
             return "#FF9F0A"
+        case .antigravity:
+            return "#0A84FF"
         }
     }
 }

@@ -597,9 +597,7 @@ struct AgentSessionDetailView: View {
             focusLaunchInFlight = false
             return
         }
-        let commandName: String? = session.isTerminal
-            ? nil
-            : (session.provider == .claude ? "claude" : "codex")
+        let commandName: String? = session.isTerminal ? nil : session.provider.cliCommandName
         let launchSession = session
         let projectPath = project.path
         Task.detached(priority: .userInitiated) {
@@ -827,8 +825,9 @@ struct AgentSessionDetailView: View {
             } else {
                 codexEndable = nil
             }
-            if case AgentCommandError.commandNotFound(let name) = error {
-                missingCLI = AgentChatStartGate.cli(forCommandName: name)
+            if case AgentCommandError.commandNotFound(let name) = error,
+               let cli = AgentChatStartGate.cli(forCommandName: name) {
+                missingCLI = cli
                 errorMessage = nil
             } else {
                 errorMessage = error.localizedDescription
@@ -967,7 +966,7 @@ struct AgentSessionDetailView: View {
             // Terminals ebenfalls nicht: das Binding würde sonst die zeitlich
             // nächste indizierte Claude-/Codex-Session „kapern" (gleicher
             // Platzhalter-Provider, gleiches Projekt, ±5s-Fenster).
-            if !session.isAgentView && !session.isTerminal {
+            if !session.isAgentView && !session.hasStaticStatus {
                 bindExternalSessionIDWhenAvailable()
             }
             onSessionLaunched(session.id)
@@ -1127,6 +1126,9 @@ struct AgentSessionDetailView: View {
                     indexedSessions = CodexSessionIndexer()
                         .indexedSessionResult(limit: 20, cache: &cache)
                         .sessions
+                case .antigravity:
+                    // Wird nie gebunden (`hasStaticStatus`); kein Index.
+                    indexedSessions = []
                 }
 
                 let shouldStop = await MainActor.run {

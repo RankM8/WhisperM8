@@ -449,7 +449,7 @@ final class AgentSessionStatusCoordinator {
 
         // Terminals haben weder Transcript noch Hooks: kein Watch, kein
         // Grace-Timer — die Shell ist sofort "ready" (statischer Idle-Punkt).
-        if isTerminalSession(sessionID) {
+        if hasStaticStatus(sessionID) {
             apply(.launchGraceExpired, to: sessionID)
             return
         }
@@ -480,7 +480,7 @@ final class AgentSessionStatusCoordinator {
         apply(.processLaunched, to: sessionID)
         // Terminals haben weder Registry noch Hooks noch Verlauf: die Shell
         // ist sofort bereit, wie beim normalen Start.
-        if isTerminalSession(sessionID) {
+        if hasStaticStatus(sessionID) {
             apply(.launchGraceExpired, to: sessionID)
             return
         }
@@ -524,7 +524,7 @@ final class AgentSessionStatusCoordinator {
         // T2: Chat wurde beendet (Ctrl-C/exit/Prozess-Ende) → debounced
         // Zusammenfassung anstossen (Digest-Guard verhindert Doppel-Laeufe).
         // Terminals haben kein Transcript — nichts zusammenzufassen.
-        if !isTerminalSession(sessionID) {
+        if !hasStaticStatus(sessionID) {
             AgentSessionSummarizer.shared.noteSessionTerminated(sessionID: sessionID)
         }
     }
@@ -1305,10 +1305,12 @@ final class AgentSessionStatusCoordinator {
             .isBackgroundChat ?? false
     }
 
-    private func isTerminalSession(_ sessionID: UUID) -> Bool {
+    /// Terminals und Antigravity-Chats: kein Verlauf, keine Hooks — fester
+    /// Bereit-Punkt statt Watch (`AgentChatSession.hasStaticStatus`).
+    private func hasStaticStatus(_ sessionID: UUID) -> Bool {
         store.loadWorkspace().sessions
             .first(where: { $0.id == sessionID })?
-            .isTerminal ?? false
+            .hasStaticStatus ?? false
     }
 
     /// Eigene Prompts in Claudes Warteschlange (Controller: „Jetzt senden“).

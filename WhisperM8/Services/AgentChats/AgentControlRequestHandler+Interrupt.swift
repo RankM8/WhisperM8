@@ -21,6 +21,11 @@ extension AgentControlRequestHandler {
                   session.status != .archived else {
                 return .failure(.notFound, "Session nicht gefunden oder archiviert")
             }
+            // `--clear-input` schickt nach dem Escape ein Ctrl+C; bei leerem
+            // Feld beendete das agy. Ohne Status ist das nicht abzusichern.
+            if clearInput, session.provider == .antigravity {
+                return .failure(.unsupported, "--clear-input gibt es für Antigravity-Chats noch nicht")
+            }
             if let actorID, actorID == targetID {
                 return .failure(.selfSend, "Sich selbst zu unterbrechen ist nicht erlaubt")
             }

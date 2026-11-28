@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file guides Claude Code when working with code in this repository.
 Sie enthält nur Arbeitsregeln und Invarianten. Mechanik, Messwerte und Vorgeschichte stehen in der
 Feature-Doku (Verweise unten) — dort nachlesen, bevor ein Subsystem geändert wird.
 
@@ -182,7 +182,7 @@ Labs-Gruppe, erweiterte Agent-Funktionen hinter `agentAdvancedFeaturesEnabled`.
 `jarvisNotesEnabled`, `agentChatTasksInNotesEnabled`, `speechCalloutsEnabled`, `codexVoiceGateEnabled`, `agentStatusSoftPulseEnabled`, `notchStatusFeatureEnabled`,
 `clipboardHistoryEnabled`, `statisticsEnabled` (beide zugleich UI-Schalter), `controllerFeatureEnabled`, `controllerPaddleHIDEnabled`,
 `unifiedPillEnabled` (vereinte Pille; aus = getrennte Pillen), `claudeNativeNameEnabled`.
-Opt-in (`-bool YES`): `agentTerminalMetalEnabled`, `agentPerfDetailEnabled`, `debugControlEnabled`, `ticketBoardEnabled`, `scheduledTasksEnabled`,
+Opt-in (`-bool YES`): `agentTerminalMetalEnabled`, `agentPerfDetailEnabled`, `debugControlEnabled`, `ticketBoardEnabled`, `scheduledTasksEnabled`, `antigravityChatsEnabled`,
 `mcpAutoSyncEnabled`, `agentStatusPulseEnabled` (alter Puls, nur A/B-Messung), `restartKeepsChatsEnabled`
 (Labs „Neustart ohne Chatverlust“, wirkt ab nächstem App-Start;
 [Plan](docs/plans/neustart-ohne-chatverlust.md)).
