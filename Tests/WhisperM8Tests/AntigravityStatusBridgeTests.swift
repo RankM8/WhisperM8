@@ -57,6 +57,37 @@ final class AntigravityStatusBridgeTests: XCTestCase {
         XCTAssertEqual(observed(nil), .unknown)
     }
 
+    func testInvalidConfirmationFieldIsUnknown() throws {
+        for raw in [#"{"agent_state":"idle","tool_confirmation_pending":1}"#,
+                    #"{"agent_state":"idle","tool_confirmation_pending":"yes"}"#,
+                    #"{"agent_state":"idle","tool_confirmation_pending":null}"#] {
+            XCTAssertEqual(try XCTUnwrap(AntigravityStatusLine.parse(Data(raw.utf8))).observation, .unknown, raw)
+        }
+        XCTAssertEqual(try XCTUnwrap(AntigravityStatusLine.parse(
+            Data(#"{"agent_state":"idle","tool_confirmation_pending":false}"#.utf8))).observation, .idle)
+    }
+
+    func testFreshnessAgainstAgysOwnWrites() {
+        let event = Date(timeIntervalSince1970: 1_000)
+        typealias C = AgentSessionStatusCoordinator
+        XCTAssertFalse(C.antigravityStatusIsFresh(lastEvent: nil, conversationActivity: nil))
+        XCTAssertTrue(C.antigravityStatusIsFresh(lastEvent: event, conversationActivity: nil))
+        XCTAssertTrue(C.antigravityStatusIsFresh(lastEvent: event, conversationActivity: event.addingTimeInterval(2)))
+        XCTAssertFalse(C.antigravityStatusIsFresh(lastEvent: event, conversationActivity: event.addingTimeInterval(10)),
+                       "agy schrieb nach dem letzten „ruht“ weiter: nicht sicher")
+    }
+
+    func testIdleWithPendingInputOrTasksIsNotSafe() {
+        func line(pending: Int, tasks: Int) -> AntigravityStatusLine {
+            AntigravityStatusLine(agentState: "idle", conversationID: nil, toolConfirmationPending: false,
+                                  taskCount: tasks, pendingInputCount: pending)
+        }
+        typealias C = AgentSessionStatusCoordinator
+        XCTAssertTrue(C.antigravityAcceptsInput(line: line(pending: 0, tasks: 0), lifecycle: .ready))
+        XCTAssertFalse(C.antigravityAcceptsInput(line: line(pending: 1, tasks: 0), lifecycle: .ready))
+        XCTAssertFalse(C.antigravityAcceptsInput(line: line(pending: 0, tasks: 1), lifecycle: .turnDone))
+    }
+
     func testSignalsNeverShowWorkWithoutEvidence() {
         func line(_ state: String?, pending: Bool = false) -> AntigravityStatusLine {
             AntigravityStatusLine(agentState: state, conversationID: nil, toolConfirmationPending: pending,
@@ -379,8 +410,10 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
     }
 
     private var tempDir: URL!
+    private var queueKicks: [UUID] = []
 
     override func setUpWithError() throws {
+        queueKicks = []
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("agy-coordinator-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -407,6 +440,7 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
             },
             launchGraceSeconds: 999)
         coordinator.interruptConfirmationOverride = { _ in true }
+        coordinator.deliverQueued = { [weak self] in self?.queueKicks.append($0) }
         // Start ohne die echte Brücke (die schriebe in die Daten der App).
         coordinator.apply(.processLaunched, to: session.id)
         return (coordinator, store, session.id, poster)
@@ -488,6 +522,36 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
         feed(line("idle"))
         coordinator.apply(.processTerminated(exitCode: 0), to: id)
         XCTAssertFalse(coordinator.antigravityAcceptsInput(id), "beendet")
+    }
+
+    /// Befund 3: Ruht agy wieder sicher (auch ohne Turn-Ende, etwa nach einer
+    /// abgelehnten Freigabe), wird die Warteschlange angestoßen.
+    func testQueueIsKickedWhenAgyRestsAgain() throws {
+        let (coordinator, _, id, _) = try make()
+        let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
+        coordinator.antigravityBridge = bridge
+        bridge.onUpdate = { coordinator.handleAntigravityStatus(sessionID: $0, line: $1) }
+        bridge.startTracking(localSessionID: id)
+        defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
+        bridge.apply([.init(localSessionID: id, modified: Date(), line: line("tool_use", pending: true))])
+        XCTAssertTrue(queueKicks.isEmpty)
+        bridge.apply([.init(localSessionID: id, modified: Date(), line: line("idle"))])
+        XCTAssertEqual(queueKicks, [id])
+    }
+
+    /// Befund 5: Ein neuer Prozess übernimmt nie das „ruht“ eines früheren Laufs.
+    func testFreshLaunchForgetsTheOldLine() throws {
+        let (coordinator, _, id, _) = try make()
+        let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
+        coordinator.antigravityBridge = bridge
+        bridge.startTracking(localSessionID: id)
+        defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
+        bridge.apply([.init(localSessionID: id, modified: Date(), line: line("idle"))])
+        coordinator.sessionLaunched(sessionID: id)
+        coordinator.apply(.launchGraceExpired, to: id)
+        XCTAssertNil(bridge.lastLine(for: id))
+        XCTAssertFalse(coordinator.antigravityAcceptsInput(id))
+        AntigravityStaleWorkingCheck.shared.stop()
     }
 
     func testAcceptsInputIsFalseAfterTheSafetyNet() throws {

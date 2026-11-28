@@ -12,16 +12,40 @@ extension AgentSessionStatusCoordinator {
     /// Plan-Freigabe, Arbeit, unbekanntem Zustand, ohne Lebenszeichen seit dem
     /// Start oder nach dem Sicherheitsnetz (Plan antigravity-chat.md, Paket 3).
     func antigravityAcceptsInput(_ sessionID: UUID) -> Bool {
-        guard antigravityBridge.isTracking(sessionID) else { return false }
-        return Self.antigravityAcceptsInput(line: antigravityBridge.lastLine(for: sessionID),
-                                            lifecycle: lifecycleState(for: sessionID))
+        guard antigravityBridge.isTracking(sessionID),
+              let line = antigravityBridge.lastLine(for: sessionID),
+              Self.antigravityAcceptsInput(line: line, lifecycle: lifecycleState(for: sessionID)) else { return false }
+        // Lebenszeichen: Hat agy seine Sitzungsdatei nach der letzten
+        // Statuszeile weiter beschrieben (neuer Schritt, etwa eine Freigabe),
+        // ist das gemeldete „ruht“ nicht mehr sicher — auch wenn die
+        // Statuszeile ausgefallen ist. Ein `stat`, nur im Ereignis-Pfad.
+        let conversation = line.conversationID
+            ?? store.loadWorkspace().sessions.first { $0.id == sessionID }?.externalSessionID
+        let activity = conversation.flatMap { AntigravityStatusBridge.conversationActivity(conversationID: $0) }
+        return Self.antigravityStatusIsFresh(lastEvent: antigravityBridge.lastEventDate(for: sessionID),
+                                             conversationActivity: activity)
     }
 
-    /// Pur: Statuszeile und Zustand → darf getippt werden.
+    /// Wie lange nach der letzten Statuszeile agy seine Sitzungsdatei noch
+    /// schreiben darf, ohne dass das „ruht“ verfällt (Abschluss des Turns).
+    nonisolated static let antigravityFreshnessTolerance: TimeInterval = 3
+
+    /// Pur: Ist das letzte „ruht“ jünger als agys letzte Sitzungsänderung?
+    nonisolated static func antigravityStatusIsFresh(lastEvent: Date?, conversationActivity: Date?) -> Bool {
+        guard let lastEvent else { return false }
+        guard let conversationActivity else { return true }
+        return conversationActivity <= lastEvent.addingTimeInterval(antigravityFreshnessTolerance)
+    }
+
+    /// Pur: Statuszeile und Zustand → darf getippt werden. Nicht, solange agy
+    /// selbst Nachrichten vorgemerkt hat (es nähme sie gleich auf) oder ein
+    /// Hintergrund-Befehl läuft (agy könnte danach von selbst weitermachen).
     nonisolated static func antigravityAcceptsInput(
         line: AntigravityStatusLine?, lifecycle: AgentSessionLifecycleState?
     ) -> Bool {
-        guard let line, line.observation == .idle else { return false }
+        guard let line, line.observation == .idle, line.pendingInputCount == 0, line.taskCount == 0 else {
+            return false
+        }
         switch lifecycle {
         case .ready?, .turnDone?: return true
         default: return false
@@ -37,8 +61,10 @@ extension AgentSessionStatusCoordinator {
 
     /// Start oder Übernahme: Statusdatei lesen, Startfrist armieren (meldet
     /// agy nichts, wird der Chat nach der Frist „bereit“, nie „arbeitet“).
-    func antigravityTrackingStarted(sessionID: UUID, graceSeconds: TimeInterval?) {
-        antigravityBridge.startTracking(localSessionID: sessionID)
+    /// - Parameter fresh: neuer Prozess — ein Stand aus einem früheren Lauf
+    ///   zählt nicht (bei einer Übernahme läuft derselbe Prozess weiter).
+    func antigravityTrackingStarted(sessionID: UUID, graceSeconds: TimeInterval?, fresh: Bool) {
+        antigravityBridge.startTracking(localSessionID: sessionID, fresh: fresh)
         scheduleLaunchGrace(sessionID: sessionID, seconds: graceSeconds)
         AntigravityStaleWorkingCheck.shared.start { [weak self] in self?.checkStaleAntigravityWork() }
     }
@@ -65,8 +91,13 @@ extension AgentSessionStatusCoordinator {
         // Ein beobachtetes Escape kurz vorher macht aus „ruht“ ein „abgebrochen“
         // (kein „fertig“); der Merker wird nur beim Wechsel nach „ruht“ verbraucht.
         let interrupted = line?.observation == .idle ? consumeInterruptMark(sessionID) : false
-        guard let signal = Self.antigravitySignal(for: line, interrupted: interrupted) else { return }
-        apply(signal, to: sessionID)
+        if let signal = Self.antigravitySignal(for: line, interrupted: interrupted) {
+            apply(signal, to: sessionID)
+        }
+        // Ruht agy jetzt sicher, Vorgemerktes zustellen. Sonst stieße nur ein
+        // Turn-Ende an, und nach einer abgelehnten Freigabe, der Startfrist
+        // oder dem Sicherheitsnetz käme keins.
+        if antigravityAcceptsInput(sessionID) { deliverQueued(sessionID) }
     }
 
     /// Pur: Zustand → Signal. `nil` = nichts tun (agy startet noch). Eine
@@ -119,6 +150,8 @@ extension AgentSessionStatusCoordinator {
         let workspace = store.loadWorkspace()
         let tracked = workspace.sessions.filter { $0.provider == .antigravity && bridge.isTracking($0.id) }
         if tracked.isEmpty { AntigravityStaleWorkingCheck.shared.stop() }
+        // Zweiter Anstoß für Vorgemerktes, falls ein Übergang verpasst wurde.
+        for session in tracked where antigravityAcceptsInput(session.id) { deliverQueued(session.id) }
         let working = tracked.filter { lifecycleState(for: $0.id) == .working }
             .map { (id: $0.id, conversationID: $0.externalSessionID, lastEvent: bridge.lastEventDate(for: $0.id)) }
         guard !working.isEmpty else { return }

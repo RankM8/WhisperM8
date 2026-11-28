@@ -126,8 +126,15 @@ Controller, ein Diktat mit Senden, das verzögerte Enter nach dem Einfügen),
 fragt `AgentSessionStatusCoordinator.antigravityAcceptsInput`: Nur wenn agys
 Statuszeile in diesem Lauf zuletzt `idle` gemeldet hat und der Zustand dazu
 passt, geht es raus — nie bei offener Freigabe, Plan-Durchsicht (`reviewing`),
-Arbeit, Start, unbekanntem Zustand oder nach dem Sicherheitsnetz, auch nicht
-mit `--force`. Das verzögerte Enter und der Controller prüfen unmittelbar vor
+Arbeit, Start, unbekanntem Zustand, nach dem Sicherheitsnetz, solange agy
+selbst Nachrichten vorgemerkt hat oder ein Hintergrund-Befehl läuft, und nie,
+wenn agy seine Sitzungsdatei nach dem letzten „ruht“ weiter beschrieben hat
+(Lebenszeichen, fängt eine ausgefallene Statuszeile); auch nicht mit
+`--force`. Ein Freigabe-Feld, das kein Wahrheitswert ist, gilt als unbekannt.
+Der Bericht eines Subagent-Jobs an einen agy-Tab geht nur dann und als ein
+Einfüge-Block. Ein Auftrag, dessen Enter zurückgehalten wurde, wird bei agy
+nie ein zweites Mal zugestellt. Ruht agy wieder sicher, stößt die App die
+Warteschlange an (dazu einmal je Minute). Das verzögerte Enter und der Controller prüfen unmittelbar vor
 der Taste noch einmal. `chats send` lehnt mit `approvalPending` bzw.
 `notReady` ab, Vorgemerktes bleibt bis zum Ruhezustand liegen.
 `chats new --provider antigravity` startet bei eingeschaltetem Schalter (ohne

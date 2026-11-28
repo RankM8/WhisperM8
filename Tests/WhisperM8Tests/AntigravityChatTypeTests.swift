@@ -191,7 +191,9 @@ final class AntigravityChatTypeTests: XCTestCase {
     // MARK: Controller (Paket 3): Enter und Shift+Tab nur im Ruhezustand
 
     func testControllerKeysOnlyWhileIdle() {
-        for key in [TerminalControlKey.enter, .sendNow, .backTab, .newline] {
+        XCTAssertFalse(TerminalControlKey.controllerAllows(.sendNow, status: .idle, profile: .antigravityChat,
+                                                           choiceListOpen: false), "„Jetzt senden“ ist in agy nie gemessen")
+        for key in [TerminalControlKey.enter, .backTab, .newline, .space] {
             XCTAssertTrue(TerminalControlKey.controllerAllows(key, status: .idle, profile: .antigravityChat,
                                                               choiceListOpen: false), "\(key) bei idle")
             for status: AgentSessionRuntimeStatus? in [nil, .working, .awaitingInput, .stopped] {
@@ -223,6 +225,35 @@ final class AntigravityChatTypeTests: XCTestCase {
         XCTAssertEqual(ControllerQuickDrawSlots.crossAction(profile: .antigravity, busy: false, dialogOpen: false,
                                                             viewOpen: false, fieldHasText: false, queuedOwnPrompts: 0),
                        .continueWork)
+    }
+
+    /// Die Neuprüfung unmittelbar vor der Taste bzw. dem verzögerten Enter.
+    func testLastCheckBeforeKeyAndDelayedEnter() {
+        for key in [TerminalControlKey.enter, .sendNow, .backTab, .newline, .space] {
+            XCTAssertFalse(AgentTerminalController.antigravityKeyAllowed(key, profile: .antigravityChat,
+                                                                         acceptsInput: { false }), "\(key)")
+            XCTAssertTrue(AgentTerminalController.antigravityKeyAllowed(key, profile: .antigravityChat,
+                                                                        acceptsInput: { true }), "\(key)")
+            XCTAssertTrue(AgentTerminalController.antigravityKeyAllowed(key, profile: .codexChat,
+                                                                        acceptsInput: { false }), "\(key)")
+        }
+        XCTAssertTrue(AgentTerminalController.antigravityKeyAllowed(.escape, profile: .antigravityChat,
+                                                                    acceptsInput: { false }), "Esc unterbricht immer")
+        XCTAssertFalse(DelayedEnterGuard.allowsEnterIncludingAntigravity(
+            profile: .antigravityChat, antigravityAcceptsInput: { false }, generalAllows: { true }))
+        XCTAssertTrue(DelayedEnterGuard.allowsEnterIncludingAntigravity(
+            profile: .antigravityChat, antigravityAcceptsInput: { true }, generalAllows: { true }))
+        XCTAssertFalse(DelayedEnterGuard.allowsEnterIncludingAntigravity(
+            profile: .antigravityChat, antigravityAcceptsInput: { true }, generalAllows: { false }))
+        XCTAssertTrue(DelayedEnterGuard.allowsEnterIncludingAntigravity(
+            profile: .claudeCodeChat, antigravityAcceptsInput: { false }, generalAllows: { true }))
+    }
+
+    func testCloseStopSendsEscapeFirstOnlyToAgy() {
+        XCTAssertEqual(AgentTerminalController.stopSequence(profile: .antigravityChat),
+                       [.bytes([0x1B]), .wait(150_000), .bytes([0x03]), .wait(80_000), .bytes([0x03]), .wait(180_000)])
+        XCTAssertEqual(AgentTerminalController.stopSequence(profile: .codexChat),
+                       [.bytes([0x03]), .wait(80_000), .bytes([0x03]), .wait(180_000)])
     }
 
     func testRuntimeTextAndColor() {

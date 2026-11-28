@@ -660,6 +660,10 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
     /// Protokoll `PromptRoutableTerminal`).
     func sendUserText(_ text: String) {
         guard isRunning else { return }
+        if command.keyboardProfile == .antigravityChat {
+            if sendUserTextToAntigravity(text) { composerDraft.recordTextInserted() }
+            return
+        }
         terminal.send(txt: text)
         composerDraft.recordTextInserted()
     }
@@ -776,10 +780,9 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
         let status = AgentSessionStatusCoordinator.shared.statusStore.status(for: sessionID)
         guard controllerAllows(key, status: status, now: now) else { return false }
         // agy: unmittelbar vor der Taste agys Statuszeile (WM8-142, Paket 3).
-        if command.keyboardProfile == .antigravityChat, [.enter, .sendNow, .backTab, .newline].contains(key),
-           !AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(sessionID) {
-            return false
-        }
+        guard Self.antigravityKeyAllowed(key, profile: command.keyboardProfile, acceptsInput: {
+            AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(self.sessionID)
+        }) else { return false }
         let isClaude = command.keyboardProfile == .claudeCodeChat
         let reportsInterrupt = isClaude || command.keyboardProfile == .antigravityChat
         if key == .escape, reportsInterrupt, composerDraft.countsAsInterrupt(status: status, now: now) {
@@ -1066,14 +1069,12 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
             // agy: Während der Arbeit bricht das erste Ctrl+C nur den Turn ab,
             // das zweite beendet dann nicht (gemessen). Deshalb erst Esc
             // (Abbruch), dann zweimal Ctrl+C im Leerlauf (sauberes Ende).
-            if command.keyboardProfile == .antigravityChat {
-                terminal.send([0x1B])
-                usleep(150_000)
+            for step in Self.stopSequence(profile: command.keyboardProfile) {
+                switch step {
+                case .bytes(let bytes): terminal.send(bytes)
+                case .wait(let microseconds): usleep(microseconds)
+                }
             }
-            terminal.send([0x03])
-            usleep(80_000)
-            terminal.send([0x03])
-            usleep(180_000)
         }
         terminateAfterInterrupt()
     }

@@ -68,8 +68,10 @@ final class AntigravityStatusBridge {
 
     /// Beginnt (oder setzt nach einer Übernahme fort) das Lesen der
     /// Statusdatei und liest den aktuellen Stand sofort.
-    func startTracking(localSessionID: UUID) {
-        if tracked[localSessionID] == nil { tracked[localSessionID] = Entry() }
+    /// - Parameter fresh: neuer Prozess — ein gemerkter Stand eines früheren
+    ///   Laufs wird verworfen; bei einer Übernahme (`false`) bleibt er.
+    func startTracking(localSessionID: UUID, fresh: Bool = false) {
+        if fresh || tracked[localSessionID] == nil { tracked[localSessionID] = Entry() }
         ensureSource()
         requestScan()
     }

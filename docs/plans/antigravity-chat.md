@@ -374,6 +374,13 @@ der Sitzungsdatei im Sicherheitsnetz wird abseits des Main Threads gelesen; `pre
 auf dem Main Thread (drei kleine Dateizugriffe, die der Start ohnehin abwartet). `--prompt-interactive=`
 mit einem Auftrag, der mit `-p` beginnt, an agy gemessen: kam als Text an.
 
+Bewusst offen nach dem Review (niedrig): Eine zweite, unabhängige Quelle vor dem Enter (agys
+Freigabe-Dialog am Bildschirm erkennen) ist nicht gebaut; erst messen, wie der Dialog aussieht.
+Nicht gemessen: was Shift+Tab in agy der Reihe nach einstellt, und ob agys Freigabe-Dialog
+eingefügten Text ohne Enter ignoriert. Mehrere Chats gemeinsam anhalten und das App-Ende schicken
+agy kein Esc vorweg (nur `close --stop` und Tab schließen); ein arbeitender agy endet dort per
+Signal. Das Schließen eines agy-Tabs hält den Main Thread rund 410 statt 260 ms.
+
 **Fertig, wenn:** Jarvis startet einen Antigravity-Chat mit Auftrag, sieht „arbeitet“ und „bereit“,
 reiht einen zweiten Auftrag ein, unterbricht und stoppt ihn; eine offene Freigabe meldet die CLI als
 „wartet auf dich“, und kein Befehl schickt dabei Tasten in den Dialog. CLI-Tests grün.

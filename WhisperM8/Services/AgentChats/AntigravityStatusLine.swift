@@ -17,22 +17,31 @@ struct AntigravityStatusLine: Equatable {
     var taskCount: Int
     /// Nachrichten, die agy für nach dem Turn vorgemerkt hat.
     var pendingInputCount: Int
+    /// `tool_confirmation_pending` war da, aber kein Bool (etwa nach einem
+    /// agy-Update): dann gilt der Zustand als unbekannt, nie als „keine Freigabe“.
+    var confirmationFieldInvalid: Bool = false
 
     /// Nur die gebrauchten Felder; `nil`, wenn kein JSON-Objekt.
     static func parse(_ data: Data) -> AntigravityStatusLine? {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let confirmation = object["tool_confirmation_pending"]
         return AntigravityStatusLine(
             agentState: object["agent_state"] as? String,
             // Nur eine gültige UUID; alles andere wird nie gebunden.
             conversationID: AntigravityConversationID.validated(object["conversation_id"] as? String),
             toolConfirmationPending: object["tool_confirmation_pending"] as? Bool ?? false,
             taskCount: object["task_count"] as? Int ?? 0,
-            pendingInputCount: object["pending_input_count"] as? Int ?? 0
+            pendingInputCount: object["pending_input_count"] as? Int ?? 0,
+            confirmationFieldInvalid: confirmation != nil && !(confirmation is Bool)
+                // JSONSerialization liefert Zahlen 0/1 auch als Bool-fähige NSNumber:
+                // nur echte JSON-Wahrheitswerte zählen.
+                || (confirmation as? NSNumber).map { CFGetTypeID($0) != CFBooleanGetTypeID() } == true
         )
     }
 
     /// Was der Zustand für den Status-Punkt heißt.
     var observation: AntigravityStatusObservation {
+        if confirmationFieldInvalid { return .unknown }
         if toolConfirmationPending { return .waitingForPermission }
         switch agentState {
         case "working", "tool_use":
@@ -101,8 +110,10 @@ enum AntigravitySettingsBuilder {
         let template = shellQuoted(statusFile.deletingLastPathComponent().path + "/.agy-status.XXXXXX")
         let stripAddress = #"s/("[A-Za-z_]*email[A-Za-z_]*")[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*"/\1:""/gI; "#
             + #"s/"([^"\\]|\\.)*@([^"\\]|\\.)*"/""/g"#
+        // Scheitert ein Schritt, räumt der Befehl auf und meldet den Fehler
+        // (agy zählt ihn; das Lebenszeichen der Sitzungsdatei fängt den Rest).
         return "umask 077; t=$(/usr/bin/mktemp \(template)) && /usr/bin/sed -E '\(stripAddress)' > \"$t\""
-            + " && /bin/mv -f \"$t\" \(final) || /bin/rm -f \"$t\""
+            + " && /bin/mv -f \"$t\" \(final) || { /bin/rm -f \"$t\"; exit 1; }"
     }
 
     static func settings(statusFile: URL) -> [String: Any] {

@@ -18,6 +18,15 @@ import Foundation
 /// gelesen haben, trifft das Enter sie trotzdem — das Fenster schrumpft von
 /// 80 ms auf wenige Millisekunden, geschlossen ist es nicht.
 enum DelayedEnterGuard {
+    /// Pur: agy-Tabs brauchen zusätzlich ein sicheres „ruht“ aus agys
+    /// Statuszeile, unmittelbar vor dem Enter gelesen (WM8-142, Paket 3).
+    static func allowsEnterIncludingAntigravity(
+        profile: TerminalKeyboardProfile, antigravityAcceptsInput: () -> Bool, generalAllows: () -> Bool
+    ) -> Bool {
+        if profile == .antigravityChat, !antigravityAcceptsInput() { return false }
+        return generalAllows()
+    }
+
     /// - Parameter textLooksLikeOption: Der eigene Text beginnt wie eine
     ///   Auswahlzeile („1. …“). Dann verwirft die Feld-Erkennung das Feld, und
     ///   die Zeile sähe wie ein Dialog aus — `dialogVisible` zählt dann nicht.

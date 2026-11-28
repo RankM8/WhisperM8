@@ -66,6 +66,13 @@ enum ChatsStatusProbe {
         // Antigravity: Status aus der Statusdatei, die agys Statuszeile im
         // Tab dieses Chats schreibt (gibt es nur, solange agy läuft).
         if session.provider == .antigravity, session.effectiveKind == .chat {
+            // Eine liegengebliebene Datei (Absturz) zählt nicht: Ist die
+            // Konversation bekannt, muss agy sie gerade halten.
+            if let conversation = AntigravityConversationID.validated(session.externalSessionID),
+               !AntigravitySessionLock.isHeld(conversationID: conversation) {
+                return ChatsRuntimeInfo(status: nil, source: "agyStatusLine", since: nil, revision: nil,
+                                        transcriptPath: nil, transcriptSizeBytes: nil, availability: .missingTranscript)
+            }
             return probeAntigravity(statusFile: AntigravityStatusPaths().statusFileURL(localSessionID: session.id))
         }
         switch session.effectiveKind {

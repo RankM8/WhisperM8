@@ -461,7 +461,7 @@ final class AgentSessionStatusCoordinator {
         }
         // Antigravity: Status aus agys Statuszeile, kein Transcript-Watch.
         if isAntigravitySession(sessionID) {
-            antigravityTrackingStarted(sessionID: sessionID, graceSeconds: nil)
+            antigravityTrackingStarted(sessionID: sessionID, graceSeconds: nil, fresh: true)
             return
         }
 
@@ -501,7 +501,8 @@ final class AgentSessionStatusCoordinator {
         if isAntigravitySession(sessionID) {
             antigravityTrackingStarted(
                 sessionID: sessionID,
-                graceSeconds: restedAtHandover ? launchGraceSeconds : adoptedUnconfirmedGraceSeconds)
+                graceSeconds: restedAtHandover ? launchGraceSeconds : adoptedUnconfirmedGraceSeconds,
+                fresh: false)
             return
         }
         attachWatch(sessionID: sessionID)

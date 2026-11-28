@@ -11,12 +11,21 @@ import Foundation
 // einmal zu.
 
 extension AgentPromptQueueDelivery {
+    static let antigravityWithheldMessage =
+        "Enter zurückgehalten (agy wartete auf eine Entscheidung); der Text steht im Feld — im Tab prüfen und abschicken"
+
     /// Liest das Ende des Transcripts abseits des Main Threads und verbucht
     /// den Auftrag als zugestellt, wenn die letzte Nachricht des Users genau
     /// ihn enthält; sonst die normale Zustellung. Nur für Claude-Chats mit
     /// bekannter Sitzung; sonst gleich weiter wie bisher.
     func checkAlreadySent(_ prompt: QueuedPrompt, sessionID: UUID) {
         let workspace = AgentWorkspaceUIModel.shared.workspace
+        // agy: Ohne lesbaren Verlauf ist nicht zu klären, ob der Nutzer den
+        // Text im Feld schon abgeschickt hat — nie ein zweites Mal zustellen.
+        if workspace.sessions.first(where: { $0.id == sessionID })?.provider == .antigravity {
+            store.markFailed(id: prompt.id, error: Self.antigravityWithheldMessage, retry: false)
+            return
+        }
         guard let session = workspace.sessions.first(where: { $0.id == sessionID }),
               session.provider == .claude,
               let externalID = session.externalSessionID, !externalID.isEmpty,

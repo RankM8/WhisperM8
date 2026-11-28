@@ -1,0 +1,42 @@
+import Foundation
+import os
+
+/// agy-Teile des Terminal-Controllers (WM8-142): Was in einen
+/// Antigravity-Tab gehen darf und wie er endet.
+extension AgentTerminalController {
+    enum StopStep: Equatable {
+        case bytes([UInt8])
+        case wait(useconds_t)
+    }
+
+    /// Pur: Tasten beim Beenden eines laufenden Tabs. agy bekommt erst Esc
+    /// (bricht einen Turn ab), sonst beendete das zweite Ctrl+C es nicht.
+    nonisolated static func stopSequence(profile: TerminalKeyboardProfile) -> [StopStep] {
+        let interrupt: [StopStep] = [.bytes([0x03]), .wait(80_000), .bytes([0x03]), .wait(180_000)]
+        guard profile == .antigravityChat else { return interrupt }
+        return [.bytes([0x1B]), .wait(150_000)] + interrupt
+    }
+
+    /// Pur: Darf diese Controller-Taste in einen agy-Tab? Tasten, die etwas
+    /// bestätigen, wählen oder den Modus wechseln, nur bei sicher „ruht“.
+    nonisolated static func antigravityKeyAllowed(
+        _ key: TerminalControlKey, profile: TerminalKeyboardProfile, acceptsInput: () -> Bool
+    ) -> Bool {
+        guard profile == .antigravityChat,
+              [.enter, .sendNow, .backTab, .newline, .space].contains(key) else { return true }
+        return acceptsInput()
+    }
+
+    /// Bericht eines Subagent-Jobs in einen agy-Tab: Einzeln getippte Zeichen
+    /// (`1`, `y`, ein `\r` im Text) träfen eine offene Freigabe. Deshalb nur bei
+    /// sicher „ruht“ und als ein Einfüge-Block, ohne Enter.
+    /// - Returns: `true`, wenn der Text eingefügt wurde.
+    func sendUserTextToAntigravity(_ text: String) -> Bool {
+        guard AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(sessionID) else {
+            Logger.agentStore.notice("agy_user_text_withheld session=\(self.sessionID.uuidString, privacy: .public)")
+            return false
+        }
+        terminal.send(txt: TerminalPasteSanitizer.bracketedPastePayload(text))
+        return true
+    }
+}

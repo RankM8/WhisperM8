@@ -134,11 +134,14 @@ extension AgentTerminalController {
         // (`scheduleDelayedEnter`).
         // Antigravity: unmittelbar vor dem Enter noch einmal agys Statuszeile —
         // ist inzwischen eine Freigabe offen oder der Zustand unklar, kein Enter.
-        let antigravityAllows = command.keyboardProfile != .antigravityChat
-            || AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(sessionID)
-        guard !(antigravityAllows && DelayedEnterGuard.allowsEnter(
-            statusAtPaste: statusAtPaste, questionAtPaste: questionAtPaste, statusNow: statusNow, screen: screen,
-            textLooksLikeOption: DelayedEnterGuard.looksLikeOption(text))) else {
+        guard !DelayedEnterGuard.allowsEnterIncludingAntigravity(
+            profile: command.keyboardProfile,
+            antigravityAcceptsInput: { AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(self.sessionID) },
+            generalAllows: {
+                DelayedEnterGuard.allowsEnter(
+                    statusAtPaste: statusAtPaste, questionAtPaste: questionAtPaste, statusNow: statusNow,
+                    screen: screen, textLooksLikeOption: DelayedEnterGuard.looksLikeOption(text))
+            }) else {
             return true
         }
         Self.lastWithheldEnterAt[sessionID] = Date()
