@@ -7,7 +7,7 @@ struct ProviderIcon: View {
     var tint: Color = AgentTheme.textSecondary
 
     var body: some View {
-        if let nsImage = NSImage(named: provider.assetName) {
+        if let assetName = provider.assetName, let nsImage = NSImage(named: assetName) {
             let templateImage = Self.templateCopy(nsImage)
             Image(nsImage: templateImage)
                 .resizable()

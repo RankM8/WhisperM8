@@ -32,16 +32,17 @@ enum AgentProvider: String, CaseIterable, Identifiable, Codable, Equatable {
     }
 
     /// Bundle-Asset-Name für das offizielle Provider-Logo.
-    /// Liegt in `WhisperM8/Resources/<assetName>.png` (+ @2x). Fehlt die
-    /// Datei (Antigravity), zeigt `ProviderIcon` das `systemImage`.
-    var assetName: String {
+    /// Liegt in `WhisperM8/Resources/<assetName>.png` (+ @2x). `nil` =
+    /// kein Logo im Bundle (Antigravity): `ProviderIcon` zeigt dann gleich
+    /// das `systemImage`, ohne bei jedem Rendern vergeblich zu suchen.
+    var assetName: String? {
         switch self {
         case .codex:
             return "ProviderCodex"
         case .claude:
             return "ProviderClaude"
         case .antigravity:
-            return "ProviderAntigravity"
+            return nil
         }
     }
 
@@ -690,18 +691,19 @@ struct AgentWorkspace: Codable, Equatable {
         schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 0
         projects = try container.decode([AgentProject].self, forKey: .projects)
 
-        // Erst nur den Provider jedes Eintrags lesen, dann jeden Eintrag
+        // Je Eintrag erst nur den Provider lesen, dann denselben Eintrag
         // passend: bekannte als Chat (mit den Datums-Regeln des Decoders),
         // unbekannte als rohes JSON. Andere Fehler bleiben Fehler.
-        let probes = try container.decode([ProviderProbe].self, forKey: .sessions)
         var entries = try container.nestedUnkeyedContainer(forKey: .sessions)
         var known: [AgentChatSession] = []
         var unknown: [RawJSONValue] = []
-        for probe in probes {
+        while !entries.isAtEnd {
+            let entry = try entries.superDecoder()
+            let probe = try ProviderProbe(from: entry)
             if let raw = probe.provider, AgentProvider(rawValue: raw) == nil {
-                unknown.append(try entries.decode(RawJSONValue.self))
+                unknown.append(try RawJSONValue(from: entry))
             } else {
-                known.append(try entries.decode(AgentChatSession.self))
+                known.append(try AgentChatSession(from: entry))
             }
         }
         sessions = known

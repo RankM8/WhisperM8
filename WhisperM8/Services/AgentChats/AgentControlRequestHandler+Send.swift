@@ -60,6 +60,11 @@ extension AgentControlRequestHandler {
                       session.status != .archived else {
                     return .failure(.notFound, "Session nicht gefunden oder archiviert")
                 }
+                // Antigravity-Chats haben noch keinen Status, an dem eine offene
+                // Freigabe zu erkennen wäre; ein Enter bestätigte sie (WM8-75).
+                if session.provider == .antigravity {
+                    return .failure(.unsupported, Self.antigravityDeliveryUnsupported)
+                }
                 // Selbst-Send-Schutz — nie, auch nicht mit force.
                 if let actorID, actorID == targetID {
                     return .failure(.selfSend, "An sich selbst senden ist nicht erlaubt (Endlosschleife)")

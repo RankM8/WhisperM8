@@ -15,6 +15,11 @@ extension AgentControlRequestHandler {
     /// Folgeaufträge vormerken und stornieren. Das LESEN der Warteschlange
     /// läuft bewusst nicht über den Socket — die CLI liest die Queue-Datei
     /// direkt, damit `chats queue` auch bei geschlossener App funktioniert.
+    /// Bis die Statuszeilen-Brücke offene Freigaben in agy meldet, nehmen
+    /// Antigravity-Chats keine Aufträge über die CLI an.
+    static let antigravityDeliveryUnsupported =
+        "Antigravity-Chats nehmen über die CLI noch keine Aufträge an (kein Status, offene Freigaben wären nicht erkennbar)"
+
     func queueMutation(_ request: ChatsControlRequest) async -> ChatsControlResponse {
         guard let targetString = request.params["targetSessionID"]?.stringValue,
               let targetID = UUID(uuidString: targetString) else {
@@ -58,13 +63,19 @@ extension AgentControlRequestHandler {
             return .failure(requestID: request.requestID, code: .selfSend,
                             message: "An sich selbst kann kein Folgeauftrag vorgemerkt werden")
         }
-        let valid: Bool = await MainActor.run {
+        let target: AgentChatSession? = await MainActor.run {
             AgentWorkspaceUIModel.shared.workspace.sessions
-                .contains { $0.id == targetID && $0.status != .archived }
+                .first { $0.id == targetID && $0.status != .archived }
         }
-        guard valid else {
+        guard let target else {
             return .failure(requestID: request.requestID, code: .notFound,
                             message: "Session nicht gefunden oder archiviert")
+        }
+        // Wie bei `send`: Ohne Status käme der Auftrag womöglich in eine
+        // offene Freigabe von agy.
+        if target.provider == .antigravity {
+            return .failure(requestID: request.requestID, code: .unsupported,
+                            message: Self.antigravityDeliveryUnsupported)
         }
 
         // Hat der Client schon aufgegeben (MainActor hing), nicht mehr

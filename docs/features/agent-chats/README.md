@@ -74,12 +74,16 @@ Mit dem Schalter `antigravityChatsEnabled` (Einstellungen → Labs →
 Der Chat ist ein eigener Provider (`AgentProvider.antigravity`) und startet
 Googles `agy` im Projektordner, mit einem Startauftrag als
 `--prompt-interactive` und den Zusatz-Argumenten aus den Einstellungen;
-WhisperM8 setzt weder Modus noch Modell und nutzt nie `-p`. Bisher hat er wie
-ein Terminal einen festen Status-Punkt, keine Bindung an eine agy-Sitzung
-(`AgentChatSession.hasStaticStatus`), keinen Verlauf und wird beim Neustart
-nicht übergeben; ein erneuter Start beginnt eine neue Konversation. Die CLI
-lehnt `--provider antigravity` noch ab. Was folgt (Status über agys
-Statuszeile, Fortsetzen, Supervisor, Skills), steht im
+WhisperM8 setzt weder Modus noch Modell und nutzt nie `-p` (auch nicht aus den
+Zusatz-Argumenten). Bisher hat er wie ein Terminal einen festen Status-Punkt,
+keine Bindung an eine agy-Sitzung (`AgentChatSession.hasStaticStatus`) und
+keinen Verlauf. Beim Neustart ohne Chatverlust wird er wie ein Terminal
+übergeben (Art `antigravity`), agy läuft also weiter; sonst beginnt ein
+erneuter Start eine neue Konversation. Weil noch kein Status eine offene
+Freigabe in agy meldet, lehnt die App `chats new --provider antigravity`,
+`chats send` und `chats enqueue` an Antigravity-Chats ab und stellt keine
+Warteschlange zu; ein Diktat landet dort ohne Enter im Eingabefeld. Was folgt
+(Status über agys Statuszeile, Fortsetzen, Supervisor, Skills), steht im
 [Plan](../../plans/antigravity-chat.md).
 
 Ein Workspace mit Chats eines unbekannten Providers (aus einer neueren

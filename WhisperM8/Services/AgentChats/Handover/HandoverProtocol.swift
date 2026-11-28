@@ -193,7 +193,8 @@ enum HandoverSecret {
 struct HandoverManifest: Codable, Equatable {
     /// Sitzungs-ID in WhisperM8.
     var chatID: String
-    /// `claude`, `codex`, `terminal` oder `attach`.
+    /// `claude`, `codex`, `terminal`, `attach` oder `antigravity` (nur
+    /// protokolliert; die Übernahme richtet sich nach dem Chat).
     var kind: String
     var pid: Int32
     /// Startzeit des Prozesses (Sekunden seit 1970), gegen wiederverwendete PIDs.

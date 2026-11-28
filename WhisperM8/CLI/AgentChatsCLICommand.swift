@@ -608,9 +608,14 @@ enum ChatsListCommand {
 enum ChatsRecapOutput {
     static func note(provider: AgentProvider, isEmpty: Bool) -> String? {
         guard isEmpty else { return nil }
-        return provider == .claude
-            ? "Noch kein Rückblick — Claude schreibt ihn nur, während du woanders bist (abschaltbar in /config)."
-            : "Codex-Chats schreiben keinen Rückblick."
+        switch provider {
+        case .claude:
+            return "Noch kein Rückblick — Claude schreibt ihn nur, während du woanders bist (abschaltbar in /config)."
+        case .codex:
+            return "Codex-Chats schreiben keinen Rückblick."
+        case .antigravity:
+            return "Antigravity-Chats schreiben keinen Rückblick."
+        }
     }
 
     static func json(entry: ChatsSessionEntry, recaps: [ClaudeRecap], now: Date) -> [String: Any] {

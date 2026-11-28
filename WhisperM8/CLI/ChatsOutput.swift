@@ -301,8 +301,15 @@ enum ChatsOutput {
     }
 
     static func modelDisplay(session: AgentChatSession, transcriptModel: String?) -> ModelDisplay {
-        guard session.provider == .claude else {
+        switch session.provider {
+        case .codex:
             return ModelDisplay(model: session.model, source: .session)
+        // Das Modell wählt agy selbst; der Stempel der Session ist nur der
+        // Codex-Vorgabewert aus dem Anlegen.
+        case .antigravity:
+            return ModelDisplay(model: "von agy gewählt", source: .unknown)
+        case .claude:
+            break
         }
         func trimmed(_ value: String?) -> String? {
             guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines),

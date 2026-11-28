@@ -126,6 +126,9 @@ enum HandoverChatKind: String, Equatable {
     case codex
     case terminal
     case attach
+    /// Googles agy. Der Aufbewahrer hält den PTY wie bei einem Terminal; die
+    /// neue App übernimmt den Chat mit festem Status (`hasStaticStatus`).
+    case antigravity
 
     /// Art aus Sitzung und Startkommando. `nil` für Arten, die nie übergeben
     /// werden (Agents-Ansicht, Subagent-Jobs ohne PTY).
@@ -138,10 +141,9 @@ enum HandoverChatKind: String, Equatable {
             switch provider {
             case .claude: return .claude
             case .codex: return .codex
-            // Noch nicht übergeben: ohne gebundene Sitzung ließe sich der Chat
-            // nach der Übernahme nicht zuordnen. Er endet beim Neustart und
-            // startet danach neu (Statuszeilen-Brücke bringt eine eigene Art).
-            case .antigravity: return nil
+            // Wie ein Terminal übergeben: agy läuft im Aufbewahrer weiter,
+            // eine Sitzungs-ID braucht die Übernahme dafür nicht.
+            case .antigravity: return .antigravity
             }
         }
     }

@@ -296,6 +296,12 @@ Freigegeben: Pakete 1 bis 4. Paket 5 ist offen, Paket 6 braucht ein eigenes Go.
 - Alle ternären Provider-Stellen aus Befund 7 auf `switch` umstellen.
 - Status zunächst wie beim Terminal-Typ: grau, kein Fortsetzen.
 
+**Stand 28.11.2026:** gebaut auf dem Branch. Abweichend vom Entwurf: Beim Neustart ohne
+Chatverlust wird der Chat schon wie ein Terminal übergeben (Art `antigravity`), und bis Paket 2
+lehnt die App `send`/`enqueue` an Antigravity-Chats ab; ein Diktat geht dort ohne Enter ins Feld.
+Die Zeile in der Opt-in-Liste der `CLAUDE.md` fehlt, weil die Datei an ihrer Zeichengrenze ist;
+der Schalter steht in der Feature-Doku und im Handbuch.
+
 **Fertig, wenn:** Ein Antigravity-Chat startet aus dem Menü, steht in Seitenleiste und Tab-Leiste,
 `agy` läuft im Tab mit richtiger Tastatur. Bei ausgeschaltetem Schalter ist nichts davon sichtbar.
 Ein Workspace mit Antigravity-Chat lässt sich von einem Build ohne den neuen Fall öffnen (Test).

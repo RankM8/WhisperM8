@@ -103,10 +103,17 @@ final class AntigravityChatTypeTests: XCTestCase {
         XCTAssertFalse(AgentChatSession(provider: .claude, projectID: project.id, title: "K").hasStaticStatus)
     }
 
-    func testNotHandedOverYetAndRestartsFresh() {
+    func testHandedOverLikeTerminalAndFallbackRestartsFresh() {
         let command = AgentLaunchCommand(executablePath: "/x/agy", arguments: [], workingDirectory: "/tmp",
                                          keyboardProfile: .antigravityChat)
-        XCTAssertNil(HandoverChatKind.of(kind: .chat, provider: .antigravity, command: command))
+        let kind = HandoverChatKind.of(kind: .chat, provider: .antigravity, command: command)
+        XCTAssertEqual(kind, .antigravity)
+        // Wird übergeben, nicht als „Art nicht übergeben“ ausgeschlossen.
+        let id = UUID()
+        XCTAssertEqual(
+            HandoverPlanning.quitPlan(featureEnabled: true, trigger: .restartRequest, keeper: .none,
+                                      candidates: [HandoverQuitCandidate(sessionID: id, kind: kind, hasLiveProcess: true)]),
+            .restart(handOver: [id], excluded: [:]))
         XCTAssertEqual(HandoverLaunchCommandSnapshot.profile(named: HandoverLaunchCommandSnapshot.name(of: .antigravityChat)),
                        .antigravityChat)
 
@@ -126,7 +133,24 @@ final class AntigravityChatTypeTests: XCTestCase {
             })
         XCTAssertEqual(launches, 0)
         guard case .rejected(let code, _, _) = start else { return XCTFail("erwartet: abgelehnt") }
-        XCTAssertEqual(code, .invalid)
+        XCTAssertEqual(code, .unsupported)
+    }
+
+    func testHeadlessFlagsNeverReachAgy() throws {
+        XCTAssertEqual(AgentCommandBuilder.withoutHeadlessFlags(["-p", "--mode", "plan", "--print", "--prompt=x",
+                                                                 "--prompt-interactive", "y"]),
+                       ["--mode", "plan", "--prompt-interactive", "y"])
+        let session = AgentChatSession(provider: .antigravity, projectID: project.id, title: "A")
+        let arguments = try builder(extra: ["--print", "--sandbox"]).command(for: session, project: project).arguments
+        XCTAssertEqual(arguments, ["--sandbox"])
+    }
+
+    func testCLIShowsNeitherCodexModelNorCodexRecapNote() {
+        let session = AgentChatSession(provider: .antigravity, projectID: project.id, title: "A")
+        XCTAssertNotEqual(ChatsOutput.modelDisplay(session: session, transcriptModel: nil).model, session.model)
+        XCTAssertEqual(ChatsRecapOutput.note(provider: .antigravity, isEmpty: true),
+                       "Antigravity-Chats schreiben keinen Rückblick.")
+        XCTAssertNil(AgentProvider.antigravity.assetName)
     }
 
     func testRuntimeTextAndColor() {

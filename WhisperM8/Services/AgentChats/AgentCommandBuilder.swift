@@ -630,11 +630,25 @@ struct AgentCommandBuilder {
     /// Einstellungen. Noch ohne Fortsetzen: Ein erneuter Start beginnt eine
     /// neue Konversation (die Bindung der Sitzung folgt mit der
     /// Statuszeilen-Brücke). Nie `-p`/`--print`.
+    /// Entfernt `-p`/`--print`/`--prompt` (Kopfloser Lauf) aus den
+    /// Zusatz-Argumenten: Im Tab läuft agy immer mit seiner Oberfläche.
+    static func withoutHeadlessFlags(_ arguments: [String]) -> [String] {
+        let headless: Set<String> = ["-p", "--print", "--prompt"]
+        let kept = arguments.filter { argument in
+            let name = argument.split(separator: "=", maxSplits: 1).first.map(String.init) ?? argument
+            return !headless.contains(name)
+        }
+        if kept.count != arguments.count {
+            Logger.agentStore.notice("antigravity_headless_flag_dropped count=\(arguments.count - kept.count)")
+        }
+        return kept
+    }
+
     private func antigravityCommand(for session: AgentChatSession, project: AgentProject) throws -> AgentLaunchCommand {
         guard let executable = commandResolver(AgentProvider.antigravity.cliCommandName) else {
             throw AgentCommandError.commandNotFound("Antigravity")
         }
-        var arguments = extraArgumentsResolver(.antigravity)
+        var arguments = Self.withoutHeadlessFlags(extraArgumentsResolver(.antigravity))
         if !session.hasLaunchedInitialPrompt,
            let initialPrompt = session.initialPrompt, !initialPrompt.isEmpty {
             arguments.append(contentsOf: ["--prompt-interactive", initialPrompt])

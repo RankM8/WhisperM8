@@ -79,6 +79,13 @@ final class AgentPromptQueueDelivery {
             store.markFailed(id: reserved.id, error: "Session nicht gefunden oder archiviert", retry: false)
             return
         }
+        // Keine Zustellung in agy, solange kein Status eine offene Freigabe
+        // meldet (sonst bestätigte das Enter sie, WM8-75).
+        if session.provider == .antigravity {
+            store.markFailed(id: reserved.id, error: AgentControlRequestHandler.antigravityDeliveryUnsupported,
+                             retry: false)
+            return
+        }
         guard let controller = AgentTerminalRegistry.shared.controller(for: sessionID),
               controller.isRunning else {
             // Kein Prozess mehr: zurück in die Warteschlange. Der Auftrag
