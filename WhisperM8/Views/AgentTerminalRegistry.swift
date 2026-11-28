@@ -135,9 +135,19 @@ final class AgentTerminalRegistry: ObservableObject {
     }
 
     func terminate(sessionID: UUID) {
-        controllers[sessionID]?.terminate()
+        let controller = controllers[sessionID]
+        controller?.terminate()
         controllers[sessionID] = nil
+        if let controller { noteAntigravityStopped(controller) }
         notifyRunningSetChanged()
+    }
+
+    /// SwiftTerm meldet ein Ende, das die App selbst auslöst, nicht zurück
+    /// (`processTerminated` bleibt aus): Statuszeilen-Brücke eines agy-Chats
+    /// hier abbauen, damit Statusdatei, Beobachtung und Takt nicht liegen bleiben.
+    private func noteAntigravityStopped(_ controller: AgentTerminalController) {
+        guard controller.command.keyboardProfile == .antigravityChat else { return }
+        AgentSessionStatusCoordinator.shared.antigravityStoppedByApp(sessionID: controller.sessionID)
     }
 
     /// Mehrere Chats gemeinsam graceful anhalten (Kontowechsel „Alle Chats
@@ -157,6 +167,7 @@ final class AgentTerminalRegistry: ObservableObject {
         for (id, controller) in targets {
             controller.terminateAfterInterrupt()
             controllers[id] = nil
+            noteAntigravityStopped(controller)
         }
         notifyRunningSetChanged()
     }
@@ -189,15 +200,40 @@ final class AgentTerminalRegistry: ObservableObject {
     func captureAllSnapshotsForAppQuit() {
         let running = runningControllers
         guard !running.isEmpty else { return }
-        // Angedockte Hintergrund-Tabs (`claude attach`) bekommen kein Ctrl+C:
-        // ihr Agent soll den Neustart ueberleben, und den Verlauf schreibt
-        // der Worker selbst. Nur ihr Snapshot wird gesichert.
-        if running.contains(where: \.command.sendsInterruptOnStop) {
-            for controller in running { controller.sendInterruptForAppQuit() }
-            sleep(80_000)
-            for controller in running { controller.sendInterruptForAppQuit() }
-            sleep(180_000)
+        let antigravityIDs = running.filter { $0.command.keyboardProfile == .antigravityChat }.map(\.sessionID)
+        Self.appQuitSequence(
+            sendsInterrupt: running.contains(where: \.command.sendsInterruptOnStop),
+            interruptAll: { for controller in running { controller.sendInterruptForAppQuit() } },
+            wait: { sleep($0) },
+            captureAll: { for controller in running { controller.captureSnapshotForAppQuit() } },
+            removeAntigravityFiles: {
+                for id in antigravityIDs {
+                    AntigravityStatusBridge.removeFiles(localSessionID: id, paths: AntigravityStatusPaths())
+                }
+            })
+    }
+
+    /// Reihenfolge beim App-Ende ohne Übergabe (pur, im Test geprüft).
+    /// Angedockte Hintergrund-Tabs (`claude attach`) bekommen kein Ctrl+C:
+    /// ihr Agent soll den Neustart überleben. Die Dateien der agy-Chats gehen
+    /// erst NACH der Wartezeit weg: Das Ctrl+C bricht einen laufenden Turn ab,
+    /// agy meldet „ruht“, und der Statuszeilen-Befehl schriebe eine vorher
+    /// gelöschte Datei (mit Kontingent und Tarif) neu. Übergebene Chats laufen
+    /// nicht mehr (`completeHandover`) und behalten ihre Dateien.
+    nonisolated static func appQuitSequence(
+        sendsInterrupt: Bool,
+        interruptAll: () -> Void,
+        wait: (UInt32) -> Void,
+        captureAll: () -> Void,
+        removeAntigravityFiles: () -> Void
+    ) {
+        if sendsInterrupt {
+            interruptAll()
+            wait(80_000)
+            interruptAll()
+            wait(180_000)
         }
-        for controller in running { controller.captureSnapshotForAppQuit() }
+        captureAll()
+        removeAntigravityFiles()
     }
 }

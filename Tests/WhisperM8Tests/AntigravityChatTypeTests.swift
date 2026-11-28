@@ -98,10 +98,10 @@ final class AntigravityChatTypeTests: XCTestCase {
 
     // MARK: Status, Bindung, Neustart
 
-    func testHasStaticStatusLikeTerminal() {
-        XCTAssertTrue(AgentChatSession(provider: .antigravity, projectID: project.id, title: "A").hasStaticStatus)
-        XCTAssertFalse(AgentChatSession(provider: .codex, projectID: project.id, title: "C").hasStaticStatus)
-        XCTAssertFalse(AgentChatSession(provider: .claude, projectID: project.id, title: "K").hasStaticStatus)
+    func testSkipsIndexBindingLikeTerminal() {
+        XCTAssertTrue(AgentChatSession(provider: .antigravity, projectID: project.id, title: "A").skipsIndexBinding)
+        XCTAssertFalse(AgentChatSession(provider: .codex, projectID: project.id, title: "C").skipsIndexBinding)
+        XCTAssertFalse(AgentChatSession(provider: .claude, projectID: project.id, title: "K").skipsIndexBinding)
     }
 
     func testHandedOverLikeTerminalAndFallbackRestartsFresh() {
@@ -140,7 +140,7 @@ final class AntigravityChatTypeTests: XCTestCase {
     func testHeadlessFlagsNeverReachAgy() throws {
         XCTAssertEqual(AgentCommandBuilder.withoutHeadlessFlags(["-p", "--mode", "plan", "--print", "--prompt=x",
                                                                  "--prompt-interactive", "y"]),
-                       ["--mode", "plan", "--prompt-interactive", "y"])
+                       ["--mode", "plan"])
         let session = AgentChatSession(provider: .antigravity, projectID: project.id, title: "A")
         let arguments = try builder(extra: ["--print", "--sandbox"]).command(for: session, project: project).arguments
         XCTAssertEqual(arguments, ["--sandbox"])

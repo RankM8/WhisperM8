@@ -129,6 +129,16 @@ final class ProcessTerminationLedger: @unchecked Sendable {
         return noted.localID
     }
 
+    /// Läuft gerade ein Prozess dieses Chats aus, den die App beendet hat?
+    /// (Neustart des Tabs: der alte Prozess hält noch seine Sperren.)
+    func isEnding(localID: UUID) -> Bool {
+        lock.lock()
+        let pids = entries.filter { $0.value.localID == localID && now().timeIntervalSince($0.value.at) < window }
+            .map(\.key)
+        lock.unlock()
+        return pids.contains { kill($0, 0) == 0 }
+    }
+
     /// Der Chat, dessen Prozess die App gerade beendet (nur mit vermerktem Chat).
     func owner(ofTerminating pid: Int32, startTime: UInt64? = nil) -> UUID? {
         lock.lock()

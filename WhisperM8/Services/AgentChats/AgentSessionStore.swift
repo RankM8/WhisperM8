@@ -735,7 +735,7 @@ struct AgentSessionStore {
             // Terminals binden NIE eine externe Session — ihr Provider ist
             // nur Schema-Platzhalter; das Matching unten (Provider + cwd +
             // ±5s) würde sonst eine fremde Claude-/Codex-Session kapern.
-            guard !workspace.sessions[index].hasStaticStatus else {
+            guard !workspace.sessions[index].skipsIndexBinding else {
                 return nil
             }
 

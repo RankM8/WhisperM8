@@ -776,7 +776,8 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
         let status = AgentSessionStatusCoordinator.shared.statusStore.status(for: sessionID)
         guard controllerAllows(key, status: status, now: now) else { return false }
         let isClaude = command.keyboardProfile == .claudeCodeChat
-        if key == .escape, isClaude, composerDraft.countsAsInterrupt(status: status, now: now) {
+        let reportsInterrupt = isClaude || command.keyboardProfile == .antigravityChat
+        if key == .escape, reportsInterrupt, composerDraft.countsAsInterrupt(status: status, now: now) {
             AgentSessionStatusCoordinator.shared.suspectTurnAborted(sessionID)
         }
         composerDraft.recordTerminalKey(

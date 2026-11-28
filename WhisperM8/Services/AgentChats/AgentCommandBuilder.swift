@@ -53,6 +53,10 @@ enum AgentCommandError: LocalizedError, Equatable {
     case sessionStartingElsewhere(title: String, otherChat: String)
     /// Die Codex-Sitzung läuft schon (`CodexSessionRunningGuard`).
     case codexSessionRunning(title: String, conflict: CodexRunningConflict)
+    /// Die agy-Konversation läuft schon (`AntigravitySessionLock`).
+    case antigravitySessionRunning(title: String)
+    /// Der vorige agy-Prozess dieses Chats läuft noch aus.
+    case antigravityPreviousRunEnding(title: String)
 
     var errorDescription: String? {
         switch self {
@@ -78,6 +82,10 @@ enum AgentCommandError: LocalizedError, Equatable {
         case .codexSessionRunning(let title, .outsideApp(let process, false)):
             let pid = process.pid
             return String(localized: "Cannot resume \(title): this conversation is already running in a Codex process without a terminal (PID \(String(pid))), for example a subagent job. If that job is no longer needed, use “End Process”. A second Codex process would run the same conversation twice.")
+        case .antigravityPreviousRunEnding(let title):
+            return String(localized: "Cannot resume \(title): the previous run of this chat is still ending. Wait a few seconds and try again.")
+        case .antigravitySessionRunning(let title):
+            return String(localized: "Cannot resume \(title): this Antigravity conversation is already running, in another chat or a terminal window. Close it there first; a second agy process would run the same conversation twice.")
         case .sessionStartingElsewhere(let title, let otherChat):
             return String(localized: "Cannot resume \(title): the chat “\(otherChat)” is starting this conversation right now. A second start would run the same conversation twice. Close one of the two chats, or try again in a few seconds.")
         }
@@ -102,6 +110,21 @@ struct AgentCommandBuilder {
         case .antigravity: raw = AppPreferences.shared.antigravityExtraArguments
         }
         return Self.parseArguments(raw)
+    }
+
+    /// Hält ein agy-Prozess die Konversation schon? Im Test überschreibbar.
+    var antigravityConversationRunning: (String) -> Bool = { conversationID in
+        AntigravitySessionLock.isHeld(conversationID: conversationID)
+    }
+
+    /// Gibt es agys Sitzungsdatei noch? Im Test überschreibbar.
+    var antigravityConversationExists: (String) -> Bool = { conversationID in
+        AntigravitySessionLock.conversationExists(conversationID: conversationID)
+    }
+
+    /// Läuft der vorige Prozess dieses Chats noch aus (Neustart des Tabs)?
+    var antigravityPreviousRunEnding: (UUID) -> Bool = { localID in
+        ProcessTerminationLedger.shared.isEnding(localID: localID)
     }
 
     var codexServiceTierResolver: () -> CodexServiceTier = {
@@ -627,11 +650,13 @@ struct AgentCommandBuilder {
     /// `--prompt-interactive` mit (die Sitzung bleibt danach interaktiv).
     /// Kein `--mode`, kein `--model`: Das entscheidet agy nach den eigenen
     /// Einstellungen des Nutzers, Zusatz-Argumente kommen aus den
-    /// Einstellungen. Noch ohne Fortsetzen: Ein erneuter Start beginnt eine
-    /// neue Konversation (die Bindung der Sitzung folgt mit der
-    /// Statuszeilen-Brücke). Nie `-p`/`--print`.
-    /// Entfernt den kopflosen Lauf (`-p`/`--print`/`--prompt` samt Wert) aus
-    /// den Zusatz-Argumenten: Im Tab läuft agy immer mit seiner Oberfläche.
+    /// Einstellungen. Mit gebundener Konversation (agys Statuszeile meldet sie)
+    /// setzt ein erneuter Start sie mit `--conversation` fort, sonst beginnt er
+    /// eine neue. Nie `-p`/`--print`, nie `--continue` (das wählte nur die
+    /// letzte Konversation des Ordners).
+    /// Entfernt aus den Zusatz-Argumenten den kopflosen Lauf (`-p`/`--print`/
+    /// `--prompt` samt Wert) und alles, was die App selbst setzt (Startauftrag,
+    /// Konversation, `--settings`): Der Startauftrag der App gewinnt immer.
     static func withoutHeadlessFlags(_ arguments: [String]) -> [String] {
         let result = AntigravityLaunchArguments.filter(arguments)
         if !result.removed.isEmpty {
@@ -645,9 +670,28 @@ struct AgentCommandBuilder {
             throw AgentCommandError.commandNotFound("Antigravity")
         }
         // Eigene Argumente vor die Zusatz-Argumente: Steht dort ein `--`, läse
-        // agy alles danach als freie Argumente.
-        var arguments: [String] = []
-        if !session.hasLaunchedInitialPrompt,
+        // agy alles danach als freie Argumente. `extraLaunchArguments` trägt
+        // `--settings <datei>` der Statuszeilen-Brücke.
+        var arguments: [String] = extraLaunchArguments
+        if session.hasLaunchedInitialPrompt,
+           let conversationID = AntigravityConversationID.validated(session.externalSessionID) {
+            if !antigravityConversationExists(conversationID) {
+                // agy hat die Konversation gelöscht: frisch starten statt nie
+                // wieder; die neue Konversation bindet die Statuszeile.
+                Logger.agentStore.notice(
+                    "agy_resume_conversation_missing conversation=\(conversationID, privacy: .public)")
+            } else if antigravityConversationRunning(conversationID) {
+                // Nie zwei agy-Prozesse auf einer Konversation.
+                Logger.agentStore.error(
+                    "agy_resume_blocked conversation=\(conversationID, privacy: .public)")
+                if antigravityPreviousRunEnding(session.id) {
+                    throw AgentCommandError.antigravityPreviousRunEnding(title: session.title)
+                }
+                throw AgentCommandError.antigravitySessionRunning(title: session.title)
+            } else {
+                arguments.append(contentsOf: ["--conversation", conversationID])
+            }
+        } else if !session.hasLaunchedInitialPrompt,
            let initialPrompt = session.initialPrompt, !initialPrompt.isEmpty {
             arguments.append(contentsOf: ["--prompt-interactive", initialPrompt])
         }

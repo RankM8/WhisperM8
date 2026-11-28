@@ -194,7 +194,9 @@ final class AgentSessionStatusCoordinator {
     /// Beobachteter Abbruch (ESC im Terminal, `chats interrupt`): Registry
     /// meldet Abbruch und Turn-Ende gleich (`idle`) — ein `idle` kurz nach
     /// dem Abbruch ist kein „fertig“ (keine Meldung, keine Queue-Zustellung).
-    private var interruptMarks: [UUID: Date] = [:]
+    var interruptMarks: [UUID: Date] = [:]
+    /// Statuszeilen-Brücke der Antigravity-Chats; im Test austauschbar.
+    var antigravityBridge: AntigravityStatusBridge = .shared
     nonisolated static let interruptWindowSeconds: TimeInterval = 10
     /// Prozessende je Session — späte Registry-Events danach ignorieren.
     private var terminatedAt: [UUID: Date] = [:]
@@ -306,6 +308,10 @@ final class AgentSessionStatusCoordinator {
             }
             self?.handleHookEvent(localID: localID, event: event)
         }
+        antigravityBridge.onUpdate = { [weak self] sessionID, line in
+            self?.handleAntigravityStatus(sessionID: sessionID, line: line)
+        }
+        scheduleAntigravityStartupCleanup()
         watcher.onDecision = { [weak self] sessionID, decision in
             self?.handleTranscriptDecision(sessionID: sessionID, decision: decision)
         }
@@ -449,8 +455,13 @@ final class AgentSessionStatusCoordinator {
 
         // Terminals haben weder Transcript noch Hooks: kein Watch, kein
         // Grace-Timer — die Shell ist sofort "ready" (statischer Idle-Punkt).
-        if hasStaticStatus(sessionID) {
+        if isTerminalSession(sessionID) {
             apply(.launchGraceExpired, to: sessionID)
+            return
+        }
+        // Antigravity: Status aus agys Statuszeile, kein Transcript-Watch.
+        if isAntigravitySession(sessionID) {
+            antigravityTrackingStarted(sessionID: sessionID, graceSeconds: nil)
             return
         }
 
@@ -480,12 +491,20 @@ final class AgentSessionStatusCoordinator {
         apply(.processLaunched, to: sessionID)
         // Terminals haben weder Registry noch Hooks noch Verlauf: die Shell
         // ist sofort bereit, wie beim normalen Start.
-        if hasStaticStatus(sessionID) {
+        if isTerminalSession(sessionID) {
             apply(.launchGraceExpired, to: sessionID)
             return
         }
-        attachWatch(sessionID: sessionID)
         let restedAtHandover = handedOverStatus == .idle
+        // Antigravity: agy lief im Aufbewahrer weiter und schrieb seine
+        // Statusdatei; sie wird sofort gelesen.
+        if isAntigravitySession(sessionID) {
+            antigravityTrackingStarted(
+                sessionID: sessionID,
+                graceSeconds: restedAtHandover ? launchGraceSeconds : adoptedUnconfirmedGraceSeconds)
+            return
+        }
+        attachWatch(sessionID: sessionID)
         scheduleLaunchGrace(sessionID: sessionID,
                             seconds: restedAtHandover ? launchGraceSeconds : adoptedUnconfirmedGraceSeconds)
         Logger.agentStore.info(
@@ -521,10 +540,11 @@ final class AgentSessionStatusCoordinator {
         apply(.processTerminated(exitCode: exitCode), to: sessionID)
         watcher.markTerminated(sessionID: sessionID)
         hookBridge.stopTracking(localSessionID: sessionID)
+        antigravityTrackingStopped(sessionID: sessionID)
         // T2: Chat wurde beendet (Ctrl-C/exit/Prozess-Ende) → debounced
         // Zusammenfassung anstossen (Digest-Guard verhindert Doppel-Laeufe).
         // Terminals haben kein Transcript — nichts zusammenzufassen.
-        if !hasStaticStatus(sessionID) {
+        if !isTerminalSession(sessionID), !isAntigravitySession(sessionID) {
             AgentSessionSummarizer.shared.noteSessionTerminated(sessionID: sessionID)
         }
     }
@@ -715,7 +735,9 @@ final class AgentSessionStatusCoordinator {
     /// Transcript-Wachstum als lebendig erweist. Damit bleibt ein ESC, das
     /// in der TUI etwas anderes tat (Menü zu, Rewind-Picker), folgenlos.
     func suspectTurnAborted(_ sessionID: UUID) {
-        if registryLiveSessions.contains(sessionID) {
+        // Antigravity meldet seinen Zustand wie die Registry selbst: Marke
+        // setzen, das folgende „ruht“ wird dann kein „fertig“.
+        if registryLiveSessions.contains(sessionID) || antigravityBridge.isTracking(sessionID) {
             interruptMarks[sessionID] = now()
             return
         }
@@ -879,7 +901,7 @@ final class AgentSessionStatusCoordinator {
         }
     }
 
-    private func consumeInterruptMark(_ sessionID: UUID) -> Bool {
+    func consumeInterruptMark(_ sessionID: UUID) -> Bool {
         guard let mark = interruptMarks.removeValue(forKey: sessionID),
               now().timeIntervalSince(mark) <= Self.interruptWindowSeconds else { return false }
         // Nur ein bestätigter Abbruch schluckt das „fertig“: Ein ESC kurz vor
@@ -1164,8 +1186,8 @@ final class AgentSessionStatusCoordinator {
             from: oldState.runtimeStatus?.rawValue,
             to: transition.state.runtimeStatus?.rawValue,
             signal: Self.journalLabel(for: signal),
-            source: registryLiveSessions.contains(sessionID)
-                ? "registry"
+            source: registryLiveSessions.contains(sessionID) ? "registry"
+                : antigravityBridge.isTracking(sessionID) ? "agyStatusLine"
                 : hookLiveSessions.contains(sessionID) ? "hook" : "transcript",
             backgroundTasks: turnEnded ? backgroundTaskCount(sessionID, turnStartedAt[sessionID]) : nil,
             repliedTo: contacts.repliedTo, messaged: contacts.messaged)
@@ -1305,12 +1327,19 @@ final class AgentSessionStatusCoordinator {
             .isBackgroundChat ?? false
     }
 
-    /// Terminals und Antigravity-Chats: kein Verlauf, keine Hooks — fester
-    /// Bereit-Punkt statt Watch (`AgentChatSession.hasStaticStatus`).
-    private func hasStaticStatus(_ sessionID: UUID) -> Bool {
+    /// Terminals: kein Verlauf, keine Hooks — fester Bereit-Punkt statt Watch.
+    private func isTerminalSession(_ sessionID: UUID) -> Bool {
         store.loadWorkspace().sessions
             .first(where: { $0.id == sessionID })?
-            .hasStaticStatus ?? false
+            .isTerminal ?? false
+    }
+
+    /// Antigravity-Chats: Status aus agys Statuszeile
+    /// (`AgentSessionStatusCoordinator+Antigravity`).
+    func isAntigravitySession(_ sessionID: UUID) -> Bool {
+        store.loadWorkspace().sessions
+            .first(where: { $0.id == sessionID })
+            .map { $0.provider == .antigravity && !$0.isTerminal } ?? false
     }
 
     /// Eigene Prompts in Claudes Warteschlange (Controller: „Jetzt senden“).
@@ -1325,6 +1354,7 @@ final class AgentSessionStatusCoordinator {
     func attachWatch(sessionID: UUID) {
         let workspace = store.loadWorkspace()
         guard let session = workspace.sessions.first(where: { $0.id == sessionID }),
+              session.provider != .antigravity,
               let project = workspace.projects.first(where: { $0.id == session.projectID }) else {
             return
         }

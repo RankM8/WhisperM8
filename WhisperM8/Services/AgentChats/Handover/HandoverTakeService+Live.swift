@@ -143,7 +143,7 @@ extension HandoverTakeService {
         var starting: [UUID] = []
         // Der Beleg kostet einen Blick in die Verläufe; nur für Chats ohne ID.
         let needsEvidence = { (session: AgentChatSession) in
-            session.hasLaunchedInitialPrompt && (session.externalSessionID?.isEmpty ?? true) && !session.hasStaticStatus
+            session.hasLaunchedInitialPrompt && (session.externalSessionID?.isEmpty ?? true) && !session.skipsIndexBinding
         }
         for id in plan.start {
             guard let session = sessions[id] else { starting.append(id); continue }

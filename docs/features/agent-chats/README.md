@@ -76,22 +76,62 @@ sichtbar und lassen sich öffnen.
 Der Chat ist ein eigener Provider (`AgentProvider.antigravity`) und startet
 Googles `agy` im Projektordner, mit einem Startauftrag als
 `--prompt-interactive` und den Zusatz-Argumenten aus den Einstellungen;
-WhisperM8 setzt weder Modus noch Modell und nutzt nie `-p` (auch nicht aus den
-Zusatz-Argumenten). Bisher hat er wie ein Terminal einen festen Status-Punkt,
-keine Bindung an eine agy-Sitzung (`AgentChatSession.hasStaticStatus`) und
-keinen Verlauf. Beim Neustart ohne Chatverlust wird er wie ein Terminal
-übergeben (Art `antigravity`), agy läuft also weiter; sonst beginnt ein
-erneuter Start eine neue Konversation. Weil noch kein Status eine offene
-Freigabe in agy meldet, lehnt die App `chats new --provider antigravity`,
-`chats send` (auch mit `--force`), `chats enqueue` und `chats resume --prompt`
-an Antigravity-Chats ab und stellt keine Warteschlange zu
-(`AgentControlRequestHandler.cliDeliveryRefusal`); der Controller schickt dort
-weder „Weiter“ noch Enter, Ctrl+J oder Shift+Tab (Profil `antigravity`; Kreuz
-meldet „geht nicht“), `chats interrupt --clear-input` ist abgelehnt, ein Diktat
-landet ohne Enter im Eingabefeld. `-p`/`--print`/`--prompt` in den
-Zusatz-Argumenten fallen samt Wert weg (`AntigravityLaunchArguments`). Was folgt
-(Status über agys Statuszeile, Fortsetzen, Supervisor, Skills), steht im
-[Plan](../../plans/antigravity-chat.md).
+WhisperM8 setzt weder Modus noch Modell und nutzt nie `-p`.
+
+**Status und Bindung (Statuszeilen-Brücke).** Jeder Start bekommt eine eigene
+Settings-Datei `agy-settings/<chat-id>.json` (`--settings`, agy speichert sie
+nie). Ihr Statuszeilen-Befehl schreibt agys Zustand bei jedem Wechsel atomar
+nach `agy-status/<chat-id>.json` (Ordner 0700, Datei 0600, eigene
+Zwischendatei per `mktemp`) und leert dabei jeden Schlüssel mit `email` im
+Namen (Groß- und Kleinschreibung egal) und jeden Text mit `@`; agys eigene
+Statuszeile bleibt sichtbar. Beendet der Prozess (auch durch
+die App: Tab schließen, Neustart des Tabs, Archivieren, App-Ende ohne Übergabe),
+verschwinden Status- und Settings-Datei (beim App-Ende erst nach Ctrl+C und
+Wartezeit, sonst schriebe agy sie neu). Eine Minute nach jedem App-Start
+löscht die App alles, was dann nicht beobachtet wird (Reste eines Absturzes
+oder eines späten Schreibens beim Beenden; übernommene Chats sind dann schon
+wieder beobachtet); beim Start eines agy-Chats gehen zusätzlich unbeobachtete
+Reste weg, die älter als eine Stunde sind. `AntigravityStatusBridge`
+beobachtet den Ordner per `DispatchSource`, liest nur die Felder von
+`AntigravityStatusLine` (Zustand, Konversation, offene Freigabe, Hintergrund-
+Befehle, vorgemerkte Nachrichten) und loggt den Inhalt nie. Der Koordinator
+(`+Antigravity`) bildet den Zustand auf dieselben Signale ab wie Claudes
+Registry: `working`/`tool_use` → arbeitet, offene Freigabe (und `reviewing`) →
+wartet auf Freigabe, `idle` → bereit, Start → nichts; ein unbekannter Zustand
+oder eine unlesbare Datei beendet einen Lauf ohne „fertig“, der Punkt ist dann
+nie grün. Sicherheitsnetz: arbeitet ein Chat laut Statuszeile, ohne dass sich
+Statuszeile oder agys Sitzungsdatei zehn Minuten rühren, gilt er nicht mehr
+als arbeitend. Esc (Tastatur, Controller, `chats interrupt`) vor dem „ruht“
+gilt als Abbruch, nicht als „fertig“. Die gemeldete `conversation_id` wird an
+den Chat gebunden (nur aus dem eigenen Tab, nie über den Index:
+`skipsIndexBinding`). Gebunden wird nur eine gültige UUID
+(`AntigravityConversationID`); dieselbe Prüfung steht vor jedem Pfad und vor
+`--conversation`. Beginnt agy eine neue Konversation (`/clear`), gilt die
+neue, und wählt ein Tab per agys `/resume` die Konversation eines anderen
+Chats, verliert der andere sie.
+
+**Fortsetzen.** Ein gebundener Chat startet mit `--conversation <id>`. agy
+verhindert kein zweites Fortsetzen; deshalb prüft `AntigravitySessionLock`
+vorher die `flock`-Sperre auf `~/.gemini/antigravity-cli/presence/<id>.lock`
+(nur gelesen) und lehnt ab, solange ein Prozess sie hält (beim Neustart des
+eigenen Tabs mit dem Hinweis, dass der vorige Lauf noch endet). Fehlt agys
+Sitzungsdatei (Konversation gelöscht) oder ist nichts gebunden, beginnt ein
+Start eine neue. Beim Neustart ohne Chatverlust wird
+der Chat wie ein Terminal übergeben (Art `antigravity`); agy läuft weiter, die
+neue App liest die liegengebliebene Statusdatei sofort.
+
+**Bis Paket 3 gesperrt:** `chats new --provider antigravity`, `chats send`
+(auch mit `--force`), `chats enqueue`, `chats resume --prompt` und die
+Warteschlange (`AgentControlRequestHandler.cliDeliveryRefusal`); der Controller
+schickt weder „Weiter“ noch Enter, Ctrl+J oder Shift+Tab (Profil `antigravity`;
+Kreuz meldet „geht nicht“), `chats interrupt --clear-input` ist abgelehnt, ein
+Diktat landet ohne Enter im Eingabefeld. In den Zusatz-Argumenten fallen
+`-p`/`--print`/`--prompt` und alles, was die App selbst setzt (`-i`/
+`--prompt-interactive`, `-c`/`--continue`, `-r`/`--resume`/`--conversation`,
+`--settings`), samt Wert weg (`AntigravityLaunchArguments`); agy liest Schalter
+wie Gos `flag`-Paket, ohne Bündel. Der Startauftrag der App gewinnt. Ein eigenes
+`statusLine`-Skript in agys Einstellungen wird in WhisperM8-Tabs überdeckt.
+Verlauf und Skills: [Plan](../../plans/antigravity-chat.md).
 
 Ein Workspace mit Chats eines unbekannten Providers (aus einer neueren
 App-Version) wird nicht mehr verworfen: Solche Einträge bleiben als rohes

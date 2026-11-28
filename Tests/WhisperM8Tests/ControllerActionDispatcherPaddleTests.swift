@@ -157,6 +157,18 @@ final class ControllerActionDispatcherPaddleTests: XCTestCase {
         XCTAssertEqual(haptics, [.rejected, .rejected])
     }
 
+    /// Antigravity (WM8-142): Paddles schicken weder Enter, „Weiter“ noch Shift+Tab.
+    func testPaddlesSendNothingIntoAntigravity() {
+        setTerminal(.idle, profile: .antigravity)
+        perform(.sendNowOrContinue)
+        setTerminal(.idle, profile: .antigravity, draft: true)
+        perform(.sendNowOrContinue)
+        perform(.cycleMode)
+        XCTAssertTrue(terminals.keys.isEmpty)
+        XCTAssertTrue(terminals.texts.isEmpty)
+        XCTAssertEqual(haptics, [.rejected, .rejected, .rejected])
+    }
+
     // MARK: Modus, Befehle
 
     func testCycleModeOnlyWhileIdle() {
