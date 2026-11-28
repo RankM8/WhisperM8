@@ -311,6 +311,7 @@ final class AgentSessionStatusCoordinator {
         antigravityBridge.onUpdate = { [weak self] sessionID, line in
             self?.handleAntigravityStatus(sessionID: sessionID, line: line)
         }
+        scheduleAntigravityStartupCleanup()
         watcher.onDecision = { [weak self] sessionID, decision in
             self?.handleTranscriptDecision(sessionID: sessionID, decision: decision)
         }

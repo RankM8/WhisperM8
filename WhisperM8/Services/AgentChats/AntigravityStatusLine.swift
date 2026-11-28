@@ -96,8 +96,8 @@ enum AntigravitySettingsBuilder {
     static func statusLineCommand(statusFile: URL) -> String {
         let final = shellQuoted(statusFile.path)
         let template = shellQuoted(statusFile.deletingLastPathComponent().path + "/.agy-status.XXXXXX")
-        let stripAddress = #"s/("[A-Za-z_]*email[A-Za-z_]*")[[:space:]]*:[[:space:]]*"([^"\]|\.)*"/\1:""/gI; "#
-            + #"s/"([^"\]|\.)*@([^"\]|\.)*"/""/g"#
+        let stripAddress = #"s/("[A-Za-z_]*email[A-Za-z_]*")[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*"/\1:""/gI; "#
+            + #"s/"([^"\\]|\\.)*@([^"\\]|\\.)*"/""/g"#
         return "umask 077; t=$(/usr/bin/mktemp \(template)) && /usr/bin/sed -E '\(stripAddress)' > \"$t\""
             + " && /bin/mv -f \"$t\" \(final) || /bin/rm -f \"$t\""
     }

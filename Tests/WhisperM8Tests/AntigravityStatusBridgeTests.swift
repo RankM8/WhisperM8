@@ -22,6 +22,7 @@ final class AntigravityStatusBridgeTests: XCTestCase {
         #"{"agent_state":"\#(state)","conversation_id":"\#(conversation)","cwd":"/tmp/ws","#
             + #""email":"someone@example.com","account_email":"other@example.com","userEmail":"u@example.com","#
             + #""Email":"e@example.com","owner":"fremd@example.com","model":{"id":"m"},"#
+            + #""label":"Foo \u003cfoo@bar.com\u003e","msg":"he said \"mail me at a@b.com\"","#
             + #""quota":{"x":1}\#(extra)}"#
     }
 
@@ -194,7 +195,7 @@ final class AntigravityStatusBridgeTests: XCTestCase {
             XCTAssertNil(AntigravityStatusLine.parse(Data(raw.utf8))?.conversationID, bad)
         }
         XCTAssertEqual(AntigravityConversationID.validated("0B1E6F3A-2C4D-4E5F-8A9B-1C2D3E4F5A6B"),
-                       "0b1e6f3a-2c4d-4e5f-8a9b-1c2d3e4f5a6b")
+                       "0B1E6F3A-2C4D-4E5F-8A9B-1C2D3E4F5A6B", "unverändert, wie agy sie meldet")
     }
 
     func testBadIDsNeverReachTheStartCommand() throws {
@@ -257,6 +258,36 @@ final class AntigravityStatusBridgeTests: XCTestCase {
         XCTAssertFalse(exists(paths.statusFileURL(localSessionID: abandoned)))
         XCTAssertFalse(exists(paths.settingsFileURL(localSessionID: abandoned)))
         XCTAssertFalse(exists(tempFile), "alte Zwischendatei")
+    }
+
+    /// Nach dem App-Start: alles Unbeobachtete geht, außer gerade Geschriebenem.
+    @MainActor
+    func testStartupCleanupRemovesEverythingUntracked() throws {
+        let paths = AntigravityStatusPaths(rootDirectory: tempDir)
+        let bridge = AntigravityStatusBridge(paths: paths)
+        try AntigravityStatusBridge.ensurePrivateDirectory(paths.statusDirectory)
+        let minuteAgo = Date().addingTimeInterval(-60)
+        let watched = UUID(), leftover = UUID(), justWritten = UUID()
+        for id in [watched, leftover, justWritten] {
+            let url = paths.statusFileURL(localSessionID: id)
+            try Data("{}".utf8).write(to: url)
+            if id != justWritten {
+                try FileManager.default.setAttributes([.modificationDate: minuteAgo], ofItemAtPath: url.path)
+            }
+        }
+        let tempFile = paths.statusDirectory.appendingPathComponent(".agy-status.XyZ123")
+        try Data().write(to: tempFile)
+        try FileManager.default.setAttributes([.modificationDate: minuteAgo], ofItemAtPath: tempFile.path)
+        bridge.startTracking(localSessionID: watched)
+        defer { bridge.stopTracking(localSessionID: watched, removeFiles: true) }
+
+        bridge.removeUntrackedFiles()
+
+        let exists = { (id: UUID) in FileManager.default.fileExists(atPath: paths.statusFileURL(localSessionID: id).path) }
+        XCTAssertTrue(exists(watched))
+        XCTAssertTrue(exists(justWritten))
+        XCTAssertFalse(exists(leftover), "Rest vom letzten Lauf")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tempFile.path))
     }
 
     // MARK: Doppelstart

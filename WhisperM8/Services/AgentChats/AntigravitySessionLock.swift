@@ -5,10 +5,10 @@ import Foundation
 /// schreibt, und landet im Workspace, in Pfaden und als `--conversation`:
 /// Alles, was nicht genau eine UUID ist, wird verworfen.
 enum AntigravityConversationID {
-    /// Die ID in der Schreibweise, die agy nutzt (klein), oder `nil`.
+    /// Die ID unverändert, wie agy sie meldet, oder `nil`.
     static func validated(_ raw: String?) -> String? {
         guard let raw, raw.count == 36, UUID(uuidString: raw) != nil else { return nil }
-        return raw.lowercased()
+        return raw
     }
 }
 

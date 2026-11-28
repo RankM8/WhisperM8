@@ -99,18 +99,32 @@ final class AntigravityStatusBridge {
     /// (nach einem Absturz). Eine Übergabe beim Neustart braucht Sekunden.
     static let abandonedFileSeconds: TimeInterval = 3600
 
+    /// Aufräumen nach dem App-Start: alles, was dann nicht beobachtet wird
+    /// und nicht gerade erst geschrieben wurde. Läuft eine Minute nach dem
+    /// Start, wenn übernommene Chats wieder beobachtet werden. Fängt auch eine
+    /// Statusdatei, die agy beim Beenden der App nach dem Löschen noch einmal
+    /// schrieb (gedrosselter Aufruf nach dem Abbruch des Turns).
+    func removeUntrackedFiles(now: Date = Date()) {
+        removeFiles(olderThan: 10, keeping: nil, now: now)
+    }
+
     /// Räumt Dateien von Chats weg, die nicht beobachtet werden und seit
     /// `abandonedFileSeconds` unverändert sind.
     private func removeAbandonedFiles(keeping keep: UUID, now: Date = Date()) {
+        removeFiles(olderThan: Self.abandonedFileSeconds, keeping: keep, now: now)
+    }
+
+    private func removeFiles(olderThan seconds: TimeInterval, keeping keep: UUID?, now: Date) {
         let fileManager = FileManager.default
         for directory in [paths.statusDirectory, paths.settingsDirectory] {
             let names = (try? fileManager.contentsOfDirectory(atPath: directory.path)) ?? []
             for name in names {
                 let id = UUID(uuidString: String(name.split(separator: ".").first ?? ""))
-                guard id != keep, id.map({ tracked[$0] == nil }) ?? true else { continue }
+                if let keep, id == keep { continue }
+                if let id, tracked[id] != nil { continue }
                 let url = directory.appendingPathComponent(name)
                 guard let modified = (try? fileManager.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date,
-                      now.timeIntervalSince(modified) > Self.abandonedFileSeconds else { continue }
+                      now.timeIntervalSince(modified) > seconds else { continue }
                 try? fileManager.removeItem(at: url)
             }
         }

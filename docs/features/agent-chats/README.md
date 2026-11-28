@@ -87,8 +87,11 @@ Namen (Groß- und Kleinschreibung egal) und jeden Text mit `@`; agys eigene
 Statuszeile bleibt sichtbar. Beendet der Prozess (auch durch
 die App: Tab schließen, Neustart des Tabs, Archivieren, App-Ende ohne Übergabe),
 verschwinden Status- und Settings-Datei (beim App-Ende erst nach Ctrl+C und
-Wartezeit, sonst schriebe agy sie neu); Reste nach einem Absturz räumt der
-nächste Start nach einer Stunde weg. `AntigravityStatusBridge`
+Wartezeit, sonst schriebe agy sie neu). Eine Minute nach jedem App-Start
+löscht die App alles, was dann nicht beobachtet wird (Reste eines Absturzes
+oder eines späten Schreibens beim Beenden; übernommene Chats sind dann schon
+wieder beobachtet); beim Start eines agy-Chats gehen zusätzlich unbeobachtete
+Reste weg, die älter als eine Stunde sind. `AntigravityStatusBridge`
 beobachtet den Ordner per `DispatchSource`, liest nur die Felder von
 `AntigravityStatusLine` (Zustand, Konversation, offene Freigabe, Hintergrund-
 Befehle, vorgemerkte Nachrichten) und loggt den Inhalt nie. Der Koordinator

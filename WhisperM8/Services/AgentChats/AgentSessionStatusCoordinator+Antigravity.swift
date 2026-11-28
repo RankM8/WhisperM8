@@ -78,6 +78,16 @@ extension AgentSessionStatusCoordinator {
         }
     }
 
+    /// Eine Minute nach dem App-Start Reste vom letzten Lauf wegräumen (nur in
+    /// der echten App; ein Testlauf löschte sonst Dateien der laufenden App).
+    func scheduleAntigravityStartupCleanup(after seconds: TimeInterval = 60) {
+        guard AppInstance.isAppBundleProcess else { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            self?.antigravityBridge.removeUntrackedFiles()
+        }
+    }
+
     /// Sicherheitsnetz: Ein Chat, der „arbeitet“, ohne dass sich Statuszeile
     /// oder agys Sitzungsdatei seit zehn Minuten rühren, gilt nicht mehr als
     /// arbeitend (agy schaltet die Statuszeile nach 30 Fehlern ab).
