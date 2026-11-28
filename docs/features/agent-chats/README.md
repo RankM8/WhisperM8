@@ -71,6 +71,8 @@ und UI-Zustand bleiben bewusst bei den aufrufenden Teilsystemen.
 
 Mit dem Schalter `antigravityChatsEnabled` (Einstellungen → Labs →
 „Antigravity chats“, ab Werk aus) steht „New Antigravity chat“ im Plus-Menü.
+Ist er aus, lässt sich kein neuer Antigravity-Chat anlegen; bestehende bleiben
+sichtbar und lassen sich öffnen.
 Der Chat ist ein eigener Provider (`AgentProvider.antigravity`) und startet
 Googles `agy` im Projektordner, mit einem Startauftrag als
 `--prompt-interactive` und den Zusatz-Argumenten aus den Einstellungen;
@@ -81,8 +83,12 @@ keinen Verlauf. Beim Neustart ohne Chatverlust wird er wie ein Terminal
 übergeben (Art `antigravity`), agy läuft also weiter; sonst beginnt ein
 erneuter Start eine neue Konversation. Weil noch kein Status eine offene
 Freigabe in agy meldet, lehnt die App `chats new --provider antigravity`,
-`chats send` und `chats enqueue` an Antigravity-Chats ab und stellt keine
-Warteschlange zu; ein Diktat landet dort ohne Enter im Eingabefeld. Was folgt
+`chats send` (auch mit `--force`), `chats enqueue` und `chats resume --prompt`
+an Antigravity-Chats ab und stellt keine Warteschlange zu
+(`AgentControlRequestHandler.cliDeliveryRefusal`); der Controller schickt dort
+weder „Weiter“ noch Enter noch Shift+Tab (Profil `antigravity`), ein Diktat
+landet ohne Enter im Eingabefeld. `-p`/`--print`/`--prompt` in den
+Zusatz-Argumenten fallen samt Wert weg (`AntigravityLaunchArguments`). Was folgt
 (Status über agys Statuszeile, Fortsetzen, Supervisor, Skills), steht im
 [Plan](../../plans/antigravity-chat.md).
 

@@ -66,6 +66,14 @@ struct AntigravitySettingsPage: View {
                                 .disabled(extraArguments.isEmpty)
                                 .help("Remove all extra arguments")
                         }
+                        let dropped = AgentCLIArgumentsPreview.droppedArguments(binary: Self.binary, extraArguments: extraArguments)
+                        if !dropped.isEmpty {
+                            SettingsHelpText(
+                                String(localized: "WhisperM8 leaves out \(AgentCLIArgumentsPreview.rendered(dropped)): in a tab, agy always runs with its interface."),
+                                tone: .warning
+                            )
+                            .frame(width: 420, alignment: .trailing)
+                        }
                         let dangerous = AgentCLIArgumentsPreview.dangerousArguments(in: extraArguments)
                         if !dangerous.isEmpty {
                             SettingsHelpText(
@@ -78,7 +86,7 @@ struct AntigravitySettingsPage: View {
                 }
 
                 SettingsRow(title: "Command preview") {
-                    Text(verbatim: AgentCLIArgumentsPreview.preview(binary: "agy", extraArguments: extraArguments))
+                    Text(verbatim: AgentCLIArgumentsPreview.preview(binary: Self.binary, extraArguments: extraArguments))
                         .font(.system(size: 11.5, weight: .regular, design: .monospaced))
                         .foregroundStyle(AppTheme.textTertiary)
                         .lineLimit(1)

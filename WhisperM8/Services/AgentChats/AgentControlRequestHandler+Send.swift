@@ -62,8 +62,8 @@ extension AgentControlRequestHandler {
                 }
                 // Antigravity-Chats haben noch keinen Status, an dem eine offene
                 // Freigabe zu erkennen wäre; ein Enter bestätigte sie (WM8-75).
-                if session.provider == .antigravity {
-                    return .failure(.unsupported, Self.antigravityDeliveryUnsupported)
+                if let refusal = Self.cliDeliveryRefusal(for: session) {
+                    return .failure(.unsupported, refusal)
                 }
                 // Selbst-Send-Schutz — nie, auch nicht mit force.
                 if let actorID, actorID == targetID {

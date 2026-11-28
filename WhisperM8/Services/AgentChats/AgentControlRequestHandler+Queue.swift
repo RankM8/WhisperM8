@@ -20,6 +20,19 @@ extension AgentControlRequestHandler {
     static let antigravityDeliveryUnsupported =
         "Antigravity-Chats nehmen über die CLI noch keine Aufträge an (kein Status, offene Freigaben wären nicht erkennbar)"
 
+    /// Warum dieser Chat keine Aufträge über `send`, `enqueue` oder die
+    /// Warteschlange annimmt; `nil` = nimmt an. Gilt auch mit `--force`.
+    static func cliDeliveryRefusal(for session: AgentChatSession) -> String? {
+        session.provider == .antigravity ? antigravityDeliveryUnsupported : nil
+    }
+
+    /// `chats resume --prompt`: abgelehnt, bevor der Chat startet, wenn er
+    /// den Auftrag danach ohnehin nicht annähme.
+    static func resumeRefusal(for session: AgentChatSession, withPrompt: Bool) -> String? {
+        guard withPrompt, let refusal = cliDeliveryRefusal(for: session) else { return nil }
+        return refusal + ". Ohne --prompt fortsetzen und den Auftrag im Tab eingeben."
+    }
+
     func queueMutation(_ request: ChatsControlRequest) async -> ChatsControlResponse {
         guard let targetString = request.params["targetSessionID"]?.stringValue,
               let targetID = UUID(uuidString: targetString) else {
@@ -73,9 +86,8 @@ extension AgentControlRequestHandler {
         }
         // Wie bei `send`: Ohne Status käme der Auftrag womöglich in eine
         // offene Freigabe von agy.
-        if target.provider == .antigravity {
-            return .failure(requestID: request.requestID, code: .unsupported,
-                            message: Self.antigravityDeliveryUnsupported)
+        if let refusal = Self.cliDeliveryRefusal(for: target) {
+            return .failure(requestID: request.requestID, code: .unsupported, message: refusal)
         }
 
         // Hat der Client schon aufgegeben (MainActor hing), nicht mehr

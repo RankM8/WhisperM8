@@ -2,9 +2,27 @@ import Foundation
 
 enum AgentCLIArgumentsPreview {
     static func preview(binary: String, extraArguments: String) -> String {
-        ([binary] + parseArguments(extraArguments))
+        ([binary] + effectiveArguments(binary: binary, extraArguments: extraArguments))
             .map(renderArgument)
             .joined(separator: " ")
+    }
+
+    /// Was tatsächlich gestartet wird: bei agy ohne kopflosen Lauf.
+    static func effectiveArguments(binary: String, extraArguments: String) -> [String] {
+        let arguments = parseArguments(extraArguments)
+        guard binary == AgentProvider.antigravity.cliCommandName else { return arguments }
+        return AntigravityLaunchArguments.filter(arguments).kept
+    }
+
+    /// Argumente so, wie die Vorschau sie zeigt (mit Anführungszeichen, wo nötig).
+    static func rendered(_ arguments: [String]) -> String {
+        arguments.map(renderArgument).joined(separator: " ")
+    }
+
+    /// Bei agy: Argumente, die WhisperM8 beim Start weglässt (kopfloser Lauf).
+    static func droppedArguments(binary: String, extraArguments: String) -> [String] {
+        guard binary == AgentProvider.antigravity.cliCommandName else { return [] }
+        return AntigravityLaunchArguments.filter(parseArguments(extraArguments)).removed
     }
 
     /// Beispiel im Eingabefeld — bewusst harmlos. Früher stand hier

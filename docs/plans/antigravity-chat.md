@@ -296,16 +296,22 @@ Freigegeben: Pakete 1 bis 4. Paket 5 ist offen, Paket 6 braucht ein eigenes Go.
 - Alle ternären Provider-Stellen aus Befund 7 auf `switch` umstellen.
 - Status zunächst wie beim Terminal-Typ: grau, kein Fortsetzen.
 
-**Stand 28.11.2026:** gebaut auf dem Branch. Abweichend vom Entwurf: Beim Neustart ohne
-Chatverlust wird der Chat schon wie ein Terminal übergeben (Art `antigravity`), und bis Paket 2
-lehnt die App `send`/`enqueue` an Antigravity-Chats ab; ein Diktat geht dort ohne Enter ins Feld.
-Die Zeile in der Opt-in-Liste der `CLAUDE.md` fehlt, weil die Datei an ihrer Zeichengrenze ist;
-der Schalter steht in der Feature-Doku und im Handbuch.
+**Stand 28.11.2026:** gebaut auf dem Branch, Auflagen der Prüfung erledigt. Abweichend vom
+Entwurf:
+- Beim Neustart ohne Chatverlust wird der Chat schon wie ein Terminal übergeben (Art
+  `antigravity`).
+- Bis Paket 2 nimmt ein Antigravity-Chat nichts an, was ein Enter oder Shift+Tab schicken
+  könnte: `chats send` (auch mit `--force`), `chats enqueue`, `chats resume --prompt` (abgelehnt,
+  bevor der Chat startet) und die Warteschlange werden abgelehnt; der Controller schickt dort weder
+  „Weiter“ noch Enter noch Shift+Tab; ein Diktat geht ohne Enter ins Feld.
+- `-p`/`--print`/`--prompt` aus den Zusatz-Argumenten werden samt Wert und in jeder Schreibweise
+  entfernt; die Befehlsvorschau zeigt den tatsächlichen Start und nennt, was wegfällt.
 
 **Fertig, wenn:** Ein Antigravity-Chat startet aus dem Menü, steht in Seitenleiste und Tab-Leiste,
-`agy` läuft im Tab mit richtiger Tastatur. Bei ausgeschaltetem Schalter ist nichts davon sichtbar.
-Ein Workspace mit Antigravity-Chat lässt sich von einem Build ohne den neuen Fall öffnen (Test).
-`swift test` grün, Snapshots angesehen.
+`agy` läuft im Tab mit richtiger Tastatur. Bei ausgeschaltetem Schalter lässt sich kein neuer
+Antigravity-Chat anlegen; bestehende bleiben sichtbar und lassen sich öffnen (Entscheidung
+28.11.2026). Ein Workspace mit Antigravity-Chat lässt sich von einem Build ohne den neuen Fall
+öffnen (Test). `swift test` grün, Snapshots angesehen.
 
 ### Paket 2: Statuszeilen-Brücke (Bindung, Status, Fortsetzen)
 
@@ -333,6 +339,10 @@ wird verhindert. Ist ein eigenes Statuszeilen-Skript des Nutzers betroffen, steh
   verworfen. Bei `close --stop` während der Arbeit erst Esc.
 - An der echten App prüfen: Esc, Ctrl+C und Enter unter Kitty-Tastatur; Paste langer Aufträge.
 - Skill `whisperm8-chats` und `docs/features/agent-chats-cli.md` nachziehen.
+- Startauftrag als `--prompt-interactive=<auftrag>` statt als eigenes Argument (ein Auftrag, der
+  mit `-` beginnt, könnte sonst als Schalter gelesen werden).
+- Die Sperren aus Paket 1 (send, enqueue, resume `--prompt`, Warteschlange, Controller, Diktat
+  ohne Enter) an den echten Status binden statt an den Provider.
 
 **Fertig, wenn:** Jarvis startet einen Antigravity-Chat mit Auftrag, sieht „arbeitet“ und „bereit“,
 reiht einen zweiten Auftrag ein, unterbricht und stoppt ihn; eine offene Freigabe meldet die CLI als
@@ -389,6 +399,17 @@ und offene Fragen im Lagebild-Format, und die Fassung nennt kein Werkzeug, das e
 gibt (Prüfung per Test über den Skill-Text). Die Claude-Fassung bleibt unverändert.
 
 ## Risiken
+
+- **Ältere Version liest den Workspace nicht:** Eine Version ohne Commit 3b759a1b (nachsichtiges
+  Lesen) kann einen Workspace mit Antigravity-Chat nicht dekodieren und beginnt mit einem leeren
+  Workspace (`AgentWorkspaceRepository.swift:65-81`); eine Kopie `.decode-failed.*.bak` bleibt
+  liegen. Ob das nachsichtige Lesen eine Version früher ausgeliefert wird, entscheidet der Nutzer
+  beim Release.
+- **Verweise auf unbekannte Chats:** Ein Build, der nachsichtig liest, den Provider aber nicht
+  kennt, verliert Verweise auf solche Chats in Tabs, Pins, Grid und Warteschlange
+  (`AgentUIState.swift:525-534`). Nur festgehalten.
+- **Shift+Enter:** WhisperM8 schickt für Shift+Enter Ctrl+J (0x0A). Dass agy das als neue Zeile
+  liest, ist nur aus der Doku belegt; Handtest an der echten App.
 
 - **Undokumentiertes:** `--settings` steht nur in `agy --help`, das Transkript-Format nirgends. Ein
   agy-Update kann beides ändern. Gegenmittel: Versionsprüfung beim Start, Statuszeilen-Ausfall

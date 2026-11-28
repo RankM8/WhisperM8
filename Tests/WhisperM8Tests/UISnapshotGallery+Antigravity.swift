@@ -16,7 +16,7 @@ extension UISnapshotGallery {
             },
             Fixture(name: "antigravity-einstellungen-an", size: size,
                     storage: [PreferenceKeys.antigravityChatsEnabled: true,
-                              PreferenceKeys.antigravityExtraArguments: "--mode accept-edits"]) {
+                              PreferenceKeys.antigravityExtraArguments: "--mode accept-edits -p \"fix bug\""]) {
                 AnyView(AntigravitySettingsPage(dependencies: offline, resolvedPath: .some("/Users/demo/.local/bin/agy")))
             },
             Fixture(name: "antigravity-einstellungen-ohne-agy", size: size,

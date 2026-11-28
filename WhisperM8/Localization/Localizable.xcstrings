@@ -21414,6 +21414,16 @@
         }
       }
     },
+    "WhisperM8 leaves out %@: in a tab, agy always runs with its interface.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WhisperM8 lässt %@ weg: Im Tab läuft agy immer mit seiner Oberfläche."
+          }
+        }
+      }
+    },
     "WORKING": {
       "localizations": {
         "de": {

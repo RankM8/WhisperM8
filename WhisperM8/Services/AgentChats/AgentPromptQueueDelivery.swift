@@ -29,11 +29,18 @@ final class AgentPromptQueueDelivery {
     /// Turn-Ende an, und das kommt bei einem ruhenden Chat nie.
     static let heldRetrySeconds: TimeInterval = 30
 
+    /// Chat zur ID aus dem Workspace der App; im Test austauschbar.
+    private let sessionLookup: @MainActor (UUID) -> AgentChatSession?
+
     init(store: AgentPromptQueueStore = .shared, settleDelay: TimeInterval = 0.6,
-         notices: QueueHoldNotices = .shared) {
+         notices: QueueHoldNotices = .shared,
+         sessionLookup: @escaping @MainActor (UUID) -> AgentChatSession? = { id in
+             AgentWorkspaceUIModel.shared.workspace.sessions.first { $0.id == id }
+         }) {
         self.store = store
         self.settleDelay = settleDelay
         self.notices = notices
+        self.sessionLookup = sessionLookup
     }
 
     /// Stellt den nächsten offenen Auftrag der Session zu, falls einer wartet.
@@ -73,17 +80,15 @@ final class AgentPromptQueueDelivery {
         }
         guard let reserved = store.reserveNext(for: sessionID) else { return }
 
-        let workspace = AgentWorkspaceUIModel.shared.workspace
-        guard let session = workspace.sessions.first(where: { $0.id == sessionID }),
+        guard let session = sessionLookup(sessionID),
               session.status != .archived else {
             store.markFailed(id: reserved.id, error: "Session nicht gefunden oder archiviert", retry: false)
             return
         }
         // Keine Zustellung in agy, solange kein Status eine offene Freigabe
         // meldet (sonst bestätigte das Enter sie, WM8-75).
-        if session.provider == .antigravity {
-            store.markFailed(id: reserved.id, error: AgentControlRequestHandler.antigravityDeliveryUnsupported,
-                             retry: false)
+        if let refusal = AgentControlRequestHandler.cliDeliveryRefusal(for: session) {
+            store.markFailed(id: reserved.id, error: refusal, retry: false)
             return
         }
         guard let controller = AgentTerminalRegistry.shared.controller(for: sessionID),
@@ -97,7 +102,7 @@ final class AgentPromptQueueDelivery {
         }
         // Am Nutzungslimit würde der Auftrag verbraucht (WM8-69): liegen
         // lassen; nach dem Limit stößt der Koordinator die Zustellung an.
-        if let message = ChatsSendReadinessGuard.usageLimitMessage(session.blockingUsageLimit(in: workspace.sessions)) {
+        if let message = ChatsSendReadinessGuard.usageLimitMessage(session.blockingUsageLimit(in: AgentWorkspaceUIModel.shared.workspace.sessions)) {
             store.markFailed(id: reserved.id, error: message, retry: true)
             return
         }

@@ -61,13 +61,16 @@ final class LiveDictationChatWriter: DictationChatWriting {
         // Bewusst ohne `PromptDeliveryGate`: Der Nutzer diktiert selbst in
         // seinen sichtbaren Chat und darf an einen vorhandenen Entwurf
         // anhängen. Bracketed Paste, ein Block, Return nur mit `submit`.
-        // agy meldet (noch) keine offene Freigabe: dort nur einfügen, das Enter
-        // gibt der Nutzer selbst, sonst bestätigte es einen Dialog (WM8-75).
-        let isAntigravity = controller.command.keyboardProfile == .antigravityChat
-        let effectiveSubmit = submit && !isAntigravity
+        let effectiveSubmit = Self.submits(requested: submit, profile: controller.command.keyboardProfile)
         controller.sendPrompt(text, submit: effectiveSubmit)
         controller.noteControllerDraftInput(submitted: effectiveSubmit)
         return true
+    }
+
+    /// agy meldet (noch) keine offene Freigabe: dort nur einfügen, das Enter
+    /// gibt der Nutzer selbst, sonst bestätigte es einen Dialog (WM8-75).
+    nonisolated static func submits(requested: Bool, profile: TerminalKeyboardProfile) -> Bool {
+        requested && profile != .antigravityChat
     }
 
     func writeToQuestion(_ text: String, to sessionID: UUID) -> Bool {

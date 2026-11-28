@@ -80,3 +80,47 @@ final class AgentWorkspaceUnknownProviderTests: XCTestCase {
         XCTAssertEqual(text, "3")
     }
 }
+
+/// Rundlauf über das echte Repository (Auflage G): ein unbekannter Chat in
+/// der Mitte des Arrays überlebt Laden und Speichern; er rutscht dabei ans
+/// Ende der Liste (gewollt, die Reihenfolge der Seitenleiste hängt an
+/// `sortIndex`, nicht an der Position im Array).
+final class AgentWorkspaceRepositoryUnknownProviderTests: XCTestCase {
+    func testUnknownSessionInTheMiddleSurvivesLoadAndSave() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ws-unknown-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fileURL = dir.appendingPathComponent("AgentSessions.json")
+        let repo = AgentWorkspaceRepository(fileURL: fileURL)
+
+        let project = AgentProject(name: "Repo", path: "/tmp/repo")
+        let first = AgentChatSession(provider: .claude, projectID: project.id, title: "Erster")
+        let middle = AgentChatSession(provider: .codex, projectID: project.id, title: "Mitte")
+        let last = AgentChatSession(provider: .codex, projectID: project.id, title: "Letzter")
+        try repo.save(AgentWorkspace(projects: [project], sessions: [first, middle, last]))
+
+        // Den mittleren Eintrag so umschreiben, wie ihn eine neuere Version schriebe.
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fileURL)) as? [String: Any])
+        var sessions = try XCTUnwrap(object["sessions"] as? [[String: Any]])
+        sessions[1]["provider"] = "fromTheFuture"
+        sessions[1]["futureOnlyField"] = ["n": 7]
+        let futureBefore = sessions[1]
+        object["sessions"] = sessions
+        try JSONSerialization.data(withJSONObject: object).write(to: fileURL)
+
+        let loaded = repo.load(migrate: { $0 })
+        XCTAssertEqual(loaded.sessions.map(\.title), ["Erster", "Letzter"])
+        XCTAssertEqual(loaded.unknownProviderSessions.count, 1)
+
+        try repo.save(loaded)
+        let saved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fileURL)) as? [String: Any])
+        let savedSessions = try XCTUnwrap(saved["sessions"] as? [[String: Any]])
+        XCTAssertEqual(savedSessions.map { $0["id"] as? String },
+                       [first.id.uuidString, last.id.uuidString, middle.id.uuidString],
+                       "der unbekannte Eintrag steht nach dem Speichern am Ende")
+        XCTAssertEqual(NSDictionary(dictionary: savedSessions[2]), NSDictionary(dictionary: futureBefore))
+
+        // Und ein zweiter Rundlauf ändert nichts mehr.
+        XCTAssertEqual(repo.load(migrate: { $0 }), loaded)
+    }
+}
