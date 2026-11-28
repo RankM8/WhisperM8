@@ -135,6 +135,7 @@ final class AntigravityStatusBridge {
     /// Zuletzt gesehener Zustand (für Diagnose und Tests).
     func lastLine(for localSessionID: UUID) -> AntigravityStatusLine? { tracked[localSessionID]?.line }
 
+    /// Änderungszeit der zuletzt gelesenen Statusdatei.
     func lastEventDate(for localSessionID: UUID) -> Date? { tracked[localSessionID]?.lastEventAt }
 
     private func ensureSource() {
@@ -212,7 +213,9 @@ final class AntigravityStatusBridge {
     func apply(_ results: [ReadResult]) {
         for result in results where tracked[result.localSessionID] != nil {
             tracked[result.localSessionID]?.lastModified = result.modified
-            tracked[result.localSessionID]?.lastEventAt = Date()
+            // Die Änderungszeit der Datei, nicht die Lesezeit: Nach einer
+            // Übernahme wäre ein alter Stand sonst „neuer“ als agys Sitzungsdatei.
+            tracked[result.localSessionID]?.lastEventAt = result.modified
             tracked[result.localSessionID]?.line = result.line
             onUpdate?(result.localSessionID, result.line)
         }

@@ -70,10 +70,10 @@ final class AntigravityStatusBridgeTests: XCTestCase {
     func testFreshnessAgainstAgysOwnWrites() {
         let event = Date(timeIntervalSince1970: 1_000)
         typealias C = AgentSessionStatusCoordinator
-        XCTAssertFalse(C.antigravityStatusIsFresh(lastEvent: nil, conversationActivity: nil))
-        XCTAssertTrue(C.antigravityStatusIsFresh(lastEvent: event, conversationActivity: nil))
-        XCTAssertTrue(C.antigravityStatusIsFresh(lastEvent: event, conversationActivity: event.addingTimeInterval(2)))
-        XCTAssertFalse(C.antigravityStatusIsFresh(lastEvent: event, conversationActivity: event.addingTimeInterval(10)),
+        XCTAssertFalse(C.antigravityStatusIsFresh(lastEvent: nil, conversationBound: false, conversationActivity: nil))
+        XCTAssertTrue(C.antigravityStatusIsFresh(lastEvent: event, conversationBound: false, conversationActivity: nil))
+        XCTAssertTrue(C.antigravityStatusIsFresh(lastEvent: event, conversationBound: true, conversationActivity: event.addingTimeInterval(2)))
+        XCTAssertFalse(C.antigravityStatusIsFresh(lastEvent: event, conversationBound: true, conversationActivity: event.addingTimeInterval(10)),
                        "agy schrieb nach dem letzten „ruht“ weiter: nicht sicher")
     }
 
@@ -441,12 +441,42 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
             launchGraceSeconds: 999)
         coordinator.interruptConfirmationOverride = { _ in true }
         coordinator.deliverQueued = { [weak self] in self?.queueKicks.append($0) }
+        // Eigener Heimatordner mit agys Sitzungsdatei der Test-Konversation
+        // (eine gebundene Konversation ohne Datei gilt nie als bereit).
+        coordinator.antigravityHome = home
+        try writeConversation(modified: Date(timeIntervalSinceNow: -600))
         // Start ohne die echte Brücke (die schriebe in die Daten der App).
         coordinator.apply(.processLaunched, to: session.id)
         return (coordinator, store, session.id, poster)
     }
 
-    private func line(_ state: String, conversation: String? = "0b1e6f3a-2c4d-4e5f-8a9b-1c2d3e4f5a6b", pending: Bool = false) -> AntigravityStatusLine {
+    private static let conversation = "0b1e6f3a-2c4d-4e5f-8a9b-1c2d3e4f5a6b"
+    private var home: URL { tempDir.appendingPathComponent("home", isDirectory: true) }
+    private var conversationFile: URL {
+        home.appendingPathComponent(".gemini/antigravity-cli/conversations/\(Self.conversation).db")
+    }
+
+    /// agys Sitzungsdatei mit einer bestimmten Änderungszeit.
+    private func writeConversation(modified: Date) throws {
+        try FileManager.default.createDirectory(at: conversationFile.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: conversationFile.path) {
+            try Data("x".utf8).write(to: conversationFile)
+        }
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: conversationFile.path)
+    }
+
+    /// Echte Statusdatei mit einer bestimmten Änderungszeit, über den echten
+    /// Lesepfad der Brücke übernommen.
+    private func feedFromFile(_ bridge: AntigravityStatusBridge, id: UUID, json: String, modified: Date) throws {
+        let url = bridge.paths.statusFileURL(localSessionID: id)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: url)
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path)
+        bridge.apply(AntigravityStatusBridge.read(known: [id: nil], paths: bridge.paths))
+    }
+
+    private func line(_ state: String, conversation: String? = AntigravityStatusCoordinatorTests.conversation, pending: Bool = false) -> AntigravityStatusLine {
         AntigravityStatusLine(agentState: state, conversationID: conversation, toolConfirmationPending: pending,
                               taskCount: 0, pendingInputCount: 0)
     }
@@ -552,6 +582,128 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
         XCTAssertNil(bridge.lastLine(for: id))
         XCTAssertFalse(coordinator.antigravityAcceptsInput(id))
         AntigravityStaleWorkingCheck.shared.stop()
+    }
+
+    // MARK: Lebenszeichen mit echten Dateizeiten (Auflagen B, C, G)
+
+    /// Übernahme nach einem Neustart: Die Statusdatei ist alt (Statuszeile
+    /// ausgefallen), agys Sitzungsdatei jünger. Zählt die Lesezeit statt der
+    /// Dateizeit, sähe das alte „ruht“ frisch aus.
+    func testAdoptedStaleIdleWithNewerConversationIsNotReady() throws {
+        let (coordinator, _, id, _) = try make()
+        let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
+        coordinator.antigravityBridge = bridge
+        bridge.onUpdate = { coordinator.handleAntigravityStatus(sessionID: $0, line: $1) }
+        bridge.startTracking(localSessionID: id, fresh: false)
+        defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
+        let statusTime = Date(timeIntervalSinceNow: -120)
+        try feedFromFile(bridge, id: id, json: #"{"agent_state":"idle","conversation_id":"\#(Self.conversation)"}"#,
+                         modified: statusTime)
+        XCTAssertEqual(bridge.lastEventDate(for: id), statusTime, "Dateizeit, nicht Lesezeit")
+
+        try writeConversation(modified: Date(timeIntervalSinceNow: -10))
+        XCTAssertFalse(coordinator.antigravityAcceptsInput(id), "agy schrieb nach dem letzten „ruht“ weiter")
+        XCTAssertNotNil(coordinator.antigravityDictationBlock(id), "auch kein Diktat")
+
+        try writeConversation(modified: statusTime.addingTimeInterval(-60))
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id), "Sitzungsdatei älter als das „ruht“")
+    }
+
+    func testBoundConversationWithoutFileIsNotReady() throws {
+        let (coordinator, _, id, _) = try make()
+        let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
+        coordinator.antigravityBridge = bridge
+        bridge.onUpdate = { coordinator.handleAntigravityStatus(sessionID: $0, line: $1) }
+        bridge.startTracking(localSessionID: id)
+        defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
+        bridge.apply([.init(localSessionID: id, modified: Date(), line: line("idle"))])
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+        try FileManager.default.removeItem(at: conversationFile)
+        XCTAssertFalse(coordinator.antigravityAcceptsInput(id), "gebunden, aber Datei fehlt")
+    }
+
+    func testNoConversationYetNeedsNoFile() throws {
+        let (coordinator, _, id, _) = try make()
+        let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
+        coordinator.antigravityBridge = bridge
+        bridge.onUpdate = { coordinator.handleAntigravityStatus(sessionID: $0, line: $1) }
+        bridge.startTracking(localSessionID: id)
+        defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
+        try FileManager.default.removeItem(at: conversationFile)
+        bridge.apply([.init(localSessionID: id, modified: Date(), line: line("idle", conversation: nil))])
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id), "vor dem ersten Auftrag gibt es keine Sitzungsdatei")
+    }
+
+    func testFreshnessWithBoundConversation() {
+        typealias C = AgentSessionStatusCoordinator
+        let event = Date(timeIntervalSince1970: 1_000)
+        XCTAssertFalse(C.antigravityStatusIsFresh(lastEvent: event, conversationBound: true, conversationActivity: nil))
+        XCTAssertTrue(C.antigravityStatusIsFresh(lastEvent: event, conversationBound: false, conversationActivity: nil))
+    }
+
+    // MARK: Diktat (Auflage A)
+
+    /// Alle Zustände über den echten Koordinator, beide Wege des Diktats.
+    func testDictationOnlyWhenSafelyIdleOrProvablyWorking() throws {
+        let (coordinator, _, id, _) = try make()
+        let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
+        coordinator.antigravityBridge = bridge
+        bridge.onUpdate = { coordinator.handleAntigravityStatus(sessionID: $0, line: $1) }
+        bridge.startTracking(localSessionID: id)
+        defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
+        func feed(_ line: AntigravityStatusLine?) {
+            bridge.apply([.init(localSessionID: id, modified: Date(), line: line)])
+        }
+        func decisions() -> (chat: DictationDeliveryDecision, board: DictationDeliveryDecision) {
+            let state: (UUID) -> DictationChatState = { coordinator.antigravityDictationBlock($0) ?? .ready }
+            return (DictationDeliveryRouter.decide(delivery: DictationDelivery(target: .agentChat(sessionID: id), submit: true),
+                                                   text: "hallo", chatState: state),
+                    DictationDeliveryRouter.decide(delivery: DictationDelivery(target: .boardChat(sessionID: id)),
+                                                   text: "hallo", chatState: state))
+        }
+        func assertClipboard(_ why: String) {
+            let (chat, board) = decisions()
+            if case .clipboardOnly = chat {} else { XCTFail("Chat-Diktat bei \(why): \(chat)") }
+            if case .clipboardOnly = board {} else { XCTFail("Board-Diktat bei \(why): \(board)") }
+        }
+
+        assertClipboard("ohne Meldung")
+        feed(line("idle"))
+        XCTAssertEqual(decisions().chat, .writeToChat(sessionID: id, submit: true))
+        XCTAssertEqual(decisions().board, .writeToChat(sessionID: id, submit: false))
+
+        feed(line("working"))
+        XCTAssertEqual(decisions().chat, .writeToChat(sessionID: id, submit: true), "Text hinein; das Enter sperrt submits()")
+        XCTAssertFalse(LiveDictationChatWriter.submits(requested: true, profile: .antigravityChat,
+                                                       antigravityAcceptsInput: coordinator.antigravityAcceptsInput(id)))
+        coordinator.apply(.turnAborted, to: id)  // Sicherheitsnetz: Punkt ruht, Zeile sagt „arbeitet“
+        assertClipboard("Sicherheitsnetz")
+
+        feed(line("tool_use", pending: true))
+        assertClipboard("offener Freigabe")
+        feed(line("reviewing"))
+        assertClipboard("Plan-Durchsicht")
+        feed(line("neu_in_agy_2"))
+        assertClipboard("unbekanntem Zustand")
+        feed(nil)
+        assertClipboard("unlesbarer Statusdatei")
+
+        feed(line("idle"))
+        try writeConversation(modified: Date(timeIntervalSinceNow: 30))  // agy schrieb weiter, Zeile still
+        assertClipboard("ausgefallener Statuszeile")
+    }
+
+    func testDictationBlockTable() {
+        typealias C = AgentSessionStatusCoordinator
+        XCTAssertNil(C.antigravityDictationBlock(acceptsInput: true, observation: .idle, lifecycle: .ready))
+        XCTAssertNil(C.antigravityDictationBlock(acceptsInput: false, observation: .busy, lifecycle: .working))
+        XCTAssertEqual(C.antigravityDictationBlock(acceptsInput: false, observation: .busy, lifecycle: .ready), .awaitingInput)
+        XCTAssertEqual(C.antigravityDictationBlock(acceptsInput: false, observation: .waitingForPermission,
+                                                   lifecycle: .awaitingInput(.permission)), .awaitingInput)
+        XCTAssertEqual(C.antigravityDictationBlock(acceptsInput: false, observation: .idle, lifecycle: .ready), .awaitingInput)
+        XCTAssertEqual(C.antigravityDictationBlock(acceptsInput: false, observation: .unknown, lifecycle: .ready), .awaitingInput)
+        XCTAssertEqual(C.antigravityDictationBlock(acceptsInput: false, observation: nil, lifecycle: .launching), .starting)
+        XCTAssertEqual(C.antigravityDictationBlock(acceptsInput: false, observation: .starting, lifecycle: .launching), .starting)
     }
 
     func testAcceptsInputIsFalseAfterTheSafetyNet() throws {

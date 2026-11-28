@@ -19,10 +19,11 @@ extension AgentSessionStatusCoordinator {
         // Statuszeile weiter beschrieben (neuer Schritt, etwa eine Freigabe),
         // ist das gemeldete „ruht“ nicht mehr sicher — auch wenn die
         // Statuszeile ausgefallen ist. Ein `stat`, nur im Ereignis-Pfad.
-        let conversation = line.conversationID
-            ?? store.loadWorkspace().sessions.first { $0.id == sessionID }?.externalSessionID
-        let activity = conversation.flatMap { AntigravityStatusBridge.conversationActivity(conversationID: $0) }
+        let conversation = AntigravityConversationID.validated(line.conversationID
+            ?? store.loadWorkspace().sessions.first { $0.id == sessionID }?.externalSessionID)
+        let activity = conversation.flatMap { antigravityConversationActivity($0) }
         return Self.antigravityStatusIsFresh(lastEvent: antigravityBridge.lastEventDate(for: sessionID),
+                                             conversationBound: conversation != nil,
                                              conversationActivity: activity)
     }
 
@@ -31,10 +32,40 @@ extension AgentSessionStatusCoordinator {
     nonisolated static let antigravityFreshnessTolerance: TimeInterval = 3
 
     /// Pur: Ist das letzte „ruht“ jünger als agys letzte Sitzungsänderung?
-    nonisolated static func antigravityStatusIsFresh(lastEvent: Date?, conversationActivity: Date?) -> Bool {
+    /// Beide Zeiten sind Änderungszeiten von Dateien (dieselbe Uhr).
+    /// - Parameter conversationBound: Ist eine Konversation gebunden, muss
+    ///   ihre Datei lesbar sein; fehlt sie, gilt der Chat als nicht bereit.
+    ///   Ohne Konversation (vor dem ersten Auftrag) gibt es noch keine Datei.
+    nonisolated static func antigravityStatusIsFresh(lastEvent: Date?, conversationBound: Bool,
+                                                     conversationActivity: Date?) -> Bool {
         guard let lastEvent else { return false }
-        guard let conversationActivity else { return true }
+        guard let conversationActivity else { return !conversationBound }
         return conversationActivity <= lastEvent.addingTimeInterval(antigravityFreshnessTolerance)
+    }
+
+    /// Diktat in einen agy-Tab (Auflage A): `nil` = darf hinein (das Enter
+    /// regelt `LiveDictationChatWriter.submits`), sonst der Zustand, unter dem
+    /// es in der Zwischenablage landet.
+    func antigravityDictationBlock(_ sessionID: UUID) -> DictationChatState? {
+        Self.antigravityDictationBlock(
+            acceptsInput: antigravityAcceptsInput(sessionID),
+            observation: antigravityBridge.isTracking(sessionID)
+                ? antigravityBridge.lastLine(for: sessionID)?.observation : nil,
+            lifecycle: lifecycleState(for: sessionID))
+    }
+
+    /// Pur: Text geht nur hinein, wenn agy sicher ruht oder die Statuszeile
+    /// nachweislich „arbeitet“ meldet und der Chat noch als arbeitend gilt (nach
+    /// dem Sicherheitsnetz nicht mehr; dann nur Text, nie Enter). Alles andere —
+    /// offene Freigabe, Plan, unbekannt, ausgefallene Statuszeile — gilt als
+    /// „wartet“; ohne jede Meldung oder beim Hochfahren als „startet“.
+    nonisolated static func antigravityDictationBlock(
+        acceptsInput: Bool, observation: AntigravityStatusObservation?, lifecycle: AgentSessionLifecycleState?
+    ) -> DictationChatState? {
+        if acceptsInput { return nil }
+        if observation == .busy, lifecycle == .working { return nil }
+        if observation == nil || observation == .starting { return .starting }
+        return .awaitingInput
     }
 
     /// Pur: Statuszeile und Zustand → darf getippt werden. Nicht, solange agy
@@ -50,6 +81,11 @@ extension AgentSessionStatusCoordinator {
         case .ready?, .turnDone?: return true
         default: return false
         }
+    }
+
+    /// Letzte Änderung von agys Sitzungsdatei (Test-Naht über `antigravityHome`).
+    func antigravityConversationActivity(_ conversationID: String) -> Date? {
+        AntigravityStatusBridge.conversationActivity(conversationID: conversationID, home: antigravityHome)
     }
 
     /// Settings-Argumente für den Start (`--settings <datei>`); leer, wenn die
@@ -155,11 +191,12 @@ extension AgentSessionStatusCoordinator {
         let working = tracked.filter { lifecycleState(for: $0.id) == .working }
             .map { (id: $0.id, conversationID: $0.externalSessionID, lastEvent: bridge.lastEventDate(for: $0.id)) }
         guard !working.isEmpty else { return }
+        let home = antigravityHome
         // Das Datum der Sitzungsdatei abseits des Main Threads lesen.
         Task.detached(priority: .utility) { [weak self] in
             let stale = working.filter { item in
                 let activity = item.conversationID.flatMap {
-                    AntigravityStatusBridge.conversationActivity(conversationID: $0)
+                    AntigravityStatusBridge.conversationActivity(conversationID: $0, home: home)
                 }
                 return AntigravityStatusBridge.isStale(lastEventAt: item.lastEvent, conversationActivity: activity, now: now)
             }.map(\.id)

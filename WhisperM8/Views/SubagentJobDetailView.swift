@@ -535,7 +535,12 @@ struct SubagentJobDetailView: View {
         } else {
             return
         }
-        AgentPromptRoutingService().route(text: text, toLocalSessionID: parent.id)
+        AgentPromptRoutingService().route(text: text, toLocalSessionID: parent.id, onWithheld: {
+            // agy ruht nicht sicher (offene Freigabe, Arbeit, unklarer Zustand):
+            // nichts eingefügt. Der Bericht liegt in der Zwischenablage.
+            TicketClipboard.copy(text)
+            errorMessage = String(localized: "The parent chat isn't ready for input right now. The report was copied to the clipboard instead.")
+        })
     }
 
     /// SIGTERM an den Supervisor — derselbe Weg wie `agent stop`.

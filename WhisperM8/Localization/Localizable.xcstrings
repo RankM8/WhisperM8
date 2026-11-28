@@ -19064,6 +19064,16 @@
         }
       }
     },
+    "The parent chat isn't ready for input right now. The report was copied to the clipboard instead.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der übergeordnete Chat nimmt gerade keine Eingabe an. Der Bericht liegt stattdessen in der Zwischenablage."
+          }
+        }
+      }
+    },
     "The GPT backend answered with HTTP %lld: %@": {
       "localizations": {
         "de": {

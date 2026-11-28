@@ -360,7 +360,7 @@ Terminal-spezifische Tastenkombinationen sind vom Fenster-Shortcut getrennt:
 - `WhisperM8/Views/AgentTabSelection.swift` enthält die pure Multi-Select-Semantik der Tab-Leiste.
 - `WhisperM8/Views/AgentTabReorderDrop.swift` enthält pure Reorder-Geometrie, Gruppen-Reorder und den Drop-Delegate der Tab-Leiste.
 - `WhisperM8/Views/TabSwitcherModel.swift` enthält die pure Ctrl-Tab-State-Machine und die Metrik der Projekt-Liste; Umfang, Kachel, Mini-Map und Grid-Markierung stehen in [`tab-switcher.md`](tab-switcher.md).
-- `WhisperM8/Views/AgentTerminalView.swift` bindet SwiftTerm ein und verwaltet Controller, Registry, Keyboard-Profile, Scroll-Guard, Link-Routing und Datei-Drop.
+- `WhisperM8/Views/AgentTerminalView.swift` bindet SwiftTerm ein und verwaltet Controller, Registry, Scroll-Guard, Link-Routing und Datei-Drop; Keyboard-Profile und Shortcut-Handler liegen in `WhisperM8/Views/TerminalKeyboard.swift`.
 - `WhisperM8/Views/Transcript/` enthält die Timeline-, Markdown-, Report-, Summary- und History-Views der Transcript-Darstellung.
 - `WhisperM8/Views/AgentSessionDetailView.swift` ist die Detailansicht für interaktive PTY-Sessions.
 - `WhisperM8/Views/SubagentJobDetailView.swift` ist die Detailansicht für headless Codex-Subagent-Jobs.

@@ -22,6 +22,13 @@ final class LiveDictationChatWriter: DictationChatWriting {
             return .notRunning
         }
         let statusCoordinator = AgentSessionStatusCoordinator.shared
+        // agy (WM8-142): Der allgemeine Status steht nach dem Sicherheitsnetz
+        // oder einem unbekannten Zustand auf „ruht“, auch wenn agy einen
+        // Dialog zeigt. Text nur bei sicherem „ruht“ oder nachweislicher Arbeit.
+        if controller.command.keyboardProfile == .antigravityChat,
+           let blocked = statusCoordinator.antigravityDictationBlock(sessionID) {
+            return blocked
+        }
         if statusCoordinator.statusStore.status(for: sessionID) == .awaitingInput {
             return controller.questionAcceptsText() ? .questionAcceptsText : .awaitingInput
         }
@@ -56,6 +63,12 @@ final class LiveDictationChatWriter: DictationChatWriting {
     func write(_ text: String, to sessionID: UUID, submit: Bool) -> Bool {
         guard let controller = AgentTerminalRegistry.shared.controller(for: sessionID),
               controller.isRunning else {
+            return false
+        }
+        // agy: unmittelbar vor dem Einfügen noch einmal prüfen; sonst landet
+        // das Diktat in der Zwischenablage (`writeFailed`).
+        if controller.command.keyboardProfile == .antigravityChat,
+           AgentSessionStatusCoordinator.shared.antigravityDictationBlock(sessionID) != nil {
             return false
         }
         // Bewusst ohne `PromptDeliveryGate`: Der Nutzer diktiert selbst in

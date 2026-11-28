@@ -381,6 +381,36 @@ eingefügten Text ohne Enter ignoriert. Mehrere Chats gemeinsam anhalten und das
 agy kein Esc vorweg (nur `close --stop` und Tab schließen); ein arbeitender agy endet dort per
 Signal. Das Schließen eines agy-Tabs hält den Main Thread rund 410 statt 260 ms.
 
+**Auflagen nach dem Gegenlesen (29.11.2026):** Diktat und Board-Diktat gehen in einen agy-Tab nur
+bei sicher „ruht“ oder solange die Statuszeile nachweislich „arbeitet“ meldet (dann ohne Enter);
+sonst Zwischenablage mit Hinweis „wartet“ bzw. „startet“. Das Lebenszeichen vergleicht
+Dateizeiten (Statusdatei gegen Sitzungsdatei), nicht die Lesezeit der App. Ist eine Konversation
+gebunden und ihre Datei fehlt, gilt der Chat als nicht bereit. Der Bericht eines Subagent-Jobs
+an einen agy-Tab, der gerade nichts annimmt, landet mit Hinweis in der Zwischenablage.
+
+Messung zum Lebenszeichen (eigener Lauf im Scratchpad, drei Turns: einfache Antwort, Datei
+lesen, Antwort nach `/clear`; Dateizeiten bis zwei Minuten nach jedem Turn-Ende):
+
+| Turn | letzte WAL-Schreibung | danach |
+| --- | --- | --- |
+| 1 | 0,31 s vor „idle“ | nur `.db` nach +29,7 s, sonst 171 s nichts |
+| 2 (Werkzeug) | 0,16 s vor „idle“ | nur `.db` nach +29,8 s, sonst 130 s nichts |
+| 3 (nach `/clear`) | 0,31 s vor „idle“ | nur `.db` nach +29,7 s, sonst 119 s nichts |
+
+Die `.db` ändert sich etwa 30 s nach der letzten Schreibung (WAL-Checkpoint, die WAL-Datei
+bleibt dabei unverändert). Agys Transcript-Dateien unter `brain/<id>/.system_generated/logs/`
+ändern sich nur im Turn. `/clear` vergibt sofort eine neue Konversations-ID; agy legt deren
+`.db` 0,3 s vor der ersten „idle“-Zeile mit der neuen ID an. Folge für das Lebenszeichen:
+Mit der `.db` als Quelle nähme ein agy-Chat 30 s nach jedem Turn nichts mehr an, bis zur
+nächsten Statusmeldung. Die Lösung wird vor dem Bau mit dem Supervisor abgestimmt.
+
+Festgehalten (nicht gebaut, nicht gemessen): R3 halten (Ctrl+E/Ctrl+U), Mausrad- und
+Touch-Sequenzen und Esc prüfen für agy nur „nicht wartet“ oder nichts; vermutlich harmlos im
+Dialog. Der CLI-Status zählt bei einem Chat ohne gebundene Konversation eine liegengebliebene
+Statusdatei; die `flock`-Probe läuft bei jedem `list`/`wait` aus dem CLI-Prozess. In den ersten
+3 s nach „idle“ schützt nur die Statuszeile. Handtest: wie agys Freigabe-Dialog eingefügten Text
+behandelt.
+
 **Fertig, wenn:** Jarvis startet einen Antigravity-Chat mit Auftrag, sieht „arbeitet“ und „bereit“,
 reiht einen zweiten Auftrag ein, unterbricht und stoppt ihn; eine offene Freigabe meldet die CLI als
 „wartet auf dich“, und kein Befehl schickt dabei Tasten in den Dialog. CLI-Tests grün.
@@ -492,6 +522,8 @@ im Tab ist **nicht gemessen**.
 - Aktiv: 13 eigene Starts in einem Python-PTY im Scratchpad, zusammen fünf kurze Turns
   (`low`-Aufwand), jeder Start wieder beendet; kein `-p`, keine übersprungenen Freigaben.
   Ordner-Vertrauen über `--settings` nur für den Scratchpad-Ordner.
+- Paket 3: weitere eigene Läufe nach demselben Muster (Drosselung, Shell, `reviewing`, Ctrl+J,
+  Lebenszeichen), dabei nur Änderungszeiten der eigenen Sitzungsdateien beobachtet.
 - Hinterlassen hat die Messung, wie jede agy-Nutzung: fünf kleine Probe-Sitzungen unter
   `~/.gemini/antigravity-cli/conversations/` und `brain/`, ihre Sperrdateien, Einträge in
   `history.jsonl` und `cache/last_conversations.json`. Entfernen lassen sie sich bei Bedarf mit
