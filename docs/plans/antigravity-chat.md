@@ -424,6 +424,21 @@ gibt es keine `-wal`, und die `.db` ist jünger als das letzte „idle“. Die R
 ist die `.db` das Lebenszeichen“ sperrte damit jeden agy-Chat 30 s nach jedem Turn dauerhaft.
 Sie ist deshalb nicht gebaut; Rückmeldung an den Supervisor.
 
+Messung D4 (Dialog bzw. Plan-Durchsicht 95 s offen, `.db` und `-wal` alle 0,25 s verfolgt):
+
+| Lauf | `-wal` zuletzt geschrieben | `-wal` gelöscht, `.db` neu | Status beim Löschen |
+| --- | --- | --- | --- |
+| A1 Freigabe (`accept-edits`, Shell) | 0,3 s vor „Dialog offen“ | +29,7 s | `tool_use`, Freigabe offen |
+| A2 Freigabe | 0,3 s vor „Dialog offen“ | +29,7 s | `tool_use`, Freigabe offen |
+| B Plan-Durchsicht (`/plan …`) | 0,3 s vor `reviewing` | +29,7 s | `reviewing` |
+
+agy schließt die Datenbank 29,7 s nach der letzten Schreibung, gleich ob ein Dialog offen ist.
+Die Regel „`-wal` war beim idle da und ist jetzt weg → bereit“ hielte damit einen offenen Dialog
+für bereit; sie ist nicht gebaut. In A1 lag der Dialog 10 s nach dem „idle“: Die `-wal` des
+vorigen Turns bestand noch und wurde an Ort und Stelle beschrieben (kein Checkpoint dazwischen,
+`.db` unverändert). Ein Beobachter, der nur Anlegen und Löschen im Ordner sieht, bemerkt diese
+Schreibung nicht; erst das Löschen 29,7 s später, dann ist die Zeit der Schreibung weg.
+
 Festgehalten (nicht gebaut, nicht gemessen): R3 halten (Ctrl+E/Ctrl+U), Mausrad- und
 Touch-Sequenzen und Esc prüfen für agy nur „nicht wartet“ oder nichts; vermutlich harmlos im
 Dialog. Der CLI-Status zählt bei einem Chat ohne gebundene Konversation eine liegengebliebene
