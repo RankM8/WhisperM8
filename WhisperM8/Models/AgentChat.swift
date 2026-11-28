@@ -3,6 +3,9 @@ import Foundation
 enum AgentProvider: String, CaseIterable, Identifiable, Codable, Equatable {
     case codex
     case claude
+    /// Googles Antigravity-CLI (`agy`) im PTY. Nur mit dem Labs-Schalter
+    /// `antigravityChatsEnabled` anlegbar.
+    case antigravity
 
     var id: String { rawValue }
 
@@ -12,6 +15,8 @@ enum AgentProvider: String, CaseIterable, Identifiable, Codable, Equatable {
             return "Codex"
         case .claude:
             return "Claude"
+        case .antigravity:
+            return "Antigravity"
         }
     }
 
@@ -21,17 +26,34 @@ enum AgentProvider: String, CaseIterable, Identifiable, Codable, Equatable {
             return "sparkles"
         case .claude:
             return "seal"
+        case .antigravity:
+            return "atom"
         }
     }
 
     /// Bundle-Asset-Name für das offizielle Provider-Logo.
-    /// Liegt in `WhisperM8/Resources/<assetName>.png` (+ @2x).
+    /// Liegt in `WhisperM8/Resources/<assetName>.png` (+ @2x). Fehlt die
+    /// Datei (Antigravity), zeigt `ProviderIcon` das `systemImage`.
     var assetName: String {
         switch self {
         case .codex:
             return "ProviderCodex"
         case .claude:
             return "ProviderClaude"
+        case .antigravity:
+            return "ProviderAntigravity"
+        }
+    }
+
+    /// Name des Programms im `PATH`, das der Chat startet.
+    var cliCommandName: String {
+        switch self {
+        case .codex:
+            return "codex"
+        case .claude:
+            return "claude"
+        case .antigravity:
+            return "agy"
         }
     }
 }
@@ -524,6 +546,13 @@ struct AgentChatSession: Identifiable, Codable, Equatable, Hashable {
     /// (Login-Shell im Projekt-cwd, kein Agent).
     var isTerminal: Bool { effectiveKind == .terminal }
 
+    /// Chats ohne Verlauf und ohne Hooks, die die App liest: Terminals und
+    /// Antigravity-Chats (bis ihr Status über agys Statuszeile kommt). Sie
+    /// bekommen einen festen Bereit-Punkt, keinen Watch und keine Bindung an
+    /// eine externe Sitzung — eine Bindung über den Index würde sonst die
+    /// zeitlich nächste Claude- oder Codex-Sitzung im Projekt greifen.
+    var hasStaticStatus: Bool { isTerminal || provider == .antigravity }
+
     /// `true` wenn der Background-Agent bereits vom Supervisor registriert
     /// ist (Short-ID vorhanden) — Voraussetzung fuer `claude attach/logs/stop`.
     var hasBackgroundShortID: Bool {
@@ -557,6 +586,8 @@ struct AgentChatSession: Identifiable, Codable, Equatable, Hashable {
             return "Codex · \(model) · \(reasoningEffort)"
         case .claude:
             return "Claude · Claude Code"
+        case .antigravity:
+            return "Antigravity · agy"
         }
     }
 }
@@ -724,11 +755,18 @@ enum AgentChatColor {
         if let color = session.color, !color.isEmpty {
             return color
         }
-        switch session.provider {
+        return providerTint(session.provider)
+    }
+
+    /// Feste Farbe je Provider (Icons, Fallback der Chat-Farbe).
+    static func providerTint(_ provider: AgentProvider) -> String {
+        switch provider {
         case .codex:
             return "#32D74B"
         case .claude:
             return "#FF9F0A"
+        case .antigravity:
+            return "#0A84FF"
         }
     }
 }

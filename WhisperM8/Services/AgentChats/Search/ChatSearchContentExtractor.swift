@@ -31,6 +31,8 @@ enum ChatSearchContentExtractor {
             return claudeSpans(object, byteOffset: byteOffset, lineNumber: lineNumber)
         case .codex:
             return codexSpans(object, byteOffset: byteOffset, lineNumber: lineNumber)
+        case .antigravity:
+            return []
         }
     }
 

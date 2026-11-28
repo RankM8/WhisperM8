@@ -18,7 +18,7 @@ final class LiveControllerTerminals: ControllerTerminalControlling {
         case .claudeCodeChat: profile = .claude
         case .codexChat: profile = .codex
         case .plainShell: profile = .shell
-        case .claudeAgentsView: profile = .other
+        case .claudeAgentsView, .antigravityChat: profile = .other
         }
         let screen = controller.controllerScreenSnapshot()
         return ControllerTerminalState(

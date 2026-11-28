@@ -5,7 +5,8 @@ import Foundation
 /// Gebraucht für Einträge, die dieser Build nicht versteht, aber nicht
 /// verlieren darf, etwa Chats mit einem Provider aus einer neueren
 /// App-Version im Workspace (`AgentWorkspace.unknownProviderSessions`).
-/// Ganze Zahlen bleiben ganze Zahlen; Werte werden nicht gedeutet.
+/// Ganze Zahlen bleiben ganze Zahlen (anders als `HandoverJSONValue`, das
+/// alle Zahlen als `Double` führt); Werte werden nicht gedeutet.
 enum RawJSONValue: Codable, Equatable {
     case null
     case bool(Bool)

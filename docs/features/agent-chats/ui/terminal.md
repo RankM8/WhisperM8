@@ -147,7 +147,8 @@ Bedienweg. Langes Drücken ohne Ziehen öffnet noch kein Kontextmenü (Paket 3).
 ## Keyboard-Profile
 
 `TerminalKeyboardProfile` beschreibt, welche TUI im PTY läuft:
-`claudeCodeChat`, `codexChat`, `claudeAgentsView` oder `plainShell`.
+`claudeCodeChat`, `codexChat`, `claudeAgentsView`, `antigravityChat` oder
+`plainShell`.
 `AgentCommandBuilder` setzt das Profil im `AgentLaunchCommand`; der
 `TerminalKeyboardShortcutHandler` liest es und übersetzt macOS-Shortcuts in
 Bytes.
@@ -158,7 +159,9 @@ Option-Backspace auf `Ctrl+W`, Command-Backspace auf `Ctrl+U`, Command-Z auf
 `Ctrl+A`/`Ctrl+E` und Ctrl-Minus auf `Ctrl+_`. Shift-Enter ist profilabhängig:
 Claude-Code- und Codex-Chats bekommen Backslash plus Return für
 Multi-Line-Input, `claude agents` bekommt die CSI-u-Sequenz für Shift-Enter,
-und `plainShell` lässt Shift-Enter durch.
+`antigravityChat` (Googles `agy`) bekommt Ctrl+J, das agy als Zeilenumbruch
+nimmt, und `plainShell` lässt Shift-Enter durch. Option-P bleibt bei agy das
+getippte Zeichen; Einfügen geht bei agy immer in Klammern.
 
 Option wird nicht global als Meta-Taste aktiviert, damit deutsche
 macOS-Sonderzeichen wie `@` oder `{` weiterhin eingegeben werden können.

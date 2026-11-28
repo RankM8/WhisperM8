@@ -53,7 +53,7 @@ enum TerminalPasteSanitizer {
     /// sonst in einzelne Zeilen auseinander.
     static func payload(_ text: String, profile: TerminalKeyboardProfile, bracketedPasteMode: Bool) -> String {
         switch profile {
-        case .claudeCodeChat, .codexChat, .claudeAgentsView:
+        case .claudeCodeChat, .codexChat, .claudeAgentsView, .antigravityChat:
             return bracketedPastePayload(text)
         case .plainShell:
             return bracketedPasteMode ? bracketedPastePayload(text) : typedPayload(text)

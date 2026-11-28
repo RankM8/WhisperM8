@@ -250,6 +250,7 @@ pages sit behind *Show Agent Chats settings*.
 | **Codex Voice Agent** | *Labs:* mute and unmute a Codex voice session with a spoken code word |
 | **Jarvis & Callouts** | *Labs:* supervisor board, notes on grid tiles, spoken callouts |
 | **Tickets** | *Labs:* show Linear tickets in Agent Chats, Linear key per workspace, which project folder belongs to which team |
+| **Antigravity chats** | *Labs:* Google's Antigravity CLI (`agy`) as a chat type next to Claude and Codex, extra launch arguments |
 
 Labs features are experimental and off by default.
 

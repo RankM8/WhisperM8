@@ -77,7 +77,7 @@ enum TerminalControlKey: String, CaseIterable, Sendable {
         choiceListOpen: Bool,
         composerMayHaveText: Bool = false
     ) -> Bool {
-        let isAgentChat = profile == .claudeCodeChat || profile == .codexChat
+        let isAgentChat = profile == .claudeCodeChat || profile == .codexChat || profile == .antigravityChat
         switch key {
         // Links bei Claude nie ins vermutlich leere Eingabefeld: Dort schickt
         // ← die ganze Sitzung in Claudes Agent-Ansicht (zwei verlorene

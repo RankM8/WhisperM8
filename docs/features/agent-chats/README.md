@@ -7,7 +7,8 @@ updated: 2026-07-09
 
 Das Agent-Chats-Fenster ist die gemeinsame Oberfläche für interaktive Claude-
 und Codex-Sessions, Terminal-Tabs, Claude-Background-Chats und headless
-Codex-Jobs. Diese Seite ordnet die sichtbaren Flächen ihren Teilsystemen zu;
+Codex-Jobs. Mit dem Labs-Schalter „Antigravity chats“ kommen Chats mit Googles
+`agy` dazu (siehe unten). Diese Seite ordnet die sichtbaren Flächen ihren Teilsystemen zu;
 Lebenszyklen, Persistenzformate und Bedienungsdetails stehen in den verlinkten
 Detaildokumenten.
 
@@ -65,6 +66,26 @@ Codex-Exec ist die geteilte Prozessintegrationsschicht für nicht-interaktive
 Codex-Läufe. Sie vereinheitlicht JSONL-Streaming, Thread-Resume,
 Sandbox-Argumente, Status-Proben und den strukturierten Report-Vertrag. Job-
 und UI-Zustand bleiben bewusst bei den aufrufenden Teilsystemen.
+
+## Antigravity-Chats (Labs)
+
+Mit dem Schalter `antigravityChatsEnabled` (Einstellungen → Labs →
+„Antigravity chats“, ab Werk aus) steht „New Antigravity chat“ im Plus-Menü.
+Der Chat ist ein eigener Provider (`AgentProvider.antigravity`) und startet
+Googles `agy` im Projektordner, mit einem Startauftrag als
+`--prompt-interactive` und den Zusatz-Argumenten aus den Einstellungen;
+WhisperM8 setzt weder Modus noch Modell und nutzt nie `-p`. Bisher hat er wie
+ein Terminal einen festen Status-Punkt, keine Bindung an eine agy-Sitzung
+(`AgentChatSession.hasStaticStatus`), keinen Verlauf und wird beim Neustart
+nicht übergeben; ein erneuter Start beginnt eine neue Konversation. Die CLI
+lehnt `--provider antigravity` noch ab. Was folgt (Status über agys
+Statuszeile, Fortsetzen, Supervisor, Skills), steht im
+[Plan](../../plans/antigravity-chat.md).
+
+Ein Workspace mit Chats eines unbekannten Providers (aus einer neueren
+App-Version) wird nicht mehr verworfen: Solche Einträge bleiben als rohes
+JSON erhalten (`AgentWorkspace.unknownProviderSessions`) und werden
+unverändert mitgeschrieben.
 
 ## Einzeldokumente
 

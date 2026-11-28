@@ -385,6 +385,9 @@ enum TerminalKeyboardProfile: Equatable {
     case codexChat
     case claudeAgentsView
     case plainShell
+    /// Googles `agy`: eigenes Eingabefeld, Shift+Enter als Ctrl+J
+    /// (Zeilenumbruch laut agy-Doku), Einfügen immer in Klammern.
+    case antigravityChat
 }
 
 /// Reine Übersetzungs-Logik von macOS-Tastenkombinationen in die TUI-üblichen
@@ -489,6 +492,11 @@ enum TerminalShortcut {
                     // Normale Shell: Shift+Enter ist ein gewöhnliches Enter,
                     // keine Continuation-Konvention — Event durchreichen.
                     return nil
+                case .antigravityChat:
+                    // agy nimmt Shift+Enter oder Ctrl+J als Zeilenumbruch.
+                    // Ctrl+J wirkt unabhängig davon, ob agy gerade das
+                    // Kitty-Tastaturprotokoll eingeschaltet hat.
+                    return [0x0a]
                 }
             }
         case KeyCode.p:
@@ -497,7 +505,8 @@ enum TerminalShortcut {
             // `π` an die TUI schicken, statt der erwarteten Meta-Sequenz.
             // In der normalen Shell gibt es keinen Model-Switch — dort soll
             // Option+P das macOS-Sonderzeichen liefern (deutsches Layout).
-            if hasOption && !hasCommand && !hasShift, profile != .plainShell {
+            if hasOption && !hasCommand && !hasShift,
+               profile != .plainShell, profile != .antigravityChat {
                 return [0x1b, 0x70]
             }
         default:

@@ -39,6 +39,7 @@ enum NativeSessionTitle {
         switch provider {
         case .claude: return claudeTitle(fromJSONL: text, ignoringCustomTitle: ignoringCustomTitle)
         case .codex: return codexTitle(fromJSONL: text)
+        case .antigravity: return nil
         }
     }
 

@@ -44,6 +44,13 @@ enum ChatsStatusProbe {
 
     static func probe(entry: ChatsSessionEntry, now: Date = Date()) -> ChatsRuntimeInfo {
         let session = entry.session
+        // Antigravity-Chats haben (noch) keinen Verlauf und keine
+        // Statusquelle, die die CLI lesen kann — wie ein Terminal.
+        if session.provider == .antigravity, session.effectiveKind == .chat {
+            return ChatsRuntimeInfo(status: nil, source: "transcriptEstimate", since: nil,
+                                    revision: nil, transcriptPath: nil, transcriptSizeBytes: nil,
+                                    availability: .unsupported)
+        }
         switch session.effectiveKind {
         case .terminal, .agentView:
             return ChatsRuntimeInfo(status: nil, source: "transcriptEstimate", since: nil,
@@ -290,6 +297,8 @@ enum ChatsStatusProbe {
             return codexTranscriptIndex.lookup(externalSessionID.lowercased()) { url in
                 FileManager.default.fileExists(atPath: url.path) ? url : nil
             }
+        case .antigravity:
+            return nil
         }
     }
 

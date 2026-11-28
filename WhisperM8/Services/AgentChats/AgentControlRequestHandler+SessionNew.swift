@@ -75,6 +75,10 @@ extension AgentControlRequestHandler {
             } catch {
                 return .rejected(.notFound, error.localizedDescription, auditOutcome: "account")
             }
+        case .antigravity:
+            // Antigravity-Chats startet die CLI erst, wenn Status und
+            // Supervisor-Befehle dafür stehen (Plan antigravity-chat.md).
+            return .rejected(.invalid, "provider muss claude|codex|terminal sein", auditOutcome: nil)
         }
         return .launched(await launch(.explicit(account?.profileName)), account: account)
     }

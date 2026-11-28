@@ -54,6 +54,7 @@ struct HandoverLaunchCommandSnapshot: Codable, Equatable {
         case .codexChat: return "codexChat"
         case .claudeAgentsView: return "claudeAgentsView"
         case .plainShell: return "plainShell"
+        case .antigravityChat: return "antigravityChat"
         }
     }
 
@@ -63,6 +64,7 @@ struct HandoverLaunchCommandSnapshot: Codable, Equatable {
         case "codexChat": return .codexChat
         case "claudeAgentsView": return .claudeAgentsView
         case "plainShell": return .plainShell
+        case "antigravityChat": return .antigravityChat
         default: return nil
         }
     }
@@ -133,7 +135,14 @@ enum HandoverChatKind: String, Equatable {
         case .terminal: return .terminal
         case .agentView, .subagentJob: return nil
         case .chat, .backgroundChat:
-            return provider == .codex ? .codex : .claude
+            switch provider {
+            case .claude: return .claude
+            case .codex: return .codex
+            // Noch nicht übergeben: ohne gebundene Sitzung ließe sich der Chat
+            // nach der Übernahme nicht zuordnen. Er endet beim Neustart und
+            // startet danach neu (Statuszeilen-Brücke bringt eine eigene Art).
+            case .antigravity: return nil
+            }
         }
     }
 }

@@ -224,13 +224,25 @@ enum AgentChatStartGate {
         commandResolver: (String) -> String?
     ) -> AgentCLI? {
         if kind == .terminal { return nil }
-        let cli: AgentCLI = provider == .codex ? .codex : .claude
+        let cli: AgentCLI
+        switch provider {
+        case .claude: cli = .claude
+        case .codex: cli = .codex
+        // Für agy gibt es keinen geführten Installationsweg: Der Start meldet
+        // „Antigravity CLI is not installed.“, die Labs-Seite zeigt den Fundort.
+        case .antigravity: return nil
+        }
         return commandResolver(cli.commandName) == nil ? cli : nil
     }
 
-    /// `AgentCommandError.commandNotFound("Claude" | "Codex")` → CLI.
-    static func cli(forCommandName name: String) -> AgentCLI {
-        name.lowercased().hasPrefix("codex") ? .codex : .claude
+    /// `AgentCommandError.commandNotFound("Claude" | "Codex")` → CLI; `nil`
+    /// für Programme ohne Installationsweg in der App (Antigravity).
+    static func cli(forCommandName name: String) -> AgentCLI? {
+        switch name.lowercased() {
+        case let lowered where lowered.hasPrefix("codex"): return .codex
+        case let lowered where lowered.hasPrefix("claude"): return .claude
+        default: return nil
+        }
     }
 }
 

@@ -64,6 +64,8 @@ enum AgentTranscriptExcerpt {
             return extractClaudeMessageText(obj)
         case .codex:
             return extractCodexMessageText(obj)
+        case .antigravity:
+            return nil
         }
     }
 
