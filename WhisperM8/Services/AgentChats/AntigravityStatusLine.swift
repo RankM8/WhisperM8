@@ -37,9 +37,10 @@ struct AntigravityStatusLine: Equatable {
         switch agentState {
         case "working", "tool_use":
             return .busy
-        // Annahme (nicht gemessen): agy wartet auf die Freigabe eines Artefakts.
+        // Gemessen: Ein Turn endete mit einem Plan-Artefakt, agy wartet auf
+        // die Durchsicht (normales Eingabefeld, kein Auswahl-Dialog).
         case "reviewing":
-            return .waitingForPermission
+            return .waitingForPlanReview
         case "idle":
             return .idle
         case "authenticating", "initializing":
@@ -55,6 +56,8 @@ enum AntigravityStatusObservation: Equatable {
     case starting
     case busy
     case waitingForPermission
+    /// Plan-Artefakt wartet auf die Durchsicht durch den Nutzer.
+    case waitingForPlanReview
     case idle
     /// Kein verwertbarer Zustand: der Chat zeigt keinen Lauf.
     case unknown

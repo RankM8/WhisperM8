@@ -42,14 +42,31 @@ enum ChatsStatusProbe {
     /// Prozesszustand nicht, aber „closed + 5 min Ruhe" ist kein lebender Chat.
     static let closedQuietSeconds: TimeInterval = 5 * 60
 
+    /// Pur bis auf das Lesen der einen Datei. Ohne Datei oder bei unklarem
+    /// Zustand: Status unbekannt, nie „arbeitet“.
+    static func probeAntigravity(statusFile: URL) -> ChatsRuntimeInfo {
+        let modified = (try? FileManager.default.attributesOfItem(atPath: statusFile.path))?[.modificationDate] as? Date
+        guard let modified, let data = try? Data(contentsOf: statusFile) else {
+            return ChatsRuntimeInfo(status: nil, source: "agyStatusLine", since: nil, revision: nil,
+                                    transcriptPath: nil, transcriptSizeBytes: nil, availability: .missingTranscript)
+        }
+        let status: AgentSessionRuntimeStatus?
+        switch AntigravityStatusLine.parse(data)?.observation {
+        case .busy?: status = .working
+        case .waitingForPermission?, .waitingForPlanReview?: status = .awaitingInput
+        case .idle?: status = .idle
+        case .starting?, .unknown?, nil: status = nil
+        }
+        return ChatsRuntimeInfo(status: status, source: "agyStatusLine", since: modified, revision: nil,
+                                transcriptPath: nil, transcriptSizeBytes: nil, availability: .available)
+    }
+
     static func probe(entry: ChatsSessionEntry, now: Date = Date()) -> ChatsRuntimeInfo {
         let session = entry.session
-        // Antigravity-Chats haben (noch) keinen Verlauf und keine
-        // Statusquelle, die die CLI lesen kann — wie ein Terminal.
+        // Antigravity: Status aus der Statusdatei, die agys Statuszeile im
+        // Tab dieses Chats schreibt (gibt es nur, solange agy läuft).
         if session.provider == .antigravity, session.effectiveKind == .chat {
-            return ChatsRuntimeInfo(status: nil, source: "transcriptEstimate", since: nil,
-                                    revision: nil, transcriptPath: nil, transcriptSizeBytes: nil,
-                                    availability: .unsupported)
+            return probeAntigravity(statusFile: AntigravityStatusPaths().statusFileURL(localSessionID: session.id))
         }
         switch session.effectiveKind {
         case .terminal, .agentView:

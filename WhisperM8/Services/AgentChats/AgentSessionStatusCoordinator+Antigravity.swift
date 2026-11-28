@@ -6,6 +6,28 @@ import os
 /// letzten Zustand; hier wird er auf dieselben Signale abgebildet wie Claudes
 /// Registry (agy meldet seinen Zustand ebenso selbst).
 extension AgentSessionStatusCoordinator {
+    /// Darf in diesen agy-Tab etwas mit Enter (oder Shift+Tab, Ctrl+J) gehen?
+    /// Nur, wenn agys Statuszeile in diesem Lauf zuletzt sicher „ruht“
+    /// gemeldet hat und der Zustand dazu passt. Nicht bei offener Freigabe,
+    /// Plan-Freigabe, Arbeit, unbekanntem Zustand, ohne Lebenszeichen seit dem
+    /// Start oder nach dem Sicherheitsnetz (Plan antigravity-chat.md, Paket 3).
+    func antigravityAcceptsInput(_ sessionID: UUID) -> Bool {
+        guard antigravityBridge.isTracking(sessionID) else { return false }
+        return Self.antigravityAcceptsInput(line: antigravityBridge.lastLine(for: sessionID),
+                                            lifecycle: lifecycleState(for: sessionID))
+    }
+
+    /// Pur: Statuszeile und Zustand → darf getippt werden.
+    nonisolated static func antigravityAcceptsInput(
+        line: AntigravityStatusLine?, lifecycle: AgentSessionLifecycleState?
+    ) -> Bool {
+        guard let line, line.observation == .idle else { return false }
+        switch lifecycle {
+        case .ready?, .turnDone?: return true
+        default: return false
+        }
+    }
+
     /// Settings-Argumente für den Start (`--settings <datei>`); leer, wenn die
     /// Datei nicht geschrieben werden konnte (der Chat bleibt dann ohne Status).
     func prepareAntigravityLaunch(sessionID: UUID) -> [String] {
@@ -58,6 +80,7 @@ extension AgentSessionStatusCoordinator {
         case .starting: return nil
         case .busy: return .registryStatus(.busy)
         case .waitingForPermission: return .registryStatus(.waiting(.permission))
+        case .waitingForPlanReview: return .registryStatus(.waiting(.planApproval))
         case .idle: return .registryStatus(.idle(interrupted: interrupted))
         case .unknown: return .turnAborted
         }
@@ -94,21 +117,30 @@ extension AgentSessionStatusCoordinator {
     func checkStaleAntigravityWork(now: Date = Date()) {
         let bridge = antigravityBridge
         let workspace = store.loadWorkspace()
-        var anyTracked = false
-        for session in workspace.sessions where session.provider == .antigravity && bridge.isTracking(session.id) {
-            anyTracked = true
-            guard lifecycleState(for: session.id) == .working else { continue }
-            let activity = session.externalSessionID.flatMap {
-                AntigravityStatusBridge.conversationActivity(conversationID: $0)
-            }
-            if AntigravityStatusBridge.isStale(lastEventAt: bridge.lastEventDate(for: session.id),
-                                               conversationActivity: activity, now: now) {
-                Logger.agentStore.notice("agy_status_stale session=\(session.id.uuidString, privacy: .public)")
-                apply(.turnAborted, to: session.id)
+        let tracked = workspace.sessions.filter { $0.provider == .antigravity && bridge.isTracking($0.id) }
+        if tracked.isEmpty { AntigravityStaleWorkingCheck.shared.stop() }
+        let working = tracked.filter { lifecycleState(for: $0.id) == .working }
+            .map { (id: $0.id, conversationID: $0.externalSessionID, lastEvent: bridge.lastEventDate(for: $0.id)) }
+        guard !working.isEmpty else { return }
+        // Das Datum der Sitzungsdatei abseits des Main Threads lesen.
+        Task.detached(priority: .utility) { [weak self] in
+            let stale = working.filter { item in
+                let activity = item.conversationID.flatMap {
+                    AntigravityStatusBridge.conversationActivity(conversationID: $0)
+                }
+                return AntigravityStatusBridge.isStale(lastEventAt: item.lastEvent, conversationActivity: activity, now: now)
+            }.map(\.id)
+            guard !stale.isEmpty else { return }
+            await MainActor.run {
+                guard let self else { return }
+                for id in stale where self.lifecycleState(for: id) == .working {
+                    Logger.agentStore.notice("agy_status_stale session=\(id.uuidString, privacy: .public)")
+                    self.apply(.turnAborted, to: id)
+                }
             }
         }
-        if !anyTracked { AntigravityStaleWorkingCheck.shared.stop() }
     }
+
 }
 
 /// Minütlicher Takt für das Sicherheitsnetz, nur solange Antigravity-Chats

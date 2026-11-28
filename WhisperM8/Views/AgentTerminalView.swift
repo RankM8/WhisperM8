@@ -775,6 +775,11 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
         guard isRunning else { return false }
         let status = AgentSessionStatusCoordinator.shared.statusStore.status(for: sessionID)
         guard controllerAllows(key, status: status, now: now) else { return false }
+        // agy: unmittelbar vor der Taste agys Statuszeile (WM8-142, Paket 3).
+        if command.keyboardProfile == .antigravityChat, [.enter, .sendNow, .backTab, .newline].contains(key),
+           !AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(sessionID) {
+            return false
+        }
         let isClaude = command.keyboardProfile == .claudeCodeChat
         let reportsInterrupt = isClaude || command.keyboardProfile == .antigravityChat
         if key == .escape, reportsInterrupt, composerDraft.countsAsInterrupt(status: status, now: now) {
@@ -1058,6 +1063,13 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
         // Ein `claude attach`-Client wird ohne Ctrl+C beendet — der Worker
         // beim Daemon laeuft weiter (Tab schliessen ≠ Agent stoppen).
         if isRunning, command.sendsInterruptOnStop {
+            // agy: Während der Arbeit bricht das erste Ctrl+C nur den Turn ab,
+            // das zweite beendet dann nicht (gemessen). Deshalb erst Esc
+            // (Abbruch), dann zweimal Ctrl+C im Leerlauf (sauberes Ende).
+            if command.keyboardProfile == .antigravityChat {
+                terminal.send([0x1B])
+                usleep(150_000)
+            }
             terminal.send([0x03])
             usleep(80_000)
             terminal.send([0x03])

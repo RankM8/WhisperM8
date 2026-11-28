@@ -45,6 +45,16 @@ whisperm8 chats new --project whisperm8 --title "Analyse" --account main      # 
 whisperm8 chats new --project whisperm8 --title "Analyse" --account PowerUser # ausdrücklich Zusatzkonto
 ```
 
+**Antigravity-Chat:** `whisperm8 chats new --project <ordner> --provider antigravity [--title T] [--prompt "…"]`
+startet Googles `agy` im Tab (Labs-Schalter „Antigravity chats“; ist er aus, lehnt der Befehl mit Exit 1 und Hinweis
+ab). Kein `--account` (Exit 1). Der Startauftrag geht als `--prompt-interactive=<auftrag>` mit. Status liefert
+agys Statuszeile (`chats show/list`: `source: agyStatusLine`), auch ohne laufende App aus der Statusdatei. In einen
+Antigravity-Chat gehen `send`, die Warteschlange (`enqueue`, `resume --prompt`), der Controller und ein Diktat mit
+Enter **nur, wenn agy laut Statuszeile sicher ruht** (`idle` aus diesem Lauf). Wartet agy auf eine Freigabe oder die
+Durchsicht eines Plans, lehnt `send` mit `approvalPending` ab; arbeitet agy, startet es noch oder ist sein Zustand
+unbekannt, mit `notReady` (die CLI merkt dann vor). Beides auch mit `--force`. Vorgemerktes geht raus, sobald agy
+ruht. `close --stop` schickt erst Esc, dann zweimal Ctrl+C. `interrupt --clear-input` gibt es für agy nicht.
+
 **Terminal-Tab:** `whisperm8 chats new --project <ordner> --provider terminal [--title T] [--command "…"]`
 legt einen Terminal-Tab an wie das Menü. `--command` ist für Tests gedacht und braucht den Debug-Steuerkanal
 (`debugControlEnabled`): Wer `whisperm8 chats` pauschal erlaubt, gäbe sonst jedem Agenten eine Shell an den

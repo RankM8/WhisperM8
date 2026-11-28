@@ -693,7 +693,8 @@ struct AgentCommandBuilder {
             }
         } else if !session.hasLaunchedInitialPrompt,
            let initialPrompt = session.initialPrompt, !initialPrompt.isEmpty {
-            arguments.append(contentsOf: ["--prompt-interactive", initialPrompt])
+            // Mit `=`: ein Auftrag, der mit `-` beginnt, ist so nie ein Schalter.
+            arguments.append("--prompt-interactive=\(initialPrompt)")
         }
         arguments.append(contentsOf: Self.withoutHeadlessFlags(extraArgumentsResolver(.antigravity)))
         return AgentLaunchCommand(

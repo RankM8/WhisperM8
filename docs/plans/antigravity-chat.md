@@ -348,14 +348,31 @@ wird verhindert. Ist ein eigenes Statuszeilen-Skript des Nutzers betroffen, steh
   mit `-` beginnt, könnte sonst als Schalter gelesen werden).
 - Die Sperren aus Paket 1 (send, enqueue, resume `--prompt`, Warteschlange, Controller, Diktat
   ohne Enter) an den echten Status binden statt an den Provider.
-- Vorher messen: Liefert agy bei der Drosselung „höchstens alle 300 ms“ den letzten Zustand nach,
-  oder kann ein abschließendes `idle` fehlen (dann bliebe Grün bis zum Zehn-Minuten-Netz)? Startet
-  agy den Statuszeilen-Befehl über `/bin/sh` oder über die Login-Shell (mit fish scheiterte
-  `t=$(…)`, dann gäbe es stumm keinen Status)? Was heißt `reviewing`?
+- Gemessen 28.11.2026 (eigene interaktive Starts im Scratchpad, agy 1.5.19):
+  - **Drosselung:** agy fasst schnelle Wechsel zusammen und liefert den letzten Stand nach. Enter
+    und Esc binnen 150 ms: kein `working` gemeldet, aber das abschließende `idle`. Zweimal „eine
+    Sekunde arbeiten, dann Esc“: jedes Mal `working` und danach `idle`.
+  - **Shell:** Der Statuszeilen-Befehl läuft als `sh`, direktes Kind von agy, nicht über die
+    Login-Shell (gemessen mit zsh als Login-Shell; `ps` im Befehl).
+  - **`reviewing`:** agy beendet einen Turn mit einem Plan-Artefakt (`/plan …` →
+    `implementation_plan.md`) und wartet auf die Durchsicht („Please review and let me know if
+    you'd like me to proceed“). Kein Auswahl-Dialog, sondern das normale Eingabefeld mit dem Hinweis
+    „1 artifact · /artifact to review“. Eingeordnet als „wartet auf Plan-Freigabe“; die App sendet
+    dort nichts von selbst.
+  - **0x0A:** agy liest Ctrl+J als neue Zeile, nicht als Absenden (Auftrag kam zweizeilig an).
+    Ohne Antwort auf agys Kitty-Abfrage gemessen; unter der Kitty-Tastatur der echten App bleibt
+    das ein Handtest.
 - `ChatsStatusProbe` meldet agy-Chats noch als „unsupported“; die CLI soll den Status der App zeigen.
 - Prüfen, ob das Datei-I/O von `prepareLaunch` und der Minuten-Prüfung abseits des Main Threads
   gehört (heute klein).
 - Bekannt: Ein Esc bis zehn Sekunden vor `idle` schluckt „fertig“, auch wenn es nur ein Menü schloss.
+
+**Stand 28.11.2026:** gebaut auf dem Branch. Eine zentrale Prüfung
+(`antigravityAcceptsInput`) gibt Eingaben mit Enter nur bei sicher „ruht“ aus agys Statuszeile frei;
+`enqueue` und `resume --prompt` merken immer vor, zugestellt wird erst im Ruhezustand. Das Datum
+der Sitzungsdatei im Sicherheitsnetz wird abseits des Main Threads gelesen; `prepareLaunch` bleibt
+auf dem Main Thread (drei kleine Dateizugriffe, die der Start ohnehin abwartet). `--prompt-interactive=`
+mit einem Auftrag, der mit `-p` beginnt, an agy gemessen: kam als Text an.
 
 **Fertig, wenn:** Jarvis startet einen Antigravity-Chat mit Auftrag, sieht „arbeitet“ und „bereit“,
 reiht einen zweiten Auftrag ein, unterbricht und stoppt ihn; eine offene Freigabe meldet die CLI als

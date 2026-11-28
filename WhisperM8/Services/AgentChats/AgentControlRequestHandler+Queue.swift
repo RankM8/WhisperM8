@@ -15,22 +15,28 @@ extension AgentControlRequestHandler {
     /// Folgeaufträge vormerken und stornieren. Das LESEN der Warteschlange
     /// läuft bewusst nicht über den Socket — die CLI liest die Queue-Datei
     /// direkt, damit `chats queue` auch bei geschlossener App funktioniert.
-    /// Bis die Statuszeilen-Brücke offene Freigaben in agy meldet, nehmen
-    /// Antigravity-Chats keine Aufträge über die CLI an.
-    static let antigravityDeliveryUnsupported =
-        "Antigravity-Chats nehmen über die CLI noch keine Aufträge an (kein Status, offene Freigaben wären nicht erkennbar)"
+    static let antigravityAwaitingMessage =
+        "Der Antigravity-Chat wartet auf eine Entscheidung (Freigabe oder Plan) — im Tab beantworten; `chats enqueue` stellt danach zu"
+    static let antigravityNotReadyMessage =
+        "Der Antigravity-Chat ruht nicht sicher (arbeitet, startet oder sein Status ist unbekannt) — `chats enqueue` stellt zu, sobald agy ruht"
 
-    /// Warum dieser Chat keine Aufträge über `send`, `enqueue` oder die
-    /// Warteschlange annimmt; `nil` = nimmt an. Gilt auch mit `--force`.
-    static func cliDeliveryRefusal(for session: AgentChatSession) -> String? {
-        session.provider == .antigravity ? antigravityDeliveryUnsupported : nil
+    /// Darf jetzt in einen Antigravity-Chat getippt werden? `nil` = ja (oder
+    /// kein agy-Chat). Gilt auch mit `--force`.
+    @MainActor
+    static func antigravitySendRefusal(for session: AgentChatSession) -> (code: ChatsControlErrorCode, message: String)? {
+        guard session.provider == .antigravity else { return nil }
+        let coordinator = AgentSessionStatusCoordinator.shared
+        return antigravitySendRefusal(acceptsInput: coordinator.antigravityAcceptsInput(session.id),
+                                      lifecycle: coordinator.lifecycleState(for: session.id))
     }
 
-    /// `chats resume --prompt`: abgelehnt, bevor der Chat startet, wenn er
-    /// den Auftrag danach ohnehin nicht annähme.
-    static func resumeRefusal(for session: AgentChatSession, withPrompt: Bool) -> String? {
-        guard withPrompt, let refusal = cliDeliveryRefusal(for: session) else { return nil }
-        return refusal + ". Ohne --prompt fortsetzen und den Auftrag im Tab eingeben."
+    /// Pur: Ablehnung aus Freigabe-Prüfung und Zustand.
+    static func antigravitySendRefusal(
+        acceptsInput: Bool, lifecycle: AgentSessionLifecycleState?
+    ) -> (code: ChatsControlErrorCode, message: String)? {
+        guard !acceptsInput else { return nil }
+        if case .awaitingInput? = lifecycle { return (.approvalPending, antigravityAwaitingMessage) }
+        return (.notReady, antigravityNotReadyMessage)
     }
 
     func queueMutation(_ request: ChatsControlRequest) async -> ChatsControlResponse {
@@ -76,19 +82,16 @@ extension AgentControlRequestHandler {
             return .failure(requestID: request.requestID, code: .selfSend,
                             message: "An sich selbst kann kein Folgeauftrag vorgemerkt werden")
         }
-        let target: AgentChatSession? = await MainActor.run {
+        let valid: Bool = await MainActor.run {
             AgentWorkspaceUIModel.shared.workspace.sessions
-                .first { $0.id == targetID && $0.status != .archived }
+                .contains { $0.id == targetID && $0.status != .archived }
         }
-        guard let target else {
+        guard valid else {
             return .failure(requestID: request.requestID, code: .notFound,
                             message: "Session nicht gefunden oder archiviert")
         }
-        // Wie bei `send`: Ohne Status käme der Auftrag womöglich in eine
-        // offene Freigabe von agy.
-        if let refusal = Self.cliDeliveryRefusal(for: target) {
-            return .failure(requestID: request.requestID, code: .unsupported, message: refusal)
-        }
+        // Antigravity: Vormerken geht immer; zugestellt wird erst, wenn agy
+        // sicher ruht (`AgentPromptQueueDelivery`).
 
         // Hat der Client schon aufgegeben (MainActor hing), nicht mehr
         // vormerken: Seine Wiederholung käme sonst doppelt an (WM8-85).

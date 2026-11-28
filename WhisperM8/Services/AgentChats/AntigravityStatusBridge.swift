@@ -206,7 +206,8 @@ final class AntigravityStatusBridge {
         }
     }
 
-    private func apply(_ results: [ReadResult]) {
+    /// Ergebnisse übernehmen und melden (aus `requestScan`, im Test direkt).
+    func apply(_ results: [ReadResult]) {
         for result in results where tracked[result.localSessionID] != nil {
             tracked[result.localSessionID]?.lastModified = result.modified
             tracked[result.localSessionID]?.lastEventAt = Date()

@@ -48,7 +48,7 @@ final class AntigravityStatusBridgeTests: XCTestCase {
         XCTAssertEqual(observed("tool_use"), .busy)
         XCTAssertEqual(observed("tool_use", pending: true), .waitingForPermission)
         XCTAssertEqual(observed("idle", pending: true), .waitingForPermission)
-        XCTAssertEqual(observed("reviewing"), .waitingForPermission)
+        XCTAssertEqual(observed("reviewing"), .waitingForPlanReview, "gemessen: Plan-Artefakt wartet auf Durchsicht")
         XCTAssertEqual(observed("idle"), .idle)
         XCTAssertEqual(observed("authenticating"), .starting)
         XCTAssertEqual(observed("initializing"), .starting)
@@ -362,7 +362,7 @@ final class AntigravityStatusBridgeTests: XCTestCase {
 
     func testFirstStartAndUnboundRestartStartFresh() throws {
         let fresh = AgentChatSession(provider: .antigravity, projectID: UUID(), title: "A", initialPrompt: "Los")
-        XCTAssertEqual(try command(fresh).arguments, ["--settings", "/s.json", "--prompt-interactive", "Los"])
+        XCTAssertEqual(try command(fresh).arguments, ["--settings", "/s.json", "--prompt-interactive=Los"])
         var unbound = fresh
         unbound.hasLaunchedInitialPrompt = true
         XCTAssertEqual(try command(unbound, running: true).arguments, ["--settings", "/s.json"],
@@ -455,6 +455,54 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
         XCTAssertEqual(store.loadWorkspace().sessions.first { $0.id == id }?.externalSessionID, "22222222-2222-4222-8222-222222222222")
     }
 
+    /// Paket 3: Getippt wird nur bei sicher „ruht“ aus der Statuszeile dieses Laufs.
+    func testAcceptsInputOnlyAfterAFreshIdleLine() throws {
+        let (coordinator, _, id, _) = try make()
+        let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
+        coordinator.antigravityBridge = bridge
+        bridge.onUpdate = { coordinator.handleAntigravityStatus(sessionID: $0, line: $1) }
+        func feed(_ line: AntigravityStatusLine?) {
+            bridge.apply([.init(localSessionID: id, modified: Date(), line: line)])
+        }
+        XCTAssertFalse(coordinator.antigravityAcceptsInput(id), "nicht beobachtet")
+        bridge.startTracking(localSessionID: id)
+        defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
+        coordinator.apply(.launchGraceExpired, to: id)
+        XCTAssertEqual(coordinator.statusStore.status(for: id), .idle)
+        XCTAssertFalse(coordinator.antigravityAcceptsInput(id), "„bereit“ nur aus der Frist, ohne Lebenszeichen")
+
+        feed(line("idle"))
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+        feed(line("working"))
+        XCTAssertFalse(coordinator.antigravityAcceptsInput(id))
+        feed(line("tool_use", pending: true))
+        XCTAssertFalse(coordinator.antigravityAcceptsInput(id), "offene Freigabe")
+        feed(line("reviewing"))
+        XCTAssertFalse(coordinator.antigravityAcceptsInput(id), "Plan wartet auf Durchsicht")
+        feed(line("idle"))
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+        feed(line("neu_in_agy_2"))
+        XCTAssertFalse(coordinator.antigravityAcceptsInput(id), "unbekannt")
+        feed(nil)
+        XCTAssertFalse(coordinator.antigravityAcceptsInput(id), "unlesbar")
+        feed(line("idle"))
+        coordinator.apply(.processTerminated(exitCode: 0), to: id)
+        XCTAssertFalse(coordinator.antigravityAcceptsInput(id), "beendet")
+    }
+
+    func testAcceptsInputIsFalseAfterTheSafetyNet() throws {
+        let (coordinator, _, id, _) = try make()
+        let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
+        coordinator.antigravityBridge = bridge
+        bridge.onUpdate = { coordinator.handleAntigravityStatus(sessionID: $0, line: $1) }
+        bridge.startTracking(localSessionID: id)
+        defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
+        bridge.apply([.init(localSessionID: id, modified: Date(), line: line("working"))])
+        coordinator.apply(.turnAborted, to: id)  // wie das Sicherheitsnetz
+        XCTAssertEqual(coordinator.statusStore.status(for: id), .idle)
+        XCTAssertFalse(coordinator.antigravityAcceptsInput(id), "Punkt ruht, die Statuszeile sagt aber nicht „idle“")
+    }
+
     /// Esc (Controller, Tastatur oder CLI) vor dem „ruht“: kein „fertig“.
     func testEscapeBeforeIdleIsNoCompletion() throws {
         let (coordinator, _, id, poster) = try make()
@@ -484,7 +532,7 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
     }
 
     /// Sicherheitsnetz: zehn Minuten ohne jedes Lebenszeichen → nicht mehr grün.
-    func testStaleWorkIsEnded() throws {
+    func testStaleWorkIsEnded() async throws {
         let (coordinator, _, id, _) = try make()
         let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
         coordinator.antigravityBridge = bridge
@@ -492,6 +540,10 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
         defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
         coordinator.handleAntigravityStatus(sessionID: id, line: line("working", conversation: UUID().uuidString.lowercased()))
         coordinator.checkStaleAntigravityWork(now: Date())
+        // Das Datum der Sitzungsdatei liest die Prüfung abseits des Main Threads.
+        for _ in 0..<250 where coordinator.statusStore.status(for: id) != .idle {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
         XCTAssertEqual(coordinator.statusStore.status(for: id), .idle,
                        "ohne Lebenszeichen der Brücke (kein Lesen im Test) und ohne Sitzungsdatei")
         AntigravityStaleWorkingCheck.shared.stop()

@@ -120,12 +120,20 @@ Start eine neue. Beim Neustart ohne Chatverlust wird
 der Chat wie ein Terminal übergeben (Art `antigravity`); agy läuft weiter, die
 neue App liest die liegengebliebene Statusdatei sofort.
 
-**Bis Paket 3 gesperrt:** `chats new --provider antigravity`, `chats send`
-(auch mit `--force`), `chats enqueue`, `chats resume --prompt` und die
-Warteschlange (`AgentControlRequestHandler.cliDeliveryRefusal`); der Controller
-schickt weder „Weiter“ noch Enter, Ctrl+J oder Shift+Tab (Profil `antigravity`;
-Kreuz meldet „geht nicht“), `chats interrupt --clear-input` ist abgelehnt, ein
-Diktat landet ohne Enter im Eingabefeld. In den Zusatz-Argumenten fallen
+**Eingaben nur bei sicher „ruht“ (Paket 3).** Alles, was ein Enter, Ctrl+J oder
+Shift+Tab in einen agy-Tab schickt (`chats send`, die Warteschlange, der
+Controller, ein Diktat mit Senden, das verzögerte Enter nach dem Einfügen),
+fragt `AgentSessionStatusCoordinator.antigravityAcceptsInput`: Nur wenn agys
+Statuszeile in diesem Lauf zuletzt `idle` gemeldet hat und der Zustand dazu
+passt, geht es raus — nie bei offener Freigabe, Plan-Durchsicht (`reviewing`),
+Arbeit, Start, unbekanntem Zustand oder nach dem Sicherheitsnetz, auch nicht
+mit `--force`. Das verzögerte Enter und der Controller prüfen unmittelbar vor
+der Taste noch einmal. `chats send` lehnt mit `approvalPending` bzw.
+`notReady` ab, Vorgemerktes bleibt bis zum Ruhezustand liegen.
+`chats new --provider antigravity` startet bei eingeschaltetem Schalter (ohne
+`--account`), `close --stop` schickt erst Esc, `chats interrupt --clear-input`
+bleibt abgelehnt. Die CLI liest den Status auch ohne App aus der Statusdatei
+(`ChatsStatusProbe.probeAntigravity`). In den Zusatz-Argumenten fallen
 `-p`/`--print`/`--prompt` und alles, was die App selbst setzt (`-i`/
 `--prompt-interactive`, `-c`/`--continue`, `-r`/`--resume`/`--conversation`,
 `--settings`), samt Wert weg (`AntigravityLaunchArguments`); agy liest Schalter

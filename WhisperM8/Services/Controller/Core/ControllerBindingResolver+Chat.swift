@@ -68,9 +68,9 @@ extension ControllerBindingResolver {
         case .press(.cross):
             // Gestoppter Chat: Kreuz startet ihn wieder (wie „Starten“ im Kopf).
             guard state.acceptsKeys else { return .chatResume }
-            // Antigravity: Enter bestätigte eine offene Freigabe in agy, die
-            // noch kein Status meldet — ehrlich „geht nicht“ statt stummer Sperre.
-            if state.profile == .antigravity { return .rejected }
+            // Antigravity: Enter nur im Ruhezustand, sonst ehrlich „geht nicht“
+            // (eine offene Freigabe bestätigte das Enter).
+            if state.profile == .antigravity { return confirmAllowed(state) ? .chatKey(.enter) : .rejected }
             return confirmAllowed(state) ? .chatKey(.enter) : nil
         // Kreis getippt im hochgescrollten Chat: ans Ende, kein Escape
         // (WM8-116). Das Eingabefeld ist dann nicht zu sehen; erst am Ende
@@ -177,7 +177,9 @@ extension ControllerBindingResolver {
     /// ist: Zwischen dem Erscheinen eines Freigabe-Dialogs und dem Status
     /// „wartet“ liegt eine Lücke, in der Enter sonst die Vorauswahl bestätigte.
     static func confirmAllowed(_ state: ControllerChatState) -> Bool {
-        guard state.acceptsKeys, !arrivingJustNow(state), state.profile != .antigravity else { return false }
+        guard state.acceptsKeys, !arrivingJustNow(state) else { return false }
+        // agy: nur im Ruhezustand, nie in einer Rückfrage oder bei unklarem Stand.
+        if state.profile == .antigravity { return state.status == .idle }
         switch state.status {
         case .awaitingInput:
             if let seconds = state.secondsSinceAwaitingBegan, seconds < confirmLockAfterQuestion { return false }

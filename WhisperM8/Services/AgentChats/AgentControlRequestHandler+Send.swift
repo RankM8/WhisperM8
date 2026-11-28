@@ -60,11 +60,6 @@ extension AgentControlRequestHandler {
                       session.status != .archived else {
                     return .failure(.notFound, "Session nicht gefunden oder archiviert")
                 }
-                // Antigravity-Chats haben noch keinen Status, an dem eine offene
-                // Freigabe zu erkennen wäre; ein Enter bestätigte sie (WM8-75).
-                if let refusal = Self.cliDeliveryRefusal(for: session) {
-                    return .failure(.unsupported, refusal)
-                }
                 // Selbst-Send-Schutz — nie, auch nicht mit force.
                 if let actorID, actorID == targetID {
                     return .failure(.selfSend, "An sich selbst senden ist nicht erlaubt (Endlosschleife)")
@@ -112,6 +107,11 @@ extension AgentControlRequestHandler {
                 let force = request.params["force"]?.boolValue ?? false
                 if let message = Self.statusGuardMessage(runtime, allowed: ifStatus, force: force) {
                     return .failure(.conflict, message)
+                }
+                // Antigravity: nur bei sicher „ruht“ laut agys Statuszeile; auch
+                // mit --force nicht (eine offene Freigabe bestätigte das Enter).
+                if let refusal = Self.antigravitySendRefusal(for: session) {
+                    return .failure(refusal.code, refusal.message)
                 }
                 // Ein sichtbar leeres Feld schlägt die Tasten-Schätzung (WM8-64),
                 // aber nur, wenn die Ansicht unten steht. Sichtbarer Text sperrt

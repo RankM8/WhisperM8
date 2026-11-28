@@ -613,12 +613,6 @@ final class AgentControlRequestHandler: AgentControlRequestHandling, @unchecked 
             if session.effectiveKind == .terminal || session.effectiveKind == .agentView {
                 return .failure(.unsupported, "Session-Art \(session.effectiveKind.displayName) ist nicht resumebar")
             }
-            // `resume --prompt`: Nimmt der Chat keine Aufträge an, gar nicht
-            // erst hochfahren (sonst lief er an und das Vormerken scheiterte).
-            if let refusal = Self.resumeRefusal(for: session,
-                                                withPrompt: request.params["withPrompt"]?.boolValue ?? false) {
-                return .failure(.unsupported, refusal)
-            }
             let isRunning = AgentTerminalRegistry.shared.controller(for: targetID)?.isRunning ?? false
             if !isRunning {
                 // shouldLaunchOnOpen setzen, damit der DetailView launcht

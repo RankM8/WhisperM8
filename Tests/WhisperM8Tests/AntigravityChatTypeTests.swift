@@ -25,7 +25,7 @@ final class AntigravityChatTypeTests: XCTestCase {
         XCTAssertEqual(command.executablePath, "/Users/x/.local/bin/agy")
         XCTAssertEqual(command.workingDirectory, project.path)
         // Eigene Argumente vor den Zusatz-Argumenten (ein `--` dort ließe sie sonst frei stehen).
-        XCTAssertEqual(command.arguments, ["--prompt-interactive", "Erster Auftrag", "--mode", "accept-edits"])
+        XCTAssertEqual(command.arguments, ["--prompt-interactive=Erster Auftrag", "--mode", "accept-edits"])
         XCTAssertEqual(command.keyboardProfile, .antigravityChat)
         XCTAssertTrue(command.sendsInterruptOnStop)
     }
@@ -123,18 +123,52 @@ final class AntigravityChatTypeTests: XCTestCase {
         XCTAssertEqual(HandoverFallbackStart.decide(for: session, hadTurn: true, claudeRecoverable: false), .resume)
     }
 
-    func testCLIStartIsRejectedUntilSupervisorPackage() async {
+    private func startNew(account: String? = nil, enabled: Bool) async -> (AgentControlRequestHandler.SessionNewStart, Int) {
         var launches = 0
         let start = await AgentControlRequestHandler.startSessionNew(
-            provider: .antigravity, requestedAccount: nil,
+            provider: .antigravity, requestedAccount: account,
             resolveAccount: { _ in XCTFail("kein Konto für agy"); return .init(profileName: nil, source: .active) },
-            launch: { _ in
+            antigravityEnabled: { enabled },
+            launch: { selection in
                 launches += 1
+                XCTAssertEqual(selection, .explicit(nil), "kein Claude-Konto")
                 return .success(.init(id: UUID(), title: "T", projectName: "p", profileName: nil))
             })
-        XCTAssertEqual(launches, 0)
-        guard case .rejected(let code, _, _) = start else { return XCTFail("erwartet: abgelehnt") }
+        return (start, launches)
+    }
+
+    func testCLIStartFollowsTheLabsSwitch() async {
+        let (off, offLaunches) = await startNew(enabled: false)
+        XCTAssertEqual(offLaunches, 0)
+        guard case .rejected(let code, let message, _) = off else { return XCTFail("erwartet: abgelehnt") }
         XCTAssertEqual(code, .unsupported)
+        XCTAssertTrue(message.contains("Labs"), "klarer Hinweis auf den Schalter")
+
+        let (on, onLaunches) = await startNew(enabled: true)
+        XCTAssertEqual(onLaunches, 1)
+        guard case .launched = on else { return XCTFail("erwartet: gestartet") }
+
+        let (withAccount, accountLaunches) = await startNew(account: "main", enabled: true)
+        XCTAssertEqual(accountLaunches, 0)
+        guard case .rejected(let accountCode, _, _) = withAccount else { return XCTFail("erwartet: abgelehnt") }
+        XCTAssertEqual(accountCode, .invalid)
+    }
+
+    func testCLIParserAcceptsAntigravityWithoutAccount() {
+        guard case .success(let parsed) = ChatsNewArguments.parse(
+            ["--project", "p", "--provider", "antigravity", "--prompt", "-beginnt mit Strich"]) else {
+            return XCTFail("erwartet: gültig")
+        }
+        XCTAssertEqual(parsed.provider, "antigravity")
+        XCTAssertEqual(ChatsNewArguments.parse(["--project", "p", "--provider", "antigravity", "--account", "main"]),
+                       .failure(.accountRequiresClaude))
+    }
+
+    func testStartTaskWithLeadingDashStaysOneArgument() throws {
+        let session = AgentChatSession(provider: .antigravity, projectID: project.id, title: "A",
+                                       initialPrompt: "-p ist hier nur Text")
+        XCTAssertEqual(try builder().command(for: session, project: project).arguments,
+                       ["--prompt-interactive=-p ist hier nur Text"])
     }
 
     func testHeadlessFlagsNeverReachAgy() throws {
@@ -154,42 +188,41 @@ final class AntigravityChatTypeTests: XCTestCase {
         XCTAssertNil(AgentProvider.antigravity.assetName)
     }
 
-    // MARK: Controller (Auflage A): nie Enter, nie Shift+Tab
+    // MARK: Controller (Paket 3): Enter und Shift+Tab nur im Ruhezustand
 
-    func testControllerKeysWithoutEnterOrBackTab() {
-        for status: AgentSessionRuntimeStatus? in [nil, .idle, .working, .awaitingInput] {
-            for key in [TerminalControlKey.enter, .sendNow, .backTab, .newline] {
+    func testControllerKeysOnlyWhileIdle() {
+        for key in [TerminalControlKey.enter, .sendNow, .backTab, .newline] {
+            XCTAssertTrue(TerminalControlKey.controllerAllows(key, status: .idle, profile: .antigravityChat,
+                                                              choiceListOpen: false), "\(key) bei idle")
+            for status: AgentSessionRuntimeStatus? in [nil, .working, .awaitingInput, .stopped] {
                 XCTAssertFalse(TerminalControlKey.controllerAllows(key, status: status, profile: .antigravityChat,
                                                                    choiceListOpen: false),
                                "\(key) bei \(String(describing: status))")
             }
-            XCTAssertTrue(TerminalControlKey.controllerAllows(.escape, status: status, profile: .antigravityChat,
-                                                              choiceListOpen: false))
         }
-        // Für Codex bleibt Enter erlaubt (unverändert).
-        XCTAssertTrue(TerminalControlKey.controllerAllows(.enter, status: .idle, profile: .codexChat,
-                                                          choiceListOpen: false))
+        XCTAssertTrue(TerminalControlKey.controllerAllows(.escape, status: .awaitingInput,
+                                                          profile: .antigravityChat, choiceListOpen: false))
     }
 
-    func testCrossIsRejectedInsteadOfEnter() {
-        for status: ControllerChatState.Status in [.idle, .working, .awaitingInput, .unknown] {
+    func testCrossIsEnterOnlyWhileIdle() {
+        let idle = ControllerChatState(status: .idle, profile: .antigravity)
+        XCTAssertTrue(ControllerBindingResolver.confirmAllowed(idle))
+        XCTAssertEqual(ControllerBindingResolver.action(for: .press(.cross), in: .chat(idle)), .chatKey(.enter))
+        for status: ControllerChatState.Status in [.working, .awaitingInput, .unknown] {
             let state = ControllerChatState(status: status, profile: .antigravity)
-            XCTAssertFalse(ControllerBindingResolver.confirmAllowed(state))
+            XCTAssertFalse(ControllerBindingResolver.confirmAllowed(state), "\(status)")
             XCTAssertEqual(ControllerBindingResolver.action(for: .press(.cross), in: .chat(state)), .rejected)
         }
-        // Codex im Ruhezustand: Kreuz bleibt Enter.
-        XCTAssertEqual(ControllerBindingResolver.action(for: .press(.cross),
-                                                        in: .chat(ControllerChatState(status: .idle, profile: .codex))),
-                       .chatKey(.enter))
     }
 
-    func testQuickCrossIsOffForAntigravity() {
-        for fieldHasText in [false, true] {
-            XCTAssertNil(ControllerQuickDrawSlots.crossAction(
-                profile: .antigravity, busy: false, dialogOpen: false, viewOpen: false,
-                fieldHasText: fieldHasText, queuedOwnPrompts: 0))
-        }
-        XCTAssertTrue(ControllerSlashCommands.list(for: .antigravity).isEmpty)
+    func testQuickCrossOnlyWhenNotBusy() {
+        XCTAssertNil(ControllerQuickDrawSlots.crossAction(profile: .antigravity, busy: true, dialogOpen: false,
+                                                          viewOpen: false, fieldHasText: false, queuedOwnPrompts: 0))
+        XCTAssertNil(ControllerQuickDrawSlots.crossAction(profile: .antigravity, busy: false, dialogOpen: true,
+                                                          viewOpen: false, fieldHasText: false, queuedOwnPrompts: 0))
+        XCTAssertEqual(ControllerQuickDrawSlots.crossAction(profile: .antigravity, busy: false, dialogOpen: false,
+                                                            viewOpen: false, fieldHasText: false, queuedOwnPrompts: 0),
+                       .continueWork)
     }
 
     func testRuntimeTextAndColor() {

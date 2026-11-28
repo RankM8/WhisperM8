@@ -132,9 +132,13 @@ extension AgentTerminalController {
         // Bildschirm macht hier nur strenger. Kosten gemessen: rund 5 ms im
         // Debug-Build je Lesen der untersten 16 Zeilen, einmal je Versuch
         // (`scheduleDelayedEnter`).
-        guard !DelayedEnterGuard.allowsEnter(
+        // Antigravity: unmittelbar vor dem Enter noch einmal agys Statuszeile —
+        // ist inzwischen eine Freigabe offen oder der Zustand unklar, kein Enter.
+        let antigravityAllows = command.keyboardProfile != .antigravityChat
+            || AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(sessionID)
+        guard !(antigravityAllows && DelayedEnterGuard.allowsEnter(
             statusAtPaste: statusAtPaste, questionAtPaste: questionAtPaste, statusNow: statusNow, screen: screen,
-            textLooksLikeOption: DelayedEnterGuard.looksLikeOption(text)) else {
+            textLooksLikeOption: DelayedEnterGuard.looksLikeOption(text))) else {
             return true
         }
         Self.lastWithheldEnterAt[sessionID] = Date()
