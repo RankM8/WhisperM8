@@ -224,8 +224,9 @@ final class AntigravityStatusBridge {
     }
 
     /// Letzte Änderung der Sitzungsdatei von agy (nur gelesen, nie geschrieben).
-    nonisolated static func conversationActivity(conversationID: String,
+    nonisolated static func conversationActivity(conversationID rawID: String,
                                                  home: URL = AppInstance.home) -> Date? {
+        guard let conversationID = AntigravityConversationID.validated(rawID) else { return nil }
         let directory = home.appendingPathComponent(".gemini/antigravity-cli/conversations", isDirectory: true)
         return ["\(conversationID).db", "\(conversationID).db-wal"].compactMap { name in
             (try? FileManager.default.attributesOfItem(

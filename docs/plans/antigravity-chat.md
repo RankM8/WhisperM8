@@ -348,6 +348,14 @@ wird verhindert. Ist ein eigenes Statuszeilen-Skript des Nutzers betroffen, steh
   mit `-` beginnt, könnte sonst als Schalter gelesen werden).
 - Die Sperren aus Paket 1 (send, enqueue, resume `--prompt`, Warteschlange, Controller, Diktat
   ohne Enter) an den echten Status binden statt an den Provider.
+- Vorher messen: Liefert agy bei der Drosselung „höchstens alle 300 ms“ den letzten Zustand nach,
+  oder kann ein abschließendes `idle` fehlen (dann bliebe Grün bis zum Zehn-Minuten-Netz)? Startet
+  agy den Statuszeilen-Befehl über `/bin/sh` oder über die Login-Shell (mit fish scheiterte
+  `t=$(…)`, dann gäbe es stumm keinen Status)? Was heißt `reviewing`?
+- `ChatsStatusProbe` meldet agy-Chats noch als „unsupported“; die CLI soll den Status der App zeigen.
+- Prüfen, ob das Datei-I/O von `prepareLaunch` und der Minuten-Prüfung abseits des Main Threads
+  gehört (heute klein).
+- Bekannt: Ein Esc bis zehn Sekunden vor `idle` schluckt „fertig“, auch wenn es nur ein Menü schloss.
 
 **Fertig, wenn:** Jarvis startet einen Antigravity-Chat mit Auftrag, sieht „arbeitet“ und „bereit“,
 reiht einen zweiten Auftrag ein, unterbricht und stoppt ihn; eine offene Freigabe meldet die CLI als

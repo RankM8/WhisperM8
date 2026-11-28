@@ -21,11 +21,12 @@ extension AgentSessionStatusCoordinator {
         AntigravityStaleWorkingCheck.shared.start { [weak self] in self?.checkStaleAntigravityWork() }
     }
 
-    /// Prozess beendet: Beobachtung aus, Status- und Settings-Datei weg
-    /// (auch wenn der Chat nie beobachtet wurde, etwa Ende in der Lücke einer
-    /// Übergabe).
+    /// Prozess beendet: Beobachtung aus, Status- und Settings-Datei weg —
+    /// auch wenn der Chat nie beobachtet wurde (Ende in der Lücke einer
+    /// Übergabe) oder schon nicht mehr im Workspace steht (gelöscht, bevor der
+    /// Prozess endete). Deshalb ohne Blick in den Workspace; für andere Chats
+    /// ist es wirkungslos (keine Dateien, keine Beobachtung).
     func antigravityTrackingStopped(sessionID: UUID) {
-        guard isAntigravitySession(sessionID) else { return }
         antigravityBridge.stopTracking(localSessionID: sessionID, removeFiles: true)
     }
 

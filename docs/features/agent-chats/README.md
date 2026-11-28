@@ -83,9 +83,11 @@ Settings-Datei `agy-settings/<chat-id>.json` (`--settings`, agy speichert sie
 nie). Ihr Statuszeilen-Befehl schreibt agys Zustand bei jedem Wechsel atomar
 nach `agy-status/<chat-id>.json` (Ordner 0700, Datei 0600, eigene
 Zwischendatei per `mktemp`) und leert dabei jeden Schlüssel mit `email` im
-Namen; agys eigene Statuszeile bleibt sichtbar. Beendet der Prozess (auch durch
+Namen (Groß- und Kleinschreibung egal) und jeden Text mit `@`; agys eigene
+Statuszeile bleibt sichtbar. Beendet der Prozess (auch durch
 die App: Tab schließen, Neustart des Tabs, Archivieren, App-Ende ohne Übergabe),
-verschwinden Status- und Settings-Datei; Reste nach einem Absturz räumt der
+verschwinden Status- und Settings-Datei (beim App-Ende erst nach Ctrl+C und
+Wartezeit, sonst schriebe agy sie neu); Reste nach einem Absturz räumt der
 nächste Start nach einer Stunde weg. `AntigravityStatusBridge`
 beobachtet den Ordner per `DispatchSource`, liest nur die Felder von
 `AntigravityStatusLine` (Zustand, Konversation, offene Freigabe, Hintergrund-
@@ -99,7 +101,9 @@ Statuszeile oder agys Sitzungsdatei zehn Minuten rühren, gilt er nicht mehr
 als arbeitend. Esc (Tastatur, Controller, `chats interrupt`) vor dem „ruht“
 gilt als Abbruch, nicht als „fertig“. Die gemeldete `conversation_id` wird an
 den Chat gebunden (nur aus dem eigenen Tab, nie über den Index:
-`skipsIndexBinding`); beginnt agy eine neue Konversation (`/clear`), gilt die
+`skipsIndexBinding`). Gebunden wird nur eine gültige UUID
+(`AntigravityConversationID`); dieselbe Prüfung steht vor jedem Pfad und vor
+`--conversation`. Beginnt agy eine neue Konversation (`/clear`), gilt die
 neue, und wählt ein Tab per agys `/resume` die Konversation eines anderen
 Chats, verliert der andere sie.
 

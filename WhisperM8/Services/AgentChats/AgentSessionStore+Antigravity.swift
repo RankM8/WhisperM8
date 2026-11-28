@@ -8,7 +8,8 @@ extension AgentSessionStore {
     /// per agys `/resume` gewählt), verliert er sie: Nie starten zwei Chats
     /// dieselbe Konversation. Rückgabe: der Chat, wenn sich etwas geändert hat.
     @discardableResult
-    func bindAntigravityConversation(localSessionID: UUID, conversationID: String) throws -> AgentChatSession? {
+    func bindAntigravityConversation(localSessionID: UUID, conversationID rawID: String) throws -> AgentChatSession? {
+        guard let conversationID = AntigravityConversationID.validated(rawID) else { return nil }
         let current = loadWorkspace().sessions.first { $0.id == localSessionID }
         guard let current, current.provider == .antigravity, !current.isTerminal,
               current.externalSessionID != conversationID else { return nil }

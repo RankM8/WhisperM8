@@ -673,8 +673,8 @@ struct AgentCommandBuilder {
         // agy alles danach als freie Argumente. `extraLaunchArguments` trägt
         // `--settings <datei>` der Statuszeilen-Brücke.
         var arguments: [String] = extraLaunchArguments
-        if session.hasLaunchedInitialPrompt, let conversationID = session.externalSessionID,
-           !conversationID.isEmpty {
+        if session.hasLaunchedInitialPrompt,
+           let conversationID = AntigravityConversationID.validated(session.externalSessionID) {
             if !antigravityConversationExists(conversationID) {
                 // agy hat die Konversation gelöscht: frisch starten statt nie
                 // wieder; die neue Konversation bindet die Statuszeile.

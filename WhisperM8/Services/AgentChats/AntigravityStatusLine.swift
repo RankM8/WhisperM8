@@ -21,11 +21,10 @@ struct AntigravityStatusLine: Equatable {
     /// Nur die gebrauchten Felder; `nil`, wenn kein JSON-Objekt.
     static func parse(_ data: Data) -> AntigravityStatusLine? {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        let conversation = (object["conversation_id"] as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
         return AntigravityStatusLine(
             agentState: object["agent_state"] as? String,
-            conversationID: conversation?.isEmpty == false ? conversation : nil,
+            // Nur eine gültige UUID; alles andere wird nie gebunden.
+            conversationID: AntigravityConversationID.validated(object["conversation_id"] as? String),
             toolConfirmationPending: object["tool_confirmation_pending"] as? Bool ?? false,
             taskCount: object["task_count"] as? Int ?? 0,
             pendingInputCount: object["pending_input_count"] as? Int ?? 0
@@ -89,14 +88,16 @@ struct AntigravityStatusPaths {
 /// bekommt (gilt nur für diese Sitzung, agy speichert sie nie).
 enum AntigravitySettingsBuilder {
     /// Shell-Befehl der Statuszeile: leert jede Konto-Adresse (Schlüssel mit
-    /// `email` im Namen), schreibt den Zustand in eine eigene Zwischendatei
+    /// `email` im Namen, ohne Rücksicht auf Groß- und Kleinschreibung, und
+    /// jeden Text mit `@`, auch unter fremdem Schlüssel), schreibt den Zustand in eine eigene Zwischendatei
     /// (`mktemp`, 0600; überlappende Aufrufe kommen sich nicht in die Quere)
     /// und ersetzt die Datei atomar. Gibt nichts aus, agys eigene Statuszeile
     /// bleibt sichtbar (`stack_with_default`).
     static func statusLineCommand(statusFile: URL) -> String {
         let final = shellQuoted(statusFile.path)
         let template = shellQuoted(statusFile.deletingLastPathComponent().path + "/.agy-status.XXXXXX")
-        let stripAddress = #"s/("[A-Za-z_]*email[A-Za-z_]*")[[:space:]]*:[[:space:]]*"[^"]*"/\1:""/g"#
+        let stripAddress = #"s/("[A-Za-z_]*email[A-Za-z_]*")[[:space:]]*:[[:space:]]*"([^"\]|\.)*"/\1:""/gI; "#
+            + #"s/"([^"\]|\.)*@([^"\]|\.)*"/""/g"#
         return "umask 077; t=$(/usr/bin/mktemp \(template)) && /usr/bin/sed -E '\(stripAddress)' > \"$t\""
             + " && /bin/mv -f \"$t\" \(final) || /bin/rm -f \"$t\""
     }

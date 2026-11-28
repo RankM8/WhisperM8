@@ -200,22 +200,40 @@ final class AgentTerminalRegistry: ObservableObject {
     func captureAllSnapshotsForAppQuit() {
         let running = runningControllers
         guard !running.isEmpty else { return }
-        // Beenden ohne Übergabe: agy endet mit der App, seine Statusdatei
-        // (Kontodaten) bleibt nicht liegen. Übergebene Chats laufen nicht
-        // mehr (`completeHandover`) und behalten ihre Dateien.
-        for controller in running where controller.command.keyboardProfile == .antigravityChat {
-            AntigravityStatusBridge.removeFiles(localSessionID: controller.sessionID,
-                                                paths: AntigravityStatusPaths())
+        let antigravityIDs = running.filter { $0.command.keyboardProfile == .antigravityChat }.map(\.sessionID)
+        Self.appQuitSequence(
+            sendsInterrupt: running.contains(where: \.command.sendsInterruptOnStop),
+            interruptAll: { for controller in running { controller.sendInterruptForAppQuit() } },
+            wait: { sleep($0) },
+            captureAll: { for controller in running { controller.captureSnapshotForAppQuit() } },
+            removeAntigravityFiles: {
+                for id in antigravityIDs {
+                    AntigravityStatusBridge.removeFiles(localSessionID: id, paths: AntigravityStatusPaths())
+                }
+            })
+    }
+
+    /// Reihenfolge beim App-Ende ohne Übergabe (pur, im Test geprüft).
+    /// Angedockte Hintergrund-Tabs (`claude attach`) bekommen kein Ctrl+C:
+    /// ihr Agent soll den Neustart überleben. Die Dateien der agy-Chats gehen
+    /// erst NACH der Wartezeit weg: Das Ctrl+C bricht einen laufenden Turn ab,
+    /// agy meldet „ruht“, und der Statuszeilen-Befehl schriebe eine vorher
+    /// gelöschte Datei (mit Kontingent und Tarif) neu. Übergebene Chats laufen
+    /// nicht mehr (`completeHandover`) und behalten ihre Dateien.
+    nonisolated static func appQuitSequence(
+        sendsInterrupt: Bool,
+        interruptAll: () -> Void,
+        wait: (UInt32) -> Void,
+        captureAll: () -> Void,
+        removeAntigravityFiles: () -> Void
+    ) {
+        if sendsInterrupt {
+            interruptAll()
+            wait(80_000)
+            interruptAll()
+            wait(180_000)
         }
-        // Angedockte Hintergrund-Tabs (`claude attach`) bekommen kein Ctrl+C:
-        // ihr Agent soll den Neustart ueberleben, und den Verlauf schreibt
-        // der Worker selbst. Nur ihr Snapshot wird gesichert.
-        if running.contains(where: \.command.sendsInterruptOnStop) {
-            for controller in running { controller.sendInterruptForAppQuit() }
-            sleep(80_000)
-            for controller in running { controller.sendInterruptForAppQuit() }
-            sleep(180_000)
-        }
-        for controller in running { controller.captureSnapshotForAppQuit() }
+        captureAll()
+        removeAntigravityFiles()
     }
 }
