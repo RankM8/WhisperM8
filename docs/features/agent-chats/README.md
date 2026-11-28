@@ -130,9 +130,20 @@ Arbeit, Start, unbekanntem Zustand, nach dem Sicherheitsnetz, solange agy
 selbst Nachrichten vorgemerkt hat oder ein Hintergrund-Befehl läuft, und nie,
 wenn agy seine Sitzungsdatei nach dem letzten „ruht“ weiter beschrieben hat
 (Lebenszeichen, fängt eine ausgefallene Statuszeile); auch nicht mit
-`--force`. Ein Freigabe-Feld, das kein Wahrheitswert ist, gilt als unbekannt.
-Der Bericht eines Subagent-Jobs an einen agy-Tab geht nur dann und als ein
-Einfüge-Block. Ein Auftrag, dessen Enter zurückgehalten wurde, wird bei agy
+`--force`. Das Lebenszeichen vergleicht Dateizeiten: die der Statusdatei
+gegen agys Sitzungsdatei (`conversations/<id>.db` und `-wal`). Offen: agy
+schreibt die `.db` rund 30 s nach jedem Turn noch einmal (Checkpoint); welche
+Datei das Lebenszeichen künftig liefert, ist in Abstimmung (Plan, Paket 3). Ist eine
+Konversation gebunden und ihre `.db` fehlt, gilt der Chat als nicht bereit;
+eine nur im Workspace gemerkte ID ohne Datei (agy startete frisch) bindet
+nicht. Gelesen wird im echten Heimatordner, auch aus der Test-Instanz. Ein
+Freigabe-Feld, das kein Wahrheitswert ist, und eine Konversations-ID in
+fremdem Format gelten als unbekannt. Diktat und Board-Diktat gehen nur bei
+sicher „ruht“ hinein oder solange die Statuszeile „arbeitet“ meldet und sich
+in der letzten Minute etwas gerührt hat (dann ohne Enter); sonst landen sie
+mit Hinweis in der Zwischenablage. Der Bericht eines Subagent-Jobs an einen
+agy-Tab geht nur bei sicher „ruht“ und als ein Einfüge-Block, sonst bleibt
+die Job-Ansicht stehen und der Bericht liegt mit Hinweis in der Zwischenablage. Ein Auftrag, dessen Enter zurückgehalten wurde, wird bei agy
 nie ein zweites Mal zugestellt. Ruht agy wieder sicher, stößt die App die
 Warteschlange an (dazu einmal je Minute). Das verzögerte Enter und der Controller prüfen unmittelbar vor
 der Taste noch einmal. `chats send` lehnt mit `approvalPending` bzw.

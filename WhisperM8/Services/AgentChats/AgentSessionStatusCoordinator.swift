@@ -198,7 +198,7 @@ final class AgentSessionStatusCoordinator {
     /// Statuszeilen-Brücke der Antigravity-Chats; im Test austauschbar.
     var antigravityBridge: AntigravityStatusBridge = .shared
     /// Heimatordner für agys Sitzungsdateien (Tests setzen einen eigenen).
-    var antigravityHome: URL = AppInstance.home
+    var antigravityHome: URL = AntigravityConversationID.agyHome
     nonisolated static let interruptWindowSeconds: TimeInterval = 10
     /// Prozessende je Session — späte Registry-Events danach ignorieren.
     private var terminatedAt: [UUID: Date] = [:]

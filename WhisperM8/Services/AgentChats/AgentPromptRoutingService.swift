@@ -64,13 +64,18 @@ struct AgentPromptRoutingService {
         retryInterval: TimeInterval = 0.7,
         onWithheld: @escaping @MainActor () -> Void = {}
     ) {
-        focusRequester(sessionID)
-
         if let controller = controllerResolver(sessionID), controller.isRunning {
-            if !textSender(controller, text) { onWithheld() }
+            // Erst einfügen, dann zum Tab: Hält das Ziel den Text zurück,
+            // bleibt die Ansicht stehen und zeigt den Hinweis.
+            if textSender(controller, text) {
+                focusRequester(sessionID)
+            } else {
+                onWithheld()
+            }
             return
         }
 
+        focusRequester(sessionID)
         sessionStarter(sessionID)
         attemptStagedSend(
             text: text,
@@ -90,6 +95,7 @@ struct AgentPromptRoutingService {
     ) {
         guard remainingAttempts > 0 else {
             Logger.agentStore.warning("prompt_routing_gave_up sessionID=\(sessionID.uuidString, privacy: .public)")
+            onWithheld()
             return
         }
         let service = self

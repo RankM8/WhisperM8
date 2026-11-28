@@ -215,7 +215,8 @@ final class AntigravityStatusBridge {
             tracked[result.localSessionID]?.lastModified = result.modified
             // Die Änderungszeit der Datei, nicht die Lesezeit: Nach einer
             // Übernahme wäre ein alter Stand sonst „neuer“ als agys Sitzungsdatei.
-            tracked[result.localSessionID]?.lastEventAt = result.modified
+            // Nie in der Zukunft (Uhr zurückgestellt): das verlängerte das „frisch“.
+            tracked[result.localSessionID]?.lastEventAt = min(result.modified, Date())
             tracked[result.localSessionID]?.line = result.line
             onUpdate?(result.localSessionID, result.line)
         }
@@ -245,7 +246,7 @@ final class AntigravityStatusBridge {
 
     /// Letzte Änderung der Sitzungsdatei von agy (nur gelesen, nie geschrieben).
     nonisolated static func conversationActivity(conversationID rawID: String,
-                                                 home: URL = AppInstance.home) -> Date? {
+                                                 home: URL = AntigravityConversationID.agyHome) -> Date? {
         guard let conversationID = AntigravityConversationID.validated(rawID) else { return nil }
         let directory = home.appendingPathComponent(".gemini/antigravity-cli/conversations", isDirectory: true)
         return ["\(conversationID).db", "\(conversationID).db-wal"].compactMap { name in

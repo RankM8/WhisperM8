@@ -429,7 +429,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
     /// Protokoll `PromptRoutableTerminal`).
     @discardableResult
     func sendUserText(_ text: String) -> Bool {
-        guard isRunning else { return true }
+        guard isRunning else { return false }
         if command.keyboardProfile == .antigravityChat {
             guard sendUserTextToAntigravity(text) else { return false }
             composerDraft.recordTextInserted()

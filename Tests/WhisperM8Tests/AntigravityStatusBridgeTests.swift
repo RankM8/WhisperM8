@@ -634,6 +634,81 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
         XCTAssertTrue(coordinator.antigravityAcceptsInput(id), "vor dem ersten Auftrag gibt es keine Sitzungsdatei")
     }
 
+    /// Befund 1: Konversation gelöscht, agy startete frisch; im Workspace
+    /// steht noch die alte ID. Bis zum ersten Auftrag meldet die Zeile keine ID.
+    func testStaleWorkspaceIDWithoutFileDoesNotLock() throws {
+        let (coordinator, store, id, _) = try make()
+        let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
+        coordinator.antigravityBridge = bridge
+        bridge.onUpdate = { coordinator.handleAntigravityStatus(sessionID: $0, line: $1) }
+        bridge.startTracking(localSessionID: id)
+        defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
+        _ = try store.bindAntigravityConversation(localSessionID: id, conversationID: Self.conversation)
+        try FileManager.default.removeItem(at: conversationFile)
+        bridge.apply([.init(localSessionID: id, modified: Date(), line: line("idle", conversation: nil))])
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+    }
+
+    /// Ist die Datei der Workspace-ID noch da, zählt ihr Lebenszeichen.
+    func testWorkspaceIDWithFileStillChecksActivity() throws {
+        let (coordinator, store, id, _) = try make()
+        let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
+        coordinator.antigravityBridge = bridge
+        bridge.onUpdate = { coordinator.handleAntigravityStatus(sessionID: $0, line: $1) }
+        bridge.startTracking(localSessionID: id)
+        defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
+        _ = try store.bindAntigravityConversation(localSessionID: id, conversationID: Self.conversation)
+        bridge.apply([.init(localSessionID: id, modified: Date(), line: line("idle", conversation: nil))])
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+        try writeConversation(modified: Date(timeIntervalSinceNow: 30))
+        XCTAssertFalse(coordinator.antigravityAcceptsInput(id))
+    }
+
+    /// Befund 7: agy meldet eine ID in neuem Format → nie bereit.
+    func testInvalidReportedConversationIsNotReady() throws {
+        let parsed = try XCTUnwrap(AntigravityStatusLine.parse(
+            Data(#"{"agent_state":"idle","conversation_id":"conv_123"}"#.utf8)))
+        XCTAssertTrue(parsed.conversationIDInvalid)
+        XCTAssertNil(parsed.conversationID)
+        for raw in [#"{"agent_state":"idle","conversation_id":""}"#, #"{"agent_state":"idle"}"#,
+                    #"{"agent_state":"idle","conversation_id":null}"#] {
+            XCTAssertFalse(try XCTUnwrap(AntigravityStatusLine.parse(Data(raw.utf8))).conversationIDInvalid, raw)
+        }
+        let (coordinator, _, id, _) = try make()
+        let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
+        coordinator.antigravityBridge = bridge
+        bridge.onUpdate = { coordinator.handleAntigravityStatus(sessionID: $0, line: $1) }
+        bridge.startTracking(localSessionID: id)
+        defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
+        bridge.apply([.init(localSessionID: id, modified: Date(), line: parsed)])
+        XCTAssertFalse(coordinator.antigravityAcceptsInput(id))
+    }
+
+    /// Befund 8: Eine Statusdatei mit Zeit in der Zukunft verlängert nichts.
+    func testFutureFileTimeIsCapped() throws {
+        let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
+        let id = UUID()
+        bridge.startTracking(localSessionID: id)
+        defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
+        bridge.apply([.init(localSessionID: id, modified: Date(timeIntervalSinceNow: 3600), line: line("idle"))])
+        XCTAssertLessThanOrEqual(try XCTUnwrap(bridge.lastEventDate(for: id)), Date())
+    }
+
+    /// Befund 2: „arbeitet“ ohne Lebenszeichen seit über einer Minute → kein Diktat.
+    func testBusyWithoutRecentActivityBlocksDictation() throws {
+        let (coordinator, _, id, _) = try make()
+        let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
+        coordinator.antigravityBridge = bridge
+        bridge.onUpdate = { coordinator.handleAntigravityStatus(sessionID: $0, line: $1) }
+        bridge.startTracking(localSessionID: id)
+        defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
+        bridge.apply([.init(localSessionID: id, modified: Date(timeIntervalSinceNow: -120), line: line("working"))])
+        XCTAssertEqual(coordinator.lifecycleState(for: id), .working)
+        XCTAssertEqual(coordinator.antigravityDictationBlock(id), .awaitingInput)
+        try writeConversation(modified: Date(timeIntervalSinceNow: -5))
+        XCTAssertNil(coordinator.antigravityDictationBlock(id), "agy schreibt gerade: arbeitet nachweislich")
+    }
+
     func testFreshnessWithBoundConversation() {
         typealias C = AgentSessionStatusCoordinator
         let event = Date(timeIntervalSince1970: 1_000)
@@ -695,15 +770,22 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
 
     func testDictationBlockTable() {
         typealias C = AgentSessionStatusCoordinator
-        XCTAssertNil(C.antigravityDictationBlock(acceptsInput: true, observation: .idle, lifecycle: .ready))
-        XCTAssertNil(C.antigravityDictationBlock(acceptsInput: false, observation: .busy, lifecycle: .working))
-        XCTAssertEqual(C.antigravityDictationBlock(acceptsInput: false, observation: .busy, lifecycle: .ready), .awaitingInput)
-        XCTAssertEqual(C.antigravityDictationBlock(acceptsInput: false, observation: .waitingForPermission,
-                                                   lifecycle: .awaitingInput(.permission)), .awaitingInput)
-        XCTAssertEqual(C.antigravityDictationBlock(acceptsInput: false, observation: .idle, lifecycle: .ready), .awaitingInput)
-        XCTAssertEqual(C.antigravityDictationBlock(acceptsInput: false, observation: .unknown, lifecycle: .ready), .awaitingInput)
-        XCTAssertEqual(C.antigravityDictationBlock(acceptsInput: false, observation: nil, lifecycle: .launching), .starting)
-        XCTAssertEqual(C.antigravityDictationBlock(acceptsInput: false, observation: .starting, lifecycle: .launching), .starting)
+        func block(_ accepts: Bool, _ observation: AntigravityStatusObservation?, _ lifecycle: AgentSessionLifecycleState?,
+                   recent: Bool = true) -> DictationChatState? {
+            C.antigravityDictationBlock(acceptsInput: accepts, observation: observation, lifecycle: lifecycle,
+                                        recentlyActive: recent)
+        }
+        XCTAssertNil(block(true, .idle, .ready))
+        XCTAssertNil(block(false, .busy, .working))
+        XCTAssertEqual(block(false, .busy, .working, recent: false), .awaitingInput, "„arbeitet“ ohne frisches Lebenszeichen")
+        XCTAssertEqual(block(false, .busy, .ready), .awaitingInput)
+        XCTAssertEqual(block(false, .busy, nil), .awaitingInput)
+        XCTAssertEqual(block(false, .busy, .awaitingInput(.permission)), .awaitingInput)
+        XCTAssertEqual(block(false, .waitingForPermission, .awaitingInput(.permission)), .awaitingInput)
+        XCTAssertEqual(block(false, .idle, .ready), .awaitingInput)
+        XCTAssertEqual(block(false, .unknown, .ready), .awaitingInput)
+        XCTAssertEqual(block(false, nil, .launching), .starting)
+        XCTAssertEqual(block(false, .starting, .launching), .starting)
     }
 
     func testAcceptsInputIsFalseAfterTheSafetyNet() throws {

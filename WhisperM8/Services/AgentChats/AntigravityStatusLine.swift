@@ -20,22 +20,31 @@ struct AntigravityStatusLine: Equatable {
     /// `tool_confirmation_pending` war da, aber kein Bool (etwa nach einem
     /// agy-Update): dann gilt der Zustand als unbekannt, nie als „keine Freigabe“.
     var confirmationFieldInvalid: Bool = false
+    /// agy meldete eine Konversations-ID, die keine UUID ist (Formatwechsel):
+    /// gilt als gebunden ohne lesbare Datei, also nie als bereit.
+    var conversationIDInvalid: Bool = false
 
     /// Nur die gebrauchten Felder; `nil`, wenn kein JSON-Objekt.
     static func parse(_ data: Data) -> AntigravityStatusLine? {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         let confirmation = object["tool_confirmation_pending"]
+        let rawConversation = object["conversation_id"]
+        let conversation = AntigravityConversationID.validated(rawConversation as? String)
+        // Leer oder fehlend heißt „noch keine Konversation“; alles andere muss passen.
+        let conversationGiven = !(rawConversation == nil || rawConversation is NSNull
+            || (rawConversation as? String)?.isEmpty == true)
         return AntigravityStatusLine(
             agentState: object["agent_state"] as? String,
             // Nur eine gültige UUID; alles andere wird nie gebunden.
-            conversationID: AntigravityConversationID.validated(object["conversation_id"] as? String),
+            conversationID: conversation,
             toolConfirmationPending: object["tool_confirmation_pending"] as? Bool ?? false,
             taskCount: object["task_count"] as? Int ?? 0,
             pendingInputCount: object["pending_input_count"] as? Int ?? 0,
             confirmationFieldInvalid: confirmation != nil && !(confirmation is Bool)
                 // JSONSerialization liefert Zahlen 0/1 auch als Bool-fähige NSNumber:
                 // nur echte JSON-Wahrheitswerte zählen.
-                || (confirmation as? NSNumber).map { CFGetTypeID($0) != CFBooleanGetTypeID() } == true
+                || (confirmation as? NSNumber).map { CFGetTypeID($0) != CFBooleanGetTypeID() } == true,
+            conversationIDInvalid: conversationGiven && conversation == nil
         )
     }
 

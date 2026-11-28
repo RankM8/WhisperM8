@@ -397,12 +397,32 @@ lesen, Antwort nach `/clear`; Dateizeiten bis zwei Minuten nach jedem Turn-Ende)
 | 2 (Werkzeug) | 0,16 s vor „idle“ | nur `.db` nach +29,8 s, sonst 130 s nichts |
 | 3 (nach `/clear`) | 0,31 s vor „idle“ | nur `.db` nach +29,7 s, sonst 119 s nichts |
 
-Die `.db` ändert sich etwa 30 s nach der letzten Schreibung (WAL-Checkpoint, die WAL-Datei
-bleibt dabei unverändert). Agys Transcript-Dateien unter `brain/<id>/.system_generated/logs/`
+Die `.db` ändert sich etwa 30 s nach der letzten Schreibung (WAL-Checkpoint). Der erste
+Beobachter übersah dabei, dass agy die `-wal` im selben Moment löscht (er meldete nur geänderte,
+keine verschwundenen Dateien); Messung D3 unten. Agys Transcript-Dateien unter `brain/<id>/.system_generated/logs/`
 ändern sich nur im Turn. `/clear` vergibt sofort eine neue Konversations-ID; agy legt deren
 `.db` 0,3 s vor der ersten „idle“-Zeile mit der neuen ID an. Folge für das Lebenszeichen:
 Mit der `.db` als Quelle nähme ein agy-Chat 30 s nach jedem Turn nichts mehr an, bis zur
 nächsten Statusmeldung. Die Lösung wird vor dem Bau mit dem Supervisor abgestimmt.
+
+Messung D2 (Freigabe-Dialog; Modus `accept-edits`, weil agy im Modus `auto` den Befehl `date`
+ohne Frage ausführte; einen Modus `default` hat agy 1.5.19 nicht): Nach einem „idle“ ein Auftrag
+mit Shell-Befehl, Dialog offen, mit Esc abgebrochen, nichts freigegeben. Zweimal:
+
+| Lauf | „idle“ | Enter | `-wal` geschrieben | Dialog offen (Statuszeile) | `-wal` > idle + 3 s |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 0,0 s | +7,1 s | +10,1 s | +10,3 s | ja |
+| 2 | 0,0 s | +6,7 s | +10,5 s | +10,7 s | ja |
+
+Fortsetzen mit `--conversation`: Vorher keine `-wal` (beim Beenden entfernt), agy legt sie 1,9 s
+vor der ersten „idle“-Zeile an; 40 s später ist sie wieder weg, die `.db` blieb unverändert älter
+als das „idle“.
+
+Messung D3 (zwei Turns, `.db` und `-wal` je 75 s verfolgt, Existenz und Zeit): Rund 30 s nach
+dem Turn-Ende schreibt agy die `.db` und löscht die `-wal` (Turn 1: +29,8 s, Turn 2 ebenso). Danach
+gibt es keine `-wal`, und die `.db` ist jünger als das letzte „idle“. Die Regel „fehlt die `-wal`,
+ist die `.db` das Lebenszeichen“ sperrte damit jeden agy-Chat 30 s nach jedem Turn dauerhaft.
+Sie ist deshalb nicht gebaut; Rückmeldung an den Supervisor.
 
 Festgehalten (nicht gebaut, nicht gemessen): R3 halten (Ctrl+E/Ctrl+U), Mausrad- und
 Touch-Sequenzen und Esc prüfen für agy nur „nicht wartet“ oder nichts; vermutlich harmlos im

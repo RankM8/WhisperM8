@@ -50,7 +50,7 @@ final class AgentPromptRoutingServiceTests: XCTestCase {
         var withheld = 0
         let service = AgentPromptRoutingService(
             controllerResolver: { _ in controller },
-            focusRequester: { _ in },
+            focusRequester: { _ in XCTFail("Bei Zurückhaltung bleibt die Ansicht stehen (Hinweis sichtbar)") },
             sessionStarter: { _ in },
             textSender: { _, _ in false },
             schedule: { _, _ in XCTFail("Kein Staging nötig") }
@@ -77,6 +77,22 @@ final class AgentPromptRoutingServiceTests: XCTestCase {
         while !work.isEmpty { work.removeFirst()() }
         XCTAssertEqual(accepted, 1)
         XCTAssertEqual(withheld, 1)
+    }
+
+    func testGivingUpIsReported() {
+        let controller = FakeTerminal(running: false, started: false)
+        var withheld = 0
+        var work: [@MainActor () -> Void] = []
+        let service = AgentPromptRoutingService(
+            controllerResolver: { _ in controller },
+            focusRequester: { _ in },
+            sessionStarter: { _ in },
+            textSender: { _, _ in XCTFail("nie gestartet"); return true },
+            schedule: { _, item in work.append(item) }
+        )
+        service.route(text: "Bericht", toLocalSessionID: UUID(), maxAttempts: 2, onWithheld: { withheld += 1 })
+        while !work.isEmpty { work.removeFirst()() }
+        XCTAssertEqual(withheld, 1, "der Bericht ginge sonst still verloren")
     }
 
     func testDeliveredTextIsNotReportedAsWithheld() {

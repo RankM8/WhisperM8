@@ -19,12 +19,38 @@ extension AgentSessionStatusCoordinator {
         // Statuszeile weiter beschrieben (neuer Schritt, etwa eine Freigabe),
         // ist das gemeldete „ruht“ nicht mehr sicher — auch wenn die
         // Statuszeile ausgefallen ist. Ein `stat`, nur im Ereignis-Pfad.
-        let conversation = AntigravityConversationID.validated(line.conversationID
-            ?? store.loadWorkspace().sessions.first { $0.id == sessionID }?.externalSessionID)
-        let activity = conversation.flatMap { antigravityConversationActivity($0) }
+        guard !line.conversationIDInvalid else { return false }
+        let (bound, activity) = antigravityConversationState(sessionID, line: line)
         return Self.antigravityStatusIsFresh(lastEvent: antigravityBridge.lastEventDate(for: sessionID),
-                                             conversationBound: conversation != nil,
-                                             conversationActivity: activity)
+                                             conversationBound: bound, conversationActivity: activity)
+    }
+
+    /// Gebunden ist, was die Statuszeile dieses Laufs meldet; dann muss die
+    /// Datei da sein. Die ID aus dem Workspace zählt nur, wenn ihre Datei noch
+    /// existiert: Fehlt sie, startete agy frisch (ohne `--conversation`) und
+    /// meldet bis zum ersten Auftrag keine ID — sonst bliebe der Chat gesperrt.
+    func antigravityConversationState(_ sessionID: UUID, line: AntigravityStatusLine)
+        -> (bound: Bool, activity: Date?) {
+        if let reported = line.conversationID {
+            return (true, antigravityConversationActivity(reported))
+        }
+        guard let stored = AntigravityConversationID.validated(
+            store.loadWorkspace().sessions.first { $0.id == sessionID }?.externalSessionID),
+            let activity = antigravityConversationActivity(stored) else { return (false, nil) }
+        return (true, activity)
+    }
+
+    /// Wie lange eine Meldung „arbeitet“ fürs Diktat gilt, ohne dass sich
+    /// Statusdatei oder agys Sitzungsdatei rühren.
+    nonisolated static let antigravityBusyEvidenceSeconds: TimeInterval = 60
+
+    /// Hat sich Statuszeile oder Sitzungsdatei in der letzten Minute gerührt?
+    func antigravityRecentlyActive(_ sessionID: UUID, now: Date = Date()) -> Bool {
+        let activity = antigravityBridge.lastLine(for: sessionID)
+            .map { antigravityConversationState(sessionID, line: $0).activity } ?? nil
+        let newest = [antigravityBridge.lastEventDate(for: sessionID), activity].compactMap { $0 }.max()
+        guard let newest else { return false }
+        return now.timeIntervalSince(newest) <= Self.antigravityBusyEvidenceSeconds
     }
 
     /// Wie lange nach der letzten Statuszeile agy seine Sitzungsdatei noch
@@ -51,7 +77,8 @@ extension AgentSessionStatusCoordinator {
             acceptsInput: antigravityAcceptsInput(sessionID),
             observation: antigravityBridge.isTracking(sessionID)
                 ? antigravityBridge.lastLine(for: sessionID)?.observation : nil,
-            lifecycle: lifecycleState(for: sessionID))
+            lifecycle: lifecycleState(for: sessionID),
+            recentlyActive: antigravityRecentlyActive(sessionID))
     }
 
     /// Pur: Text geht nur hinein, wenn agy sicher ruht oder die Statuszeile
@@ -59,11 +86,14 @@ extension AgentSessionStatusCoordinator {
     /// dem Sicherheitsnetz nicht mehr; dann nur Text, nie Enter). Alles andere —
     /// offene Freigabe, Plan, unbekannt, ausgefallene Statuszeile — gilt als
     /// „wartet“; ohne jede Meldung oder beim Hochfahren als „startet“.
+    /// „Arbeitet“ zählt nur mit frischem Lebenszeichen (letzte Minute): Fällt
+    /// die Statuszeile aus, könnte agy längst einen Dialog zeigen.
     nonisolated static func antigravityDictationBlock(
-        acceptsInput: Bool, observation: AntigravityStatusObservation?, lifecycle: AgentSessionLifecycleState?
+        acceptsInput: Bool, observation: AntigravityStatusObservation?, lifecycle: AgentSessionLifecycleState?,
+        recentlyActive: Bool
     ) -> DictationChatState? {
         if acceptsInput { return nil }
-        if observation == .busy, lifecycle == .working { return nil }
+        if observation == .busy, lifecycle == .working, recentlyActive { return nil }
         if observation == nil || observation == .starting { return .starting }
         return .awaitingInput
     }
