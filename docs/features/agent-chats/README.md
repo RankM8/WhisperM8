@@ -88,8 +88,11 @@ an Antigravity-Chats ab und stellt keine Warteschlange zu
 (`AgentControlRequestHandler.cliDeliveryRefusal`); der Controller schickt dort
 weder „Weiter“ noch Enter, Ctrl+J oder Shift+Tab (Profil `antigravity`; Kreuz
 meldet „geht nicht“), `chats interrupt --clear-input` ist abgelehnt, ein Diktat
-landet ohne Enter im Eingabefeld. `-p`/`--print`/`--prompt` in den
-Zusatz-Argumenten fallen samt Wert weg (`AntigravityLaunchArguments`). Was folgt
+landet ohne Enter im Eingabefeld. In den Zusatz-Argumenten fallen
+`-p`/`--print`/`--prompt` und alles, was die App selbst setzt (`-i`/
+`--prompt-interactive`, `-c`/`--continue`, `-r`/`--resume`/`--conversation`,
+`--settings`), samt Wert weg (`AntigravityLaunchArguments`); agy liest Schalter
+wie Gos `flag`-Paket, ohne Bündel. Der Startauftrag der App gewinnt. Was folgt
 (Status über agys Statuszeile, Fortsetzen, Supervisor, Skills), steht im
 [Plan](../../plans/antigravity-chat.md).
 

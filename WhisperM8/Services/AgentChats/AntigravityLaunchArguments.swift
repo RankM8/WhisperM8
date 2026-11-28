@@ -1,9 +1,15 @@
 import Foundation
 
-/// Zusatz-Argumente für `agy` ohne kopflosen Lauf. Im Tab läuft agy immer mit
-/// seiner Oberfläche; `-p`/`--print`/`--prompt` (samt Wert, in jeder
-/// Schreibweise) kommen dort nie an. Pur, damit Startbefehl und
+/// Zusatz-Argumente für `agy` ohne die Schalter, die WhisperM8 für einen
+/// Antigravity-Chat selbst setzt oder nie zulässt. Pur, damit Startbefehl und
 /// Befehlsvorschau der Einstellungen dasselbe zeigen.
+///
+/// agy liest Schalter wie Gos `flag`-Paket (gemessen 28.11.2026 mit `agy -h`,
+/// `-hz`, `--zz`, `-z=1`): `-name` und `--name` sind gleich, `-name=wert` geht,
+/// Bündel wie `-hz` gibt es nicht („flags provided but not defined“). Deshalb
+/// entfernt der Filter genau die bekannten Namen, mit oder ohne `=wert`, und
+/// rät nichts: Ein unbekanntes `-pfix` ist für agy ein Startfehler, kein Lauf
+/// ohne Oberfläche.
 enum AntigravityLaunchArguments {
     struct Result: Equatable {
         /// Was gestartet wird.
@@ -12,14 +18,14 @@ enum AntigravityLaunchArguments {
         var removed: [String]
     }
 
-    /// Lange Namen des kopflosen Laufs (agy nimmt `-name` und `--name`).
-    static let headlessNames: Set<String> = ["p", "print", "prompt"]
-
-    /// Lange Schalter ohne Bindestrich, die ein `p` enthalten oder sonst wie
-    /// gebündelte Kurzschalter aussähen — sie bleiben stehen.
-    static let knownLongNames: Set<String> = [
-        "agent", "continue", "conversation", "effort", "mode", "model", "project",
-        "resume", "sandbox", "settings", "help", "version",
+    /// Name → nimmt einen Wert. Kopfloser Lauf (`p`, `print`, `prompt`) ist nie
+    /// erlaubt; Startauftrag, Konversation und Einstellungen wählt die App.
+    static let appManagedFlags: [String: Bool] = [
+        "p": true, "print": true, "prompt": true,
+        "i": true, "prompt-interactive": true,
+        "c": false, "continue": false,
+        "r": true, "resume": true, "conversation": true,
+        "settings": true,
     ]
 
     static func filter(_ arguments: [String]) -> Result {
@@ -35,44 +41,21 @@ enum AntigravityLaunchArguments {
                 kept.append(argument)
                 continue
             }
-            let isLong = argument.hasPrefix("--")
-            let body = String(argument.dropFirst(isLong ? 2 : 1))
+            let body = String(argument.dropFirst(argument.hasPrefix("--") ? 2 : 1))
             let parts = body.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
             let name = String(parts.first ?? "")
-            let hasInlineValue = parts.count == 2
-
-            let headless: Bool
-            let valueMayFollow: Bool
-            if headlessNames.contains(name) {
-                headless = true
-                valueMayFollow = !hasInlineValue
-            } else if !isLong, !hasInlineValue, isShortFlagBundle(name), name.contains("p") {
-                // Gebündelte Kurzschalter wie `-xp`: ein `p` darin ist der
-                // kopflose Lauf. Ein Wert kann nur folgen, wenn `p` zuletzt steht.
-                headless = true
-                valueMayFollow = name.last == "p"
-            } else {
-                headless = false
-                valueMayFollow = false
-            }
-            guard headless else {
+            guard let takesValue = appManagedFlags[name] else {
                 kept.append(argument)
                 continue
             }
             removed.append(argument)
-            // Der Auftrag des kopflosen Laufs (`-p "fix bug"`) geht mit.
-            if valueMayFollow, index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-") {
+            // Der Wert geht mit (`-p "fix bug"`), außer er steht schon im
+            // Schalter oder das Nächste ist selbst ein Schalter.
+            if takesValue, parts.count == 1, index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-") {
                 index += 1
                 removed.append(arguments[index])
             }
         }
         return Result(kept: kept, removed: removed)
-    }
-
-    /// `-xp`: nur Buchstaben, mindestens zwei, kein bekannter langer Name.
-    private static func isShortFlagBundle(_ name: String) -> Bool {
-        name.count >= 2
-            && name.allSatisfy { $0.isASCII && $0.isLetter }
-            && !knownLongNames.contains(name)
     }
 }

@@ -21414,12 +21414,12 @@
         }
       }
     },
-    "WhisperM8 leaves out %@: in a tab, agy always runs with its interface.": {
+    "WhisperM8 leaves out %@: agy always runs with its interface, and the app sets the first task, the conversation and these settings itself.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "WhisperM8 lässt %@ weg: Im Tab läuft agy immer mit seiner Oberfläche."
+            "value": "WhisperM8 lässt %@ weg: agy läuft immer mit seiner Oberfläche, und Startauftrag, Konversation und diese Einstellungen setzt die App selbst."
           }
         }
       }

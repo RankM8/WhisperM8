@@ -140,7 +140,7 @@ final class AntigravityChatTypeTests: XCTestCase {
     func testHeadlessFlagsNeverReachAgy() throws {
         XCTAssertEqual(AgentCommandBuilder.withoutHeadlessFlags(["-p", "--mode", "plan", "--print", "--prompt=x",
                                                                  "--prompt-interactive", "y"]),
-                       ["--mode", "plan", "--prompt-interactive", "y"])
+                       ["--mode", "plan"])
         let session = AgentChatSession(provider: .antigravity, projectID: project.id, title: "A")
         let arguments = try builder(extra: ["--print", "--sandbox"]).command(for: session, project: project).arguments
         XCTAssertEqual(arguments, ["--sandbox"])

@@ -82,10 +82,14 @@ final class LiveControllerTerminals: ControllerTerminalControlling {
         controller(for: sessionID)?.isScrolledBack ?? false
     }
 
+    /// Letzte Sperre für agy: kein Text mit Enter (siehe Profil `.antigravity`).
+    nonisolated static func allowsText(submit: Bool, profile: TerminalKeyboardProfile) -> Bool {
+        !(submit && profile == .antigravityChat)
+    }
+
     func sendText(_ text: String, submit: Bool, to sessionID: UUID) -> Bool {
         guard let controller = controller(for: sessionID), controller.isRunning else { return false }
-        // Letzte Sperre für agy: kein Text mit Enter (siehe Profil `.antigravity`).
-        guard !(submit && controller.command.keyboardProfile == .antigravityChat) else { return false }
+        guard Self.allowsText(submit: submit, profile: controller.command.keyboardProfile) else { return false }
         controller.sendPrompt(text, submit: submit)
         controller.noteControllerDraftInput(submitted: submit)
         return true

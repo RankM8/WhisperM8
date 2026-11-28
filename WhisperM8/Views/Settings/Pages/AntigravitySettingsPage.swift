@@ -69,7 +69,7 @@ struct AntigravitySettingsPage: View {
                         let dropped = AgentCLIArgumentsPreview.droppedArguments(binary: Self.binary, extraArguments: extraArguments)
                         if !dropped.isEmpty {
                             SettingsHelpText(
-                                String(localized: "WhisperM8 leaves out \(AgentCLIArgumentsPreview.rendered(dropped)): in a tab, agy always runs with its interface."),
+                                String(localized: "WhisperM8 leaves out \(AgentCLIArgumentsPreview.rendered(dropped)): agy always runs with its interface, and the app sets the first task, the conversation and these settings itself."),
                                 tone: .warning
                             )
                             .frame(width: 420, alignment: .trailing)

@@ -630,8 +630,9 @@ struct AgentCommandBuilder {
     /// Einstellungen. Noch ohne Fortsetzen: Ein erneuter Start beginnt eine
     /// neue Konversation (die Bindung der Sitzung folgt mit der
     /// Statuszeilen-Brücke). Nie `-p`/`--print`.
-    /// Entfernt den kopflosen Lauf (`-p`/`--print`/`--prompt` samt Wert) aus
-    /// den Zusatz-Argumenten: Im Tab läuft agy immer mit seiner Oberfläche.
+    /// Entfernt aus den Zusatz-Argumenten den kopflosen Lauf (`-p`/`--print`/
+    /// `--prompt` samt Wert) und alles, was die App selbst setzt (Startauftrag,
+    /// Konversation, `--settings`): Der Startauftrag der App gewinnt immer.
     static func withoutHeadlessFlags(_ arguments: [String]) -> [String] {
         let result = AntigravityLaunchArguments.filter(arguments)
         if !result.removed.isEmpty {

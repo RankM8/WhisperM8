@@ -6,6 +6,13 @@ import Foundation
 extension AgentControlRequestHandler {
     // MARK: session.interrupt
 
+    /// `--clear-input` schickt nach dem Escape ein Ctrl+C; bei leerem Feld
+    /// beendete das agy. Ohne Status ist das nicht abzusichern.
+    static func interruptRefusal(for session: AgentChatSession, clearInput: Bool) -> String? {
+        guard clearInput, session.provider == .antigravity else { return nil }
+        return "--clear-input gibt es für Antigravity-Chats noch nicht"
+    }
+
     func sessionInterrupt(_ request: ChatsControlRequest) async -> ChatsControlResponse {
         guard let targetString = request.params["targetSessionID"]?.stringValue,
               let targetID = UUID(uuidString: targetString) else {
@@ -23,8 +30,8 @@ extension AgentControlRequestHandler {
             }
             // `--clear-input` schickt nach dem Escape ein Ctrl+C; bei leerem
             // Feld beendete das agy. Ohne Status ist das nicht abzusichern.
-            if clearInput, session.provider == .antigravity {
-                return .failure(.unsupported, "--clear-input gibt es für Antigravity-Chats noch nicht")
+            if let refusal = Self.interruptRefusal(for: session, clearInput: clearInput) {
+                return .failure(.unsupported, refusal)
             }
             if let actorID, actorID == targetID {
                 return .failure(.selfSend, "Sich selbst zu unterbrechen ist nicht erlaubt")
