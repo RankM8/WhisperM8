@@ -633,6 +633,12 @@ struct AgentWorkspace: Codable, Equatable {
     var schemaVersion: Int
     var projects: [AgentProject]
     var sessions: [AgentChatSession]
+    /// Chats mit einem Provider, den dieser Build nicht kennt (geschrieben
+    /// von einer neueren App-Version). Sie bleiben unsichtbar, werden aber
+    /// unverändert wieder mitgeschrieben. Sonst würde ein älterer Build den
+    /// ganzen Workspace als kaputt verwerfen oder diese Chats beim nächsten
+    /// Speichern verlieren.
+    var unknownProviderSessions: [RawJSONValue] = []
 
     static let empty = AgentWorkspace(projects: [], sessions: [])
 
@@ -652,7 +658,40 @@ struct AgentWorkspace: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 0
         projects = try container.decode([AgentProject].self, forKey: .projects)
-        sessions = try container.decode([AgentChatSession].self, forKey: .sessions)
+
+        // Erst nur den Provider jedes Eintrags lesen, dann jeden Eintrag
+        // passend: bekannte als Chat (mit den Datums-Regeln des Decoders),
+        // unbekannte als rohes JSON. Andere Fehler bleiben Fehler.
+        let probes = try container.decode([ProviderProbe].self, forKey: .sessions)
+        var entries = try container.nestedUnkeyedContainer(forKey: .sessions)
+        var known: [AgentChatSession] = []
+        var unknown: [RawJSONValue] = []
+        for probe in probes {
+            if let raw = probe.provider, AgentProvider(rawValue: raw) == nil {
+                unknown.append(try entries.decode(RawJSONValue.self))
+            } else {
+                known.append(try entries.decode(AgentChatSession.self))
+            }
+        }
+        sessions = known
+        unknownProviderSessions = unknown
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(schemaVersion, forKey: .schemaVersion)
+        try container.encode(projects, forKey: .projects)
+        var entries = container.nestedUnkeyedContainer(forKey: .sessions)
+        for session in sessions {
+            try entries.encode(session)
+        }
+        for raw in unknownProviderSessions {
+            try entries.encode(raw)
+        }
+    }
+
+    private struct ProviderProbe: Decodable {
+        let provider: String?
     }
 }
 
