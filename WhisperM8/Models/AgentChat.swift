@@ -547,12 +547,11 @@ struct AgentChatSession: Identifiable, Codable, Equatable, Hashable {
     /// (Login-Shell im Projekt-cwd, kein Agent).
     var isTerminal: Bool { effectiveKind == .terminal }
 
-    /// Chats ohne Verlauf und ohne Hooks, die die App liest: Terminals und
-    /// Antigravity-Chats (bis ihr Status über agys Statuszeile kommt). Sie
-    /// bekommen einen festen Bereit-Punkt, keinen Watch und keine Bindung an
-    /// eine externe Sitzung — eine Bindung über den Index würde sonst die
-    /// zeitlich nächste Claude- oder Codex-Sitzung im Projekt greifen.
-    var hasStaticStatus: Bool { isTerminal || provider == .antigravity }
+    /// Chats, die nie über den Sitzungs-Index gebunden werden: Terminals (kein
+    /// Agent) und Antigravity-Chats (ihre Sitzung meldet agys Statuszeile im
+    /// eigenen Tab). Eine Bindung über den Index würde sonst die zeitlich
+    /// nächste Claude- oder Codex-Sitzung im Projekt greifen.
+    var skipsIndexBinding: Bool { isTerminal || provider == .antigravity }
 
     /// `true` wenn der Background-Agent bereits vom Supervisor registriert
     /// ist (Short-ID vorhanden) — Voraussetzung fuer `claude attach/logs/stop`.

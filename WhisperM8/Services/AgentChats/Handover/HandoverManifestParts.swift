@@ -127,7 +127,7 @@ enum HandoverChatKind: String, Equatable {
     case terminal
     case attach
     /// Googles agy. Der Aufbewahrer hält den PTY wie bei einem Terminal; die
-    /// neue App übernimmt den Chat mit festem Status (`hasStaticStatus`).
+    /// neue App übernimmt den Chat mit festem Status (`skipsIndexBinding`).
     case antigravity
 
     /// Art aus Sitzung und Startkommando. `nil` für Arten, die nie übergeben

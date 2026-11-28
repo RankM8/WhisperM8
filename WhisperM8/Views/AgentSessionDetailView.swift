@@ -782,6 +782,11 @@ struct AgentSessionDetailView: View {
                 launchPreparation = onPrepareLaunchSettings(launchSession.id)
                 builder.extraLaunchArguments = launchPreparation.settingsArguments
             }
+            // Antigravity: eigene Settings-Datei mit Statuszeile (Paket 2).
+            if launchSession.provider == .antigravity, !launchSession.isTerminal {
+                builder.extraLaunchArguments = AgentSessionStatusCoordinator.shared
+                    .prepareAntigravityLaunch(sessionID: launchSession.id)
+            }
             let command = try builder.command(for: launchSession, project: project)
             if let reboundID = command.reboundExternalSessionID {
                 // Daemon-Abzweig: Chat auf die neue ID umbinden, BEVOR der
@@ -966,7 +971,7 @@ struct AgentSessionDetailView: View {
             // Terminals ebenfalls nicht: das Binding würde sonst die zeitlich
             // nächste indizierte Claude-/Codex-Session „kapern" (gleicher
             // Platzhalter-Provider, gleiches Projekt, ±5s-Fenster).
-            if !session.isAgentView && !session.hasStaticStatus {
+            if !session.isAgentView && !session.skipsIndexBinding {
                 bindExternalSessionIDWhenAvailable()
             }
             onSessionLaunched(session.id)
@@ -1127,7 +1132,7 @@ struct AgentSessionDetailView: View {
                         .indexedSessionResult(limit: 20, cache: &cache)
                         .sessions
                 case .antigravity:
-                    // Wird nie gebunden (`hasStaticStatus`); kein Index.
+                    // Wird nie gebunden (`skipsIndexBinding`); kein Index.
                     indexedSessions = []
                 }
 

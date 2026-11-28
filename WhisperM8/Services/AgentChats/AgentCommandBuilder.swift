@@ -53,6 +53,8 @@ enum AgentCommandError: LocalizedError, Equatable {
     case sessionStartingElsewhere(title: String, otherChat: String)
     /// Die Codex-Sitzung läuft schon (`CodexSessionRunningGuard`).
     case codexSessionRunning(title: String, conflict: CodexRunningConflict)
+    /// Die agy-Konversation läuft schon (`AntigravitySessionLock`).
+    case antigravitySessionRunning(title: String)
 
     var errorDescription: String? {
         switch self {
@@ -78,6 +80,8 @@ enum AgentCommandError: LocalizedError, Equatable {
         case .codexSessionRunning(let title, .outsideApp(let process, false)):
             let pid = process.pid
             return String(localized: "Cannot resume \(title): this conversation is already running in a Codex process without a terminal (PID \(String(pid))), for example a subagent job. If that job is no longer needed, use “End Process”. A second Codex process would run the same conversation twice.")
+        case .antigravitySessionRunning(let title):
+            return String(localized: "Cannot resume \(title): this Antigravity conversation is already running, in another chat or a terminal window. Close it there first; a second agy process would run the same conversation twice.")
         case .sessionStartingElsewhere(let title, let otherChat):
             return String(localized: "Cannot resume \(title): the chat “\(otherChat)” is starting this conversation right now. A second start would run the same conversation twice. Close one of the two chats, or try again in a few seconds.")
         }
@@ -102,6 +106,11 @@ struct AgentCommandBuilder {
         case .antigravity: raw = AppPreferences.shared.antigravityExtraArguments
         }
         return Self.parseArguments(raw)
+    }
+
+    /// Hält ein agy-Prozess die Konversation schon? Im Test überschreibbar.
+    var antigravityConversationRunning: (String) -> Bool = { conversationID in
+        AntigravitySessionLock.isHeld(conversationID: conversationID)
     }
 
     var codexServiceTierResolver: () -> CodexServiceTier = {
@@ -627,9 +636,10 @@ struct AgentCommandBuilder {
     /// `--prompt-interactive` mit (die Sitzung bleibt danach interaktiv).
     /// Kein `--mode`, kein `--model`: Das entscheidet agy nach den eigenen
     /// Einstellungen des Nutzers, Zusatz-Argumente kommen aus den
-    /// Einstellungen. Noch ohne Fortsetzen: Ein erneuter Start beginnt eine
-    /// neue Konversation (die Bindung der Sitzung folgt mit der
-    /// Statuszeilen-Brücke). Nie `-p`/`--print`.
+    /// Einstellungen. Mit gebundener Konversation (agys Statuszeile meldet sie)
+    /// setzt ein erneuter Start sie mit `--conversation` fort, sonst beginnt er
+    /// eine neue. Nie `-p`/`--print`, nie `--continue` (das wählte nur die
+    /// letzte Konversation des Ordners).
     /// Entfernt aus den Zusatz-Argumenten den kopflosen Lauf (`-p`/`--print`/
     /// `--prompt` samt Wert) und alles, was die App selbst setzt (Startauftrag,
     /// Konversation, `--settings`): Der Startauftrag der App gewinnt immer.
@@ -646,9 +656,19 @@ struct AgentCommandBuilder {
             throw AgentCommandError.commandNotFound("Antigravity")
         }
         // Eigene Argumente vor die Zusatz-Argumente: Steht dort ein `--`, läse
-        // agy alles danach als freie Argumente.
-        var arguments: [String] = []
-        if !session.hasLaunchedInitialPrompt,
+        // agy alles danach als freie Argumente. `extraLaunchArguments` trägt
+        // `--settings <datei>` der Statuszeilen-Brücke.
+        var arguments: [String] = extraLaunchArguments
+        if session.hasLaunchedInitialPrompt, let conversationID = session.externalSessionID,
+           !conversationID.isEmpty {
+            // Fortsetzen: nie zwei agy-Prozesse auf einer Konversation.
+            if antigravityConversationRunning(conversationID) {
+                Logger.agentStore.error(
+                    "agy_resume_blocked conversation=\(conversationID, privacy: .public)")
+                throw AgentCommandError.antigravitySessionRunning(title: session.title)
+            }
+            arguments.append(contentsOf: ["--conversation", conversationID])
+        } else if !session.hasLaunchedInitialPrompt,
            let initialPrompt = session.initialPrompt, !initialPrompt.isEmpty {
             arguments.append(contentsOf: ["--prompt-interactive", initialPrompt])
         }

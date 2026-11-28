@@ -39,7 +39,7 @@ struct AntigravitySettingsPage: View {
             SettingsSection("Chat type") {
                 SettingsToggleRow(
                     title: "Antigravity chats",
-                    subtitle: "Adds “New Antigravity chat” to the plus menu. The tab runs Google's own agy program with the login agy manages itself; WhisperM8 reads no token and never talks to Google's servers. The status dot stays grey for now, and a chat starts a new Antigravity conversation each time it is opened.",
+                    subtitle: "Adds “New Antigravity chat” to the plus menu. The tab runs Google's own agy program with the login agy manages itself; WhisperM8 reads no token and never talks to Google's servers. The status dot follows agy's own status line, and a reopened chat continues its Antigravity conversation.",
                     isOn: $enabled
                 )
 

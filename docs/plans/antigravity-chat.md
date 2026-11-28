@@ -325,6 +325,11 @@ Antigravity-Chat anlegen; bestehende bleiben sichtbar und lassen sich öffnen (E
 - Fortsetzen nach App-Neustart mit `--conversation <id>`, vorher `flock`-Prüfung der Sperrdatei.
 - `HandoverChatKind.antigravity` samt Parser.
 
+**Stand 28.11.2026:** gebaut auf dem Branch. Statuszeilen-Befehl ohne eigenes Skript, direkt in
+der Settings-Datei (`sed` leert die Konto-Adresse, `mv` ersetzt atomar; gemessen mit `--settings`
+als Dateipfad). Sicherheitsnetz gegen hängendes Grün: zehn Minuten ohne Lebenszeichen von
+Statuszeile und agys Sitzungsdatei. Die Sperren aus Paket 1 bleiben bis Paket 3 zu.
+
 **Fertig, wenn:** Der Status-Punkt ist grün nur während agy arbeitet, zeigt eine offene Freigabe als
 „wartet auf dich“ und sonst „bereit“. Die ID wird gebunden, auch wenn gleichzeitig eine zweite
 agy-Sitzung im selben Ordner startet (Test mit zwei Ereignisdateien). Der Chat überlebt einen

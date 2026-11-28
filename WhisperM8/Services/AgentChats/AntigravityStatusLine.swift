@@ -1,0 +1,119 @@
+import Foundation
+
+/// Zustand eines Antigravity-Chats aus agys Statuszeile (Plan
+/// docs/plans/antigravity-chat.md, Paket 2). agy ruft das Statuszeilen-Skript
+/// bei jedem Zustandswechsel auf und gibt ihm den Zustand als JSON. Gelesen
+/// werden nur die Felder, die die App braucht; die Datei enthält mehr (etwa
+/// Modell, Kontingent), die Konto-Adresse leert schon das Skript.
+struct AntigravityStatusLine: Equatable {
+    /// `idle`, `working`, `tool_use`, `reviewing`, `authenticating`,
+    /// `initializing`, `error` (agy 1.5.19); `nil` = Feld fehlt.
+    var agentState: String?
+    /// Leer bis zum ersten Auftrag einer neuen Sitzung.
+    var conversationID: String?
+    /// Ein Freigabe-Dialog ist offen.
+    var toolConfirmationPending: Bool
+    /// Laufende Hintergrund-Befehle.
+    var taskCount: Int
+    /// Nachrichten, die agy für nach dem Turn vorgemerkt hat.
+    var pendingInputCount: Int
+
+    /// Nur die gebrauchten Felder; `nil`, wenn kein JSON-Objekt.
+    static func parse(_ data: Data) -> AntigravityStatusLine? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let conversation = (object["conversation_id"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return AntigravityStatusLine(
+            agentState: object["agent_state"] as? String,
+            conversationID: conversation?.isEmpty == false ? conversation : nil,
+            toolConfirmationPending: object["tool_confirmation_pending"] as? Bool ?? false,
+            taskCount: object["task_count"] as? Int ?? 0,
+            pendingInputCount: object["pending_input_count"] as? Int ?? 0
+        )
+    }
+
+    /// Was der Zustand für den Status-Punkt heißt.
+    var observation: AntigravityStatusObservation {
+        if toolConfirmationPending { return .waitingForPermission }
+        switch agentState {
+        case "working", "tool_use":
+            return .busy
+        // Annahme (nicht gemessen): agy wartet auf die Freigabe eines Artefakts.
+        case "reviewing":
+            return .waitingForPermission
+        case "idle":
+            return .idle
+        case "authenticating", "initializing":
+            return .starting
+        // `error` und alles Unbekannte (etwa nach einem agy-Update): nie Grün.
+        default:
+            return .unknown
+        }
+    }
+}
+
+enum AntigravityStatusObservation: Equatable {
+    case starting
+    case busy
+    case waitingForPermission
+    case idle
+    /// Kein verwertbarer Zustand: der Chat zeigt keinen Lauf.
+    case unknown
+}
+
+/// Ablage der Brücke in den eigenen Daten der App (Ordner 0700, Dateien 0600).
+struct AntigravityStatusPaths {
+    let rootDirectory: URL
+
+    init(rootDirectory: URL = AntigravityStatusPaths.defaultRoot()) {
+        self.rootDirectory = rootDirectory
+    }
+
+    static func defaultRoot() -> URL {
+        AppInstance.applicationSupport.appendingPathComponent("WhisperM8", isDirectory: true)
+    }
+
+    var settingsDirectory: URL { rootDirectory.appendingPathComponent("agy-settings", isDirectory: true) }
+    var statusDirectory: URL { rootDirectory.appendingPathComponent("agy-status", isDirectory: true) }
+
+    func settingsFileURL(localSessionID: UUID) -> URL {
+        settingsDirectory.appendingPathComponent("\(localSessionID.uuidString).json")
+    }
+
+    func statusFileURL(localSessionID: UUID) -> URL {
+        statusDirectory.appendingPathComponent("\(localSessionID.uuidString).json")
+    }
+}
+
+/// Inhalt der Settings-Datei, die ein Antigravity-Chat per `--settings`
+/// bekommt (gilt nur für diese Sitzung, agy speichert sie nie).
+enum AntigravitySettingsBuilder {
+    /// Shell-Befehl der Statuszeile: leert die Konto-Adresse, schreibt den
+    /// Zustand mit Rechten 0600 und ersetzt die Datei atomar. Gibt nichts aus,
+    /// agys eigene Statuszeile bleibt sichtbar (`stack_with_default`).
+    static func statusLineCommand(statusFile: URL) -> String {
+        let final = shellQuoted(statusFile.path)
+        let temporary = shellQuoted(statusFile.path + ".tmp")
+        let stripAddress = #"s/"email"[[:space:]]*:[[:space:]]*"[^"]*"/"email":""/g"#
+        return "umask 077; /usr/bin/sed -E '\(stripAddress)' > \(temporary) && /bin/mv -f \(temporary) \(final)"
+    }
+
+    static func settings(statusFile: URL) -> [String: Any] {
+        [
+            "statusLine": [
+                "type": "command",
+                "command": statusLineCommand(statusFile: statusFile),
+                "stack_with_default": true,
+            ] as [String: Any],
+        ]
+    }
+
+    static func settingsData(statusFile: URL) throws -> Data {
+        try JSONSerialization.data(withJSONObject: settings(statusFile: statusFile), options: [.sortedKeys])
+    }
+
+    /// Einfache Anführungszeichen für `sh -c`.
+    static func shellQuoted(_ value: String) -> String {
+        "'" + value.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+    }
+}
