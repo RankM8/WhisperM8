@@ -80,7 +80,9 @@ enum TerminalControlKey: String, CaseIterable, Sendable {
         let isAgentChat = profile == .claudeCodeChat || profile == .codexChat || profile == .antigravityChat
         // agy meldet noch keinen Status: Enter bestätigte eine offene
         // Freigabe, Shift+Tab wechselte den Modus. Beides nie vom Controller.
-        if profile == .antigravityChat, [.enter, .sendNow, .backTab].contains(key) {
+        // Ctrl+J (Zeilenumbruch) ebenso, falls agy es in einem Dialog als
+        // Enter liest.
+        if profile == .antigravityChat, [.enter, .sendNow, .backTab, .newline].contains(key) {
             return false
         }
         switch key {

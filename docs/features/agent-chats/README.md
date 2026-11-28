@@ -86,7 +86,8 @@ Freigabe in agy meldet, lehnt die App `chats new --provider antigravity`,
 `chats send` (auch mit `--force`), `chats enqueue` und `chats resume --prompt`
 an Antigravity-Chats ab und stellt keine Warteschlange zu
 (`AgentControlRequestHandler.cliDeliveryRefusal`); der Controller schickt dort
-weder „Weiter“ noch Enter noch Shift+Tab (Profil `antigravity`), ein Diktat
+weder „Weiter“ noch Enter, Ctrl+J oder Shift+Tab (Profil `antigravity`; Kreuz
+meldet „geht nicht“), `chats interrupt --clear-input` ist abgelehnt, ein Diktat
 landet ohne Enter im Eingabefeld. `-p`/`--print`/`--prompt` in den
 Zusatz-Argumenten fallen samt Wert weg (`AntigravityLaunchArguments`). Was folgt
 (Status über agys Statuszeile, Fortsetzen, Supervisor, Skills), steht im

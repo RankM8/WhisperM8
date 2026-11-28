@@ -520,6 +520,9 @@ struct ControllerWritingSlots: Equatable, Sendable {
         }
         guard let state, state.acceptsKeys else { return }
         if !allowed {
+            // Antigravity: kein Shell-Hinweis (er stimmte nicht); die Insel
+            // zeigt dort einfach weniger Tasten.
+            if state.profile == .antigravity { return }
             note = ControllerBindingResolver.writingKeysAllowed(state) ? .question : .shell
         } else if state.profile == .claude, state.status == .working, state.openView == nil {
             note = .escapeInterrupts

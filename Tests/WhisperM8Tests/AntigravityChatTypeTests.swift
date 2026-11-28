@@ -24,7 +24,8 @@ final class AntigravityChatTypeTests: XCTestCase {
 
         XCTAssertEqual(command.executablePath, "/Users/x/.local/bin/agy")
         XCTAssertEqual(command.workingDirectory, project.path)
-        XCTAssertEqual(command.arguments, ["--mode", "accept-edits", "--prompt-interactive", "Erster Auftrag"])
+        // Eigene Argumente vor den Zusatz-Argumenten (ein `--` dort ließe sie sonst frei stehen).
+        XCTAssertEqual(command.arguments, ["--prompt-interactive", "Erster Auftrag", "--mode", "accept-edits"])
         XCTAssertEqual(command.keyboardProfile, .antigravityChat)
         XCTAssertTrue(command.sendsInterruptOnStop)
     }
@@ -157,7 +158,7 @@ final class AntigravityChatTypeTests: XCTestCase {
 
     func testControllerKeysWithoutEnterOrBackTab() {
         for status: AgentSessionRuntimeStatus? in [nil, .idle, .working, .awaitingInput] {
-            for key in [TerminalControlKey.enter, .sendNow, .backTab] {
+            for key in [TerminalControlKey.enter, .sendNow, .backTab, .newline] {
                 XCTAssertFalse(TerminalControlKey.controllerAllows(key, status: status, profile: .antigravityChat,
                                                                    choiceListOpen: false),
                                "\(key) bei \(String(describing: status))")
@@ -168,6 +169,18 @@ final class AntigravityChatTypeTests: XCTestCase {
         // Für Codex bleibt Enter erlaubt (unverändert).
         XCTAssertTrue(TerminalControlKey.controllerAllows(.enter, status: .idle, profile: .codexChat,
                                                           choiceListOpen: false))
+    }
+
+    func testCrossIsRejectedInsteadOfEnter() {
+        for status: ControllerChatState.Status in [.idle, .working, .awaitingInput, .unknown] {
+            let state = ControllerChatState(status: status, profile: .antigravity)
+            XCTAssertFalse(ControllerBindingResolver.confirmAllowed(state))
+            XCTAssertEqual(ControllerBindingResolver.action(for: .press(.cross), in: .chat(state)), .rejected)
+        }
+        // Codex im Ruhezustand: Kreuz bleibt Enter.
+        XCTAssertEqual(ControllerBindingResolver.action(for: .press(.cross),
+                                                        in: .chat(ControllerChatState(status: .idle, profile: .codex))),
+                       .chatKey(.enter))
     }
 
     func testQuickCrossIsOffForAntigravity() {

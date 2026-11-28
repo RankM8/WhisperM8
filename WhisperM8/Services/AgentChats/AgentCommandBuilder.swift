@@ -644,11 +644,14 @@ struct AgentCommandBuilder {
         guard let executable = commandResolver(AgentProvider.antigravity.cliCommandName) else {
             throw AgentCommandError.commandNotFound("Antigravity")
         }
-        var arguments = Self.withoutHeadlessFlags(extraArgumentsResolver(.antigravity))
+        // Eigene Argumente vor die Zusatz-Argumente: Steht dort ein `--`, läse
+        // agy alles danach als freie Argumente.
+        var arguments: [String] = []
         if !session.hasLaunchedInitialPrompt,
            let initialPrompt = session.initialPrompt, !initialPrompt.isEmpty {
             arguments.append(contentsOf: ["--prompt-interactive", initialPrompt])
         }
+        arguments.append(contentsOf: Self.withoutHeadlessFlags(extraArgumentsResolver(.antigravity)))
         return AgentLaunchCommand(
             executablePath: executable,
             arguments: arguments,
