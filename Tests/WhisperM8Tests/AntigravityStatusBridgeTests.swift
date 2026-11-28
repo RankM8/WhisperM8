@@ -67,16 +67,6 @@ final class AntigravityStatusBridgeTests: XCTestCase {
             Data(#"{"agent_state":"idle","tool_confirmation_pending":false}"#.utf8))).observation, .idle)
     }
 
-    func testFreshnessAgainstAgysOwnWrites() {
-        let event = Date(timeIntervalSince1970: 1_000)
-        typealias C = AgentSessionStatusCoordinator
-        XCTAssertFalse(C.antigravityStatusIsFresh(lastEvent: nil, conversationBound: false, conversationActivity: nil))
-        XCTAssertTrue(C.antigravityStatusIsFresh(lastEvent: event, conversationBound: false, conversationActivity: nil))
-        XCTAssertTrue(C.antigravityStatusIsFresh(lastEvent: event, conversationBound: true, conversationActivity: event.addingTimeInterval(2)))
-        XCTAssertFalse(C.antigravityStatusIsFresh(lastEvent: event, conversationBound: true, conversationActivity: event.addingTimeInterval(10)),
-                       "agy schrieb nach dem letzten „ruht“ weiter: nicht sicher")
-    }
-
     func testIdleWithPendingInputOrTasksIsNotSafe() {
         func line(pending: Int, tasks: Int) -> AntigravityStatusLine {
             AntigravityStatusLine(agentState: "idle", conversationID: nil, toolConfirmationPending: false,
@@ -709,16 +699,6 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
         XCTAssertNil(coordinator.antigravityDictationBlock(id), "agy schreibt gerade: arbeitet nachweislich")
     }
 
-    func testFreshnessWithBoundConversation() {
-        typealias C = AgentSessionStatusCoordinator
-        let event = Date(timeIntervalSince1970: 1_000)
-        XCTAssertFalse(C.antigravityStatusIsFresh(lastEvent: event, conversationBound: true, conversationActivity: nil))
-        XCTAssertTrue(C.antigravityStatusIsFresh(lastEvent: event, conversationBound: false, conversationActivity: nil))
-    }
-
-    // MARK: Diktat (Auflage A)
-
-    /// Alle Zustände über den echten Koordinator, beide Wege des Diktats.
     func testDictationOnlyWhenSafelyIdleOrProvablyWorking() throws {
         let (coordinator, _, id, _) = try make()
         let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))

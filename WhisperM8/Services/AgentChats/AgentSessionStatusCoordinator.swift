@@ -199,6 +199,10 @@ final class AgentSessionStatusCoordinator {
     var antigravityBridge: AntigravityStatusBridge = .shared
     /// Heimatordner für agys Sitzungsdateien (Tests setzen einen eigenen).
     var antigravityHome: URL = AntigravityConversationID.agyHome
+    /// Schreibungen in agys Sitzungsdateien (Auflage D, Plan Paket 3).
+    lazy var antigravityWriteWatch = AntigravityWriteWatch(home: { [weak self] in
+        self?.antigravityHome ?? AntigravityConversationID.agyHome
+    })
     nonisolated static let interruptWindowSeconds: TimeInterval = 10
     /// Prozessende je Session — späte Registry-Events danach ignorieren.
     private var terminatedAt: [UUID: Date] = [:]

@@ -17,6 +17,8 @@ extension AgentControlRequestHandler {
     /// direkt, damit `chats queue` auch bei geschlossener App funktioniert.
     static let antigravityAwaitingMessage =
         "Der Antigravity-Chat wartet auf eine Entscheidung (Freigabe oder Plan) — im Tab beantworten; `chats enqueue` stellt danach zu"
+    static let antigravityWrittenMessage =
+        "Der Antigravity-Chat ist nicht bereit: agy hat seit der letzten Bereit-Meldung in seine Sitzung geschrieben (etwa eine Freigabe bei ausgefallener Statuszeile) — im Tab nachsehen; `chats enqueue` stellt zu, sobald agy wieder ruht"
     static let antigravityNotReadyMessage =
         "Der Antigravity-Chat ruht nicht sicher (arbeitet, startet oder sein Status ist unbekannt) — `chats enqueue` stellt zu, sobald agy ruht"
 
@@ -25,9 +27,17 @@ extension AgentControlRequestHandler {
     @MainActor
     static func antigravitySendRefusal(for session: AgentChatSession) -> (code: ChatsControlErrorCode, message: String)? {
         guard session.provider == .antigravity else { return nil }
-        let coordinator = AgentSessionStatusCoordinator.shared
-        return antigravitySendRefusal(acceptsInput: coordinator.antigravityAcceptsInput(session.id),
-                                      lifecycle: coordinator.lifecycleState(for: session.id))
+        return antigravitySendRefusal(verdict: AgentSessionStatusCoordinator.shared.antigravityInputVerdict(session.id))
+    }
+
+    /// Pur: Ablehnung aus dem Urteil der Prüfung.
+    static func antigravitySendRefusal(verdict: AntigravityInputVerdict) -> (code: ChatsControlErrorCode, message: String)? {
+        switch verdict {
+        case .ready: return nil
+        case .awaitingDecision: return (.approvalPending, antigravityAwaitingMessage)
+        case .notReady: return (.notReady, antigravityNotReadyMessage)
+        case .writtenSinceReady: return (.notReady, antigravityWrittenMessage)
+        }
     }
 
     /// Pur: Ablehnung aus Freigabe-Prüfung und Zustand.

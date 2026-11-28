@@ -5,6 +5,17 @@ import os
 /// docs/plans/antigravity-chat.md, Paket 2). Die Brücke liefert je Chat den
 /// letzten Zustand; hier wird er auf dieselben Signale abgebildet wie Claudes
 /// Registry (agy meldet seinen Zustand ebenso selbst).
+/// Urteil der Eingabe-Prüfung für agy-Chats (Grund für die CLI).
+enum AntigravityInputVerdict: Equatable {
+    case ready
+    /// Arbeitet, startet, unbekannt oder nach dem Sicherheitsnetz.
+    case notReady
+    /// Freigabe oder Plan-Durchsicht offen.
+    case awaitingDecision
+    /// agy hat seit der letzten Bereit-Meldung in seine Sitzungsdatei geschrieben.
+    case writtenSinceReady
+}
+
 extension AgentSessionStatusCoordinator {
     /// Darf in diesen agy-Tab etwas mit Enter (oder Shift+Tab, Ctrl+J) gehen?
     /// Nur, wenn agys Statuszeile in diesem Lauf zuletzt sicher „ruht“
@@ -12,32 +23,43 @@ extension AgentSessionStatusCoordinator {
     /// Plan-Freigabe, Arbeit, unbekanntem Zustand, ohne Lebenszeichen seit dem
     /// Start oder nach dem Sicherheitsnetz (Plan antigravity-chat.md, Paket 3).
     func antigravityAcceptsInput(_ sessionID: UUID) -> Bool {
+        antigravityInputVerdict(sessionID) == .ready
+    }
+
+    /// Wie `antigravityAcceptsInput`, mit Grund für die CLI.
+    func antigravityInputVerdict(_ sessionID: UUID) -> AntigravityInputVerdict {
         guard antigravityBridge.isTracking(sessionID),
-              let line = antigravityBridge.lastLine(for: sessionID),
-              Self.antigravityAcceptsInput(line: line, lifecycle: lifecycleState(for: sessionID)) else { return false }
-        // Lebenszeichen: Hat agy seine Sitzungsdatei nach der letzten
-        // Statuszeile weiter beschrieben (neuer Schritt, etwa eine Freigabe),
-        // ist das gemeldete „ruht“ nicht mehr sicher — auch wenn die
-        // Statuszeile ausgefallen ist. Ein `stat`, nur im Ereignis-Pfad.
-        guard !line.conversationIDInvalid else { return false }
-        let (bound, activity) = antigravityConversationState(sessionID, line: line)
-        return Self.antigravityStatusIsFresh(lastEvent: antigravityBridge.lastEventDate(for: sessionID),
-                                             conversationBound: bound, conversationActivity: activity)
+              let line = antigravityBridge.lastLine(for: sessionID) else { return .notReady }
+        let lifecycle = lifecycleState(for: sessionID)
+        guard Self.antigravityAcceptsInput(line: line, lifecycle: lifecycle) else {
+            if case .awaitingInput? = lifecycle { return .awaitingDecision }
+            return .notReady
+        }
+        guard !line.conversationIDInvalid else { return .notReady }
+        // Lebenszeichen (Auflage D): Hat agy seit dem „ruht“ geschrieben
+        // (neuer Schritt, etwa eine Freigabe), ist es nicht mehr sicher — auch
+        // wenn die Statuszeile ausgefallen ist. Zwei `stat`, nur im Ereignis-Pfad.
+        let conversation = antigravityBoundConversation(sessionID, line: line)
+        let files = conversation.map {
+            AntigravityStatusBridge.conversationFiles(conversationID: $0, home: antigravityHome)
+        }
+        let allows = AntigravityLifeSign.allows(
+            idleAt: antigravityBridge.lastEventDate(for: sessionID), conversationBound: conversation != nil,
+            database: files?.database, wal: files?.wal, trace: antigravityWriteWatch.trace(for: sessionID))
+        return allows ? .ready : .writtenSinceReady
     }
 
     /// Gebunden ist, was die Statuszeile dieses Laufs meldet; dann muss die
     /// Datei da sein. Die ID aus dem Workspace zählt nur, wenn ihre Datei noch
     /// existiert: Fehlt sie, startete agy frisch (ohne `--conversation`) und
     /// meldet bis zum ersten Auftrag keine ID — sonst bliebe der Chat gesperrt.
-    func antigravityConversationState(_ sessionID: UUID, line: AntigravityStatusLine)
-        -> (bound: Bool, activity: Date?) {
-        if let reported = line.conversationID {
-            return (true, antigravityConversationActivity(reported))
-        }
+    func antigravityBoundConversation(_ sessionID: UUID, line: AntigravityStatusLine) -> String? {
+        if let reported = line.conversationID { return reported }
         guard let stored = AntigravityConversationID.validated(
             store.loadWorkspace().sessions.first { $0.id == sessionID }?.externalSessionID),
-            let activity = antigravityConversationActivity(stored) else { return (false, nil) }
-        return (true, activity)
+            AntigravityStatusBridge.conversationFiles(conversationID: stored, home: antigravityHome).database != nil
+        else { return nil }
+        return stored
     }
 
     /// Wie lange eine Meldung „arbeitet“ fürs Diktat gilt, ohne dass sich
@@ -47,26 +69,11 @@ extension AgentSessionStatusCoordinator {
     /// Hat sich Statuszeile oder Sitzungsdatei in der letzten Minute gerührt?
     func antigravityRecentlyActive(_ sessionID: UUID, now: Date = Date()) -> Bool {
         let activity = antigravityBridge.lastLine(for: sessionID)
-            .map { antigravityConversationState(sessionID, line: $0).activity } ?? nil
+            .flatMap { antigravityBoundConversation(sessionID, line: $0) }
+            .flatMap { antigravityConversationActivity($0) }
         let newest = [antigravityBridge.lastEventDate(for: sessionID), activity].compactMap { $0 }.max()
         guard let newest else { return false }
         return now.timeIntervalSince(newest) <= Self.antigravityBusyEvidenceSeconds
-    }
-
-    /// Wie lange nach der letzten Statuszeile agy seine Sitzungsdatei noch
-    /// schreiben darf, ohne dass das „ruht“ verfällt (Abschluss des Turns).
-    nonisolated static let antigravityFreshnessTolerance: TimeInterval = 3
-
-    /// Pur: Ist das letzte „ruht“ jünger als agys letzte Sitzungsänderung?
-    /// Beide Zeiten sind Änderungszeiten von Dateien (dieselbe Uhr).
-    /// - Parameter conversationBound: Ist eine Konversation gebunden, muss
-    ///   ihre Datei lesbar sein; fehlt sie, gilt der Chat als nicht bereit.
-    ///   Ohne Konversation (vor dem ersten Auftrag) gibt es noch keine Datei.
-    nonisolated static func antigravityStatusIsFresh(lastEvent: Date?, conversationBound: Bool,
-                                                     conversationActivity: Date?) -> Bool {
-        guard let lastEvent else { return false }
-        guard let conversationActivity else { return !conversationBound }
-        return conversationActivity <= lastEvent.addingTimeInterval(antigravityFreshnessTolerance)
     }
 
     /// Diktat in einen agy-Tab (Auflage A): `nil` = darf hinein (das Enter
@@ -142,6 +149,15 @@ extension AgentSessionStatusCoordinator {
     /// ist es wirkungslos (keine Dateien, keine Beobachtung).
     func antigravityTrackingStopped(sessionID: UUID) {
         antigravityBridge.stopTracking(localSessionID: sessionID, removeFiles: true)
+        antigravityWriteWatch.stop(sessionID: sessionID)
+    }
+
+    /// Übernahme beim Neustart: die Spur der alten App fortsetzen. Ohne Spur
+    /// (älteres Manifest) gesperrt bis zur nächsten Statusmeldung.
+    func antigravityWriteTraceAdopted(sessionID: UUID, conversationID: String?, trace: AntigravityWriteTrace?) {
+        guard let conversationID = AntigravityConversationID.validated(conversationID) else { return }
+        antigravityWriteWatch.watch(sessionID: sessionID, conversationID: conversationID, adopted: trace)
+        if trace == nil { antigravityWriteWatch.markUnknown(sessionID: sessionID) }
     }
 
     /// Die App hat den Prozess selbst beendet (Tab schließen, Neustart des
@@ -154,6 +170,11 @@ extension AgentSessionStatusCoordinator {
     /// Neuer Zustand aus der Statusdatei.
     func handleAntigravityStatus(sessionID: UUID, line: AntigravityStatusLine?) {
         bindAntigravityConversation(sessionID: sessionID, line: line)
+        // Schreibungen der gebundenen Konversation beobachten (`/clear` gibt
+        // eine neue ID und damit eine neue Spur).
+        if let line, let conversation = antigravityBoundConversation(sessionID, line: line) {
+            antigravityWriteWatch.watch(sessionID: sessionID, conversationID: conversation)
+        }
         // Ein beobachtetes Escape kurz vorher macht aus „ruht“ ein „abgebrochen“
         // (kein „fertig“); der Merker wird nur beim Wechsel nach „ruht“ verbraucht.
         let interrupted = line?.observation == .idle ? consumeInterruptMark(sessionID) : false

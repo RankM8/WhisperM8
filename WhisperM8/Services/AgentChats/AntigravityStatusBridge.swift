@@ -244,6 +244,19 @@ final class AntigravityStatusBridge {
         return now.timeIntervalSince(newest) > staleWorkingSeconds
     }
 
+    /// Änderungszeiten von `<id>.db` und `<id>.db-wal` (nur `stat`).
+    nonisolated static func conversationFiles(conversationID rawID: String,
+                                              home: URL = AntigravityConversationID.agyHome)
+        -> (database: Date?, wal: Date?) {
+        guard let conversationID = AntigravityConversationID.validated(rawID) else { return (nil, nil) }
+        let directory = home.appendingPathComponent(".gemini/antigravity-cli/conversations", isDirectory: true)
+        func modified(_ name: String) -> Date? {
+            (try? FileManager.default.attributesOfItem(
+                atPath: directory.appendingPathComponent(name).path))?[.modificationDate] as? Date
+        }
+        return (modified("\(conversationID).db"), modified("\(conversationID).db-wal"))
+    }
+
     /// Letzte Änderung der Sitzungsdatei von agy (nur gelesen, nie geschrieben).
     nonisolated static func conversationActivity(conversationID rawID: String,
                                                  home: URL = AntigravityConversationID.agyHome) -> Date? {

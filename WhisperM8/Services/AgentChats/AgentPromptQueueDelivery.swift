@@ -33,6 +33,8 @@ final class AgentPromptQueueDelivery {
     private let sessionLookup: @MainActor (UUID) -> AgentChatSession?
     /// Freigabe-Prüfung für agy-Chats; im Test austauschbar.
     private let antigravityAcceptsInput: @MainActor (UUID) -> Bool
+    /// Grund, wenn nicht: steht im Auftrag (`chats queue`).
+    private let antigravityRefusalMessage: @MainActor (UUID) -> String
 
     init(store: AgentPromptQueueStore = .shared, settleDelay: TimeInterval = 0.6,
          notices: QueueHoldNotices = .shared,
@@ -41,12 +43,18 @@ final class AgentPromptQueueDelivery {
          },
          antigravityAcceptsInput: @escaping @MainActor (UUID) -> Bool = { id in
              AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(id)
+         },
+         antigravityRefusalMessage: @escaping @MainActor (UUID) -> String = { id in
+             AgentControlRequestHandler.antigravitySendRefusal(
+                 verdict: AgentSessionStatusCoordinator.shared.antigravityInputVerdict(id))?.message
+                 ?? AgentControlRequestHandler.antigravityNotReadyMessage
          }) {
         self.store = store
         self.settleDelay = settleDelay
         self.notices = notices
         self.sessionLookup = sessionLookup
         self.antigravityAcceptsInput = antigravityAcceptsInput
+        self.antigravityRefusalMessage = antigravityRefusalMessage
     }
 
     /// Stellt den nächsten offenen Auftrag der Session zu, falls einer wartet.
@@ -95,7 +103,7 @@ final class AgentPromptQueueDelivery {
         // sonst bleibt der Auftrag vorgemerkt (Turn-Ende oder „bereit“ stößt
         // erneut an). Eine offene Freigabe bestätigte das Enter (WM8-75).
         if session.provider == .antigravity, !antigravityAcceptsInput(sessionID) {
-            store.markFailed(id: reserved.id, error: AgentControlRequestHandler.antigravityNotReadyMessage, retry: true)
+            store.markFailed(id: reserved.id, error: antigravityRefusalMessage(sessionID), retry: true)
             return
         }
         guard let controller = AgentTerminalRegistry.shared.controller(for: sessionID),

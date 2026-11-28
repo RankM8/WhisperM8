@@ -439,6 +439,52 @@ vorigen Turns bestand noch und wurde an Ort und Stelle beschrieben (kein Checkpo
 `.db` unverändert). Ein Beobachter, der nur Anlegen und Löschen im Ordner sieht, bemerkt diese
 Schreibung nicht; erst das Löschen 29,7 s später, dann ist die Zeit der Schreibung weg.
 
+Messung D5 (Beobachter per kqueue auf die `-wal`, `open(O_EVTONLY)`; drei Löschvorgänge):
+
+| Zyklus | `fstat` nach dem Löschen | `.db`-Zeit minus Löschzeit | Ereignis minus Löschzeit |
+| --- | --- | --- | --- |
+| 1 (nach Turn) | `nlink=0`, `st_ctime` = Löschzeit | −0,001 s | +0,000 s |
+| 2 (nach Esc im Dialog) | wie oben | −0,001 s | +0,000 s |
+| 3 (nach Turn, 51 Schreib-Ereignisse im Turn) | wie oben | −0,001 s | +0,000 s |
+
+Nachgestellte Lücke: Beobachter nach Zyklus 1 angehalten, ein ganzer Zyklus mit offenem Dialog
+lief durch (neue `-wal`, Dialog, Löschen); danach war die `.db` 35,75 s jünger als das zuletzt
+beobachtete Löschen, die Regel unten sperrt.
+
+**Gebaute Regel (Auflage D, abgestimmt mit dem Supervisor).** `AntigravityWriteWatch` beobachtet je
+agy-Chat die `-wal` der gebundenen Konversation (Datei-Ereignisse, kein Takt; Deskriptor
+`O_EVTONLY|O_CLOEXEC`, nach dem Löschen geschlossen) und den Ordner `conversations/` nur, um eine
+neu angelegte `-wal` zu öffnen. Je Ereignis liest `fstat` über den offenen Deskriptor die Zeit der
+Schreibung und beim Löschen `st_ctime`. Die Sende-Prüfung (`AntigravityLifeSign`) ist nicht bereit,
+wenn
+- eine Schreibung jünger ist als das letzte „ruht“ plus 3 s (auch wenn die `-wal` schon weg ist),
+- die `-wal` jetzt steht und jünger ist als das „ruht“ plus 3 s,
+- keine `-wal` steht und die `.db` jünger ist als das beobachtete Löschen plus 3 s (ein ganzer
+  Zyklus lief unbemerkt),
+- noch nie ein Löschen beobachtet wurde und die `.db` jünger ist als das „ruht“ plus 3 s,
+- eine Konversation gebunden ist und ihre `.db` fehlt.
+Die nächste Bereit-Meldung hebt eine Schreibung davor auf. Die Übergabe beim Neustart gibt
+letzte Schreibung und Löschzeit im Manifest mit (optional); ohne diese Felder ist der Chat bis zur
+nächsten Statusmeldung gesperrt. `chats send` und die Warteschlange nennen den Grund („agy hat seit
+der letzten Bereit-Meldung in seine Sitzung geschrieben“).
+
+Die Regel hängt am WAL-Modus von agys Datenbank. Stellt ein agy-Update ihn ab, gibt es keine
+`-wal` mehr und kein beobachtetes Löschen; dann gilt die `.db`-Zeit gegen das „ruht“, also eher
+Sperre als Senden.
+
+Verworfen: die `.db` als einziges Lebenszeichen (Dauersperre 30 s nach jedem Turn, D1); „fehlt
+die `-wal`, zählt die `.db`“ (dieselbe Dauersperre, D3); „`-wal` beim ruht da, jetzt weg → bereit“
+(agy löscht sie auch bei offenem Dialog, D4); nur den Ordner beobachten (übersieht die Schreibung
+an Ort und Stelle, D4 Lauf A1); ein `stat`-Takt (unter App Nap oder im Schlaf kann er länger als
+29,7 s ausbleiben); eine Zeitregel „Checkpoint = letzte Schreibung + 29,7 s“ (hängt an einer
+gemessenen Zahl von agy); größere Toleranz (ließe eine neue Freigabe durch); Inhalte der
+Datenbank lesen (Daten des Nutzers).
+
+Kosten: ein Deskriptor je agy-Chat und einer für den Ordner. Je Turn rund 50 Schreib-Ereignisse
+auf die eigene `-wal` (je ein `fstat` abseits des Main Threads und ein kurzer Sprung auf den Main
+Thread); fremde agy-Sitzungen lösen nur Ordner-Ereignisse aus (rund 4 je fremdem Turn), je
+Ereignis ein `open`-Versuch für agy-Chats ohne offene `-wal`.
+
 Festgehalten (nicht gebaut, nicht gemessen): R3 halten (Ctrl+E/Ctrl+U), Mausrad- und
 Touch-Sequenzen und Esc prüfen für agy nur „nicht wartet“ oder nichts; vermutlich harmlos im
 Dialog. Der CLI-Status zählt bei einem Chat ohne gebundene Konversation eine liegengebliebene

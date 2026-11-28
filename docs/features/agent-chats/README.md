@@ -130,10 +130,14 @@ Arbeit, Start, unbekanntem Zustand, nach dem Sicherheitsnetz, solange agy
 selbst Nachrichten vorgemerkt hat oder ein Hintergrund-Befehl läuft, und nie,
 wenn agy seine Sitzungsdatei nach dem letzten „ruht“ weiter beschrieben hat
 (Lebenszeichen, fängt eine ausgefallene Statuszeile); auch nicht mit
-`--force`. Das Lebenszeichen vergleicht Dateizeiten: die der Statusdatei
-gegen agys Sitzungsdatei (`conversations/<id>.db` und `-wal`). Offen: agy
-schreibt die `.db` rund 30 s nach jedem Turn noch einmal (Checkpoint); welche
-Datei das Lebenszeichen künftig liefert, ist in Abstimmung (Plan, Paket 3). Ist eine
+`--force`. Das Lebenszeichen kommt aus agys Sitzungsdatei:
+`AntigravityWriteWatch` beobachtet die `conversations/<id>.db-wal` per
+Datei-Ereignis (agy löscht sie 29,7 s nach der letzten Schreibung, auch bei
+offenem Dialog) und merkt sich Schreibungen nach dem „ruht“ und die Löschzeit;
+`AntigravityLifeSign` entscheidet (Regeln, Messungen und verworfene Wege:
+Plan, Paket 3). Die Übergabe beim Neustart gibt die Spur im Manifest mit;
+`chats send` und die Warteschlange nennen den Grund, wenn agy seit der letzten
+Bereit-Meldung geschrieben hat. Ist eine
 Konversation gebunden und ihre `.db` fehlt, gilt der Chat als nicht bereit;
 eine nur im Workspace gemerkte ID ohne Datei (agy startete frisch) bindet
 nicht. Gelesen wird im echten Heimatordner, auch aus der Test-Instanz. Ein

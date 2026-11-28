@@ -48,6 +48,10 @@ extension HandoverTakeService {
         // hält den Chat ohne Startphase im Startzustand, bis er sich meldet,
         // mit einer Notfrist nach dem Status bei der Abgabe (WM8-97).
         coordinator.sessionAdopted(sessionID: id, handedOverStatus: Self.handedOverStatus(manifest))
+        if session.provider == .antigravity {
+            coordinator.antigravityWriteTraceAdopted(sessionID: id, conversationID: session.externalSessionID,
+                                                     trace: manifest.antigravityWriteTrace?.trace)
+        }
         coordinator.restorePendingBinding(
             .init(pendingExternalID: manifest.pendingExternalSessionID,
                   forkExternalIDs: manifest.forkExternalSessionIDs ?? []),
