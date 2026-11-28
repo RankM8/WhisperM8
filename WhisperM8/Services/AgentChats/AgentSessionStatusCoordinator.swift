@@ -194,7 +194,9 @@ final class AgentSessionStatusCoordinator {
     /// Beobachteter Abbruch (ESC im Terminal, `chats interrupt`): Registry
     /// meldet Abbruch und Turn-Ende gleich (`idle`) — ein `idle` kurz nach
     /// dem Abbruch ist kein „fertig“ (keine Meldung, keine Queue-Zustellung).
-    private var interruptMarks: [UUID: Date] = [:]
+    var interruptMarks: [UUID: Date] = [:]
+    /// Statuszeilen-Brücke der Antigravity-Chats; im Test austauschbar.
+    var antigravityBridge: AntigravityStatusBridge = .shared
     nonisolated static let interruptWindowSeconds: TimeInterval = 10
     /// Prozessende je Session — späte Registry-Events danach ignorieren.
     private var terminatedAt: [UUID: Date] = [:]
@@ -306,7 +308,7 @@ final class AgentSessionStatusCoordinator {
             }
             self?.handleHookEvent(localID: localID, event: event)
         }
-        AntigravityStatusBridge.shared.onUpdate = { [weak self] sessionID, line in
+        antigravityBridge.onUpdate = { [weak self] sessionID, line in
             self?.handleAntigravityStatus(sessionID: sessionID, line: line)
         }
         watcher.onDecision = { [weak self] sessionID, decision in
@@ -732,7 +734,9 @@ final class AgentSessionStatusCoordinator {
     /// Transcript-Wachstum als lebendig erweist. Damit bleibt ein ESC, das
     /// in der TUI etwas anderes tat (Menü zu, Rewind-Picker), folgenlos.
     func suspectTurnAborted(_ sessionID: UUID) {
-        if registryLiveSessions.contains(sessionID) {
+        // Antigravity meldet seinen Zustand wie die Registry selbst: Marke
+        // setzen, das folgende „ruht“ wird dann kein „fertig“.
+        if registryLiveSessions.contains(sessionID) || antigravityBridge.isTracking(sessionID) {
             interruptMarks[sessionID] = now()
             return
         }
@@ -1181,8 +1185,8 @@ final class AgentSessionStatusCoordinator {
             from: oldState.runtimeStatus?.rawValue,
             to: transition.state.runtimeStatus?.rawValue,
             signal: Self.journalLabel(for: signal),
-            source: registryLiveSessions.contains(sessionID)
-                ? "registry"
+            source: registryLiveSessions.contains(sessionID) ? "registry"
+                : antigravityBridge.isTracking(sessionID) ? "agyStatusLine"
                 : hookLiveSessions.contains(sessionID) ? "hook" : "transcript",
             backgroundTasks: turnEnded ? backgroundTaskCount(sessionID, turnStartedAt[sessionID]) : nil,
             repliedTo: contacts.repliedTo, messaged: contacts.messaged)

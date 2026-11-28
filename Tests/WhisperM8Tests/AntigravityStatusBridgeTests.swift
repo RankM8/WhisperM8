@@ -20,7 +20,8 @@ final class AntigravityStatusBridgeTests: XCTestCase {
     /// Ausschnitt einer echten Statuszeile (agy 1.5.19), Adresse erfunden.
     private func sample(state: String, conversation: String = "", extra: String = "") -> String {
         #"{"agent_state":"\#(state)","conversation_id":"\#(conversation)","cwd":"/tmp/ws","#
-            + #""email":"someone@example.com","model":{"id":"m"},"quota":{"x":1}\#(extra)}"#
+            + #""email":"someone@example.com","account_email":"other@example.com","model":{"id":"m"},"#
+            + #""quota":{"x":1}\#(extra)}"#
     }
 
     // MARK: Lesen und Zuordnen
@@ -103,12 +104,14 @@ final class AntigravityStatusBridgeTests: XCTestCase {
 
         let written = try String(contentsOf: file, encoding: .utf8)
         XCTAssertFalse(written.contains("someone@example.com"))
+        XCTAssertFalse(written.contains("other@example.com"), "jeder Schlüssel mit email im Namen")
         XCTAssertTrue(written.contains(#""email":"""#))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["chat.json"],
+                       "keine Zwischendatei bleibt liegen")
         let permissions = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
         XCTAssertEqual(permissions, 0o600)
         let dirPermissions = try FileManager.default.attributesOfItem(atPath: directory.path)[.posixPermissions] as? Int
         XCTAssertEqual(dirPermissions, 0o700)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path + ".tmp"))
         XCTAssertEqual(AntigravityStatusLine.parse(Data(written.utf8))?.conversationID, "c1")
     }
 
@@ -123,6 +126,7 @@ final class AntigravityStatusBridgeTests: XCTestCase {
         try Data(sample(state: "working").utf8).write(to: paths.statusFileURL(localSessionID: id))
 
         let settingsPath = try XCTUnwrap(bridge.prepareLaunch(localSessionID: id))
+        XCTAssertFalse(bridge.isTracking(id), "beobachtet erst ab dem erfolgreichen Start")
 
         XCTAssertEqual(settingsPath, paths.settingsFileURL(localSessionID: id).path)
         XCTAssertFalse(FileManager.default.fileExists(atPath: paths.statusFileURL(localSessionID: id).path),
@@ -139,17 +143,22 @@ final class AntigravityStatusBridgeTests: XCTestCase {
     func testReadOnlyReturnsChangedFiles() throws {
         let paths = AntigravityStatusPaths(rootDirectory: tempDir)
         try AntigravityStatusBridge.ensurePrivateDirectory(paths.statusDirectory)
-        let changed = UUID(), unchanged = UUID(), missing = UUID()
+        let changed = UUID(), second = UUID(), unchanged = UUID(), missing = UUID()
         try Data(sample(state: "working").utf8).write(to: paths.statusFileURL(localSessionID: changed))
+        try Data(sample(state: "tool_use", extra: #","tool_confirmation_pending":true"#).utf8)
+            .write(to: paths.statusFileURL(localSessionID: second))
         try Data(sample(state: "idle").utf8).write(to: paths.statusFileURL(localSessionID: unchanged))
         let seen = try FileManager.default.attributesOfItem(
             atPath: paths.statusFileURL(localSessionID: unchanged).path)[.modificationDate] as? Date
 
         let results = AntigravityStatusBridge.read(
-            known: [changed: nil, unchanged: seen, missing: nil], paths: paths)
+            known: [changed: nil, second: nil, unchanged: seen, missing: nil], paths: paths)
 
-        XCTAssertEqual(results.map(\.localSessionID), [changed])
-        XCTAssertEqual(results.first?.line?.agentState, "working")
+        // Zwei Chats gleichzeitig: jeder bekommt genau seine Datei.
+        let byID = Dictionary(uniqueKeysWithValues: results.map { ($0.localSessionID, $0.line) })
+        XCTAssertEqual(Set(byID.keys), [changed, second])
+        XCTAssertEqual(byID[changed]??.observation, .busy)
+        XCTAssertEqual(byID[second]??.observation, .waitingForPermission)
     }
 
     func testStaleWorkNeedsSilenceFromBothSources() {
@@ -186,12 +195,14 @@ final class AntigravityStatusBridgeTests: XCTestCase {
 
     // MARK: Startbefehl
 
-    private func command(_ session: AgentChatSession, running: Bool = false,
-                         extra: [String] = []) throws -> AgentLaunchCommand {
+    private func command(_ session: AgentChatSession, running: Bool = false, exists: Bool = true,
+                         previousRunEnding: Bool = false, extra: [String] = []) throws -> AgentLaunchCommand {
         let project = AgentProject(name: "Repo", path: tempDir.path)
         var builder = AgentCommandBuilder(commandResolver: { "/x/\($0)" })
         builder.extraArgumentsResolver = { _ in extra }
         builder.antigravityConversationRunning = { _ in running }
+        builder.antigravityConversationExists = { _ in exists }
+        builder.antigravityPreviousRunEnding = { _ in previousRunEnding }
         builder.extraLaunchArguments = ["--settings", "/s.json"]
         var session = session
         session.projectID = project.id
@@ -213,6 +224,23 @@ final class AntigravityStatusBridgeTests: XCTestCase {
         XCTAssertThrowsError(try command(session, running: true)) { error in
             XCTAssertEqual(error as? AgentCommandError, .antigravitySessionRunning(title: "A"))
         }
+    }
+
+    func testRestartOfTheSameTabNamesTheEndingRun() {
+        var session = AgentChatSession(provider: .antigravity, projectID: UUID(), externalSessionID: "conv-1",
+                                       title: "A")
+        session.hasLaunchedInitialPrompt = true
+        XCTAssertThrowsError(try command(session, running: true, previousRunEnding: true)) { error in
+            XCTAssertEqual(error as? AgentCommandError, .antigravityPreviousRunEnding(title: "A"))
+        }
+    }
+
+    /// Hat agy die Konversation gelöscht, startet der Chat frisch statt nie wieder.
+    func testDeletedConversationStartsFresh() throws {
+        var session = AgentChatSession(provider: .antigravity, projectID: UUID(), externalSessionID: "weg",
+                                       title: "A")
+        session.hasLaunchedInitialPrompt = true
+        XCTAssertEqual(try command(session, running: true, exists: false).arguments, ["--settings", "/s.json"])
     }
 
     func testFirstStartAndUnboundRestartStartFresh() throws {
@@ -310,6 +338,63 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
         XCTAssertEqual(store.loadWorkspace().sessions.first { $0.id == id }?.externalSessionID, "zweite")
     }
 
+    /// Esc (Controller, Tastatur oder CLI) vor dem „ruht“: kein „fertig“.
+    func testEscapeBeforeIdleIsNoCompletion() throws {
+        let (coordinator, _, id, poster) = try make()
+        let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
+        coordinator.antigravityBridge = bridge
+        bridge.startTracking(localSessionID: id)
+        defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
+        coordinator.handleAntigravityStatus(sessionID: id, line: line("working"))
+        coordinator.suspectTurnAborted(id)
+        coordinator.handleAntigravityStatus(sessionID: id, line: line("idle"))
+        XCTAssertEqual(coordinator.statusStore.status(for: id), .idle)
+        XCTAssertTrue(poster.posted.isEmpty, "Abbruch ist kein Turn-Ende")
+    }
+
+    /// Start über den echten Weg: Brücke beobachtet, kein Transcript-Watch.
+    func testLaunchStartsTrackingOnTheInjectedBridge() throws {
+        let (coordinator, _, id, _) = try make()
+        let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
+        coordinator.antigravityBridge = bridge
+        coordinator.sessionLaunched(sessionID: id)
+        XCTAssertTrue(bridge.isTracking(id))
+        XCTAssertEqual(coordinator.lifecycleState(for: id), .launching)
+        coordinator.antigravityStoppedByApp(sessionID: id)
+        XCTAssertFalse(bridge.isTracking(id))
+        XCTAssertEqual(coordinator.lifecycleState(for: id), .stopped)
+        AntigravityStaleWorkingCheck.shared.stop()
+    }
+
+    /// Sicherheitsnetz: zehn Minuten ohne jedes Lebenszeichen → nicht mehr grün.
+    func testStaleWorkIsEnded() throws {
+        let (coordinator, _, id, _) = try make()
+        let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
+        coordinator.antigravityBridge = bridge
+        bridge.startTracking(localSessionID: id)
+        defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
+        coordinator.handleAntigravityStatus(sessionID: id, line: line("working", conversation: "nicht-vorhanden-\(UUID())"))
+        coordinator.checkStaleAntigravityWork(now: Date())
+        XCTAssertEqual(coordinator.statusStore.status(for: id), .idle,
+                       "ohne Lebenszeichen der Brücke (kein Lesen im Test) und ohne Sitzungsdatei")
+        AntigravityStaleWorkingCheck.shared.stop()
+    }
+
+    /// Wählt ein Tab per agys `/resume` die Konversation eines anderen Chats,
+    /// verliert der andere sie: nie zwei Chats auf einer Konversation.
+    func testBindingTakesTheConversationAwayFromAnotherChat() throws {
+        let store = AgentSessionStore(fileURL: tempDir.appendingPathComponent("w3.json"))
+        let a = try store.createSession(provider: .antigravity, projectPath: tempDir.path, title: "a", initialPrompt: nil)
+        let b = try store.createSession(provider: .antigravity, projectPath: tempDir.path, title: "b", initialPrompt: nil)
+        try store.bindAntigravityConversation(localSessionID: a.id, conversationID: "X")
+        try store.bindAntigravityConversation(localSessionID: b.id, conversationID: "X")
+        let sessions = store.loadWorkspace().sessions
+        XCTAssertNil(sessions.first { $0.id == a.id }?.externalSessionID)
+        XCTAssertEqual(sessions.first { $0.id == b.id }?.externalSessionID, "X")
+        XCTAssertNil(try store.bindAntigravityConversation(localSessionID: b.id, conversationID: "X"),
+                     "ohne Änderung kein Schreiben")
+    }
+
     func testOtherProvidersAreNeverBoundThisWay() throws {
         let store = AgentSessionStore(fileURL: tempDir.appendingPathComponent("w2.json"))
         let claude = try store.createSession(provider: .claude, projectPath: tempDir.path, title: "c",
@@ -318,12 +403,16 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
         XCTAssertNil(store.loadWorkspace().sessions.first { $0.id == claude.id }?.externalSessionID)
     }
 
+    /// Vom Rohinhalt der Datei (mit Adresse und Kontingent) bis in den Workspace.
     func testStatusFileContentNeverReachesTheWorkspace() throws {
         let (coordinator, _, id, _) = try make()
-        coordinator.handleAntigravityStatus(sessionID: id, line: line("working"))
-        let raw = try String(contentsOf: tempDir.appendingPathComponent("workspace.json"), encoding: .utf8)
-        XCTAssertFalse(raw.contains("email"))
-        XCTAssertFalse(raw.contains("quota"))
-        XCTAssertTrue(raw.contains("conv-1"))
+        let raw = #"{"agent_state":"working","conversation_id":"conv-1","email":"someone@example.com","#
+            + #""quota":{"remaining":3},"plan_tier":"pro"}"#
+        coordinator.handleAntigravityStatus(sessionID: id, line: AntigravityStatusLine.parse(Data(raw.utf8)))
+        let workspace = try String(contentsOf: tempDir.appendingPathComponent("workspace.json"), encoding: .utf8)
+        XCTAssertFalse(workspace.contains("example.com"))
+        XCTAssertFalse(workspace.contains("quota"))
+        XCTAssertFalse(workspace.contains("plan_tier"))
+        XCTAssertTrue(workspace.contains("conv-1"))
     }
 }

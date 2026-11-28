@@ -11,6 +11,12 @@ enum AntigravitySessionLock {
             .appendingPathComponent("\(conversationID).lock")
     }
 
+    /// Hat agy die Konversation noch? (Sitzungsdatei, nur ihr Dasein geprüft.)
+    static func conversationExists(conversationID: String, home: URL = AppInstance.home) -> Bool {
+        FileManager.default.fileExists(atPath: home
+            .appendingPathComponent(".gemini/antigravity-cli/conversations/\(conversationID).db").path)
+    }
+
     /// `true`, wenn ein Prozess die Sperre hält. Keine Datei oder keine
     /// Berechtigung = läuft nicht (nichts, woran ein Start scheitern sollte).
     static func isHeld(conversationID: String, home: URL = AppInstance.home) -> Bool {

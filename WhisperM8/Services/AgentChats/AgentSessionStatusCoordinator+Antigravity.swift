@@ -9,22 +9,31 @@ extension AgentSessionStatusCoordinator {
     /// Settings-Argumente für den Start (`--settings <datei>`); leer, wenn die
     /// Datei nicht geschrieben werden konnte (der Chat bleibt dann ohne Status).
     func prepareAntigravityLaunch(sessionID: UUID) -> [String] {
-        guard let path = AntigravityStatusBridge.shared.prepareLaunch(localSessionID: sessionID) else { return [] }
+        guard let path = antigravityBridge.prepareLaunch(localSessionID: sessionID) else { return [] }
         return ["--settings", path]
     }
 
     /// Start oder Übernahme: Statusdatei lesen, Startfrist armieren (meldet
     /// agy nichts, wird der Chat nach der Frist „bereit“, nie „arbeitet“).
     func antigravityTrackingStarted(sessionID: UUID, graceSeconds: TimeInterval?) {
-        AntigravityStatusBridge.shared.startTracking(localSessionID: sessionID)
+        antigravityBridge.startTracking(localSessionID: sessionID)
         scheduleLaunchGrace(sessionID: sessionID, seconds: graceSeconds)
         AntigravityStaleWorkingCheck.shared.start { [weak self] in self?.checkStaleAntigravityWork() }
     }
 
+    /// Prozess beendet: Beobachtung aus, Status- und Settings-Datei weg
+    /// (auch wenn der Chat nie beobachtet wurde, etwa Ende in der Lücke einer
+    /// Übergabe).
     func antigravityTrackingStopped(sessionID: UUID) {
-        let bridge = AntigravityStatusBridge.shared
-        guard bridge.isTracking(sessionID) else { return }
-        bridge.stopTracking(localSessionID: sessionID, removeFiles: true)
+        guard isAntigravitySession(sessionID) else { return }
+        antigravityBridge.stopTracking(localSessionID: sessionID, removeFiles: true)
+    }
+
+    /// Die App hat den Prozess selbst beendet (Tab schließen, Neustart des
+    /// Tabs, Archivieren); SwiftTerm meldet das nicht zurück.
+    func antigravityStoppedByApp(sessionID: UUID) {
+        antigravityTrackingStopped(sessionID: sessionID)
+        apply(.processTerminated(exitCode: nil), to: sessionID)
     }
 
     /// Neuer Zustand aus der Statusdatei.
@@ -72,7 +81,7 @@ extension AgentSessionStatusCoordinator {
     /// oder agys Sitzungsdatei seit zehn Minuten rühren, gilt nicht mehr als
     /// arbeitend (agy schaltet die Statuszeile nach 30 Fehlern ab).
     func checkStaleAntigravityWork(now: Date = Date()) {
-        let bridge = AntigravityStatusBridge.shared
+        let bridge = antigravityBridge
         let workspace = store.loadWorkspace()
         var anyTracked = false
         for session in workspace.sessions where session.provider == .antigravity && bridge.isTracking(session.id) {

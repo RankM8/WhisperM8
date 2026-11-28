@@ -98,7 +98,7 @@ final class AntigravityChatTypeTests: XCTestCase {
 
     // MARK: Status, Bindung, Neustart
 
-    func testHasStaticStatusLikeTerminal() {
+    func testSkipsIndexBindingLikeTerminal() {
         XCTAssertTrue(AgentChatSession(provider: .antigravity, projectID: project.id, title: "A").skipsIndexBinding)
         XCTAssertFalse(AgentChatSession(provider: .codex, projectID: project.id, title: "C").skipsIndexBinding)
         XCTAssertFalse(AgentChatSession(provider: .claude, projectID: project.id, title: "K").skipsIndexBinding)

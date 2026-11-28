@@ -135,9 +135,19 @@ final class AgentTerminalRegistry: ObservableObject {
     }
 
     func terminate(sessionID: UUID) {
-        controllers[sessionID]?.terminate()
+        let controller = controllers[sessionID]
+        controller?.terminate()
         controllers[sessionID] = nil
+        if let controller { noteAntigravityStopped(controller) }
         notifyRunningSetChanged()
+    }
+
+    /// SwiftTerm meldet ein Ende, das die App selbst auslöst, nicht zurück
+    /// (`processTerminated` bleibt aus): Statuszeilen-Brücke eines agy-Chats
+    /// hier abbauen, damit Statusdatei, Beobachtung und Takt nicht liegen bleiben.
+    private func noteAntigravityStopped(_ controller: AgentTerminalController) {
+        guard controller.command.keyboardProfile == .antigravityChat else { return }
+        AgentSessionStatusCoordinator.shared.antigravityStoppedByApp(sessionID: controller.sessionID)
     }
 
     /// Mehrere Chats gemeinsam graceful anhalten (Kontowechsel „Alle Chats
@@ -157,6 +167,7 @@ final class AgentTerminalRegistry: ObservableObject {
         for (id, controller) in targets {
             controller.terminateAfterInterrupt()
             controllers[id] = nil
+            noteAntigravityStopped(controller)
         }
         notifyRunningSetChanged()
     }
@@ -189,6 +200,13 @@ final class AgentTerminalRegistry: ObservableObject {
     func captureAllSnapshotsForAppQuit() {
         let running = runningControllers
         guard !running.isEmpty else { return }
+        // Beenden ohne Übergabe: agy endet mit der App, seine Statusdatei
+        // (Kontodaten) bleibt nicht liegen. Übergebene Chats laufen nicht
+        // mehr (`completeHandover`) und behalten ihre Dateien.
+        for controller in running where controller.command.keyboardProfile == .antigravityChat {
+            AntigravityStatusBridge.removeFiles(localSessionID: controller.sessionID,
+                                                paths: AntigravityStatusPaths())
+        }
         // Angedockte Hintergrund-Tabs (`claude attach`) bekommen kein Ctrl+C:
         // ihr Agent soll den Neustart ueberleben, und den Verlauf schreibt
         // der Worker selbst. Nur ihr Snapshot wird gesichert.

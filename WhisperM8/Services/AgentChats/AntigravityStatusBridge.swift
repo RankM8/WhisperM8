@@ -47,13 +47,15 @@ final class AntigravityStatusBridge {
         do {
             try Self.ensurePrivateDirectory(paths.settingsDirectory)
             try Self.ensurePrivateDirectory(paths.statusDirectory)
+            removeAbandonedFiles(keeping: localSessionID)
             let statusFile = paths.statusFileURL(localSessionID: localSessionID)
             try? FileManager.default.removeItem(at: statusFile)
             let settingsFile = paths.settingsFileURL(localSessionID: localSessionID)
             try AntigravitySettingsBuilder.settingsData(statusFile: statusFile)
                 .write(to: settingsFile, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: settingsFile.path)
-            tracked[localSessionID] = Entry()
+            // Beobachtet wird erst ab `startTracking`: Scheitert der Start
+            // (etwa an der Doppelstart-Sperre), bleibt nichts hängen.
             return settingsFile.path
         } catch {
             Logger.agentStore.error(
@@ -76,10 +78,7 @@ final class AntigravityStatusBridge {
     /// (Prozess beendet); bei einer Übergabe bleiben sie liegen.
     func stopTracking(localSessionID: UUID, removeFiles: Bool) {
         tracked.removeValue(forKey: localSessionID)
-        if removeFiles {
-            try? FileManager.default.removeItem(at: paths.statusFileURL(localSessionID: localSessionID))
-            try? FileManager.default.removeItem(at: paths.settingsFileURL(localSessionID: localSessionID))
-        }
+        if removeFiles { Self.removeFiles(localSessionID: localSessionID, paths: paths) }
         if tracked.isEmpty {
             directorySource?.cancel()
             directorySource = nil
@@ -87,6 +86,35 @@ final class AntigravityStatusBridge {
     }
 
     func isTracking(_ localSessionID: UUID) -> Bool { tracked[localSessionID] != nil }
+
+    /// Status- und Settings-Datei eines Chats löschen (auch ohne Beobachtung).
+    nonisolated static func removeFiles(localSessionID: UUID, paths: AntigravityStatusPaths) {
+        for url in [paths.statusFileURL(localSessionID: localSessionID),
+                    paths.settingsFileURL(localSessionID: localSessionID)] {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// Wie lange Dateien eines nicht beobachteten Chats liegen bleiben dürfen
+    /// (nach einem Absturz). Eine Übergabe beim Neustart braucht Sekunden.
+    static let abandonedFileSeconds: TimeInterval = 3600
+
+    /// Räumt Dateien von Chats weg, die nicht beobachtet werden und seit
+    /// `abandonedFileSeconds` unverändert sind.
+    private func removeAbandonedFiles(keeping keep: UUID, now: Date = Date()) {
+        let fileManager = FileManager.default
+        for directory in [paths.statusDirectory, paths.settingsDirectory] {
+            let names = (try? fileManager.contentsOfDirectory(atPath: directory.path)) ?? []
+            for name in names {
+                let id = UUID(uuidString: String(name.split(separator: ".").first ?? ""))
+                guard id != keep, id.map({ tracked[$0] == nil }) ?? true else { continue }
+                let url = directory.appendingPathComponent(name)
+                guard let modified = (try? fileManager.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date,
+                      now.timeIntervalSince(modified) > Self.abandonedFileSeconds else { continue }
+                try? fileManager.removeItem(at: url)
+            }
+        }
+    }
 
     /// Zuletzt gesehener Zustand (für Diagnose und Tests).
     func lastLine(for localSessionID: UUID) -> AntigravityStatusLine? { tracked[localSessionID]?.line }
@@ -103,8 +131,19 @@ final class AntigravityStatusBridge {
         }
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: descriptor, eventMask: [.write, .rename, .delete, .extend], queue: readQueue)
-        source.setEventHandler { [weak self] in
-            Task { @MainActor in self?.requestScan() }
+        source.setEventHandler { [weak self, weak source] in
+            // Ordner gelöscht oder ersetzt: neu ansetzen, sonst hinge die
+            // Beobachtung am alten Ordner.
+            let replaced = source.map { !$0.data.intersection([.delete, .rename]).isEmpty } ?? false
+            Task { @MainActor in
+                guard let self else { return }
+                if replaced {
+                    self.directorySource?.cancel()
+                    self.directorySource = nil
+                    self.ensureSource()
+                }
+                self.requestScan()
+            }
         }
         source.setCancelHandler { close(descriptor) }
         directorySource = source

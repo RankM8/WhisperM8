@@ -55,6 +55,8 @@ enum AgentCommandError: LocalizedError, Equatable {
     case codexSessionRunning(title: String, conflict: CodexRunningConflict)
     /// Die agy-Konversation läuft schon (`AntigravitySessionLock`).
     case antigravitySessionRunning(title: String)
+    /// Der vorige agy-Prozess dieses Chats läuft noch aus.
+    case antigravityPreviousRunEnding(title: String)
 
     var errorDescription: String? {
         switch self {
@@ -80,6 +82,8 @@ enum AgentCommandError: LocalizedError, Equatable {
         case .codexSessionRunning(let title, .outsideApp(let process, false)):
             let pid = process.pid
             return String(localized: "Cannot resume \(title): this conversation is already running in a Codex process without a terminal (PID \(String(pid))), for example a subagent job. If that job is no longer needed, use “End Process”. A second Codex process would run the same conversation twice.")
+        case .antigravityPreviousRunEnding(let title):
+            return String(localized: "Cannot resume \(title): the previous run of this chat is still ending. Wait a few seconds and try again.")
         case .antigravitySessionRunning(let title):
             return String(localized: "Cannot resume \(title): this Antigravity conversation is already running, in another chat or a terminal window. Close it there first; a second agy process would run the same conversation twice.")
         case .sessionStartingElsewhere(let title, let otherChat):
@@ -111,6 +115,16 @@ struct AgentCommandBuilder {
     /// Hält ein agy-Prozess die Konversation schon? Im Test überschreibbar.
     var antigravityConversationRunning: (String) -> Bool = { conversationID in
         AntigravitySessionLock.isHeld(conversationID: conversationID)
+    }
+
+    /// Gibt es agys Sitzungsdatei noch? Im Test überschreibbar.
+    var antigravityConversationExists: (String) -> Bool = { conversationID in
+        AntigravitySessionLock.conversationExists(conversationID: conversationID)
+    }
+
+    /// Läuft der vorige Prozess dieses Chats noch aus (Neustart des Tabs)?
+    var antigravityPreviousRunEnding: (UUID) -> Bool = { localID in
+        ProcessTerminationLedger.shared.isEnding(localID: localID)
     }
 
     var codexServiceTierResolver: () -> CodexServiceTier = {
@@ -661,13 +675,22 @@ struct AgentCommandBuilder {
         var arguments: [String] = extraLaunchArguments
         if session.hasLaunchedInitialPrompt, let conversationID = session.externalSessionID,
            !conversationID.isEmpty {
-            // Fortsetzen: nie zwei agy-Prozesse auf einer Konversation.
-            if antigravityConversationRunning(conversationID) {
+            if !antigravityConversationExists(conversationID) {
+                // agy hat die Konversation gelöscht: frisch starten statt nie
+                // wieder; die neue Konversation bindet die Statuszeile.
+                Logger.agentStore.notice(
+                    "agy_resume_conversation_missing conversation=\(conversationID, privacy: .public)")
+            } else if antigravityConversationRunning(conversationID) {
+                // Nie zwei agy-Prozesse auf einer Konversation.
                 Logger.agentStore.error(
                     "agy_resume_blocked conversation=\(conversationID, privacy: .public)")
+                if antigravityPreviousRunEnding(session.id) {
+                    throw AgentCommandError.antigravityPreviousRunEnding(title: session.title)
+                }
                 throw AgentCommandError.antigravitySessionRunning(title: session.title)
+            } else {
+                arguments.append(contentsOf: ["--conversation", conversationID])
             }
-            arguments.append(contentsOf: ["--conversation", conversationID])
         } else if !session.hasLaunchedInitialPrompt,
            let initialPrompt = session.initialPrompt, !initialPrompt.isEmpty {
             arguments.append(contentsOf: ["--prompt-interactive", initialPrompt])

@@ -88,14 +88,17 @@ struct AntigravityStatusPaths {
 /// Inhalt der Settings-Datei, die ein Antigravity-Chat per `--settings`
 /// bekommt (gilt nur für diese Sitzung, agy speichert sie nie).
 enum AntigravitySettingsBuilder {
-    /// Shell-Befehl der Statuszeile: leert die Konto-Adresse, schreibt den
-    /// Zustand mit Rechten 0600 und ersetzt die Datei atomar. Gibt nichts aus,
-    /// agys eigene Statuszeile bleibt sichtbar (`stack_with_default`).
+    /// Shell-Befehl der Statuszeile: leert jede Konto-Adresse (Schlüssel mit
+    /// `email` im Namen), schreibt den Zustand in eine eigene Zwischendatei
+    /// (`mktemp`, 0600; überlappende Aufrufe kommen sich nicht in die Quere)
+    /// und ersetzt die Datei atomar. Gibt nichts aus, agys eigene Statuszeile
+    /// bleibt sichtbar (`stack_with_default`).
     static func statusLineCommand(statusFile: URL) -> String {
         let final = shellQuoted(statusFile.path)
-        let temporary = shellQuoted(statusFile.path + ".tmp")
-        let stripAddress = #"s/"email"[[:space:]]*:[[:space:]]*"[^"]*"/"email":""/g"#
-        return "umask 077; /usr/bin/sed -E '\(stripAddress)' > \(temporary) && /bin/mv -f \(temporary) \(final)"
+        let template = shellQuoted(statusFile.deletingLastPathComponent().path + "/.agy-status.XXXXXX")
+        let stripAddress = #"s/("[A-Za-z_]*email[A-Za-z_]*")[[:space:]]*:[[:space:]]*"[^"]*"/\1:""/g"#
+        return "umask 077; t=$(/usr/bin/mktemp \(template)) && /usr/bin/sed -E '\(stripAddress)' > \"$t\""
+            + " && /bin/mv -f \"$t\" \(final) || /bin/rm -f \"$t\""
     }
 
     static func settings(statusFile: URL) -> [String: Any] {

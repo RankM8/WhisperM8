@@ -3351,6 +3351,16 @@
         }
       }
     },
+    "Cannot resume %@: the previous run of this chat is still ending. Wait a few seconds and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ lässt sich nicht fortsetzen: Der vorige Lauf dieses Chats endet noch. Warte ein paar Sekunden und versuche es erneut."
+          }
+        }
+      }
+    },
     "Cannot resume %@: this Antigravity conversation is already running, in another chat or a terminal window. Close it there first; a second agy process would run the same conversation twice.": {
       "localizations": {
         "de": {

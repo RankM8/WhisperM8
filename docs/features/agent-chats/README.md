@@ -81,8 +81,12 @@ WhisperM8 setzt weder Modus noch Modell und nutzt nie `-p`.
 **Status und Bindung (Statuszeilen-Brücke).** Jeder Start bekommt eine eigene
 Settings-Datei `agy-settings/<chat-id>.json` (`--settings`, agy speichert sie
 nie). Ihr Statuszeilen-Befehl schreibt agys Zustand bei jedem Wechsel atomar
-nach `agy-status/<chat-id>.json` (Ordner 0700, Datei 0600) und leert dabei die
-Konto-Adresse; agys eigene Statuszeile bleibt sichtbar. `AntigravityStatusBridge`
+nach `agy-status/<chat-id>.json` (Ordner 0700, Datei 0600, eigene
+Zwischendatei per `mktemp`) und leert dabei jeden Schlüssel mit `email` im
+Namen; agys eigene Statuszeile bleibt sichtbar. Beendet der Prozess (auch durch
+die App: Tab schließen, Neustart des Tabs, Archivieren, App-Ende ohne Übergabe),
+verschwinden Status- und Settings-Datei; Reste nach einem Absturz räumt der
+nächste Start nach einer Stunde weg. `AntigravityStatusBridge`
 beobachtet den Ordner per `DispatchSource`, liest nur die Felder von
 `AntigravityStatusLine` (Zustand, Konversation, offene Freigabe, Hintergrund-
 Befehle, vorgemerkte Nachrichten) und loggt den Inhalt nie. Der Koordinator
@@ -92,15 +96,20 @@ wartet auf Freigabe, `idle` → bereit, Start → nichts; ein unbekannter Zustan
 oder eine unlesbare Datei beendet einen Lauf ohne „fertig“, der Punkt ist dann
 nie grün. Sicherheitsnetz: arbeitet ein Chat laut Statuszeile, ohne dass sich
 Statuszeile oder agys Sitzungsdatei zehn Minuten rühren, gilt er nicht mehr
-als arbeitend. Die gemeldete `conversation_id` wird an den Chat gebunden
-(nur aus dem eigenen Tab, nie über den Index: `skipsIndexBinding`); beginnt agy
-eine neue Konversation (`/clear`), gilt die neue.
+als arbeitend. Esc (Tastatur, Controller, `chats interrupt`) vor dem „ruht“
+gilt als Abbruch, nicht als „fertig“. Die gemeldete `conversation_id` wird an
+den Chat gebunden (nur aus dem eigenen Tab, nie über den Index:
+`skipsIndexBinding`); beginnt agy eine neue Konversation (`/clear`), gilt die
+neue, und wählt ein Tab per agys `/resume` die Konversation eines anderen
+Chats, verliert der andere sie.
 
 **Fortsetzen.** Ein gebundener Chat startet mit `--conversation <id>`. agy
 verhindert kein zweites Fortsetzen; deshalb prüft `AntigravitySessionLock`
 vorher die `flock`-Sperre auf `~/.gemini/antigravity-cli/presence/<id>.lock`
-(nur gelesen) und lehnt ab, solange ein Prozess sie hält. Ohne gebundene
-Konversation beginnt ein Start eine neue. Beim Neustart ohne Chatverlust wird
+(nur gelesen) und lehnt ab, solange ein Prozess sie hält (beim Neustart des
+eigenen Tabs mit dem Hinweis, dass der vorige Lauf noch endet). Fehlt agys
+Sitzungsdatei (Konversation gelöscht) oder ist nichts gebunden, beginnt ein
+Start eine neue. Beim Neustart ohne Chatverlust wird
 der Chat wie ein Terminal übergeben (Art `antigravity`); agy läuft weiter, die
 neue App liest die liegengebliebene Statusdatei sofort.
 
