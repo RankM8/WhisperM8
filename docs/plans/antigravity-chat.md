@@ -9,9 +9,10 @@ ticket: WM8-142
 **Stand:** 28.11.2026 · **Ticket:** WM8-142 (Antigravity-Chat: das echte `agy` im Tab, per Schalter)
 · **Branch:** `feat/WM8-142-antigravity-chat` · **Gemessen mit:** `agy` 1.5.19
 
-Dieser Plan ist das Ergebnis einer Messung. Gebaut wird erst nach Freigabe.
+Dieser Plan ist das Ergebnis einer Messung. Freigegeben sind die Pakete 1 bis 4 (Abschnitt
+„Entscheidungen“).
 
-## Kurz für Giuliano
+## Kurzfassung
 
 **Was du bekommst.** Ein Eintrag „Neuer Antigravity-Chat“ neben Claude und Codex. Im Tab läuft
 das echte `agy`, mit deinem eigenen Google-Login, genau wie heute im Terminal. Der Chat steht in
@@ -46,31 +47,28 @@ Bildschirm lesen muss.
   dort, wie du. Es liest kein Token und spricht keinen Google-Server an. Ein Restrisiko bleibt,
   weil die Bedingungen Automatisierung nicht ausdrücklich erlauben. Abschnitt „Risiken“ unten.
 
-## Offene Entscheidungen
+## Entscheidungen
 
-1. **Woher kommt der Status?** Aus der Statuszeile von agy, die WhisperM8 pro Tab beim Start
-   setzt (`--settings`, wird nie gespeichert). Alternativen wären Bildschirm lesen wie bei Codex
-   oder globale Hooks unter `~/.gemini/config`. **Empfehlung: Statuszeile.** Gemessen, pro Tab, ohne
-   Schreibzugriff unter `~/.gemini`.
-2. **Wohin kommen die Skills?** (a) als echte Kopien nach `~/.gemini/skills/<name>`: liest nur die
-   CLI, gemessen, dass agy den Ordner liest. (b) als ein Plugin-Ordner
-   `~/.gemini/config/plugins/whisperm8/`: liest auch Googles Antigravity-App, lässt sich mit
-   `agy plugin disable` abschalten und liegt an einer Stelle. **Empfehlung: (b), mit (a) als
-   Rückfall**, falls die Messung im Skill-Paket zeigt, dass agy den globalen Plugin-Ordner anders
-   behandelt als den im Projekt. Symlinks gehen in beiden Fällen nicht (gemessen).
-3. **Welche Skills?** **Empfehlung:** `whisperm8-chats`, `tickets`, `whisperm8-cli`, `clipboard`,
-   `callout`, `whisperm8-transcription`. Nicht: `jarvis` (Jarvis läuft in Claude),
-   `codex-subagent`, `gpt-coworker`, `gpt-workflow` (setzen Claudes Agent- oder Workflow-Werkzeug
-   voraus).
-4. **Freigabe-Modus beim Start.** WhisperM8 erzwingt keinen (`--mode` nur auf ausdrücklichen
-   Wunsch, wie `--model` bei Claude). agy nimmt dann deine Einstellung, heute „auto“. **Empfehlung:
-   nichts erzwingen.**
-5. **Verlaufs-Ansicht bauen?** **Empfehlung: ja, aber als letztes Paket** und mit dem Hinweis, dass
-   das Format undokumentiert ist. Bis dahin bleibt der Verlauf im Terminal.
-6. **Wo steht der Schalter?** **Empfehlung:** Labs-Gruppe, „Antigravity-Chats“, ab Werk aus.
-7. **Fremde agy-Sitzungen anzeigen?** (in normalen Terminals gestartet) **Empfehlung: nein.** Das
-   bräuchte eine Suche über alle Sitzungs-Dateien und brächte genau die Verwechslungsgefahr zurück,
-   die der Statuszeilen-Weg vermeidet.
+Freigegeben am 28.11.2026:
+
+1. **Gebaut werden die Pakete 1 bis 4** (Chat-Typ und Start, Statuszeilen-Brücke, Supervisor,
+   Skills), eins nach dem anderen. Paket 5 (Verlauf) ist nicht freigegeben; darüber wird später
+   entschieden.
+2. **Status aus der Statuszeile** per `--settings`, pro Tab. Kein Bildschirm-Lesen, keine globalen
+   Hooks unter `~/.gemini/config`.
+3. **Skills als Plugin-Ordner** `~/.gemini/config/plugins/whisperm8/` (echte Kopie), Rückfall
+   `~/.gemini/skills/<name>`. Welcher Weg trägt, misst Paket 4 zuerst nach. Symlinks gehen in
+   beiden Fällen nicht (gemessen).
+4. **Skill-Auswahl:** `whisperm8-chats`, `tickets`, `whisperm8-cli`, `clipboard`, `callout`,
+   `whisperm8-transcription`, dazu der Jarvis-Skill. Der Jarvis-Skill wird für agy umgeschrieben
+   und ist ein eigenes Paket 6 nach Paket 4, mit eigenem Go. Nicht dabei: `codex-subagent`,
+   `gpt-coworker`, `gpt-workflow` (setzen Claudes Agent- oder Workflow-Werkzeug voraus).
+5. **Kein erzwungener Freigabe-Modus.** `--mode` nur auf ausdrücklichen Wunsch, wie `--model` bei
+   Claude; agy nimmt sonst die Einstellung des Nutzers.
+6. **Schalter in Labs**, „Antigravity-Chats“, ab Werk aus.
+7. **Fremde agy-Sitzungen** (in normalen Terminals gestartet) werden nicht angezeigt. Das bräuchte
+   eine Suche über alle Sitzungs-Dateien und brächte genau die Verwechslungsgefahr zurück, die der
+   Statuszeilen-Weg vermeidet.
 
 ## Befunde
 
@@ -285,6 +283,7 @@ Codex-Weg, ohne dass der Build bricht: `Views/AgentSessionDetailView.swift:602`,
 ## Pakete
 
 Jedes Paket ist einzeln mergebar und hinter dem Schalter. Ist er aus, ändert sich nichts.
+Freigegeben: Pakete 1 bis 4. Paket 5 ist offen, Paket 6 braucht ein eigenes Go.
 
 ### Paket 1: Chat-Typ und Start
 
@@ -356,13 +355,40 @@ unter `~/.gemini`.
 **Fertig, wenn:** Die Verlaufs-Ansicht eines Antigravity-Chats zeigt Auftrag und Antworten, auch
 von fortgesetzten Sitzungen; Tests mit eingefrorenen Beispielzeilen.
 
+### Paket 6: Jarvis-Skill für agy (eigenes Go nach Paket 4)
+
+Der Jarvis-Skill (`WhisperM8/Resources/whisperm8-jarvis-skill.md`, rund 900 Zeilen) setzt an
+mehreren Stellen Claude voraus. Für agy entsteht eine eigene Fassung, die Paket 4 dann mit
+installiert. Umzuschreiben ist:
+
+- **Rückfragen an den Nutzer** (Abschnitt 2, „Fragetool“): agy hat kein Fragetool; Fragen als
+  nummerierte Liste mit Empfehlung im Text.
+- **Delegation** (Abschnitt 4, 17 Stellen zu Subagents): Claudes Agent-Werkzeug und
+  `SendMessage` fehlen. Delegiert wird nur über `whisperm8 chats new`/`enqueue`; agys eigene
+  Subagents und `/swarm` erst nach eigener Messung erwähnen.
+- **Board** (Abschnitt 6): Das Jarvis-Board hängt am Claude-Plugin (Werkzeug `board`); die CLI
+  hat dafür keinen Befehl. Entweder bekommt agy den MCP-Server des Plugins (`agy mcp add`, ein
+  weiterer Schreibzugriff unter `~/.gemini`, eigene Entscheidung), oder der Abschnitt entfällt
+  für agy.
+- **Watch-Disziplin** (Abschnitt 7, „Monitor“): Hintergrund-Warten mit Claudes Monitor-Werkzeug
+  gibt es nicht; agy hat Hintergrund-Befehle (`task_count`). Die Regeln zum Warten werden auf
+  `whisperm8 chats wait`/`watch` umgestellt.
+- **Neustart der App** (Abschnitt 12) und **Bedienoberfläche** (Abschnitt 10): prüfen, ob die
+  Wege dort Claude-Sitzungen voraussetzen (Hooks, Konten, `--bg`).
+- **Vorspann:** gleiche Arbeitsweise wie in Claude, aber Werkzeuge nur über die Shell.
+
+**Fertig, wenn:** Ein Antigravity-Chat mit installiertem Skill übernimmt auf „sei mein Jarvis“
+die Supervisor-Rolle, listet die Chats, startet einen Chat mit Auftrag, reiht nach, meldet Stand
+und offene Fragen im Lagebild-Format, und die Fassung nennt kein Werkzeug, das es in agy nicht
+gibt (Prüfung per Test über den Skill-Text). Die Claude-Fassung bleibt unverändert.
+
 ## Risiken
 
 - **Undokumentiertes:** `--settings` steht nur in `agy --help`, das Transkript-Format nirgends. Ein
   agy-Update kann beides ändern. Gegenmittel: Versionsprüfung beim Start, Statuszeilen-Ausfall
   sichtbar machen (Status „unbekannt“ statt falsch grün), Verlauf mit Rückfall.
 - **Statuszeile des Nutzers:** Ein eigenes `statusLine`-Skript in agys Einstellungen wird in
-  WhisperM8-Tabs von unserem überdeckt. Heute hat Giuliano keins.
+  WhisperM8-Tabs von unserem überdeckt. Beim Messen war keins eingerichtet.
 - **Freigabe-Dialog:** Option 3 schreibt dauerhaft in `settings.json`. Ein Enter oder eine Ziffer
   zur falschen Zeit gibt etwas frei oder ändert Einstellungen. Deshalb blockt Paket 3 jede Eingabe
   bei offener Freigabe.
@@ -388,11 +414,11 @@ von fortgesetzten Sitzungen; Tests mit eingefrorenen Beispielzeilen.
 
 ## Berührung mit WM8-141 (Gemini als Hintergrund-Job über `agy acp`)
 
-Beide teilen sich Erkennung und Pfad von `agy`, den Provider-Fall und das Logo. Ein Job lässt sich
-nur dann als Chat übernehmen, wenn `agy acp` seine Sitzungen als gewöhnliche Konversationen unter
-`conversations/` ablegt; dann ginge `agy --conversation <id>` im Tab, mit `flock`-Prüfung, damit
-Job und Tab nicht gleichzeitig laufen. Das ist **nicht gemessen** (ACP war nicht Teil dieser
-Messung).
+Beide teilen sich Erkennung und Pfad von `agy`, den Provider-Fall und das Logo. Gemessen am
+28.11.2026: Eine Sitzung aus `agy acp` steht danach mit Titel in `agy conversations list`, liegt
+also als gewöhnliche Konversation vor. Ein Job ließe sich damit über `agy --conversation <id>` im
+Tab übernehmen, mit `flock`-Prüfung, damit Job und Tab nicht gleichzeitig laufen. Das Fortsetzen
+im Tab ist **nicht gemessen**.
 
 ## Messprotokoll
 
