@@ -46,15 +46,19 @@ let package = Package(
         // close-on-exec setzen). Review-Befunde 13.11.2026 in ce47a2c.
         //
         // Dazu fuer die Kitty-Tastatur (Branch whisperm8-kitty-shift): Backport
-        // von Upstream 1ca2441 (Text bleibt Text, auch wenn ein Programm
-        // Zusatzangaben zur Taste verlangt) und 68c3fa5: mit Umschalt wird die
-        // Taste ohne Umschalt gemeldet und das getippte Zeichen als Alternative
-        // (Umschalt+7 auf deutscher Belegung ist 55:47, nicht 47:47:55). Vorher
-        // zeigte die Antigravity-CLI „7“ statt „/“.
+        // von Upstream 1ca2441 (ohne „alle Tasten als Code“ bleibt getippter
+        // Text Text, auch wenn ein Programm Zusatzangaben zur Taste verlangt)
+        // und 68c3fa5 + d721c21: mit Umschalt wird die Taste ohne Umschalt
+        // gemeldet und das getippte Zeichen als Alternative (Umschalt+7 auf
+        // deutscher Belegung ist 55:47, nicht 47:47:55), aber nur, wenn das
+        // Programm Alternativen oder Text verlangt hat, und nie mit Control.
+        // Verlangt es alle Tasten als Code ohne Text, faellt bei Umschalt oder
+        // Feststelltaste die Taste der US-Belegung weg. Vorher zeigte die
+        // Antigravity-CLI „7“ statt „/“.
         //
         // Upstream-PR-faehig — bei Merge zurueck auf migueldeicaza/SwiftTerm +
         // Version-Bump. Pin auf Commit fuer reproduzierbare Builds.
-        .package(url: "https://github.com/GiulianoCosta71/SwiftTerm", revision: "68c3fa573ef95aae146f70872a646594adfbed91"),
+        .package(url: "https://github.com/GiulianoCosta71/SwiftTerm", revision: "d721c218968829f729e606b8a06b7b9cff2225cc"),
     ],
     targets: [
         // Winziges Objective-C-Target, nur damit Swift eine NSException
