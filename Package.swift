@@ -45,9 +45,16 @@ let package = Package(
         // dieser Liste und dem fork oeffnet, bleibt offen (deshalb weiter
         // close-on-exec setzen). Review-Befunde 13.11.2026 in ce47a2c.
         //
+        // Dazu fuer die Kitty-Tastatur (Branch whisperm8-kitty-shift): Backport
+        // von Upstream 1ca2441 (Text bleibt Text, auch wenn ein Programm
+        // Zusatzangaben zur Taste verlangt) und 68c3fa5: mit Umschalt wird die
+        // Taste ohne Umschalt gemeldet und das getippte Zeichen als Alternative
+        // (Umschalt+7 auf deutscher Belegung ist 55:47, nicht 47:47:55). Vorher
+        // zeigte die Antigravity-CLI „7“ statt „/“.
+        //
         // Upstream-PR-faehig — bei Merge zurueck auf migueldeicaza/SwiftTerm +
         // Version-Bump. Pin auf Commit fuer reproduzierbare Builds.
-        .package(url: "https://github.com/GiulianoCosta71/SwiftTerm", revision: "ce47a2cb5e1b29efb9d351c649eb159bfb88d3ad"),
+        .package(url: "https://github.com/GiulianoCosta71/SwiftTerm", revision: "68c3fa573ef95aae146f70872a646594adfbed91"),
     ],
     targets: [
         // Winziges Objective-C-Target, nur damit Swift eine NSException
