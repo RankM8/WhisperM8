@@ -580,6 +580,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
             composerDraft.recordSuggestionAccepted()
         }
         noteControllerKey(key, status: status, now: now)
+        if key == .enter || key == .sendNow { noteAntigravityEnterSent() }
         terminal.send(key.bytes(applicationCursor: terminal.getTerminal().applicationCursor))
         return true
     }
@@ -642,6 +643,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
     /// (`chats submit`, WM8-100). Prüfungen macht der Aufrufer.
     func submitComposer() {
         guard isRunning else { return }
+        noteAntigravityEnterSent()
         terminal.send([0x0D])
         composerDraft.recordSubmitted(programmaticAt: Date())
         bookSubmittedWithheldDelivery()

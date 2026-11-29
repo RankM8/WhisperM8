@@ -462,11 +462,22 @@ wenn
 - keine `-wal` steht und die `.db` jünger ist als das beobachtete Löschen plus 3 s (ein ganzer
   Zyklus lief unbemerkt),
 - noch nie ein Löschen beobachtet wurde und die `.db` jünger ist als das „ruht“ plus 3 s,
-- eine Konversation gebunden ist und ihre `.db` fehlt.
+- eine Konversation gebunden ist und ihre `.db` fehlt,
+- die App selbst ein Enter geschickt hat und agy seitdem keine Statusmeldung geschrieben hat
+  (Review: agys Schritt nach unserem Enter fiele sonst ins 3-s-Fenster; ohne gebundene
+  Konversation gäbe es gar keine Spur).
 Die nächste Bereit-Meldung hebt eine Schreibung davor auf. Die Übergabe beim Neustart gibt
 letzte Schreibung und Löschzeit im Manifest mit (optional); ohne diese Felder ist der Chat bis zur
 nächsten Statusmeldung gesperrt. `chats send` und die Warteschlange nennen den Grund („agy hat seit
 der letzten Bereit-Meldung in seine Sitzung geschrieben“).
+
+Bekannte Grenzen (sicher, aber lästig): Ein Enter der App, das in agy keinen Turn auslöst
+(Controller-Enter auf ein leeres Feld), sperrt bis zur nächsten Statusmeldung; ein Ablauf nach
+Zeit wäre unsicher, weil agy die erste Schreibung erst mit dem nächsten Schritt macht (D2: 3 s
+nach dem Enter). Fällt ein Checkpoint in die Sekunden einer Übergabe beim Neustart, bleibt der
+Chat bis zur nächsten Statusmeldung gesperrt (den Deskriptor durch die Übergabe zu reichen, wäre
+die Abhilfe; nicht gebaut). Wechselt der Nutzer bei ausgefallener Statuszeile mit `/clear` die
+Konversation, beobachtet die App weiter die alte (Vermutung aus dem Review, nicht gemessen).
 
 Die Regel hängt am WAL-Modus von agys Datenbank. Stellt ein agy-Update ihn ab, gibt es keine
 `-wal` mehr und kein beobachtetes Löschen; dann gilt die `.db`-Zeit gegen das „ruht“, also eher

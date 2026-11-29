@@ -30,6 +30,13 @@ extension AgentTerminalController {
     /// Bericht eines Subagent-Jobs in einen agy-Tab: Einzeln getippte Zeichen
     /// (`1`, `y`, ein `\r` im Text) träfen eine offene Freigabe. Deshalb nur bei
     /// sicher „ruht“ und als ein Einfüge-Block, ohne Enter.
+    /// Ein Enter der App geht in diesen Tab: Bei agy gilt der Chat bis zu agys
+    /// nächster Statusmeldung nicht als bereit (Auflage D, Review).
+    func noteAntigravityEnterSent() {
+        guard command.keyboardProfile == .antigravityChat else { return }
+        AgentSessionStatusCoordinator.shared.antigravityInputSent(sessionID)
+    }
+
     /// - Returns: `true`, wenn der Text eingefügt wurde.
     func sendUserTextToAntigravity(_ text: String) -> Bool {
         guard AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(sessionID) else {

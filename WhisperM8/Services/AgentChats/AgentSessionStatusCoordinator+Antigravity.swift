@@ -14,6 +14,11 @@ enum AntigravityInputVerdict: Equatable {
     case awaitingDecision
     /// agy hat seit der letzten Bereit-Meldung in seine Sitzungsdatei geschrieben.
     case writtenSinceReady
+    /// Konversation gebunden, ihre Sitzungsdatei fehlt.
+    case conversationUnreadable
+    /// Nach eigenem Enter oder einer Übernahme ohne Spur: agys nächste
+    /// Statusmeldung steht aus.
+    case awaitingStatus
 }
 
 extension AgentSessionStatusCoordinator {
@@ -43,10 +48,20 @@ extension AgentSessionStatusCoordinator {
         let files = conversation.map {
             AntigravityStatusBridge.conversationFiles(conversationID: $0, home: antigravityHome)
         }
-        let allows = AntigravityLifeSign.allows(
+        switch AntigravityLifeSign.check(
             idleAt: antigravityBridge.lastEventDate(for: sessionID), conversationBound: conversation != nil,
-            database: files?.database, wal: files?.wal, trace: antigravityWriteWatch.trace(for: sessionID))
-        return allows ? .ready : .writtenSinceReady
+            database: files?.database, wal: files?.wal, trace: antigravityWriteWatch.trace(for: sessionID)) {
+        case .ok: return .ready
+        case .written: return .writtenSinceReady
+        case .unreadable: return .conversationUnreadable
+        case .awaitingStatus: return .awaitingStatus
+        }
+    }
+
+    /// Die App hat ein Enter in diesen agy-Tab geschickt: Bis agy danach eine
+    /// Statusmeldung schreibt, gilt der Chat nicht als bereit.
+    func antigravityInputSent(_ sessionID: UUID, at date: Date = Date()) {
+        antigravityWriteWatch.noteSent(sessionID: sessionID, at: date)
     }
 
     /// Gebunden ist, was die Statuszeile dieses Laufs meldet; dann muss die
@@ -137,6 +152,8 @@ extension AgentSessionStatusCoordinator {
     /// - Parameter fresh: neuer Prozess — ein Stand aus einem früheren Lauf
     ///   zählt nicht (bei einer Übernahme läuft derselbe Prozess weiter).
     func antigravityTrackingStarted(sessionID: UUID, graceSeconds: TimeInterval?, fresh: Bool) {
+        // Neuer Prozess: keine Spur eines früheren Laufs (falls ein Ende verpasst wurde).
+        if fresh { antigravityWriteWatch.stop(sessionID: sessionID) }
         antigravityBridge.startTracking(localSessionID: sessionID, fresh: fresh)
         scheduleLaunchGrace(sessionID: sessionID, seconds: graceSeconds)
         AntigravityStaleWorkingCheck.shared.start { [weak self] in self?.checkStaleAntigravityWork() }
@@ -155,6 +172,7 @@ extension AgentSessionStatusCoordinator {
     /// Übernahme beim Neustart: die Spur der alten App fortsetzen. Ohne Spur
     /// (älteres Manifest) gesperrt bis zur nächsten Statusmeldung.
     func antigravityWriteTraceAdopted(sessionID: UUID, conversationID: String?, trace: AntigravityWriteTrace?) {
+        if let sent = trace?.lastSentAt { antigravityWriteWatch.noteSent(sessionID: sessionID, at: sent) }
         guard let conversationID = AntigravityConversationID.validated(conversationID) else { return }
         antigravityWriteWatch.watch(sessionID: sessionID, conversationID: conversationID, adopted: trace)
         if trace == nil { antigravityWriteWatch.markUnknown(sessionID: sessionID) }
@@ -174,6 +192,9 @@ extension AgentSessionStatusCoordinator {
         // eine neue ID und damit eine neue Spur).
         if let line, let conversation = antigravityBoundConversation(sessionID, line: line) {
             antigravityWriteWatch.watch(sessionID: sessionID, conversationID: conversation)
+        }
+        if let statusAt = antigravityBridge.lastEventDate(for: sessionID) {
+            antigravityWriteWatch.noteStatus(sessionID: sessionID, at: statusAt)
         }
         // Ein beobachtetes Escape kurz vorher macht aus „ruht“ ein „abgebrochen“
         // (kein „fertig“); der Merker wird nur beim Wechsel nach „ruht“ verbraucht.

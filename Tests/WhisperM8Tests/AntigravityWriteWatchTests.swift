@@ -42,7 +42,21 @@ final class AntigravityLifeSignTests: XCTestCase {
                                                  database: idle, wal: nil, trace: unknown))
     }
 
+    func testOwnEnterAndUnknownTraceInTheTable() {
+        let sent = AntigravityWriteTrace(lastSentAt: idle)
+        XCTAssertEqual(AntigravityLifeSign.check(idleAt: idle, conversationBound: false, database: nil, wal: nil,
+                                                 trace: sent), .awaitingStatus)
+        XCTAssertEqual(AntigravityLifeSign.check(idleAt: idle.addingTimeInterval(1), conversationBound: false,
+                                                 database: nil, wal: nil, trace: sent), .ok)
+        XCTAssertEqual(AntigravityLifeSign.check(idleAt: idle, conversationBound: true, database: nil, wal: nil,
+                                                 trace: .init()), .unreadable)
+    }
+
     func testRefusalNamesTheReason() {
+        XCTAssertEqual(AgentControlRequestHandler.antigravitySendRefusal(verdict: .conversationUnreadable)?.message,
+                       AgentControlRequestHandler.antigravityUnreadableMessage)
+        XCTAssertEqual(AgentControlRequestHandler.antigravitySendRefusal(verdict: .awaitingStatus)?.message,
+                       AgentControlRequestHandler.antigravityAwaitingStatusMessage)
         XCTAssertNil(AgentControlRequestHandler.antigravitySendRefusal(verdict: .ready))
         XCTAssertEqual(AgentControlRequestHandler.antigravitySendRefusal(verdict: .awaitingDecision)?.code, .approvalPending)
         let written = AgentControlRequestHandler.antigravitySendRefusal(verdict: .writtenSinceReady)
@@ -56,9 +70,10 @@ final class AntigravityLifeSignTests: XCTestCase {
                                           walUnlinkedAt: Date(timeIntervalSince1970: 7))
         var manifest = HandoverManifest(chatID: "x", kind: "antigravity", pid: 1, cols: 80, rows: 24,
                                         sendsInterruptOnStop: true)
-        manifest.antigravityWriteTrace = HandoverAntigravityWriteTrace(trace)
+        manifest.antigravityWriteTrace = HandoverAntigravityWriteTrace(trace, conversationID: "c")
         let decoded = try JSONDecoder().decode(HandoverManifest.self, from: JSONEncoder().encode(manifest))
         XCTAssertEqual(decoded.antigravityWriteTrace?.trace, trace)
+        XCTAssertEqual(decoded.antigravityWriteTrace?.conversationID, "c")
         // Älteres Manifest ohne Feld.
         var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(manifest)) as? [String: Any])
         old.removeValue(forKey: "antigravityWriteTrace")
@@ -146,7 +161,7 @@ final class AntigravityWriteWatchTests: XCTestCase {
     }
 
     /// Wartet, bis die Datei-Ereignisse verarbeitet sind (Queue → MainActor).
-    private func settle(until condition: @escaping () -> Bool, timeout: TimeInterval = 3) async {
+    private func settle(until condition: @escaping () -> Bool, timeout: TimeInterval = 10) async {
         let end = Date().addingTimeInterval(timeout)
         while !condition(), Date() < end { try? await Task.sleep(nanoseconds: 20_000_000) }
     }
@@ -163,11 +178,21 @@ final class AntigravityWriteWatchTests: XCTestCase {
 
         try append(wal)
         await settle { coordinator.antigravityWriteWatch.trace(for: id).lastWriteAt.map { $0 > idle } == true }
+        let written = try XCTUnwrap(coordinator.antigravityWriteWatch.trace(for: id).lastWriteAt,
+                                    "der Beobachter hat die Schreibung gesehen")
+        XCTAssertGreaterThan(written, idle.addingTimeInterval(AntigravityLifeSign.tolerance))
         XCTAssertEqual(coordinator.antigravityInputVerdict(id), .writtenSinceReady)
 
+        // Checkpoint wie gemessen: .db, dann Löschen. Nach Dateizeiten allein
+        // wäre das „bereit“ (.db nicht jünger als das Löschen); nur die Spur sperrt.
         try setTime(database, Date())
         try FileManager.default.removeItem(at: wal)
         await settle { coordinator.antigravityWriteWatch.trace(for: id).walUnlinkedAt != nil }
+        XCTAssertNotNil(coordinator.antigravityWriteWatch.trace(for: id).walUnlinkedAt, "Löschen gesehen")
+        var withoutWrite = coordinator.antigravityWriteWatch.trace(for: id)
+        withoutWrite.lastWriteAt = nil
+        XCTAssertTrue(AntigravityLifeSign.allows(idleAt: idle, conversationBound: true, database: Date(), wal: nil,
+                                                 trace: withoutWrite), "ohne Spur sähe es bereit aus")
         XCTAssertFalse(coordinator.antigravityAcceptsInput(id), "die Schreibung bleibt sichtbar")
 
         feedIdle(bridge, id, at: Date().addingTimeInterval(1))
@@ -202,7 +227,10 @@ final class AntigravityWriteWatchTests: XCTestCase {
         XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
 
         try Data("neu".utf8).write(to: wal)
-        await settle { coordinator.antigravityWriteWatch.trace(for: id).lastWriteAt.map { $0 > idle.addingTimeInterval(3) } == true }
+        await settle { coordinator.antigravityWriteWatch.isWatchingWAL(id) }
+        XCTAssertTrue(coordinator.antigravityWriteWatch.isWatchingWAL(id), "neue -wal über das Ordner-Ereignis geöffnet")
+        XCTAssertGreaterThan(try XCTUnwrap(coordinator.antigravityWriteWatch.trace(for: id).lastWriteAt),
+                             idle.addingTimeInterval(AntigravityLifeSign.tolerance))
         XCTAssertFalse(coordinator.antigravityAcceptsInput(id))
     }
 
@@ -273,6 +301,90 @@ final class AntigravityWriteWatchTests: XCTestCase {
         XCTAssertNil(watch.trace(for: id).lastWriteAt)
         watch.stop(sessionID: id)
         XCTAssertNil(watch.conversationID(for: id))
+    }
+
+    /// Review Befund 1: Das eigene Enter fällt ins Toleranzfenster; bis agy
+    /// danach eine Statusmeldung schreibt, ist nichts sicher.
+    func testOwnEnterWaitsForTheNextStatus() throws {
+        let (coordinator, bridge, id) = try make()
+        let idle = Date(timeIntervalSinceNow: -5)
+        try setTime(database, idle.addingTimeInterval(-60))
+        feedIdle(bridge, id, at: idle)
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+        coordinator.antigravityInputSent(id)
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .awaitingStatus)
+        feedIdle(bridge, id, at: Date().addingTimeInterval(1))
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+        XCTAssertNil(coordinator.antigravityWriteWatch.trace(for: id).lastSentAt, "durch die Statusmeldung erledigt")
+    }
+
+    /// Review Befund 2: auch ohne gebundene Konversation.
+    func testOwnEnterWithoutConversation() throws {
+        let (coordinator, bridge, id) = try make()
+        let line = AntigravityStatusLine(agentState: "idle", conversationID: nil, toolConfirmationPending: false,
+                                         taskCount: 0, pendingInputCount: 0)
+        bridge.apply([.init(localSessionID: id, modified: Date(timeIntervalSinceNow: -5), line: line)])
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+        coordinator.antigravityInputSent(id)
+        XCTAssertFalse(coordinator.antigravityAcceptsInput(id))
+    }
+
+    /// Review Befund 3: Die Sperre nach einer Übernahme ohne Spur erledigt
+    /// sich mit der nächsten Statusmeldung, auch für den nächsten Neustart.
+    func testUnknownTraceIsClearedByANewerStatus() throws {
+        let (coordinator, bridge, id) = try make()
+        try setTime(database, Date(timeIntervalSinceNow: -300))
+        coordinator.antigravityWriteTraceAdopted(sessionID: id, conversationID: Self.conversation, trace: nil)
+        XCTAssertNotNil(coordinator.antigravityWriteWatch.trace(for: id).blockedUntilStatusAfter)
+        feedIdle(bridge, id, at: Date().addingTimeInterval(1))
+        XCTAssertNil(coordinator.antigravityWriteWatch.trace(for: id).blockedUntilStatusAfter)
+    }
+
+    /// Review Befund 5: Ordner fehlt beim ersten `watch()`; ein späteres
+    /// `watch()` mit derselben ID setzt neu an.
+    func testMissingDirectoryIsRetried() throws {
+        let emptyHome = tempDir.appendingPathComponent("leer", isDirectory: true)
+        let watch = AntigravityWriteWatch(home: { emptyHome })
+        let id = UUID()
+        defer { watch.stop(sessionID: id) }
+        watch.watch(sessionID: id, conversationID: Self.conversation)
+        XCTAssertFalse(watch.isWatchingWAL(id))
+        let directory = emptyHome.appendingPathComponent(".gemini/antigravity-cli/conversations", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: directory.appendingPathComponent("\(Self.conversation).db-wal"))
+        watch.watch(sessionID: id, conversationID: Self.conversation)
+        XCTAssertTrue(watch.isWatchingWAL(id))
+    }
+
+    /// Review Befund 6: Eine veraltete Lösch-Meldung bricht die neue Quelle nicht ab.
+    func testStaleUnlinkDoesNotCancelTheNewSource() throws {
+        try setTime(wal, Date(timeIntervalSinceNow: -10))
+        let watch = AntigravityWriteWatch(home: { [home] in home })
+        let id = UUID()
+        defer { watch.stop(sessionID: id) }
+        watch.watch(sessionID: id, conversationID: Self.conversation)
+        XCTAssertTrue(watch.isWatchingWAL(id))
+        let foreign = NSObject()
+        watch.noteUnlink(sessionID: id, conversationID: Self.conversation, modified: Date(timeIntervalSinceNow: -10),
+                         unlinkedAt: Date(), source: ObjectIdentifier(foreign))
+        XCTAssertTrue(watch.isWatchingWAL(id))
+        XCTAssertNil(watch.trace(for: id).walUnlinkedAt)
+    }
+
+    /// `/clear` über den echten Status-Weg: neue ID, neue Spur.
+    func testClearSwitchesTheWatchedConversation() throws {
+        let (coordinator, bridge, id) = try make()
+        try setTime(database, Date(timeIntervalSinceNow: -60))
+        feedIdle(bridge, id, at: Date(timeIntervalSinceNow: -30))
+        XCTAssertEqual(coordinator.antigravityWriteWatch.conversationID(for: id), Self.conversation)
+        let next = "6d5c4b3a-2918-4716-8514-131211100908"
+        try setTime(database.deletingLastPathComponent().appendingPathComponent("\(next).db"),
+                    Date(timeIntervalSinceNow: -2))
+        let line = AntigravityStatusLine(agentState: "idle", conversationID: next, toolConfirmationPending: false,
+                                         taskCount: 0, pendingInputCount: 0)
+        bridge.apply([.init(localSessionID: id, modified: Date(timeIntervalSinceNow: -1), line: line)])
+        XCTAssertEqual(coordinator.antigravityWriteWatch.conversationID(for: id), next)
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
     }
 
     /// Die Warteschlange nennt den Grund im Auftrag.

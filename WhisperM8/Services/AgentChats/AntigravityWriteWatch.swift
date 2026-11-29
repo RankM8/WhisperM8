@@ -17,6 +17,10 @@ struct AntigravityWriteTrace: Equatable {
     /// Übernahme ohne Spur (ältere App, Felder fehlen): gesperrt, bis eine
     /// Statusmeldung nach diesem Zeitpunkt kommt.
     var blockedUntilStatusAfter: Date?
+    /// Letztes Enter der App in diesen Tab: Bis agy danach eine Statusmeldung
+    /// schreibt, gilt nichts als sicher — agys Schritt nach dem Enter fiele
+    /// sonst ins Toleranzfenster, und ohne Konversation gäbe es gar keine Spur.
+    var lastSentAt: Date?
 }
 
 /// Pur: Lässt agys Dateispur ein „ruht“ als sicher gelten?
@@ -25,27 +29,48 @@ enum AntigravityLifeSign {
     /// dem Löschen gemessen; mit Reserve).
     static let tolerance: TimeInterval = 3
 
+    enum Result: Equatable {
+        case ok
+        /// agy hat seit dem „ruht“ in seine Sitzung geschrieben.
+        case written
+        /// Gebunden, aber die `.db` fehlt.
+        case unreadable
+        /// Nach eigenem Enter oder einer Übernahme ohne Spur: erst agys
+        /// nächste Statusmeldung abwarten.
+        case awaitingStatus
+    }
+
+    static func allows(idleAt: Date?, conversationBound: Bool, database: Date?, wal: Date?,
+                       trace: AntigravityWriteTrace) -> Bool {
+        check(idleAt: idleAt, conversationBound: conversationBound, database: database, wal: wal,
+              trace: trace) == .ok
+    }
+
     /// - Parameters:
     ///   - idleAt: Änderungszeit der Statusdatei mit dem letzten „ruht“.
     ///   - conversationBound: Eine Konversation ist gebunden (sonst gibt es
     ///     vor dem ersten Auftrag noch keine Datei).
     ///   - database, wal: Änderungszeiten jetzt; `nil` = Datei fehlt.
-    static func allows(idleAt: Date?, conversationBound: Bool, database: Date?, wal: Date?,
-                       trace: AntigravityWriteTrace) -> Bool {
-        guard let idleAt else { return false }
-        if let blocked = trace.blockedUntilStatusAfter, idleAt <= blocked { return false }
-        guard conversationBound else { return true }
+    static func check(idleAt: Date?, conversationBound: Bool, database: Date?, wal: Date?,
+                      trace: AntigravityWriteTrace) -> Result {
+        guard let idleAt else { return .awaitingStatus }
+        if let blocked = trace.blockedUntilStatusAfter, idleAt <= blocked { return .awaitingStatus }
+        if let sent = trace.lastSentAt, idleAt <= sent { return .awaitingStatus }
+        guard conversationBound else { return .ok }
         // Gebunden ohne `.db`: nicht lesbar, nie bereit.
-        guard let database else { return false }
+        guard let database else { return .unreadable }
+        let limit = idleAt.addingTimeInterval(tolerance)
         // Seit dem „ruht“ geschrieben (auch wenn die `-wal` schon wieder weg ist).
-        if let written = trace.lastWriteAt, written > idleAt.addingTimeInterval(tolerance) { return false }
+        if let written = trace.lastWriteAt, written > limit { return .written }
         // Steht eine `-wal`, zählt nur sie; die `.db` ändert sich dann nicht.
-        if let wal { return wal <= idleAt.addingTimeInterval(tolerance) }
+        if let wal { return wal <= limit ? .ok : .written }
         // Keine `-wal`: Seit ihrem beobachteten Löschen darf sich die `.db`
         // nicht mehr geändert haben (sonst lief ein ganzer Zyklus unbemerkt).
-        if let unlinked = trace.walUnlinkedAt { return database <= unlinked.addingTimeInterval(tolerance) }
+        if let unlinked = trace.walUnlinkedAt {
+            return database <= unlinked.addingTimeInterval(tolerance) ? .ok : .written
+        }
         // Nie ein Löschen gesehen (oder agy ohne WAL): die `.db` selbst.
-        return database <= idleAt.addingTimeInterval(tolerance)
+        return database <= limit ? .ok : .written
     }
 }
 
@@ -58,6 +83,8 @@ final class AntigravityWriteWatch {
     private let home: () -> URL
     private let queue = DispatchQueue(label: "com.whisperm8.agy-wal", qos: .utility)
     private var watched: [UUID: Watched] = [:]
+    /// Eigene Enter je Chat, auch ohne gebundene Konversation.
+    private var sentAt: [UUID: Date] = [:]
     private var directorySource: DispatchSourceFileSystemObject?
 
     private struct Watched {
@@ -79,21 +106,30 @@ final class AntigravityWriteWatch {
     }
 
     func trace(for sessionID: UUID) -> AntigravityWriteTrace {
-        watched[sessionID]?.trace ?? AntigravityWriteTrace()
+        var trace = watched[sessionID]?.trace ?? AntigravityWriteTrace()
+        trace.lastSentAt = sentAt[sessionID]
+        return trace
     }
 
     func conversationID(for sessionID: UUID) -> String? { watched[sessionID]?.conversationID }
 
+    /// Wird gerade eine `-wal` per Deskriptor beobachtet? (Diagnose, Tests)
+    func isWatchingWAL(_ sessionID: UUID) -> Bool { watched[sessionID]?.walSource != nil }
+
     /// Beobachtet die Konversation dieses Chats. Eine neue ID (`/clear`)
-    /// beginnt eine neue Spur; dieselbe ID lässt alles, wie es ist.
+    /// beginnt eine neue Spur; dieselbe ID behält sie und setzt nur fehlende
+    /// Beobachter neu an (den Ordner gab es beim ersten Mal vielleicht nicht).
     func watch(sessionID: UUID, conversationID rawID: String, adopted trace: AntigravityWriteTrace? = nil) {
         guard let conversationID = AntigravityConversationID.validated(rawID) else { return }
-        if let current = watched[sessionID], current.conversationID == conversationID {
-            if let trace { watched[sessionID]?.trace = trace }
-            return
+        if watched[sessionID]?.conversationID != conversationID {
+            watched.removeValue(forKey: sessionID)?.walSource?.cancel()
+            watched[sessionID] = Watched(conversationID: conversationID)
         }
-        stop(sessionID: sessionID)
-        watched[sessionID] = Watched(conversationID: conversationID, trace: trace ?? AntigravityWriteTrace())
+        if var trace {
+            if let sent = trace.lastSentAt { noteSent(sessionID: sessionID, at: sent) }
+            trace.lastSentAt = nil
+            watched[sessionID]?.trace = trace
+        }
         ensureDirectorySource()
         openWAL(sessionID: sessionID)
     }
@@ -104,7 +140,22 @@ final class AntigravityWriteWatch {
         watched[sessionID]?.trace.blockedUntilStatusAfter = now
     }
 
+    /// Die App hat ein Enter in diesen Tab geschickt.
+    func noteSent(sessionID: UUID, at date: Date = Date()) {
+        sentAt[sessionID] = max(sentAt[sessionID] ?? .distantPast, date)
+    }
+
+    /// agy hat eine Statusmeldung mit dieser Dateizeit geschrieben: Sperren
+    /// bis dahin erledigen sich (auch für die Übergabe beim nächsten Neustart).
+    func noteStatus(sessionID: UUID, at date: Date) {
+        if let sent = sentAt[sessionID], date > sent { sentAt[sessionID] = nil }
+        if let blocked = watched[sessionID]?.trace.blockedUntilStatusAfter, date > blocked {
+            watched[sessionID]?.trace.blockedUntilStatusAfter = nil
+        }
+    }
+
     func stop(sessionID: UUID) {
+        sentAt.removeValue(forKey: sessionID)
         watched.removeValue(forKey: sessionID)?.walSource?.cancel()
         if watched.isEmpty {
             directorySource?.cancel()
@@ -122,9 +173,14 @@ final class AntigravityWriteWatch {
     }
 
     /// Die beobachtete `-wal` wurde gelöscht (Löschzeit aus `st_ctime`).
-    func noteUnlink(sessionID: UUID, conversationID: String, modified: Date, unlinkedAt: Date) {
+    /// - Parameter source: Quelle, die das meldet; eine veraltete Meldung
+    ///   (Quelle schon ersetzt) zählt nur als Schreibung.
+    func noteUnlink(sessionID: UUID, conversationID: String, modified: Date, unlinkedAt: Date,
+                    source: ObjectIdentifier?) {
         guard watched[sessionID]?.conversationID == conversationID else { return }
         noteWrite(sessionID: sessionID, conversationID: conversationID, modified: modified)
+        let current = watched[sessionID]?.walSource.map { ObjectIdentifier($0 as AnyObject) }
+        guard source == nil || source == current else { return }
         watched[sessionID]?.trace.walUnlinkedAt = unlinkedAt
         watched[sessionID]?.walSource?.cancel()
         watched[sessionID]?.walSource = nil
@@ -134,13 +190,26 @@ final class AntigravityWriteWatch {
 
     private func ensureDirectorySource() {
         guard directorySource == nil else { return }
-        let descriptor = open(directory.path, O_EVTONLY | O_CLOEXEC)
+        let descriptor = open(directory.path, O_EVTONLY | O_CLOEXEC | O_DIRECTORY)
         // Ordner fehlt (agy lief noch nie): beim nächsten `watch` erneut.
-        guard descriptor >= 0 else { return }
+        guard descriptor >= 0 else {
+            Logger.agentStore.debug("agy_wal_directory_missing errno=\(errno)")
+            return
+        }
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: descriptor, eventMask: [.write, .rename, .delete], queue: queue)
-        source.setEventHandler { [weak self] in
-            Task { @MainActor in self?.reopenMissingWALs() }
+        source.setEventHandler { [weak self, weak source] in
+            // Ordner gelöscht oder ersetzt: neu ansetzen (wie die Statusbrücke).
+            let replaced = source.map { !$0.data.intersection([.delete, .rename]).isEmpty } ?? false
+            Task { @MainActor in
+                guard let self else { return }
+                if replaced {
+                    self.directorySource?.cancel()
+                    self.directorySource = nil
+                    self.ensureDirectorySource()
+                }
+                self.reopenMissingWALs()
+            }
         }
         source.setCancelHandler { close(descriptor) }
         directorySource = source
@@ -158,7 +227,7 @@ final class AntigravityWriteWatch {
     private func openWAL(sessionID: UUID) {
         guard let item = watched[sessionID], item.walSource == nil else { return }
         let conversationID = item.conversationID
-        let descriptor = open(walURL(conversationID).path, O_EVTONLY | O_CLOEXEC)
+        let descriptor = open(walURL(conversationID).path, O_EVTONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW)
         guard descriptor >= 0 else { return }
         // Was beim Öffnen schon in der Datei steht, zählt als Schreibung.
         if let status = Self.fileStatus(descriptor) {
@@ -166,6 +235,7 @@ final class AntigravityWriteWatch {
         }
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: descriptor, eventMask: [.write, .extend, .delete, .rename], queue: queue)
+        let token = ObjectIdentifier(source as AnyObject)
         source.setEventHandler { [weak self, weak source] in
             guard let source else { return }
             let events = source.data
@@ -176,7 +246,7 @@ final class AntigravityWriteWatch {
                 guard let self else { return }
                 if gone {
                     self.noteUnlink(sessionID: sessionID, conversationID: conversationID,
-                                    modified: status.modified, unlinkedAt: status.changed)
+                                    modified: status.modified, unlinkedAt: status.changed, source: token)
                     // Eine neue `-wal` kann schon da sein.
                     self.openWAL(sessionID: sessionID)
                 } else {

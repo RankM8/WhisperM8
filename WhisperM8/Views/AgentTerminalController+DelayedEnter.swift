@@ -95,6 +95,7 @@ extension AgentTerminalController {
                 }
                 guard self.delayedEnterAllowed(statusAtPaste: statusAtPaste, questionAtPaste: questionAtPaste,
                                                text: text, screen: screen) else { return }
+                self.noteAntigravityEnterSent()
                 self.terminal.send([0x0D])
             }
         }

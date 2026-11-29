@@ -19,6 +19,10 @@ extension AgentControlRequestHandler {
         "Der Antigravity-Chat wartet auf eine Entscheidung (Freigabe oder Plan) — im Tab beantworten; `chats enqueue` stellt danach zu"
     static let antigravityWrittenMessage =
         "Der Antigravity-Chat ist nicht bereit: agy hat seit der letzten Bereit-Meldung in seine Sitzung geschrieben (etwa eine Freigabe bei ausgefallener Statuszeile) — im Tab nachsehen; `chats enqueue` stellt zu, sobald agy wieder ruht"
+    static let antigravityUnreadableMessage =
+        "Der Antigravity-Chat ist nicht bereit: agys Sitzungsdatei ist nicht lesbar — im Tab nachsehen; `chats enqueue` stellt zu, sobald agy wieder ruht"
+    static let antigravityAwaitingStatusMessage =
+        "Der Antigravity-Chat ist nicht bereit: Nach dem letzten Enter oder dem Neustart steht agys nächste Statusmeldung noch aus — `chats enqueue` stellt zu, sobald agy ruht"
     static let antigravityNotReadyMessage =
         "Der Antigravity-Chat ruht nicht sicher (arbeitet, startet oder sein Status ist unbekannt) — `chats enqueue` stellt zu, sobald agy ruht"
 
@@ -37,6 +41,8 @@ extension AgentControlRequestHandler {
         case .awaitingDecision: return (.approvalPending, antigravityAwaitingMessage)
         case .notReady: return (.notReady, antigravityNotReadyMessage)
         case .writtenSinceReady: return (.notReady, antigravityWrittenMessage)
+        case .conversationUnreadable: return (.notReady, antigravityUnreadableMessage)
+        case .awaitingStatus: return (.notReady, antigravityAwaitingStatusMessage)
         }
     }
 

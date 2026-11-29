@@ -49,8 +49,10 @@ extension HandoverTakeService {
         // mit einer Notfrist nach dem Status bei der Abgabe (WM8-97).
         coordinator.sessionAdopted(sessionID: id, handedOverStatus: Self.handedOverStatus(manifest))
         if session.provider == .antigravity {
-            coordinator.antigravityWriteTraceAdopted(sessionID: id, conversationID: session.externalSessionID,
-                                                     trace: manifest.antigravityWriteTrace?.trace)
+            let handed = manifest.antigravityWriteTrace
+            coordinator.antigravityWriteTraceAdopted(
+                sessionID: id, conversationID: handed?.conversationID ?? session.externalSessionID,
+                trace: handed?.trace)
         }
         coordinator.restorePendingBinding(
             .init(pendingExternalID: manifest.pendingExternalSessionID,
