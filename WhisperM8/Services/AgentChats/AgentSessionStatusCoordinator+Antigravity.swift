@@ -100,7 +100,25 @@ extension AgentSessionStatusCoordinator {
             observation: antigravityBridge.isTracking(sessionID)
                 ? antigravityBridge.lastLine(for: sessionID)?.observation : nil,
             lifecycle: lifecycleState(for: sessionID),
-            recentlyActive: antigravityRecentlyActive(sessionID))
+            recentlyActive: antigravityRecentlyActive(sessionID),
+            writtenSinceStatus: antigravityWrittenSinceStatus(sessionID))
+    }
+
+    /// Hat agy nach seiner letzten Statusmeldung noch geschrieben? Die
+    /// Schreibung, mit der agy einen Freigabe-Dialog öffnet, liegt 0,2 s vor
+    /// „Dialog offen“ (D2); fällt die Statuszeile mitten im Turn aus, bleibt
+    /// davon nur diese Spur.
+    func antigravityWrittenSinceStatus(_ sessionID: UUID) -> Bool {
+        guard let statusAt = antigravityBridge.lastEventDate(for: sessionID) else { return true }
+        let limit = statusAt.addingTimeInterval(AntigravityLifeSign.tolerance)
+        if let written = antigravityWriteWatch.trace(for: sessionID).lastWriteAt, written > limit { return true }
+        if let line = antigravityBridge.lastLine(for: sessionID),
+           let conversation = antigravityBoundConversation(sessionID, line: line),
+           let wal = AntigravityStatusBridge.conversationFiles(conversationID: conversation, home: antigravityHome).wal,
+           wal > limit {
+            return true
+        }
+        return false
     }
 
     /// Pur: Text geht nur hinein, wenn agy sicher ruht oder die Statuszeile
@@ -112,10 +130,12 @@ extension AgentSessionStatusCoordinator {
     /// die Statuszeile aus, könnte agy längst einen Dialog zeigen.
     nonisolated static func antigravityDictationBlock(
         acceptsInput: Bool, observation: AntigravityStatusObservation?, lifecycle: AgentSessionLifecycleState?,
-        recentlyActive: Bool
+        recentlyActive: Bool, writtenSinceStatus: Bool = false
     ) -> DictationChatState? {
         if acceptsInput { return nil }
-        if observation == .busy, lifecycle == .working, recentlyActive { return nil }
+        // „Arbeitet“ nur, solange agy nach seiner letzten Statusmeldung nicht
+        // weitergeschrieben hat (sonst könnte ein Dialog offen sein).
+        if observation == .busy, lifecycle == .working, recentlyActive, !writtenSinceStatus { return nil }
         if observation == nil || observation == .starting { return .starting }
         return .awaitingInput
     }

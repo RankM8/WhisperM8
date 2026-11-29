@@ -19,6 +19,14 @@ protocol PromptRoutableTerminal: AnyObject {
     func sendUserText(_ text: String) -> Bool
 }
 
+/// Warum ein gerouteter Text nicht ankam.
+enum AgentPromptRoutingWithheld: Equatable {
+    /// Das Terminal läuft, nimmt aber gerade nichts an (agy ruht nicht sicher).
+    case notAccepted
+    /// Das Terminal kam in der Wartezeit nicht hoch.
+    case notStarted
+}
+
 @MainActor
 struct AgentPromptRoutingService {
     /// Test-Seams (Konvention: Closure-DI).
@@ -62,7 +70,7 @@ struct AgentPromptRoutingService {
         toLocalSessionID sessionID: UUID,
         maxAttempts: Int = 8,
         retryInterval: TimeInterval = 0.7,
-        onWithheld: @escaping @MainActor () -> Void = {}
+        onWithheld: @escaping @MainActor (AgentPromptRoutingWithheld) -> Void = { _ in }
     ) {
         if let controller = controllerResolver(sessionID), controller.isRunning {
             // Erst einfügen, dann zum Tab: Hält das Ziel den Text zurück,
@@ -70,7 +78,7 @@ struct AgentPromptRoutingService {
             if textSender(controller, text) {
                 focusRequester(sessionID)
             } else {
-                onWithheld()
+                onWithheld(.notAccepted)
             }
             return
         }
@@ -91,11 +99,11 @@ struct AgentPromptRoutingService {
         sessionID: UUID,
         remainingAttempts: Int,
         retryInterval: TimeInterval,
-        onWithheld: @escaping @MainActor () -> Void
+        onWithheld: @escaping @MainActor (AgentPromptRoutingWithheld) -> Void
     ) {
         guard remainingAttempts > 0 else {
             Logger.agentStore.warning("prompt_routing_gave_up sessionID=\(sessionID.uuidString, privacy: .public)")
-            onWithheld()
+            onWithheld(.notStarted)
             return
         }
         let service = self
@@ -107,7 +115,7 @@ struct AgentPromptRoutingService {
                 service.schedule(1.0) {
                     if let live = service.controllerResolver(sessionID), live.isRunning,
                        !service.textSender(live, text) {
-                        onWithheld()
+                        onWithheld(.notAccepted)
                     }
                 }
                 return

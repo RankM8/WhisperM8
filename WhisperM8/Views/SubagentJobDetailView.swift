@@ -535,11 +535,16 @@ struct SubagentJobDetailView: View {
         } else {
             return
         }
-        AgentPromptRoutingService().route(text: text, toLocalSessionID: parent.id, onWithheld: {
-            // agy ruht nicht sicher (offene Freigabe, Arbeit, unklarer Zustand):
-            // nichts eingefügt. Der Bericht liegt in der Zwischenablage.
+        AgentPromptRoutingService().route(text: text, toLocalSessionID: parent.id, onWithheld: { reason in
+            // Nichts eingefügt; der Bericht liegt in der Zwischenablage.
             TicketClipboard.copy(text)
-            errorMessage = String(localized: "The parent chat isn't ready for input right now. The report was copied to the clipboard instead.")
+            switch reason {
+            case .notAccepted:
+                // agy ruht nicht sicher (offene Freigabe, Arbeit, unklarer Zustand).
+                errorMessage = String(localized: "The parent chat isn't ready for input right now. The report was copied to the clipboard instead.")
+            case .notStarted:
+                errorMessage = String(localized: "The parent chat didn't start in time. The report was copied to the clipboard instead.")
+            }
         })
     }
 

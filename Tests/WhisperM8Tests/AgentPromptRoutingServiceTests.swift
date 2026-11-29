@@ -55,8 +55,10 @@ final class AgentPromptRoutingServiceTests: XCTestCase {
             textSender: { _, _ in false },
             schedule: { _, _ in XCTFail("Kein Staging nötig") }
         )
-        service.route(text: "Bericht", toLocalSessionID: UUID(), onWithheld: { withheld += 1 })
+        var reason: AgentPromptRoutingWithheld?
+        service.route(text: "Bericht", toLocalSessionID: UUID(), onWithheld: { withheld += 1; reason = $0 })
         XCTAssertEqual(withheld, 1)
+        XCTAssertEqual(reason, .notAccepted)
     }
 
     func testWithheldTextIsReportedAfterStaging() {
@@ -71,7 +73,7 @@ final class AgentPromptRoutingServiceTests: XCTestCase {
             textSender: { _, _ in accepted += 1; return false },
             schedule: { _, item in work.append(item) }
         )
-        service.route(text: "Bericht", toLocalSessionID: UUID(), onWithheld: { withheld += 1 })
+        service.route(text: "Bericht", toLocalSessionID: UUID(), onWithheld: { _ in withheld += 1 })
         controller.isRunning = true
         controller.hasStarted = true
         while !work.isEmpty { work.removeFirst()() }
@@ -90,9 +92,15 @@ final class AgentPromptRoutingServiceTests: XCTestCase {
             textSender: { _, _ in XCTFail("nie gestartet"); return true },
             schedule: { _, item in work.append(item) }
         )
-        service.route(text: "Bericht", toLocalSessionID: UUID(), maxAttempts: 2, onWithheld: { withheld += 1 })
+        var reasons: [AgentPromptRoutingWithheld] = []
+        service.route(text: "Bericht", toLocalSessionID: UUID(), maxAttempts: 2, onWithheld: {
+            withheld += 1
+            reasons.append($0)
+        })
         while !work.isEmpty { work.removeFirst()() }
         XCTAssertEqual(withheld, 1, "der Bericht ginge sonst still verloren")
+        // Gilt für jeden Chat-Typ (Claude, Codex, agy): eigener Grund, eigener Text.
+        XCTAssertEqual(reasons, [.notStarted])
     }
 
     func testDeliveredTextIsNotReportedAsWithheld() {
@@ -105,7 +113,7 @@ final class AgentPromptRoutingServiceTests: XCTestCase {
             textSender: { _, _ in true },
             schedule: { _, _ in }
         )
-        service.route(text: "Bericht", toLocalSessionID: UUID(), onWithheld: { withheld += 1 })
+        service.route(text: "Bericht", toLocalSessionID: UUID(), onWithheld: { _ in withheld += 1 })
         XCTAssertEqual(withheld, 0)
     }
 

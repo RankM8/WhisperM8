@@ -186,6 +186,24 @@ final class AntigravityWriteWatch {
         watched[sessionID]?.walSource = nil
     }
 
+    /// Eine `-wal` wurde geöffnet. `false` = schon gelöscht (`links == 0`),
+    /// als Löschen verbucht; die Quelle wird nicht behalten.
+    func noteOpened(sessionID: UUID, conversationID: String, modified: Date, changed: Date, links: UInt16) -> Bool {
+        guard links > 0 else {
+            noteUnlink(sessionID: sessionID, conversationID: conversationID, modified: modified,
+                       unlinkedAt: changed, source: nil)
+            return false
+        }
+        noteWrite(sessionID: sessionID, conversationID: conversationID, modified: modified)
+        return true
+    }
+
+    /// Ereignis, dessen `fstat` scheiterte: Schreibung und Löschen jetzt.
+    func noteEventWithoutStatus(sessionID: UUID, conversationID: String, source: ObjectIdentifier?, now: Date = Date()) {
+        noteUnlink(sessionID: sessionID, conversationID: conversationID, modified: now, unlinkedAt: now, source: source)
+        openWAL(sessionID: sessionID)
+    }
+
     // MARK: Deskriptoren
 
     private func ensureDirectorySource() {
@@ -229,9 +247,14 @@ final class AntigravityWriteWatch {
         let conversationID = item.conversationID
         let descriptor = open(walURL(conversationID).path, O_EVTONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW)
         guard descriptor >= 0 else { return }
-        // Was beim Öffnen schon in der Datei steht, zählt als Schreibung.
-        if let status = Self.fileStatus(descriptor) {
-            noteWrite(sessionID: sessionID, conversationID: conversationID, modified: status.modified)
+        // Was beim Öffnen schon in der Datei steht, zählt als Schreibung. Ist
+        // sie schon gelöscht (zwischen open und hier), gleich als Löschen
+        // verbuchen und nicht an einem toten Inode hängen bleiben.
+        guard let status = Self.fileStatus(descriptor),
+              noteOpened(sessionID: sessionID, conversationID: conversationID, modified: status.modified,
+                         changed: status.changed, links: status.links) else {
+            close(descriptor)
+            return
         }
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: descriptor, eventMask: [.write, .extend, .delete, .rename], queue: queue)
@@ -240,7 +263,14 @@ final class AntigravityWriteWatch {
             guard let source else { return }
             let events = source.data
             // fstat über den offenen Deskriptor: geht auch nach dem Löschen.
-            guard let status = Self.fileStatus(descriptor) else { return }
+            guard let status = Self.fileStatus(descriptor) else {
+                // Unklar, was passiert ist: als Schreibung und Löschen jetzt
+                // verbuchen (eher Sperre als Senden) und neu ansetzen.
+                Task { @MainActor in
+                    self?.noteEventWithoutStatus(sessionID: sessionID, conversationID: conversationID, source: token)
+                }
+                return
+            }
             let gone = !events.intersection([.delete, .rename]).isEmpty || status.links == 0
             Task { @MainActor in
                 guard let self else { return }

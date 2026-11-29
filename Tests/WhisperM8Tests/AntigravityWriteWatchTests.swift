@@ -387,6 +387,61 @@ final class AntigravityWriteWatchTests: XCTestCase {
         XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
     }
 
+    /// Nachzug 2: Die -wal ist beim Öffnen schon gelöscht → als Löschen
+    /// verbucht, keine Quelle an einem toten Inode.
+    func testOpenedAfterUnlinkCountsAsUnlink() throws {
+        let watch = AntigravityWriteWatch(home: { [home] in home })
+        let id = UUID()
+        defer { watch.stop(sessionID: id) }
+        watch.watch(sessionID: id, conversationID: Self.conversation)   // keine -wal: nichts offen
+        XCTAssertFalse(watch.isWatchingWAL(id))
+        let unlinked = Date(timeIntervalSinceNow: -1)
+        XCTAssertFalse(watch.noteOpened(sessionID: id, conversationID: Self.conversation,
+                                        modified: Date(timeIntervalSinceNow: -2), changed: unlinked, links: 0))
+        XCTAssertEqual(watch.trace(for: id).walUnlinkedAt, unlinked)
+        XCTAssertTrue(watch.noteOpened(sessionID: id, conversationID: Self.conversation,
+                                       modified: Date(), changed: Date(), links: 1))
+    }
+
+    /// Nachzug 2: Ereignis ohne lesbaren Status → Schreibung und Löschen jetzt
+    /// (eher Sperre), Quelle freigegeben.
+    func testEventWithoutStatusLocksAndReleasesTheSource() throws {
+        try setTime(wal, Date(timeIntervalSinceNow: -10))
+        let watch = AntigravityWriteWatch(home: { [home] in home })
+        let id = UUID()
+        defer { watch.stop(sessionID: id) }
+        watch.watch(sessionID: id, conversationID: Self.conversation)
+        XCTAssertTrue(watch.isWatchingWAL(id))
+        try FileManager.default.removeItem(at: wal)   // damit das Neuansetzen nichts findet
+        let now = Date()
+        watch.noteEventWithoutStatus(sessionID: id, conversationID: Self.conversation, source: nil, now: now)
+        XCTAssertFalse(watch.isWatchingWAL(id))
+        XCTAssertEqual(watch.trace(for: id).walUnlinkedAt, now)
+        XCTAssertEqual(watch.trace(for: id).lastWriteAt, now)
+    }
+
+    /// Nachzug 1: „arbeitet“ mit Schreibung nach der letzten Statusmeldung
+    /// (Statuszeile mitten im Turn ausgefallen, Dialog offen) → kein Diktat.
+    func testDictationIntoBusyAgyStopsAfterAWriteWithoutStatus() throws {
+        let (coordinator, bridge, id) = try make()
+        try setTime(database, Date(timeIntervalSinceNow: -60))
+        let busy = AntigravityStatusLine(agentState: "working", conversationID: Self.conversation,
+                                         toolConfirmationPending: false, taskCount: 0, pendingInputCount: 0)
+        let statusAt = Date(timeIntervalSinceNow: -20)
+        bridge.apply([.init(localSessionID: id, modified: statusAt, line: busy)])
+        XCTAssertEqual(coordinator.lifecycleState(for: id), .working)
+        coordinator.antigravityWriteWatch.noteWrite(sessionID: id, conversationID: Self.conversation,
+                                                    modified: statusAt.addingTimeInterval(1))
+        XCTAssertNil(coordinator.antigravityDictationBlock(id), "Schreibung im Fenster der Meldung: arbeitet")
+        coordinator.antigravityWriteWatch.noteWrite(sessionID: id, conversationID: Self.conversation,
+                                                    modified: statusAt.addingTimeInterval(10))
+        XCTAssertEqual(coordinator.antigravityDictationBlock(id), .awaitingInput, "Schreibung ohne folgende Meldung")
+        let decision = DictationDeliveryRouter.decide(
+            delivery: DictationDelivery(target: .agentChat(sessionID: id)), text: "hallo",
+            chatState: { coordinator.antigravityDictationBlock($0) ?? .ready })
+        XCTAssertEqual(decision, .clipboardOnly(.decisionPending), "Zwischenablage mit Hinweis")
+    }
+
     /// Die Warteschlange nennt den Grund im Auftrag.
     func testQueueStoresTheReason() throws {
         let url = tempDir.appendingPathComponent("queue.json")

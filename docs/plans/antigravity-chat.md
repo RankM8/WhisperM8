@@ -478,6 +478,17 @@ nach dem Enter). Fällt ein Checkpoint in die Sekunden einer Übergabe beim Neus
 Chat bis zur nächsten Statusmeldung gesperrt (den Deskriptor durch die Übergabe zu reichen, wäre
 die Abhilfe; nicht gebaut). Wechselt der Nutzer bei ausgefallener Statuszeile mit `/clear` die
 Konversation, beobachtet die App weiter die alte (Vermutung aus dem Review, nicht gemessen).
+Die Sperre nach eigenem Enter kann ohne folgende Statusmeldung dauerhaft halten, auch bei einem
+Slash-Befehl per `send`/`enqueue`, der keinen Zustandswechsel auslöst, und falls die Drosselung ein
+„arbeitet“ verschluckt und agy das folgende „ruht“ als unverändert nicht meldet (nicht gemessen).
+Handtest: `send` mit einem Slash-Befehl an einen ruhenden agy, danach noch einmal `send`.
+
+Diktat in einen arbeitenden agy (Nachzug nach der Nachprüfung): Text ohne Enter geht nur hinein,
+solange agy nach seiner letzten Statusmeldung nicht weitergeschrieben hat (Toleranz 3 s). agy
+schreibt im Turn laufend (rund 50 Schreibungen je Turn), ohne den Zustand neu zu melden; ein Diktat
+in einen agy, der schon länger arbeitet, landet deshalb meist in der Zwischenablage. Der Bericht
+eines Subagent-Jobs nennt zwei Gründe: Ziel nimmt gerade nichts an (agy) oder Chat kam in der
+Wartezeit nicht hoch (jeder Chat-Typ, eigener Text).
 
 Die Regel hängt am WAL-Modus von agys Datenbank. Stellt ein agy-Update ihn ab, gibt es keine
 `-wal` mehr und kein beobachtetes Löschen; dann gilt die `.db`-Zeit gegen das „ruht“, also eher
