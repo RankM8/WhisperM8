@@ -295,15 +295,15 @@ final class ClaudeGPTRouterLargeRequestTests: XCTestCase {
         XCTAssertTrue(text.hasPrefix("HTTP/1.1 415"), text)
     }
 
-    // MARK: - Helfer
+    // MARK: - Helfer (auch für ClaudeGPTRouterDescriptorTests)
 
     /// Muster mit einer Periode, die in keine Blockgröße passt: Vertauschte
     /// Blöcke fallen im Vergleich auf.
-    private static func pattern(_ count: Int) -> Data {
+    static func pattern(_ count: Int) -> Data {
         Data((0..<count).map { UInt8($0 % 251) })
     }
 
-    private static func makeSocketPair(bufferSize: Int32) throws -> (Int32, Int32) {
+    static func makeSocketPair(bufferSize: Int32) throws -> (Int32, Int32) {
         var fds: [Int32] = [-1, -1]
         guard socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0 else {
             throw GPTRouterTestError.setup("socketpair \(errno)")
@@ -319,12 +319,12 @@ final class ClaudeGPTRouterLargeRequestTests: XCTestCase {
 
     /// Schreiben scheitert erst, wenn die Gegenseite wirklich zu ist; ein
     /// `shutdown(SHUT_WR)` drüben reicht dafür nicht.
-    private static func peerIsClosed(_ fd: Int32) -> Bool {
+    static func peerIsClosed(_ fd: Int32) -> Bool {
         var byte: UInt8 = 0
         return Darwin.write(fd, &byte, 1) < 0 && errno == EPIPE
     }
 
-    private static func connect(port: Int) throws -> Int32 {
+    static func connect(port: Int) throws -> Int32 {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { throw GPTRouterTestError.setup("socket \(errno)") }
         setClientOptions(fd)
@@ -354,7 +354,7 @@ final class ClaudeGPTRouterLargeRequestTests: XCTestCase {
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     }
 
-    private static func writeAll(_ data: Data, to fd: Int32) throws {
+    static func writeAll(_ data: Data, to fd: Int32) throws {
         try data.withUnsafeBytes { bytes in
             var offset = 0
             while offset < bytes.count {
@@ -366,7 +366,7 @@ final class ClaudeGPTRouterLargeRequestTests: XCTestCase {
         }
     }
 
-    private static func readToEnd(_ fd: Int32) -> Data {
+    static func readToEnd(_ fd: Int32) -> Data {
         var result = Data()
         var buffer = [UInt8](repeating: 0, count: 4_096)
         while true {
