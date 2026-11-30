@@ -161,6 +161,26 @@
         }
       }
     },
+    "%@ in the title is closed (%@).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ im Titel ist abgeschlossen (%2$@)."
+          }
+        }
+      }
+    },
+    "%@ is in the title but not linked.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ steht im Titel, ist aber nicht verknüpft."
+          }
+        }
+      }
+    },
     "%@ is installed": {
       "localizations": {
         "de": {
@@ -2581,6 +2601,16 @@
         }
       }
     },
+    "Ask the chat to link itself with “whisperm8 tickets link”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bitte den Chat, sich mit „whisperm8 tickets link“ zu verknüpfen."
+          }
+        }
+      }
+    },
     "Asks macOS to keep the strip out of screenshots and screen sharing. Some recording and meeting apps may still show it.": {
       "localizations": {
         "de": {
@@ -3637,6 +3667,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bildschirmmitte"
+          }
+        }
+      }
+    },
+    "Changes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen"
           }
         }
       }
@@ -6901,6 +6941,16 @@
         }
       }
     },
+    "Earlier tickets": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frühere Tickets"
+          }
+        }
+      }
+    },
     "ERROR": {
       "localizations": {
         "de": {
@@ -7777,6 +7827,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Für ein Projekt, das in WhisperM8 noch keine Chats hat."
+          }
+        }
+      }
+    },
+    "For viewing · %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur Ansicht · %lld"
+          }
+        }
+      }
+    },
+    "For viewing: %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur Ansicht: %lld."
           }
         }
       }
@@ -9611,6 +9681,16 @@
         }
       }
     },
+    "Leave as Is": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "So lassen"
+          }
+        }
+      }
+    },
     "Leaves": {
       "localizations": {
         "de": {
@@ -9841,6 +9921,16 @@
         }
       }
     },
+    "Linear did not send all linked tickets.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linear hat nicht alle verknüpften Tickets geliefert."
+          }
+        }
+      }
+    },
     "Linear is not reachable. Check the connection.": {
       "localizations": {
         "de": {
@@ -10021,6 +10111,16 @@
         }
       }
     },
+    "Load activity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlauf laden"
+          }
+        }
+      }
+    },
     "Loading Git status…": {
       "localizations": {
         "de": {
@@ -10047,6 +10147,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Konversation wird geladen…"
+          }
+        }
+      }
+    },
+    "Loading earlier tickets…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frühere Tickets werden geladen …"
           }
         }
       }
@@ -12231,6 +12341,16 @@
         }
       }
     },
+    "None": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine"
+          }
+        }
+      }
+    },
     "None yet": {
       "localizations": {
         "de": {
@@ -12491,6 +12611,16 @@
         }
       }
     },
+    "Not up to date": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht aktuell"
+          }
+        }
+      }
+    },
     "Not working": {
       "localizations": {
         "de": {
@@ -12597,6 +12727,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Belegt wird erst, wenn du ihn übernimmst."
+          }
+        }
+      }
+    },
+    "Nothing loaded yet from: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nichts geladen aus: %@"
           }
         }
       }
@@ -13430,6 +13570,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Overlay-Position"
+          }
+        }
+      }
+    },
+    "Paused until %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause bis %@"
           }
         }
       }
@@ -15004,6 +15154,16 @@
         }
       }
     },
+    "Refreshes shortly": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird gleich aktualisiert"
+          }
+        }
+      }
+    },
     "Release to open a new window": {
       "localizations": {
         "de": {
@@ -16020,6 +16180,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rechte Schultertaste (RB)"
+          }
+        }
+      }
+    },
+    "Right column": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechte Spalte"
           }
         }
       }
@@ -17124,6 +17294,16 @@
         }
       }
     },
+    "Show earlier tickets": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frühere Tickets anzeigen"
+          }
+        }
+      }
+    },
     "Show finished chats": {
       "localizations": {
         "de": {
@@ -17670,6 +17850,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tiefschwarzer Hintergrund"
+          }
+        }
+      }
+    },
+    "Some tickets may be missing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es können Tickets fehlen"
           }
         }
       }
@@ -18420,6 +18610,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Supervisor"
+          }
+        }
+      }
+    },
+    "Supervisor chats need no ticket": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supervisor-Chats brauchen kein Ticket"
           }
         }
       }
@@ -19934,6 +20134,16 @@
         }
       }
     },
+    "The title says %@, linked is %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Titel steht %1$@, verknüpft ist %2$@."
+          }
+        }
+      }
+    },
     "The usage limit of the active GPT account is reached.": {
       "localizations": {
         "de": {
@@ -20040,6 +20250,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieser Chat lässt sich nicht fortsetzen"
+          }
+        }
+      }
+    },
+    "This chat has no tickets": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Chat hängt an keinem Ticket"
           }
         }
       }
@@ -20300,6 +20520,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zeiten"
+          }
+        }
+      }
+    },
+    "Title and link differ": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel und Verknüpfung passen nicht zusammen"
           }
         }
       }
@@ -23880,6 +24110,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "arbeitet"
+          }
+        }
+      }
+    },
+    "Working on %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arbeitet an %@."
+          }
+        }
+      }
+    },
+    "Working on · %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arbeitet daran · %lld"
           }
         }
       }

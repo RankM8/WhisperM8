@@ -64,6 +64,10 @@ final class PerformanceCounters: Sendable {
         case appearSessionDetail
         case bodyProjectGroup
         case bodyLegend
+        // Rechte Spalte und Ticket-Marken (WM8-145)
+        case bodyChatSidePanel
+        case bodyChatTicketsPanel
+        case bodyChatTicketMark
 
         var label: String {
             switch self {
@@ -84,6 +88,9 @@ final class PerformanceCounters: Sendable {
             case .appearSessionDetail: return "appear.detail"
             case .bodyProjectGroup: return "body.projectGroup"
             case .bodyLegend: return "body.legend"
+            case .bodyChatSidePanel: return "body.chatSidePanel"
+            case .bodyChatTicketsPanel: return "body.chatTicketsPanel"
+            case .bodyChatTicketMark: return "body.chatTicketMark"
             }
         }
 

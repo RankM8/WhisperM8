@@ -194,6 +194,10 @@ final class TicketLinkIndex {
     /// Meldung, Klick und Takt, nie beim Chat-Wechsel.
     let changes = PassthroughSubject<Void, Never>()
 
+    /// Zählt Änderungen der Einrichtung in dieser App. Wer sich eine
+    /// Zuordnung gemerkt hat, verwirft sie, wenn sich der Wert ändert.
+    private(set) var setupRevision = 0
+
     private let environment: Environment
     private var scopes: [Scope] = []
     private var partitions: [String: Partition] = [:]
@@ -236,6 +240,7 @@ final class TicketLinkIndex {
     /// In den Einstellungen hat sich ein Key oder eine Zuordnung geändert:
     /// gleich neu lesen statt erst beim nächsten Takt.
     func setupChanged() {
+        setupRevision += 1
         guard let running = loop, environment.isEnabled() else { return }
         running.cancel()
         startLoop()

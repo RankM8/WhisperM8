@@ -244,7 +244,9 @@ struct AgentChatsView: View {
     /// Pending ambiguous-rebind-Picker. `nil` solange keine
     /// Mehrdeutigkeit erkannt wurde.
     @State private var pendingAmbiguousRebind: AmbiguousRebindRequest?
-    @SceneStorage("agentChatsInspectorVisible") var isInspectorVisible = false
+    /// Je Fenster eigen; Startwert ist der zuletzt vom Nutzer gesetzte Zustand.
+    /// Kein `@SceneStorage`, aus demselben Grund wie bei `storedSidebarWidth`.
+    @State var isInspectorVisible = AppPreferences.shared.isChatSidePanelOpen
     @SceneStorage("agentChatsSidebarVisible") var isSidebarVisible = true
     /// Gemerktes Ziel für „Projekt öffnen in …" (Default PhpStorm, Finder
     /// wählbar). Die Wahl im Menü setzt den neuen Default.
@@ -262,16 +264,16 @@ struct AgentChatsView: View {
     /// Rohwert, sondern `SidebarWidthResolver.effectiveWidth` gegen die
     /// aktuelle Fensterbreite — ein alter grosser Wert kann kleine Fenster
     /// daher nicht kaputt layouten.
-    @AppStorage("agentSidebarWidth") private var storedSidebarWidth: Double = Double(SidebarWidthResolver.defaultWidth)
+    @AppStorage("agentSidebarWidth") var storedSidebarWidth: Double = Double(SidebarWidthResolver.defaultWidth)
     /// Effektive Breite beim Drag-Beginn — Basis, auf die die kumulative
     /// Gesten-Translation addiert wird. `nil` ausserhalb eines Drags.
-    @State private var sidebarDragBaseWidth: CGFloat?
+    @State var sidebarDragBaseWidth: CGFloat?
     /// Live-Breite waehrend eines aktiven Handle-Drags (ephemer, nicht
     /// persistiert — Commit erst beim Loslassen in `commitSidebarDrag`).
-    @State private var sidebarLiveWidth: CGFloat?
-    @AppStorage("agentInspectorWidth") private var storedInspectorWidth: Double = Double(InspectorWidthResolver.defaultWidth)
-    @State private var inspectorDragBaseWidth: CGFloat?
-    @State private var inspectorLiveWidth: CGFloat?
+    @State var sidebarLiveWidth: CGFloat?
+    @AppStorage("agentInspectorWidth") var storedInspectorWidth: Double = Double(InspectorWidthResolver.defaultWidth)
+    @State var inspectorDragBaseWidth: CGFloat?
+    @State var inspectorLiveWidth: CGFloat?
     /// IDs abgeschlossener Sessions, deren Transkript nicht mehr auf der Platte
     /// liegt („tote Zeiger"). Off-main berechnet (`refreshMissingTranscripts`),
     /// driftet die Sidebar zum Ausgrauen + Hinweis. Ephemeral, nicht persistiert.
@@ -544,10 +546,12 @@ struct AgentChatsView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if isInspectorVisible {
-                    ProjectDetailPanel(
+                    ChatSidePanel(
                         project: selectedProject,
+                        chat: chatForTickets,
                         onOpenPHPStorm: openSelectedProjectInPHPStorm
                     )
+                    .equatable()
                     .frame(width: currentInspectorWidth(windowWidth: geo.size.width))
                     .overlay(alignment: .leading) {
                         SidebarResizeHandle(
@@ -588,6 +592,7 @@ struct AgentChatsView: View {
                 hostWindow?.isMovable = true
             }
         ))
+        .background(TicketLinkIndexWindow(windowID: windowID))
         // Hält `isMovable` im Titelband aktuell, bevor geklickt wird.
         .background(TitleBandPointerTracker(
             bandHeight: TabStripBand.height,
@@ -953,102 +958,6 @@ struct AgentChatsView: View {
             guard let hostWindow, hostWindow.isVisible else { return }
             hostWindow.performClose(nil)
         }
-    }
-
-    // MARK: - Sidebar-Breite (Drag-Resize)
-
-    /// Inspector-Anteil, der in die Sidebar-Obergrenze eingeht — nur wenn er
-    /// gerade sichtbar ist.
-    private var activeInspectorWidth: CGFloat {
-        guard isInspectorVisible else { return 0 }
-        return inspectorLiveWidth ?? CGFloat(storedInspectorWidth)
-    }
-
-    /// Sidebar-Anteil aus Sicht des Inspector-Clampings (Gegenrichtung).
-    private var activeSidebarWidth: CGFloat {
-        sidebarLiveWidth ?? CGFloat(storedSidebarWidth)
-    }
-
-    /// Die zu layoutende Inspector-Breite — Spiegel von `currentSidebarWidth`.
-    func currentInspectorWidth(windowWidth: CGFloat) -> CGFloat {
-        if let live = inspectorLiveWidth { return live }
-        return InspectorWidthResolver.effectiveWidth(
-            stored: CGFloat(storedInspectorWidth),
-            windowWidth: windowWidth,
-            sidebarWidth: activeSidebarWidth
-        )
-    }
-
-    private func handleInspectorDrag(translation: CGFloat, windowWidth: CGFloat) {
-        if inspectorDragBaseWidth == nil {
-            inspectorDragBaseWidth = currentInspectorWidth(windowWidth: windowWidth)
-        }
-        guard let base = inspectorDragBaseWidth else { return }
-        inspectorLiveWidth = InspectorWidthResolver.widthDuringDrag(
-            startWidth: base,
-            translation: translation,
-            windowWidth: windowWidth,
-            sidebarWidth: activeSidebarWidth
-        )
-    }
-
-    private func commitInspectorDrag() {
-        if let final = inspectorLiveWidth {
-            storedInspectorWidth = Double(final)
-        }
-        inspectorDragBaseWidth = nil
-        inspectorLiveWidth = nil
-    }
-
-    private func resetInspectorWidth() {
-        storedInspectorWidth = Double(InspectorWidthResolver.defaultWidth)
-        inspectorDragBaseWidth = nil
-        inspectorLiveWidth = nil
-    }
-
-    /// Die zu layoutende Sidebar-Breite: waehrend eines Drags der Live-Wert,
-    /// sonst der persistierte Wunschwert — beide immer frisch gegen die
-    /// aktuelle Fensterbreite geclampt (Resize/Fullscreen/kleine Fenster
-    /// brauchen so kein Event-Handling).
-    func currentSidebarWidth(windowWidth: CGFloat) -> CGFloat {
-        if let live = sidebarLiveWidth { return live }
-        return SidebarWidthResolver.effectiveWidth(
-            stored: CGFloat(storedSidebarWidth),
-            windowWidth: windowWidth,
-            inspectorWidth: activeInspectorWidth
-        )
-    }
-
-    /// Drag-Tick vom Handle: beim ersten Tick die Basis (aktuelle effektive
-    /// Breite) einfrieren, dann Basis + kumulative Translation clampen.
-    private func handleSidebarDrag(translation: CGFloat, windowWidth: CGFloat) {
-        if sidebarDragBaseWidth == nil {
-            sidebarDragBaseWidth = currentSidebarWidth(windowWidth: windowWidth)
-        }
-        guard let base = sidebarDragBaseWidth else { return }
-        sidebarLiveWidth = SidebarWidthResolver.widthDuringDrag(
-            startWidth: base,
-            translation: translation,
-            windowWidth: windowWidth,
-            inspectorWidth: activeInspectorWidth
-        )
-    }
-
-    /// Drag-Ende: den (bereits geclampten) Endwert EINMAL persistieren —
-    /// kein Write pro Tick.
-    private func commitSidebarDrag() {
-        if let final = sidebarLiveWidth {
-            storedSidebarWidth = Double(final)
-        }
-        sidebarDragBaseWidth = nil
-        sidebarLiveWidth = nil
-    }
-
-    /// Doppelklick aufs Handle: zurueck auf die Standardbreite.
-    private func resetSidebarWidth() {
-        storedSidebarWidth = Double(SidebarWidthResolver.defaultWidth)
-        sidebarDragBaseWidth = nil
-        sidebarLiveWidth = nil
     }
 
     /// Aktiviert den Tracker fuer "in TUI aktive Sub-Session" nur, wenn
@@ -2072,6 +1981,7 @@ struct AgentChatsView: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 8) {
                     primaryTitleRow
+                    chatTicketMark(selectedSession)
                     secondaryProjectRow
                 }
                 if selectedSession?.isAgentView == true {

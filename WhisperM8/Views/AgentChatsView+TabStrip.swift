@@ -444,7 +444,7 @@ extension AgentChatsView {
                 // hier liefert.
 
                 TitlebarIconButton(systemImage: "sidebar.right", help: isInspectorVisible ? String(localized: "Hide project context") : String(localized: "Show project context"), isActive: isInspectorVisible) {
-                    isInspectorVisible.toggle()
+                    setInspectorVisible(!isInspectorVisible)
                 }
             }
             .padding(.leading, 8)

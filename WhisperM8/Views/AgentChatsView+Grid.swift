@@ -912,6 +912,7 @@ extension AgentChatsView {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .layoutPriority(1)
+            chatTicketMark(session)
             if let project {
                 ProjectAvatar(project: project, size: 13)
                     .help(project.name)
@@ -1019,6 +1020,7 @@ extension AgentChatsView {
         }
         .padding(.horizontal, 10)
         .frame(height: Self.gridPaneHeaderHeight)
+        .modifier(TicketTileWidthReader())
         .background(AgentTheme.header.opacity(Self.gridPaneHeaderOpacity(isFocused: isFocused)))
         .controllerMenuAnchor(.tile, sessionID: session.id)
         .contentShape(Rectangle())

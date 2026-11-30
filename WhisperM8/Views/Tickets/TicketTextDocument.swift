@@ -25,7 +25,20 @@ enum TicketTextDocument {
     struct Input: Equatable {
         var title: String
         var description: String
-        var comments: TicketCommentsLoad
+        /// `nil`: Der Verlauf ist nicht geladen und kommt nicht vor (WM8-145).
+        var comments: TicketCommentsLoad?
+        var style: Style = .board
+    }
+
+    /// Triage oder schmale Spalte neben dem Chat (kleinerer Titel).
+    enum Style: Equatable, Sendable {
+        case board
+        case column
+    }
+
+    /// Nur der Titel, bis der Text steht.
+    nonisolated static func titleOnly(_ title: String, style: Style) -> NSAttributedString {
+        NSAttributedString(string: title + "\n", attributes: Styles(style: style).title)
     }
 
     static let bodySize: CGFloat = 13
@@ -55,7 +68,7 @@ enum TicketTextDocument {
 
     nonisolated static func make(_ input: Input) -> NSAttributedString {
         let result = NSMutableAttributedString()
-        let styles = Styles()
+        let styles = Styles(style: input.style)
         result.append(NSAttributedString(string: input.title + "\n", attributes: styles.title))
         var blocks = TicketDescriptionBlocks.make(String(input.description.prefix(maxDescriptionCharacters)))
         if input.description.count > maxDescriptionCharacters, blocks.last != .truncated { blocks.append(.truncated) }
@@ -64,8 +77,10 @@ enum TicketTextDocument {
         } else {
             append(blocks, to: result, styles: styles, base: styles.body)
         }
-        result.append(NSAttributedString(string: "\n", attributes: styles.body))
-        appendComments(input.comments, to: result, styles: styles)
+        if let comments = input.comments {
+            result.append(NSAttributedString(string: "\n", attributes: styles.body))
+            appendComments(comments, to: result, styles: styles)
+        }
         return result
     }
 
@@ -205,6 +220,7 @@ enum TicketTextDocument {
 
     /// Dynamische Farben: Hell und Dunkel wechseln ohne Neubau.
     struct Styles {
+        var style: Style = .board
         let bodyFont = NSFont.systemFont(ofSize: TicketTextDocument.bodySize)
         let secondary = Styles.dynamic(light: NSColor.black.withAlphaComponent(0.55), dark: NSColor.white.withAlphaComponent(0.58))
         let primary = Styles.dynamic(light: NSColor.black.withAlphaComponent(0.88), dark: NSColor.white.withAlphaComponent(0.90))
@@ -215,7 +231,7 @@ enum TicketTextDocument {
             [.font: bodyFont, .foregroundColor: primary, .paragraphStyle: paragraph(spacing: 2, after: 2)]
         }
         var title: [NSAttributedString.Key: Any] {
-            [.font: NSFont.systemFont(ofSize: 19, weight: .bold), .foregroundColor: primary, .paragraphStyle: paragraph(spacing: 1, after: 10)]
+            [.font: NSFont.systemFont(ofSize: style == .column ? 15 : 19, weight: .bold), .foregroundColor: primary, .paragraphStyle: paragraph(spacing: 1, after: 10)]
         }
         var section: [NSAttributedString.Key: Any] {
             [.font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: secondary,
@@ -287,6 +303,9 @@ struct TicketTextView: NSViewRepresentable {
     let revision: Int
     /// Anderes Ticket: nach oben. Nachgeladene Kommentare: Stelle halten.
     let ticketKey: String
+    var inset = NSSize(width: 18, height: 14)
+    /// Blättert der Controller hier? Nur in der Triage.
+    var scrollsWithController = true
 
     func makeNSView(context: Context) -> NSScrollView {
         let textView = NSTextView(usingTextLayoutManager: true)
@@ -294,7 +313,7 @@ struct TicketTextView: NSViewRepresentable {
         textView.isSelectable = true
         textView.isRichText = false
         textView.drawsBackground = false
-        textView.textContainerInset = NSSize(width: 18, height: 14)
+        textView.textContainerInset = inset
         textView.textContainer?.widthTracksTextView = true
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
@@ -314,7 +333,7 @@ struct TicketTextView: NSViewRepresentable {
         context.coordinator.revision = revision
         context.coordinator.ticketKey = ticketKey
         // Der Controller blättert hier mit dem rechten Stick (WM8-91).
-        TicketTextScrollRegistry.shared.register(scrollView)
+        if scrollsWithController { TicketTextScrollRegistry.shared.register(scrollView) }
         return scrollView
     }
 

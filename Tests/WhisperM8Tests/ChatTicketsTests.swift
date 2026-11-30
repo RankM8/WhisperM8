@@ -1,0 +1,448 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import WhisperM8
+
+/// Reiter „Tickets“ und Ticket-Marken (WM8-145). Ohne Netz, Schlüsselbund und
+/// Dateien.
+@MainActor
+final class ChatTicketsTests: XCTestCase {
+    private let chat = UUID(uuidString: "7493E390-0000-4000-8000-000000000001")!
+    private let other = UUID(uuidString: "7493E390-0000-4000-8000-000000000002")!
+    private let window = UUID()
+    private let source = TicketSourceStub()
+    private let gate = LinearRateGate()
+    private var enabled = true
+    private var now = Date(timeIntervalSince1970: 100_000)
+    private var uptime: TimeInterval = 0
+    private var linked: [Ticket] = []
+
+    private final class Counter { var value = 0 }
+
+    /// Hält eine Antwort zurück, bis der Test sie freigibt.
+    private final class Hold: @unchecked Sendable {
+        private let lock = NSLock()
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+        var count: Int { lock.lock(); defer { lock.unlock() }; return waiting.count }
+        func wait() async {
+            await withCheckedContinuation { continuation in
+                lock.lock(); waiting.append(continuation); lock.unlock()
+            }
+        }
+        func releaseAll() {
+            lock.lock(); let pending = waiting; waiting = []; lock.unlock()
+            pending.forEach { $0.resume() }
+        }
+    }
+
+    private func settle(_ condition: @escaping () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<2_000 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(condition(), "Bedingung nicht erreicht", file: file, line: line)
+    }
+
+    /// Nur für „es passiert nichts“.
+    private func drain() async {
+        for _ in 0..<20 { await Task.yield() }
+        try? await Task.sleep(for: .milliseconds(30))
+    }
+
+    private func makeTickets(_ tickets: [Ticket]) async -> ChatTickets {
+        linked = tickets
+        source.onLinkedTickets = { [unowned self] in
+            await MainActor.run { TicketLinkedTickets(tickets: self.linked, isComplete: true) }
+        }
+        let index = TicketLinkIndex(environment: .init(
+            isEnabled: { [unowned self] in enabled },
+            scopes: { [TicketLinkIndex.Scope(workspace: "one", teams: ["WM8"])] },
+            source: { [unowned self] _ in source },
+            gate: { [unowned self] _ in gate },
+            sleep: { _ in try await Task.sleep(for: .seconds(3600)) },
+            now: { [unowned self] in now },
+            uptime: { [unowned self] in uptime }))
+        index.setVisible(true, window: window)
+        await settle { index.state(workspace: "one")?.standAt != nil }
+        return ChatTickets(index: index)
+    }
+
+    /// Lädt das Verzeichnis neu, wie nach einer Änderung in Linear.
+    private func reload(_ tickets: ChatTickets, _ fresh: [Ticket]) async {
+        linked = fresh
+        now += 60
+        uptime += 60
+        let before = loads
+        tickets.index.refresh(workspace: "one")
+        await settle { self.loads == before + 1 && !tickets.index.isLoading(workspace: "one") }
+    }
+
+    private var loads: Int { source.calls.filter { $0 == "linkedTickets" }.count }
+
+    private func environment(_ resolve: @escaping @Sendable (String) async -> TicketBoardResolution = { path in
+        .ready(team: "WM8", workspace: "one", projectPath: path)
+    }) -> ChatTicketsEnvironment {
+        ChatTicketsEnvironment(resolve: resolve, source: { [unowned self] _ in source },
+                               gate: { [unowned self] _ in gate }, now: { [unowned self] in now }, documents: .immediate)
+    }
+
+    private func info(_ id: UUID, title: String = "Export", path: String? = "/tmp/demo") -> ChatTicketsChat {
+        ChatTicketsChat(id: id, title: title, projectPath: path, projectName: "demo")
+    }
+
+    private func working(_ number: Int, _ chat: UUID? = nil, active: Bool = true) -> Ticket {
+        TicketFixtures.ticket(number, status: "In Progress", links: [TicketFixtures.link(chat ?? self.chat, active: active)])
+    }
+
+    // MARK: Marke
+
+    func testMarkNamesTheFirstTicketAndCountsTheRest() {
+        func mark(_ working: Int, viewing: Int = 0, issue: TicketTitleIssue? = nil) -> ChatTicketMark? {
+            let all = (0..<(working + viewing)).map {
+                ChatTicket(ticket: TicketFixtures.ticket($0 + 1), relation: $0 < working ? .working : .viewing)
+            }
+            return ChatTicketMark.make(tickets: all, issue: issue)
+        }
+        XCTAssertNil(mark(0))
+        XCTAssertEqual(mark(1)?.label, "WM8-1")
+        XCTAssertEqual(mark(3)?.label, "WM8-1 +2")
+        XCTAssertNil(mark(0, viewing: 3)?.label, "nur das Auge mit Zahl")
+        XCTAssertEqual(mark(0, viewing: 3)?.viewing, 3)
+        XCTAssertEqual(mark(2, viewing: 3)?.total, 5)
+        XCTAssertEqual(mark(0, issue: .notLinked(key: "WM8-9"))?.label, "WM8-9")
+        XCTAssertEqual(mark(1, issue: .otherLinked(key: "WM8-9", linked: ["WM8-1"]))?.label, "WM8-1")
+        XCTAssertTrue(mark(2)?.spoken.contains("WM8-1, WM8-2") == true, "ausgeschrieben steht alles")
+    }
+
+    func testLeaveAsIsHidesTheHintForThisTitleOnly() async {
+        let tickets = await makeTickets([working(1, other), working(2)])
+        XCTAssertNotNil(tickets.mark(chatID: chat, title: "WM8-1 Ole")?.issue)
+        tickets.keepIssue(chatID: chat, title: "WM8-1 Ole")
+        XCTAssertNil(tickets.mark(chatID: chat, title: "WM8-1 Ole")?.issue)
+        XCTAssertNotNil(tickets.mark(chatID: chat, title: "WM8-1 Kai")?.issue)
+    }
+
+    // MARK: Reiter
+
+    func testTheTabFollowsTheChatUntilTheUserChooses() async {
+        let tickets = await makeTickets([working(1)])
+        XCTAssertEqual(tickets.tab(of: chat), .tickets)
+        XCTAssertEqual(tickets.tab(of: other), .changes)
+        tickets.choose(.changes, chatID: chat)
+        tickets.choose(.changes, chatID: other)
+        await reload(tickets, [working(1), working(2), working(3, other)])
+        XCTAssertEqual(tickets.tickets(of: chat).count, 2)
+        XCTAssertEqual(tickets.tab(of: chat), .changes, "ein neues Ticket hebt die Wahl nicht auf")
+        XCTAssertEqual(tickets.tab(of: other), .changes)
+        tickets.choose(.tickets, chatID: other)
+        XCTAssertEqual(tickets.tab(of: chat), .changes, "die Wahl gilt je Chat")
+    }
+
+    func testDragAreaRemainsAtTheNarrowestWidthInBothLanguages() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("WhisperM8/Localization/Localizable.xcstrings")
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: [String: Any]])
+        func german(_ key: String) throws -> String {
+            let localizations = try XCTUnwrap(strings[key]?["localizations"] as? [String: [String: [String: String]]])
+            return try XCTUnwrap(localizations["de"]?["stringUnit"]?["value"])
+        }
+        for (changes, name) in [("Changes", "Tickets"), (try german("Changes"), try german("Tickets"))] {
+            XCTAssertGreaterThanOrEqual(
+                ChatSideTabBar.dragWidth(panelWidth: InspectorWidthResolver.minWidth, changes: changes, tickets: name, count: 20),
+                ChatSideTabBar.minimumDragWidth)
+        }
+    }
+
+    // MARK: Null Anfragen
+
+    func testSwitchingChatsTabsAndTicketsAsksNothing() async {
+        let tickets = await makeTickets([working(1), working(2), working(3, other)])
+        let model = ChatTicketsPanelModel(tickets: tickets, environment: environment())
+        let before = source.calls
+        for round in 0..<40 {
+            let id = round.isMultiple(of: 2) ? chat : other
+            model.show(info(id, title: "WM8-1 Ole"))
+            model.step(1)
+            model.step(-1)
+            tickets.choose(round.isMultiple(of: 3) ? .changes : .tickets, chatID: id)
+            _ = tickets.mark(chatID: id, title: "WM8-1 Ole")
+            if round.isMultiple(of: 5) { model.hide() }
+        }
+        model.show(info(chat))
+        await settle { model.content.phase == .ready && model.content.refreshTargets == ["one"] }
+        await drain()
+        XCTAssertEqual(source.calls, before, "Wechseln, Blättern und Öffnen kosten null Anfragen")
+        XCTAssertNil(model.comments)
+        XCTAssertNil(model.earlier)
+    }
+
+    // MARK: Verlauf und frühere Tickets
+
+    func testActivityLoadsOnlyAfterAClickAndStaysWithItsTicket() async {
+        let tickets = await makeTickets([working(1), working(2, other)])
+        let hold = Hold()
+        source.onComments = { _ in await hold.wait(); return TicketComments(items: [], hasMore: false) }
+        let model = ChatTicketsPanelModel(tickets: tickets, environment: environment())
+        model.show(info(chat))
+        await drain()
+        XCTAssertFalse(source.calls.contains { $0.hasPrefix("comments") })
+
+        model.loadComments()
+        model.loadComments()
+        await settle { hold.count == 1 }
+        XCTAssertEqual(model.comments, .loading)
+        // Der Nutzer wechselt den Chat, dann kommt die Antwort.
+        model.show(info(other))
+        hold.releaseAll()
+        await drain()
+        XCTAssertEqual(model.document?.ticketKey, "WM8-2")
+        XCTAssertNil(model.comments, "die späte Antwort gehört zum anderen Ticket")
+        XCTAssertEqual(source.calls.filter { $0.hasPrefix("comments") }, ["comments id-1"], "zwei Klicks, eine Anfrage")
+
+        model.show(info(chat))
+        XCTAssertEqual(model.comments, .loaded(TicketComments(items: [], hasMore: false)))
+    }
+
+    func testEarlierTicketsLoadOnlyAfterAClickAndShowOnlyEndedOnes() async {
+        let tickets = await makeTickets([working(1)])
+        source.onLinked = { [unowned self] _ in
+            await MainActor.run { [self.working(9, active: false), self.working(1), self.working(10, active: false)] }
+        }
+        let model = ChatTicketsPanelModel(tickets: tickets, environment: environment())
+        model.show(info(chat))
+        await drain()
+        XCTAssertFalse(source.calls.contains("linked"))
+        model.loadEarlier()
+        await settle { model.earlier != .loading }
+        guard case .loaded(let found, nil) = model.earlier else { return XCTFail("nicht geladen") }
+        XCTAssertEqual(found.map(\.key), ["WM8-9", "WM8-10"])
+        XCTAssertEqual(source.calls.filter { $0 == "linked" }.count, 1)
+    }
+
+    func testClicksRespectAndReportTheSharedPause() async {
+        let tickets = await makeTickets([working(1)])
+        source.onComments = { _ in throw TicketSourceError.rateLimited }
+        let model = ChatTicketsPanelModel(tickets: tickets, environment: environment())
+        model.show(info(chat))
+        await settle { model.content.refreshTargets == ["one"] }
+        model.loadComments()
+        await settle { self.gate.isPaused(at: self.now) && model.comments != .loading }
+        guard case .paused = model.content.refresh else { return XCTFail("der Knopf zeigt die Pause") }
+
+        let before = source.calls
+        model.loadComments()
+        model.loadEarlier()
+        model.refresh()
+        await settle { model.earlier != .loading && model.comments != .loading }
+        await drain()
+        XCTAssertEqual(source.calls, before, "während der Pause keine Anfrage")
+        guard case .loaded([], .rateLimited) = model.earlier else { return XCTFail("der Grund fehlt") }
+    }
+
+    func testRefreshReloadsOnlyTheShownActivity() async {
+        let tickets = await makeTickets([working(1), working(2)])
+        source.onComments = { _ in TicketComments(items: [], hasMore: false) }
+        let model = ChatTicketsPanelModel(tickets: tickets, environment: environment())
+        model.show(info(chat))
+        await settle { model.content.refreshTargets == ["one"] }
+        model.loadComments()
+        await settle { model.comments != .loading }
+        model.step(1)
+        model.loadComments()
+        await settle { model.comments != .loading }
+        let before = source.calls.count
+        now += 60
+        uptime += 60
+        model.refresh()
+        XCTAssertEqual(model.content.refresh, .loading)
+        model.refresh()
+        await settle { model.content.refresh == .ready && model.comments != .loading }
+        XCTAssertEqual(Array(source.calls.dropFirst(before)).sorted(), ["comments id-2", "linkedTickets"])
+        model.step(-1)
+        XCTAssertNil(model.comments, "der andere Verlauf lädt erst wieder nach einem Klick")
+    }
+
+    // MARK: Chat und Projekt
+
+    func testWorktreeChatsBelongToTheMainProject() {
+        let main = AgentProject(name: "demo", path: "/tmp/demo")
+        let tree = AgentProject(name: "demo-tree", path: "/tmp/demo-tree")
+        var session = AgentChatSession(provider: .claude, projectID: tree.id, title: "WM8-1 Ole")
+        let made = ChatTicketsChat.make(session: session, projects: [main, tree], parents: [tree.id: main.id])
+        XCTAssertEqual(made?.projectPath, "/tmp/demo")
+        XCTAssertEqual(made?.projectName, "demo")
+        session.kind = .terminal
+        XCTAssertNil(ChatTicketsChat.make(session: session, projects: [main], parents: [:]), "Terminal-Tabs haben keinen Reiter")
+    }
+
+    /// Das gewählte Projekt spielt keine Rolle, und eine späte Zuordnung trifft nur ihren Ordner.
+    func testALateMappingOfAnotherProjectChangesNothing() async {
+        let tickets = await makeTickets([])
+        let hold = Hold()
+        let model = ChatTicketsPanelModel(tickets: tickets, environment: environment { path in
+            guard path == "/tmp/slow" else { return .ready(team: "WM8", workspace: "one", projectPath: path) }
+            await hold.wait()
+            return .notMapped
+        })
+        model.show(info(chat, path: "/tmp/slow"))
+        await settle { hold.count == 1 }
+        XCTAssertEqual(model.content.phase, .loading, "unbekannt heißt nicht „kein Ticket“")
+        model.show(info(other, path: "/tmp/fast"))
+        await settle { model.content.phase == .ready }
+        hold.releaseAll()
+        await drain()
+        XCTAssertEqual(model.content.phase, .ready)
+        model.show(info(chat, path: "/tmp/slow"))
+        XCTAssertEqual(model.content.phase, .notMapped)
+    }
+
+    // MARK: Inhalt
+
+    func testEmptyNeverMeansNoTicketBeforeTheFirstAnswer() {
+        func phase(_ resolution: TicketBoardResolution?, _ state: TicketLinkIndex.WorkspaceState?) -> ChatTicketsContent.Phase {
+            ChatTicketsContent.make(tickets: [], currentID: nil, issue: nil, isSupervisor: false, resolution: resolution,
+                                    ticketWorkspaces: [], states: state.map { ["one": $0] } ?? [:]).phase
+        }
+        let ready = TicketBoardResolution.ready(team: "WM8", workspace: "one", projectPath: "/tmp/demo")
+        XCTAssertEqual(phase(nil, nil), .loading)
+        XCTAssertEqual(phase(.notMapped, nil), .notMapped)
+        XCTAssertEqual(phase(.noKey(workspace: "one"), nil), .noKey(workspace: "one"))
+        XCTAssertEqual(phase(ready, nil), .loading)
+        XCTAssertEqual(phase(ready, .init()), .loading)
+        XCTAssertEqual(phase(ready, .init(error: .unauthorized)), .failed(.unauthorized))
+        XCTAssertEqual(phase(ready, .init(error: .unauthorized, refresh: .loading)), .loading)
+        XCTAssertEqual(phase(ready, .init(error: .rateLimited, refresh: .paused(until: now))), .failed(.rateLimited))
+        XCTAssertEqual(phase(ready, .init(standAt: now)), .ready)
+        XCTAssertEqual(phase(ready, .init(standAt: now, error: .unauthorized)), .ready, "der letzte Stand bleibt")
+    }
+
+    func testAMissingOtherWorkspaceIsNamed() {
+        let content = ChatTicketsContent.make(
+            tickets: [], currentID: nil, issue: nil, isSupervisor: false,
+            resolution: .ready(team: "WM8", workspace: "one", projectPath: "/tmp/demo"), ticketWorkspaces: [],
+            states: ["one": .init(standAt: now), "two": .init(error: .unauthorized), "three": .init(standAt: now)])
+        XCTAssertEqual(content.missingWorkspaces, ["two"])
+        XCTAssertEqual(content.refreshTargets, ["one"])
+        XCTAssertNil(content.problem)
+    }
+
+    /// Das Modell kennt beide Arten; bis Paket 5 liefert die App nur Arbeit.
+    func testTheAppOnlyDeliversWorkingTickets() async {
+        let tickets = await makeTickets([working(1)])
+        XCTAssertEqual(tickets.tickets(of: chat).map(\.relation), [.working])
+    }
+
+    // MARK: Öffnen, Merken
+
+    func testOpenInLinearNeverGoesToTheBoard() throws {
+        let url = try XCTUnwrap(URL(string: "https://linear.app/demo/issue/ABC-12/titel"))
+        for target in LinearLinkTarget.allCases {
+            for installed in [true, false] {
+                var opened: [URL] = []
+                let opener = LinearLinkOpener(
+                    target: { target }, appInstalled: { installed }, openURL: { opened.append($0) },
+                    openBoard: { _, _, _ in XCTFail("Board bei \(target)"); return true },
+                    isAppActive: { true }, waitForDeadline: {}, attempts: LinearLinkAttempts())
+                opener.openInLinear(url)
+                XCTAssertEqual(opened.count, 1)
+            }
+        }
+    }
+
+    func testTheColumnStateIsTheStartValue() throws {
+        let name = "ChatTicketsTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        XCTAssertFalse(AppPreferences(defaults: defaults).isChatSidePanelOpen, "ab Werk zu")
+        AppPreferences(defaults: defaults).isChatSidePanelOpen = true
+        XCTAssertTrue(AppPreferences(defaults: defaults).isChatSidePanelOpen)
+    }
+
+    // MARK: Nur das Betroffene neu zeichnen
+
+    @Observable
+    final class Ticks { var value = 0 }
+
+    /// Wie das Fenster: wertet seinen Body bei jedem Statuswechsel aus.
+    private struct Harness: View {
+        let ticks: Ticks
+        let tickets: ChatTickets
+        let environment: ChatTicketsEnvironment
+        let chats: [ChatTicketsChat]
+        let onWindow: () -> Void
+        let onPanel: () -> Void
+        let onMark: (UUID) -> Void
+
+        var body: some View {
+            let _ = (ticks.value, onWindow())
+            VStack {
+                ForEach(chats, id: \.id) { chat in
+                    ChatTicketMarkView(chatID: chat.id, title: chat.title, tickets: tickets, show: {},
+                                       onBody: { onMark(chat.id) })
+                        .equatable()
+                }
+                ChatSidePanel(project: nil, chat: chats[0], tickets: tickets, environment: environment,
+                              onOpenPHPStorm: {}, onBody: onPanel)
+                    .equatable()
+            }
+        }
+    }
+
+    func testOnlyTheAffectedMarkIsRedrawn() async throws {
+        let name = "ChatTicketsTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(true, forKey: PreferenceKeys.ticketBoardEnabled)
+
+        let tickets = await makeTickets([working(1), working(2, other)])
+        let ticks = Ticks(), windowCount = Counter(), panelCount = Counter()
+        let chatCount = Counter(), otherCount = Counter()
+        let root = Harness(
+            ticks: ticks, tickets: tickets, environment: environment(), chats: [info(chat), info(other)],
+            onWindow: { windowCount.value += 1 }, onPanel: { panelCount.value += 1 },
+            onMark: { [chat] id in (id == chat ? chatCount : otherCount).value += 1 }
+        ).defaultAppStorage(defaults)
+        let host = NSHostingView(rootView: root)
+        let hostWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 600),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+        hostWindow.isReleasedWhenClosed = false
+        hostWindow.contentView = host
+        defer { hostWindow.contentView = nil; hostWindow.close() }
+        func layout() async {
+            for _ in 0..<5 {
+                host.layoutSubtreeIfNeeded()
+                host.displayIfNeeded()
+                await drain()
+            }
+        }
+        await layout()
+        XCTAssertGreaterThan(chatCount.value, 0)
+        XCTAssertGreaterThan(otherCount.value, 0)
+        // Einmal ohne Änderung: Danach hat jede Ansicht ihren Wert gemerkt.
+        tickets.changes.send()
+        await layout()
+        // Beim ersten Auswerten des Fensters ruft SwiftUI `==` der Spalte noch
+        // nicht auf und zeichnet sie einmal neu (gemessen am 30.11.2026), ab
+        // dem zweiten vergleicht es. Gezählt wird erst danach.
+        ticks.value += 1
+        await layout()
+
+        // Statuswechsel: Das Fenster wertet aus, Marke und Spalte nicht.
+        var before = (windowCount.value, panelCount.value, chatCount.value, otherCount.value)
+        for _ in 0..<3 {
+            ticks.value += 1
+            await layout()
+        }
+        XCTAssertGreaterThanOrEqual(windowCount.value, before.0 + 3)
+        XCTAssertEqual(panelCount.value, before.1, "Spalte")
+        XCTAssertEqual(chatCount.value, before.2)
+        XCTAssertEqual(otherCount.value, before.3)
+
+        // Ein Ticket mehr am anderen Chat: Nur dessen Marke zeichnet sich neu.
+        before = (windowCount.value, panelCount.value, chatCount.value, otherCount.value)
+        await reload(tickets, [working(1), working(2, other), working(3, other)])
+        await layout()
+        XCTAssertGreaterThan(otherCount.value, before.3)
+        XCTAssertEqual(chatCount.value, before.2, "andere Marken nicht")
+        XCTAssertEqual(panelCount.value, before.1, "Spalte eines anderen Chats nicht")
+        XCTAssertEqual(windowCount.value, before.0, "das Fenster samt Seitenleiste nicht")
+    }
+}
