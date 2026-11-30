@@ -62,8 +62,9 @@ enum ChatsControlProtocol {
         // Ticket öffnen (WM8-131): Einrichtung lesen, ein Ticket bei Linear
         // holen (Schlüsselbund beim ersten Mal), Fenster öffnen.
         case "tickets.open": return 30
-        // Nur eine Meldung: Der `tickets`-Befehl ist schon fertig und soll auf
-        // eine hängende App nicht warten (WM8-145).
+        // Nur eine Meldung: Der `tickets`-Befehl ist schon fertig. Auf eine
+        // hängende App wartet er höchstens rund fünf Sekunden (Verbinden und
+        // Lesen, WM8-145).
         case "tickets.linksChanged": return 1
         default: return 10
         }

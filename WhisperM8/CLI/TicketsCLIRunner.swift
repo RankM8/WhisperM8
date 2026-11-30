@@ -25,13 +25,13 @@ enum TicketsCLIRunner {
         let allowOther: Bool
         /// Zuletzt angesprochener Workspace, für Fehlermeldungen zum Zugang.
         private(set) var used: String?
-        /// Workspace, in dem dieser Befehl eine Verknüpfung geändert hat.
+        /// Workspace, in dem dieser Befehl eine Verknüpfung oder einen Status geändert hat.
         private(set) var changedLinks: String?
 
-        /// Schreibt eine Verknüpfung und merkt sich den Workspace, auch wenn
-        /// danach etwas anderes scheitert. Ging nur die Antwort verloren, kann
+        /// Schreibt eine Verknüpfung oder einen Status (beides zeigt die App am
+        /// Chat) und merkt sich den Workspace, auch wenn danach etwas anderes scheitert. Ging nur die Antwort verloren, kann
         /// Linear schon geschrieben haben: Dann fragt die App lieber einmal zu viel.
-        func writingLink(_ key: String, _ work: () async throws -> Void) async throws {
+        func reportingChange(_ key: String, _ work: () async throws -> Void) async throws {
             let workspace = env.config().workspace(forTeam: TicketConfig.team(ofKey: key))
             do {
                 try await work()
@@ -199,7 +199,7 @@ enum TicketsCLIRunner {
             let source = try access.source(forKey: key)
             try access.guardChat(chat, key: key)
             let context = try await source.ticket(key: key)
-            try await access.writingLink(key) {
+            try await access.reportingChange(key) {
                 try await source.saveLink(ticketID: context.ticket.id, chat: chat, active: true, at: env.now())
             }
             var statusName = context.ticket.status.name
@@ -254,7 +254,7 @@ enum TicketsCLIRunner {
                 // Nur eine laufende Verknüpfung beenden; eine schon beendete behält ihre Zeit.
                 let wasActive = context.ticket.activeLinks.contains { $0.chatID == chat.id }
                 if wasActive {
-                    try await access.writingLink(key) {
+                    try await access.reportingChange(key) {
                         try await source.saveLink(ticketID: context.ticket.id, chat: chat, active: false, at: env.now())
                     }
                 }
@@ -264,7 +264,9 @@ enum TicketsCLIRunner {
                         description: TicketStandLine.apply(noteText, to: context.ticket.description, on: env.now()))
                 }
                 if let target, target.id != context.ticket.status.id {
-                    try await source.setStatus(ticketID: context.ticket.id, statusID: target.id)
+                    try await access.reportingChange(key) {
+                        try await source.setStatus(ticketID: context.ticket.id, statusID: target.id)
+                    }
                 }
             } catch let error as TicketSourceError where completion != nil {
                 // Ein zweiter Versuch mit Zusammenfassung schriebe den Abschluss doppelt.
@@ -350,7 +352,7 @@ enum TicketsCLIRunner {
             let context = try await source.ticket(key: key)
             let mine = context.ticket.links.filter { $0.chatID == chat.id }
             for link in mine {
-                try await access.writingLink(key) { try await source.removeLink(id: link.id) }
+                try await access.reportingChange(key) { try await source.removeLink(id: link.id) }
             }
             return mine.isEmpty ? "\(key): „\(chat.shortName)“ war nicht verknüpft." : "\(key): Verknüpfung mit „\(chat.shortName)“ entfernt."
 
@@ -360,7 +362,9 @@ enum TicketsCLIRunner {
             let target = try resolveStatus(name, in: context)
             try guardCompletion(target, key: key, force: force, env)
             if target.id == context.ticket.status.id { return "\(key) steht schon auf \(target.name)." }
-            try await source.setStatus(ticketID: context.ticket.id, statusID: target.id)
+            try await access.reportingChange(key) {
+                try await source.setStatus(ticketID: context.ticket.id, statusID: target.id)
+            }
             return "\(key): \(context.ticket.status.name) → \(target.name)"
 
         case .note(let key, let raw):

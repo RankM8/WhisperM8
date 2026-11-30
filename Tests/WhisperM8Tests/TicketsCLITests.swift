@@ -1578,6 +1578,18 @@ final class TicketsCLITests: XCTestCase {
         XCTAssertEqual(world.linksChanged.count, 3)
     }
 
+    /// Sonst stünde ein erledigtes Ticket bis zum nächsten Takt als Arbeit am Chat.
+    func testStatusChangesTellTheAppToo() async throws {
+        let world = makeWorld()
+        prepareTicket(world, TicketFixtures.ticket(12, status: "In Progress"))
+        _ = try await run(["status", "WM8-12", "Merge-bereit"], world)
+        XCTAssertEqual(world.linksChanged, ["whisperm8"])
+        _ = try await run(["status", "WM8-12", "In Progress"], world)
+        XCTAssertEqual(world.linksChanged.count, 1, "steht schon darauf")
+        _ = try await run(["done", "WM8-12", "--no-summary", "--status", "Merge-bereit"], world)
+        XCTAssertEqual(world.linksChanged.count, 2, "auch ohne laufende Verknüpfung")
+    }
+
     func testOnlyRealLinkChangesAreReported() async throws {
         let world = makeWorld()
         prepareTicket(world, TicketFixtures.ticket(12))
