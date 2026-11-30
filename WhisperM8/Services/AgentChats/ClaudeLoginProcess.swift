@@ -38,11 +38,16 @@ final class ClaudeLoginProcessControl: @unchecked Sendable {
         handler?()
     }
 
-    func submit(code: String) {
+    /// `false`, wenn gerade keine CLI zuhört (noch nicht angedockt oder schon
+    /// beendet) — der Code ginge sonst stumm verloren.
+    @discardableResult
+    func submit(code: String) -> Bool {
         lock.lock()
         let handler = codeHandler
         lock.unlock()
-        handler?(code)
+        guard let handler else { return false }
+        handler(code)
+        return true
     }
 
     /// Wer Hinweise der CLI sehen will, solange der Login wartet (der Dialog).
@@ -140,7 +145,8 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
                 guard !chunk.isEmpty else { return }
                 let news = state.append(chunk)
                 if let url = news.loginURL { onLoginURL(url) }
-                for notice in news.notices { control.report(notice: notice) }
+                // Der Dialog zeigt nur einen Hinweis; aus einem Block zählt der letzte.
+                if let notice = news.notices.last { control.report(notice: notice) }
             }
 
             // Beenden mit Nachdruck: reagiert die CLI nicht auf SIGTERM, hinge
@@ -156,7 +162,9 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
             }
 
             let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-            timer.schedule(deadline: .now() + timeout)
+            // Wanduhr: der Dialog zeigt die Restzeit, und die soll auch nach dem
+            // Ruhezustand stimmen. Ein gewöhnlicher Dispatch-Timer steht im Schlaf.
+            timer.schedule(wallDeadline: .now() + timeout)
             timer.setEventHandler { stop(.timedOut) }
 
             process.terminationHandler = { finished in
@@ -229,21 +237,65 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
     /// des Ablaufs. Adressen der Anmeldung dürfen weder in den Dialog noch ins Log.
     static func readableLines(in output: String) -> [String] {
         output.components(separatedBy: .newlines).compactMap { raw in
-            var line = String(raw.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F })
-                .trimmingCharacters(in: .whitespaces)
+            var line = strippingControlSequences(raw).trimmingCharacters(in: .whitespaces)
             // Antworten der CLI landen hinter ihrer Aufforderung in derselben Zeile.
             if line.hasPrefix("Paste code"), let end = line.range(of: "> ") ?? line.range(of: ">") {
                 line = String(line[end.upperBound...]).trimmingCharacters(in: .whitespaces)
             }
-            guard !line.isEmpty, !line.contains("https://"), !line.contains("http://") else { return nil }
-            guard !boilerplatePrefixes.contains(where: { line.hasPrefix($0) }) else { return nil }
+            guard !line.isEmpty, !mentionsAddress(line) else { return nil }
+            guard !boilerplateLines.contains(line),
+                  !boilerplatePrefixes.contains(where: { line.hasPrefix($0) }) else { return nil }
             return String(line.prefix(200))
         }
     }
 
-    private static let boilerplatePrefixes = [
-        "Paste code", "Opening browser", "If the browser", "Sign in at", "Signing in", "Login successful",
+    /// Dieser Filter ist die einzige Sperre zwischen der Ausgabe der CLI und
+    /// Dialog bzw. Fehlertext; lieber eine Zeile zu viel verwerfen.
+    /// Trifft auch den Rest einer umbrochenen Adresse (`…&state=…`) und eine
+    /// Zeile, die einen eingefügten langen Code wiederholt.
+    private static func mentionsAddress(_ line: String) -> Bool {
+        let lowered = line.lowercased()
+        if addressMarkers.contains(where: { lowered.contains($0) }) { return true }
+        return line.range(of: #"[A-Za-z0-9_-]{20,}#"#, options: .regularExpression) != nil
+    }
+
+    private static let addressMarkers = [
+        "https://", "http://", "localhost", "127.0.0.1", "[::1]",
+        "claude.ai/", "claude.com/", "anthropic.com",
+        "code=", "state=", "redirect_uri", "code_challenge",
     ]
+
+    /// Entfernt Terminal-Steuerung als Ganzes: OSC (`ESC ] … BEL` oder
+    /// `ESC \`), CSI (`ESC [ … Buchstabe`), die übrigen Escape-Folgen
+    /// (`ESC 7`, `ESC ( B` …), dieselben Folgen mit einem C1-Zeichen am Anfang
+    /// und die Steuerzeichen C0 und C1. Nur das Escape-Zeichen zu streichen
+    /// ließe Reste wie `[2K` im Text stehen.
+    static func strippingControlSequences(_ text: String) -> String {
+        var result = text
+        for pattern in controlSequencePatterns {
+            result = result.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
+        }
+        return String(result.unicodeScalars.filter { scalar in
+            scalar.value >= 0x20 && scalar.value != 0x7F && !(0x80...0x9F).contains(scalar.value)
+        })
+    }
+
+    private static let controlSequencePatterns = [
+        #"\x1B\][^\x07\x1B\x{9C}]*(?:\x07|\x1B\\|\x{9C})?"#,
+        #"\x{9D}[^\x07\x1B\x{9C}]*(?:\x07|\x1B\\|\x{9C})?"#,
+        #"\x1B\[[0-?]*[ -/]*[@-~]"#,
+        #"\x{9B}[0-?]*[ -/]*[@-~]"#,
+        #"\x1B[ -/]*[0-~]"#,
+    ]
+
+    /// Feste Zeilen des Ablaufs. Ganze Zeilen statt Anfänge, wo es geht:
+    /// „Signing in failed: …“ wäre sonst mit verschluckt.
+    private static let boilerplateLines: Set<String> = [
+        "Opening browser to sign in…", "Opening browser to sign in...",
+        "Signing in…", "Signing in...", "Login successful.", "Login successful",
+    ]
+
+    private static let boilerplatePrefixes = ["Paste code", "If the browser didn't open", "Sign in at:"]
 
     /// Was ein Lese-Block Neues gebracht hat.
     struct OutputNews {

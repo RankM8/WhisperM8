@@ -40,6 +40,8 @@ final class ClaudeLoginRenewalSession {
         case problem(ClaudeLoginCodeInput)
         /// Der lange Code ist an die CLI gegangen.
         case accepted
+        /// Gerade hört keine CLI zu (noch nicht bereit oder schon beendet).
+        case notDelivered
     }
 
     struct Row: Identifiable, Equatable {
@@ -198,8 +200,12 @@ final class ClaudeLoginRenewalSession {
             codeFeedback = .problem(input)
             return false
         }
-        guard let control else { return false }
-        control.submit(code: value)
+        guard let control, control.submit(code: value) else {
+            codeFeedback = .notDelivered
+            return false
+        }
+        // Ein älterer Hinweis läse sich sonst wie die Antwort auf diesen Code.
+        cliNotice = nil
         codeFeedback = .accepted
         return true
     }
@@ -227,6 +233,9 @@ final class ClaudeLoginRenewalSession {
                 Task { @MainActor in
                     guard let self, self.currentName == name else { return }
                     self.cliNotice = notice
+                    // Die CLI hat sich nach dem Code noch einmal gemeldet:
+                    // „übergeben“ daneben stehen zu lassen, widerspräche ihr.
+                    if self.codeFeedback == .accepted { self.codeFeedback = nil }
                 }
             }
             self.control = control

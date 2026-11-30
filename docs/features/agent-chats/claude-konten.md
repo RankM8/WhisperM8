@@ -48,7 +48,8 @@ claude.ai-Sitzung hat. Je Konto (`ClaudeLoginRenewer`):
 
 1. `claude auth login --claudeai --email <adresse>` läuft ohne Terminal in einem leeren Zwischenordner unter
    `Application Support/WhisperM8/claude-login-staging/<id>/` (eigenes `CLAUDE_CONFIG_DIR`, eigener Keychain-Eintrag).
-   Die CLI öffnet den Browser selbst; die Adresse ist eingetragen, der Nutzer bestätigt den Link aus der Mail und gibt frei.
+   Die CLI öffnet den Browser selbst, im zuletzt benutzten Fenster des Standard-Browsers; die Adresse ist eingetragen.
+   Ist das Konto dort bei claude.ai angemeldet, genügt die Freigabe. Sonst schickt claude.ai eine Mail mit einem Link.
 2. Danach wird geprüft, wer im Zwischenordner angemeldet ist (`oauthAccount` in dessen `.claude.json`): Konto und
    Organisation müssen zum Profil passen. War im Browser ein anderes Konto angemeldet, wird der Zwischen-Login verworfen,
    das Profil bleibt unverändert, und der Lauf hält an, bis im Browser das richtige Konto vorn ist. Dasselbe Konto in
@@ -65,22 +66,26 @@ claude.ai-Sitzung hat. Je Konto (`ClaudeLoginRenewer`):
 
 Der Umweg über den Zwischenordner ist der Kern: Ein Login direkt im Profil hätte bei falscher Browser-Sitzung dessen noch
 gültigen Login mit dem falschen Konto überschrieben. Ein Login wartet höchstens zehn Minuten, die Restzeit steht im
-Dialog; reagiert die CLI beim Abbruch nicht auf SIGTERM, folgt nach drei Sekunden SIGKILL.
+Dialog. Dialog und Abbruch rechnen beide mit der Wanduhr, damit die Anzeige auch nach dem Ruhezustand stimmt. Reagiert
+die CLI beim Abbruch nicht auf SIGTERM, folgt nach drei Sekunden SIGKILL.
 
 **Zwei Arten von Code** (seit 30.11.2026, WM8-149). „Open sign-in page again“ und „Copy link“ benutzen die
 Ausweich-Adresse der CLI. Deren letzte Seite zeigt einen langen Code mit `#` in der Mitte, und nur der gehört ins
 Code-Feld des Dialogs. Etwas anderes ist der kurze Bestätigungscode aus Ziffern, den claude.ai zeigt, wenn der Link aus
 der Mail in einem anderen Fenster geöffnet wurde als die Anmeldung: Er gehört in den Browser-Tab, in dem die Anmeldung
-begann. Der Dialog prüft die Eingabe vor dem Senden (`ClaudeLoginCodeInput`, dieselben Regeln wie die CLI 2.1.332),
-lässt einen abgelehnten Code im Feld stehen und sagt, wohin er gehört. Vorher ging jede Eingabe an die CLI, das Feld
+begann. Der Dialog prüft die Eingabe vor dem Senden (`ClaudeLoginCodeInput`: die Regeln der CLI 2.1.332, dazu eine eigene,
+kein Leerraum im Code),
+lässt einen abgelehnten Code im Feld stehen und sagt, wohin er gehört. Diese Regeln hängen an der CLI-Version: Ändert
+eine spätere CLI das Format des langen Codes, muss `ClaudeLoginCodeInput` nachziehen. Vorher ging jede Eingabe an die CLI, das Feld
 leerte sich, die CLI lehnte mit einem Hinweis ab, den niemand sah, und wartete weiter. Hinweise der CLI erscheinen
 jetzt in der Zeile des Kontos, sobald sie kommen (`ClaudeLoginProcessControl.onNotice`); Adressen der Anmeldung zeigt
 und loggt die App dabei nie. Die kopierte Adresse wird als eigener Schreibvorgang beansprucht und landet nicht im
 Zwischenablage-Verlauf.
 
 Es läuft nie mehr als ein Login, und nie einer ohne sichtbaren Dialog: Verschwindet die Konten-Seite oder wird die App
-beendet, endet der laufende Login. Schließen des Dialogs fragt vorher nach, solange eine Anmeldung wartet; danach gilt
-ein dafür noch offener Browser-Tab nicht mehr, und die Zeile des Kontos sagt das. Liegengebliebene Zwischenordner samt Zwischen-Eintrag (Absturz mitten im Login) räumt
+beendet, endet der laufende Login. Schließen des Dialogs fragt vorher nach, solange eine Anmeldung wartet, und sagt
+dabei, dass ein dafür noch offener Browser-Tab danach nicht mehr gilt. Nach Überspringen, Stoppen oder Ablauf der Frist
+steht derselbe Hinweis in der Zeile des Kontos. Liegengebliebene Zwischenordner samt Zwischen-Eintrag (Absturz mitten im Login) räumt
 der App-Start weg, sonst der nächste Lauf nach 30 Minuten.
 
 Der erste Login eines neuen Profils läuft weiter über das Terminal („Create & Log in…“), weil es dort noch keine

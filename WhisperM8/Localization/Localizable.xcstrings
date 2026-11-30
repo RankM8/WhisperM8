@@ -17554,16 +17554,6 @@
         }
       }
     },
-    "Skipped": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Übersprungen"
-          }
-        }
-      }
-    },
     "Skipped — %@ (%lld)": {
       "localizations": {
         "de": {
@@ -27799,7 +27789,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kommt eine Mail? Öffne den Link im selben Browser-Fenster. Zeigt eine Seite einen sechsstelligen Code, gehört er in den Browser-Tab, in dem die Anmeldung begann, nicht hierher."
+            "value": "Mail bekommen? Öffne den Link im selben Browser-Fenster. Zeigt eine Seite einen sechsstelligen Code, gehört er in den Browser-Tab, in dem die Anmeldung begann, nicht hierher."
           }
         }
       }
@@ -27810,26 +27800,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Langer Code der letzten Seite (enthält ein #)"
-          }
-        }
-      }
-    },
-    "Only needed when a page opened with the two buttons above ends with a long code instead of returning here.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur nötig, wenn eine Seite, die du mit den beiden Knöpfen oben geöffnet hast, mit einem langen Code endet, statt hierher zurückzukehren."
-          }
-        }
-      }
-    },
-    "Code submitted. Finishing the sign-in…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Code übernommen. Die Anmeldung wird abgeschlossen…"
           }
         }
       }
@@ -27949,7 +27919,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Adresse funktioniert nur in einem Browser auf diesem Mac. Nimm „Anmeldeseite erneut öffnen“ und füge den Code ein, den die letzte Seite anzeigt."
+            "value": "Diese Adresse funktioniert nur in einem Browser auf diesem Mac. Klicke auf „Anmeldeseite erneut öffnen“ und füge den Code ein, den die letzte Seite anzeigt."
           }
         }
       }
@@ -27964,12 +27934,52 @@
         }
       }
     },
-    "That is not the full code. Copy all of it, including the # in the middle.": {
+    "That is not the code as the page shows it. Copy all of it in one piece, including the # in the middle, without spaces or line breaks.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das ist nicht der ganze Code. Kopiere ihn vollständig, mit dem # in der Mitte."
+            "value": "Das ist nicht der Code, wie die Seite ihn zeigt. Kopiere ihn vollständig und in einem Stück, mit dem # in der Mitte, ohne Leerzeichen und Zeilenumbrüche."
+          }
+        }
+      }
+    },
+    "The sign-in is not ready for a code yet, or it has already ended. Try again in a moment.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Anmeldung ist noch nicht bereit für einen Code oder schon beendet. Versuch es gleich noch einmal."
+          }
+        }
+      }
+    },
+    "The waiting time is over. This sign-in is ending.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Wartezeit ist um. Diese Anmeldung wird beendet."
+          }
+        }
+      }
+    },
+    "Only needed when a sign-in page opened with “Open sign-in page again” or “Copy link” ends with a long code instead of returning here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur nötig, wenn eine Anmeldeseite, die du über „Anmeldeseite erneut öffnen“ oder „Link kopieren“ geöffnet hast, mit einem langen Code endet, statt hierher zurückzukehren."
+          }
+        }
+      }
+    },
+    "Code passed to the Claude CLI. It is finishing the sign-in…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code an die Claude-CLI übergeben. Sie schließt die Anmeldung jetzt ab…"
           }
         }
       }

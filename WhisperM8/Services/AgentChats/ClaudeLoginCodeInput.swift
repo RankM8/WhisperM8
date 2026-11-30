@@ -21,7 +21,7 @@ enum ClaudeLoginCodeInput: Equatable {
     case localAddress
     /// Irgendeine Web-Adresse, etwa der Link aus der Mail.
     case webAddress
-    /// Kein `#`, oder eine der beiden Hälften fehlt.
+    /// Kein `#`, eine der beiden Hälften fehlt, oder Leerraum mittendrin.
     case incomplete
 
     static func classify(_ raw: String) -> ClaudeLoginCodeInput {
@@ -38,6 +38,9 @@ enum ClaudeLoginCodeInput: Equatable {
         if (4...10).contains(digits.count), digits.allSatisfy({ $0.isASCII && $0.isNumber }) {
             return .verificationCode
         }
+        // Die CLI liest zeilenweise: von mehreren Zeilen nähme sie nur die
+        // erste, der Tausch scheiterte, und das Konto stünde auf „fehlgeschlagen“.
+        guard !text.contains(where: \.isWhitespace) else { return .incomplete }
         let parts = text.components(separatedBy: "#")
         guard parts.count >= 2, !parts[0].isEmpty, !parts[1].isEmpty else { return .incomplete }
         return .authorizationCode(text)
@@ -57,7 +60,7 @@ enum ClaudeLoginCodeInput: Equatable {
         case .webAddress:
             return String(localized: "That is a web address, not the code. If it is a sign-in link, open it in the browser window where the sign-in started.")
         case .incomplete:
-            return String(localized: "That is not the full code. Copy all of it, including the # in the middle.")
+            return String(localized: "That is not the code as the page shows it. Copy all of it in one piece, including the # in the middle, without spaces or line breaks.")
         }
     }
 

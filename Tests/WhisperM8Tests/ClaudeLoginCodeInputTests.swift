@@ -30,6 +30,18 @@ final class ClaudeLoginCodeInputTests: XCTestCase {
         XCTAssertEqual(ClaudeLoginCodeInput.classify(" \n"), .empty)
     }
 
+    func testCodeWithInnerWhitespaceIsRejected() {
+        // Die CLI liest zeilenweise und nähme nur die erste Zeile.
+        for raw in ["abc#def\nand more text", "abc #def", "abc#def\tx"] {
+            XCTAssertEqual(ClaudeLoginCodeInput.classify(raw), .incomplete, raw)
+        }
+    }
+
+    func testOnlyASCIIDigitsCountAsAVerificationCode() {
+        XCTAssertEqual(ClaudeLoginCodeInput.classify("１２３４５６"), .incomplete)
+        XCTAssertEqual(ClaudeLoginCodeInput.classify("١٢٣٤٥٦"), .incomplete)
+    }
+
     func testOnlyTheLongCodeHasNoProblemText() {
         XCTAssertNil(ClaudeLoginCodeInput.authorizationCode("a#b").problemText)
         for input in [ClaudeLoginCodeInput.empty, .verificationCode, .localAddress, .webAddress, .incomplete] {
@@ -48,8 +60,84 @@ final class ClaudeLoginCodeInputTests: XCTestCase {
     }
 
     func testAddressesNeverBecomeANotice() {
-        let output = "Sign in at: https://claude.com/x\nsee http://localhost:1/callback\nLogin successful.\n\u{1B}[2KCouldn't log in: nope\n"
-        XCTAssertEqual(ClaudeLoginProcessRunner.readableLines(in: output), ["[2KCouldn't log in: nope"])
+        let output = [
+            "Sign in at: https://claude.com/x",
+            "see HTTPS://Claude.com/x",
+            "see http://localhost:1/callback",
+            "callback on LocalHost:54545 failed",
+            "listening on 127.0.0.1:54545",
+            "open claude.ai/oauth/authorize?state=abc",
+            "Login successful.",
+            "Couldn't log in: nope",
+        ].joined(separator: "\n")
+        XCTAssertEqual(ClaudeLoginProcessRunner.readableLines(in: output), ["Couldn't log in: nope"])
+    }
+
+    func testControlSequencesAreRemovedWhole() {
+        // Zeile löschen, Farbe, Hyperlink (OSC 8) und ein C1-Zeichen.
+        let raw = "\u{1B}[2K\u{1B}[1;31mCouldn't\u{1B}[0m log in\u{90}: \u{1B}]8;;https://claude.com/x\u{07}nope\u{1B}]8;;\u{07}"
+        XCTAssertEqual(ClaudeLoginProcessRunner.strippingControlSequences(raw), "Couldn't log in: nope")
+        XCTAssertEqual(ClaudeLoginProcessRunner.readableLines(in: raw + "\n"), ["Couldn't log in: nope"])
+        // Cursor sichern, Zeichensatz wählen, CSI als C1-Zeichen, OSC mit ESC \ als Ende.
+        let more = "\u{1B}7\u{1B}(B\u{9B}2Knope\u{1B}]0;title\u{1B}\\ again\u{1B}8"
+        XCTAssertEqual(ClaudeLoginProcessRunner.strippingControlSequences(more), "nope again")
+    }
+
+    func testLinesThatCouldCarryPartsOfAnAddressOrACodeAreDropped() {
+        let output = [
+            "&state=abc123&code_challenge=xyz",
+            "see platform.Anthropic.com for details",
+            "Invalid code: abcdefghijklmnopqrstuvwxyz#state",
+            "redirect_uri mismatch",
+            "Signing in failed: organization not allowed",
+        ].joined(separator: "\n")
+        // Die letzte Zeile ist ein echter Fehler und kein fester Ablauftext.
+        XCTAssertEqual(ClaudeLoginProcessRunner.readableLines(in: output), ["Signing in failed: organization not allowed"])
+    }
+
+    func testFailureTextReadsAnAnswerBehindThePrompt() {
+        let output = "Opening browser to sign in…\nPaste code here if prompted > Couldn't log in: code expired\n"
+        XCTAssertEqual(ClaudeLoginRenewer.failureText(fromOutput: output, exitCode: 1), "Couldn't log in: code expired")
+    }
+
+    func testNoticeSplitAcrossTwoReadsArrivesOnce() async {
+        let control = ClaudeLoginProcessControl()
+        let notices = Notices()
+        control.onNotice { notice in
+            notices.append(notice)
+            control.cancel()
+        }
+        let result = await ClaudeLoginProcessRunner().run(
+            executable: "/bin/sh",
+            arguments: ["-c", "printf 'Paste code here if prompted > That looks'; sleep 0.3; printf ' fine.\\n'; exec sleep 30"],
+            environmentOverrides: [:],
+            workingDirectory: NSTemporaryDirectory(),
+            timeout: 20,
+            control: control,
+            onLoginURL: { _ in }
+        )
+        XCTAssertEqual(result.end, .cancelled)
+        XCTAssertEqual(notices.values, ["That looks fine."])
+    }
+
+    func testCodeWithoutAListeningCLIIsNotDelivered() {
+        let control = ClaudeLoginProcessControl()
+        XCTAssertFalse(control.submit(code: "abc#def"), "noch nicht angedockt")
+        control.attach(cancel: {}, submitCode: { _ in })
+        XCTAssertTrue(control.submit(code: "abc#def"))
+        control.detach()
+        XCTAssertFalse(control.submit(code: "abc#def"), "CLI schon beendet")
+    }
+
+    func testSameAddressInAnotherOrganizationWithoutAccountIDs() {
+        let mine = ClaudeLoginRenewer.Identity(email: "ada@example.com", accountUUID: nil, organizationUUID: "org-1", organizationName: nil)
+        var theirs = mine
+        theirs.email = "ADA@example.com"
+        XCTAssertNil(mine.mismatch(with: theirs))
+        theirs.organizationUUID = "org-2"
+        XCTAssertEqual(mine.mismatch(with: theirs), .organization)
+        theirs.email = "bob@example.com"
+        XCTAssertEqual(mine.mismatch(with: theirs), .account)
     }
 
     func testNoticeReachesTheControlWhileTheLoginWaits() async {
@@ -61,12 +149,20 @@ final class ClaudeLoginCodeInputTests: XCTestCase {
         }
         let result = await ClaudeLoginProcessRunner().run(
             executable: "/bin/sh",
-            arguments: ["-c", "printf 'visit: https://claude.com/n\\nPaste code here if prompted > '; read code; echo 'That looks like a verification code.' 1>&2; sleep 30"],
+            arguments: ["-c", "printf 'visit: https://claude.com/n\\nPaste code here if prompted > '; read code; echo 'That looks like a verification code.' 1>&2; exec sleep 30"],
             environmentOverrides: [:],
             workingDirectory: NSTemporaryDirectory(),
             timeout: 20,
             control: control,
-            onLoginURL: { _ in control.submit(code: "123456") }
+            onLoginURL: { _ in
+                // Die Adresse kann ankommen, bevor der Runner angedockt hat.
+                DispatchQueue.global().async {
+                    for _ in 0..<2_000 {
+                        if control.submit(code: "123456") { break }
+                        usleep(2_000)
+                    }
+                }
+            }
         )
         XCTAssertEqual(result.end, .cancelled)
         XCTAssertEqual(notices.values, ["That looks like a verification code."])
@@ -78,7 +174,10 @@ final class ClaudeLoginCodeInputTests: XCTestCase {
         XCTAssertTrue(ClaudeLoginRenewalSheet.remainingText(until: now.addingTimeInterval(125), now: now).contains("3"))
         let last = ClaudeLoginRenewalSheet.remainingText(until: now.addingTimeInterval(40), now: now)
         XCTAssertNil(last.rangeOfCharacter(from: .decimalDigits), last)
-        XCTAssertEqual(ClaudeLoginRenewalSheet.remainingText(until: now.addingTimeInterval(-5), now: now), last)
+        // Bei null ein eigener Text, nicht mehr „weniger als eine Minute“.
+        let over = ClaudeLoginRenewalSheet.remainingText(until: now.addingTimeInterval(-5), now: now)
+        XCTAssertNotEqual(over, last)
+        XCTAssertEqual(ClaudeLoginRenewalSheet.remainingText(until: now, now: now), over)
     }
 }
 
@@ -94,6 +193,17 @@ private final class Notices: @unchecked Sendable {
     func append(_ value: String) {
         lock.lock(); defer { lock.unlock() }
         stored.append(value)
+    }
+}
+
+/// Reicht den Griff auf den laufenden Login aus dem Erneuerungs-Closure heraus.
+private final class ControlBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: ClaudeLoginProcessControl?
+
+    var value: ClaudeLoginProcessControl? {
+        get { lock.lock(); defer { lock.unlock() }; return stored }
+        set { lock.lock(); defer { lock.unlock() }; stored = newValue }
     }
 }
 
@@ -135,6 +245,72 @@ final class ClaudeLoginRenewalDialogStateTests: XCTestCase {
         session.stop()
         await waitUntil { !session.isRunning }
         XCTAssertNil(session.codeFeedback)
+    }
+
+    func testNoticeAfterAnAcceptedCodeReplacesTheConfirmation() async {
+        let controls = Notices()
+        let waiting = ControlBox()
+        let session = ClaudeLoginRenewalSession(rows: [row("a")]) { _, control, _ in
+            control.attach(cancel: {}, submitCode: { controls.append($0) })
+            waiting.value = control
+            while !control.isCancelled { try? await Task.sleep(nanoseconds: 2_000_000) }
+            return .cancelled
+        }
+        session.start()
+        await waitUntil { waiting.value != nil }
+
+        // Ein Hinweis von vorher darf nicht wie die Antwort auf den Code wirken.
+        waiting.value?.report(notice: "earlier hint")
+        await waitUntil { session.cliNotice != nil }
+        XCTAssertTrue(session.submit(code: "abc#def"))
+        XCTAssertEqual(session.codeFeedback, .accepted)
+        XCTAssertNil(session.cliNotice)
+
+        // Meldet sich die CLI danach, steht nicht länger „übergeben“ daneben.
+        waiting.value?.report(notice: "That code is not from this sign-in.")
+        await waitUntil { session.cliNotice != nil }
+        XCTAssertEqual(session.cliNotice, "That code is not from this sign-in.")
+        XCTAssertNil(session.codeFeedback)
+
+        session.stop()
+        await waitUntil { !session.isRunning }
+    }
+
+    func testLateNoticeOfThePreviousAccountIsIgnored() async {
+        let first = ControlBox()
+        let session = ClaudeLoginRenewalSession(rows: [row("a"), row("b")]) { name, control, _ in
+            if name == "a" {
+                first.value = control
+                return .renewed(endsAt: nil)
+            }
+            while !control.isCancelled { try? await Task.sleep(nanoseconds: 2_000_000) }
+            return .cancelled
+        }
+        session.start()
+        await waitUntil { session.currentName == "b" }
+
+        first.value?.report(notice: "late line of account a")
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertNil(session.cliNotice)
+
+        session.stop()
+        await waitUntil { !session.isRunning }
+    }
+
+    func testCodeBeforeTheCLIListensIsReportedHonestly() async {
+        // Die CLI ist gestartet, hat aber noch nicht angedockt.
+        let session = ClaudeLoginRenewalSession(rows: [row("a")]) { _, control, _ in
+            while !control.isCancelled { try? await Task.sleep(nanoseconds: 2_000_000) }
+            return .cancelled
+        }
+        session.start()
+        await waitUntil { session.currentName == "a" }
+
+        XCTAssertFalse(session.submit(code: "abc#def"))
+        XCTAssertEqual(session.codeFeedback, .notDelivered)
+
+        session.stop()
+        await waitUntil { !session.isRunning }
     }
 
     func testDeadlineAndNoticeBelongToTheWaitingAccount() async {

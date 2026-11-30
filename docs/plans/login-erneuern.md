@@ -2,7 +2,7 @@
 status: Klick-Entwurf abgenommen, E1 bis E5 entschieden (30.11.2026); Paket 1 freigegeben, Pakete 0, 2 und 3 je mit eigenem Go
 stand: 2026-11-30
 feature: Claude-Logins erneuern, Anmeldung im passenden Browser-Profil
-branch: docs/WM8-149-login-erneuern
+branch: fix/WM8-149-erneuern-dialog
 ---
 
 # Claude-Logins erneuern
@@ -87,7 +87,7 @@ laufenden Login ebenfalls. Liegengebliebene Zwischenordner räumt der App-Start 
 | H9 | Team-Konto, falsche Organisation gewählt | Der Abgleich schlägt an, zu Recht. | Derselbe Text wie bei falschem Konto, mit dem Rat abzumelden |
 
 H1 bis H3 zusammen sind der gemeldete Fall. H8 erklärt, warum die Sammel-Erneuerung für jemanden mit einem
-Chrome-Profil je Konto mehr Arbeit macht als sechs einzelne Anmeldungen.
+Chrome-Profil je Konto mehr Arbeit macht als einzelne Anmeldungen.
 
 ### B. Der hängende Code
 
@@ -95,10 +95,9 @@ Chrome-Profil je Konto mehr Arbeit macht als sechs einzelne Anmeldungen.
 anderen Gerät geöffnet als die begonnene Anmeldung, zeigt die Seite einen Bestätigungscode. Der gehört auf das
 ursprüngliche Gerät, also in den Tab, in dem die Mail angefordert wurde
 (<https://support.claude.com/en/articles/13189465-logging-in-to-your-claude-account>). Den Fall „anderes Fenster auf
-demselben Rechner“ nennt der Artikel nicht. Die gemeldete Seite stammt aber genau daher: Der Link wurde in einem
-privaten Fenster geöffnet, und die Seite bat darum, den Code dort einzugeben, wo die Anmeldung begonnen wurde. Ein
-privates Fenster und ein anderes Chrome-Profil haben keine gemeinsame Sitzung mit dem ursprünglichen Tab und zählen
-für claude.ai offenbar wie ein anderes Gerät. Die Vermutung aus dem Ticket stimmt also.
+demselben Rechner“ nennt der Artikel nicht. Die gemeldete Seite passt aber dazu: Sie bat darum, den Code dort
+einzugeben, wo die Anmeldung begonnen wurde. Ein Fenster ohne gemeinsame Sitzung mit dem ursprünglichen Tab (privat,
+anderes Chrome-Profil) zählt für claude.ai offenbar wie ein anderes Gerät. Die Vermutung aus dem Ticket stimmt also.
 
 **Warum er verschwand.** Unser Feld heißt „Code aus dem Browser, falls er einen anzeigt“. Das lädt dazu ein, genau
 diesen Code dort einzutragen. Die CLI 2.1.332 prüft jede Zeile, die sie bekommt. Eine reine Zahl mit vier bis zehn
@@ -212,8 +211,8 @@ weitermachen und das Konto mit dem Fehler am Ende noch einmal anbieten (Entschei
 - Das Jahres-Token wird laut Doku nirgends gespeichert. Man muss es selbst als Umgebungsvariable setzen. Die CLI nennt
   es in ihren eigenen Meldungen „inference-only“. Die Nutzungsanzeige (Limits je Konto) geht damit nicht: Dem Token
   fehlt das Recht, das Profil zu lesen. Die Meldung dazu hat Anthropic als „nicht geplant“ geschlossen
-  (<https://github.com/anthropics/claude-code/issues/81015>, ebenso
-  <https://github.com/anthropics/claude-code/issues/79360>).
+  (<https://github.com/anthropics/claude-code/issues/81015>). Eine verwandte Meldung, in der Anthropic die Ursache
+  bestätigt, ist noch offen (<https://github.com/anthropics/claude-code/issues/79360>).
 - Für WhisperM8 hieße das Jahres-Token: Die App müsste es je Konto aufbewahren und jedem Chat als Umgebungsvariable
   mitgeben. Jeder Befehl in diesem Chat könnte es lesen. Ein Schlüssel, der ein Jahr gilt, läge damit offener als der
   heutige Login im Schlüsselbund. Das Ticket schließt Wege aus, bei denen ein Schlüssel durch einen Chat läuft. Dazu
@@ -240,9 +239,7 @@ oder zu vermitteln. Die Anmeldung muss über Anthropics eigenen Ablauf laufen. F
 - Ein eigenes Anmeldefenster in der App (eingebettete Webseite je Konto) scheidet aus.
 - Der empfohlene Weg ändert nichts am Umgang mit Tokens. Er lenkt nur, in welchem Browser-Fenster Anthropics eigene
   Anmeldeseite aufgeht.
-- Das Verschieben des Logins vom Zwischenordner ins Profil gibt es seit dem 10.11.2026. Es ist der Preis für den
-  Schutz gegen das falsche Konto. Es liegt näher an „Tokens vermitteln“ als alles andere, was die App tut. Das sollte
-  bewusst so bleiben oder bewusst geklärt werden. Ein Jahres-Token zu verwalten ginge noch einen Schritt weiter.
+- Wie der bestehende Weg über den Zwischenordner zu diesen Regeln steht, wird am Ticket geführt.
 
 **D3. Wie vergleichbare Werkzeuge das lösen.** Siehe Abschnitt „Vergleich“ weiter unten.
 
@@ -311,7 +308,7 @@ Orca als „nicht gefunden“. Inzwischen hat Orca ein „Sign in again“, aber
 |---|---|---|---|
 | Behebt den verschwundenen Code | ja | ja | entfällt |
 | Anmeldung geht im richtigen Profil auf | ja | nein, weiter von Hand | nur einmal im Jahr nötig |
-| Handgriffe für sechs Konten | höchstens sechs Klicks auf „Autorisieren“ | wie heute, nur ohne Sackgasse | einmal im Jahr je Konto, dazu Token einrichten |
+| Handgriffe bei mehreren Konten | je Konto höchstens ein Klick auf „Autorisieren“ | wie heute, nur ohne Sackgasse | einmal im Jahr je Konto, dazu Token einrichten |
 | Limits, Remote Control, Connectoren | unverändert | unverändert | Remote Control, Connectoren und die Limit-Anzeige fehlen |
 | Sicherheit | unverändert | unverändert | schwächer: Jahres-Schlüssel in der Umgebung jedes Chats |
 | Abhängigkeit | `BROWSER` ist für macOS nicht dokumentiert, Rückfall vorhanden | keine neue | Regeln von Anthropic zu Tokens in Werkzeugen Dritter ungeklärt |
@@ -365,6 +362,17 @@ Browser-Profil. Snapshot-Fixtures hell und dunkel.
 Danach: Feature-Doku `claude-konten.md` nachziehen. In die `CLAUDE.md` kommt ein Satz zum Lesen der Profilliste
 fremder Browser (nur lesen, nur die Liste).
 
+### Grenze von Paket 1: Die Regeln des Code-Felds hängen an der CLI
+
+Das Code-Feld prüft mit den Regeln der Claude-CLI 2.1.332 (langer Code mit `#`, keine Adresse, keine reine Zahl).
+Ändert eine spätere CLI das Format des langen Codes, lehnt der Dialog einen gültigen Code ab, und es gibt keinen Weg,
+ihn trotzdem zu senden. Vorschlag, noch nicht gebaut:
+
+- Nach der Ablehnung „nicht der ganze Code“ bietet der Dialog klein „Trotzdem senden“ an. Reine Zahlen und Adressen
+  bleiben gesperrt: Die nimmt auch die CLI nicht, und genau sie waren der gemeldete Fall.
+- Die Stelle steht als eigener Punkt in der Liste, die bei einem Sprung der CLI-Version durchgesehen wird: Regeln in
+  `ClaudeLoginCodeInput`, feste Zeilen in `ClaudeLoginProcessRunner.readableLines`, Text „Login successful“.
+
 ### Sicherheitsregeln, die bleiben
 
 - Ein Login wird nie direkt im Profil erneuert, immer über den Zwischenordner mit Abgleich von Konto und Organisation.
@@ -385,7 +393,7 @@ fremder Browser (nur lesen, nur die Liste).
   Benutzung (<https://support.claude.com/en/articles/10310342-how-do-i-log-out-of-all-active-sessions>). Wer ein Chrome-Profil nur fürs Erneuern benutzt, bekommt dort wahrscheinlich jedes Mal die Mail. Dann
   hilft Paket 2 trotzdem, weil der Mail-Link im zuletzt benutzten Fenster aufgeht, und das ist dann das richtige.
 
-## Entscheidungen für Giuliano
+## Entscheidungen des Nutzers
 
 Entschieden am 30.11.2026, in allen fünf Punkten die Empfehlung:
 

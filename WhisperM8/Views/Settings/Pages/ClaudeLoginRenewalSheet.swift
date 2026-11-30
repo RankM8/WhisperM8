@@ -219,7 +219,7 @@ struct ClaudeLoginRenewalSheet: View {
                     .disabled(pastedCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             note(
-                Text("Only needed when a page opened with the two buttons above ends with a long code instead of returning here."),
+                Text("Only needed when a sign-in page opened with “Open sign-in page again” or “Copy link” ends with a long code instead of returning here."),
                 color: AppTheme.textTertiary
             )
 
@@ -227,7 +227,9 @@ struct ClaudeLoginRenewalSheet: View {
             case .problem(let input):
                 note(Text(verbatim: input.problemText ?? ""), color: AppTheme.statusAwaiting, weight: .medium)
             case .accepted:
-                note(Text("Code submitted. Finishing the sign-in…"), color: AppTheme.textSecondary, weight: .medium)
+                note(Text("Code passed to the Claude CLI. It is finishing the sign-in…"), color: AppTheme.textSecondary, weight: .medium)
+            case .notDelivered:
+                note(Text("The sign-in is not ready for a code yet, or it has already ended. Try again in a moment."), color: AppTheme.statusAwaiting, weight: .medium)
             case nil:
                 EmptyView()
             }
@@ -274,7 +276,11 @@ struct ClaudeLoginRenewalSheet: View {
     // MARK: - Texte
 
     static func remainingText(until deadline: Date, now: Date) -> String {
-        let minutes = Int((deadline.timeIntervalSince(now) / 60).rounded(.up))
+        let remaining = deadline.timeIntervalSince(now)
+        if remaining <= 0 {
+            return String(localized: "The waiting time is over. This sign-in is ending.")
+        }
+        let minutes = Int((remaining / 60).rounded(.up))
         if minutes <= 1 {
             return String(localized: "Waits less than a minute more for the browser")
         }
