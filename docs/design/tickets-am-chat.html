@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<!--
+  Klick-Entwurf zu WM8-145 „Tickets am Chat“. Plan: docs/plans/tickets-am-chat.md.
+  Kein App-Code. Farben aus AppTheme.swift. Alle Tickets, Chats und Dateien sind erfunden.
+  Öffnet ohne Netz, lädt nichts nach, speichert nichts.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tickets am Chat</title>
+<style>
+  :root {
+    --page:#e9e9ed; --bg:#fff; --side:#eeeef0; --head:#f2f2f4; --panel:#fff; --control:#ebebed; --tabbar:#eaeaec;
+    --border:rgba(0,0,0,.08); --border2:rgba(0,0,0,.16); --sel:rgba(0,0,0,.075); --hover:rgba(0,0,0,.045);
+    --t1:rgba(0,0,0,.90); --t2:rgba(0,0,0,.62); --t3:rgba(0,0,0,.56);
+    --accent:#5e6ad2; --accent-t:#4a55bd; --tint:rgba(94,106,210,.11); --on-accent:#fff;
+    --ok:#2e8b5b; --warn:#8a5f00; --warn-bg:rgba(214,158,46,.14); --warn-line:rgba(170,115,0,.35);
+    --err:#b9342b; --err-bg:rgba(214,71,61,.09); --add:#2e8b3d; --shadow:0 18px 50px rgba(0,0,0,.2); --scrim:rgba(0,0,0,.28);
+    color-scheme:light;
+  }
+  :root[data-theme="dark"] {
+    --page:#1b1c1f; --bg:#0f0f10; --side:#131415; --head:#121213; --panel:#1b1c1d; --control:#242426; --tabbar:#0b0c0d;
+    --border:rgba(255,255,255,.08); --border2:rgba(255,255,255,.18); --sel:rgba(255,255,255,.08); --hover:rgba(255,255,255,.05);
+    --t1:rgba(255,255,255,.92); --t2:rgba(255,255,255,.66); --t3:rgba(255,255,255,.56);
+    --accent:#7c84e8; --accent-t:#a3a9f5; --tint:rgba(124,132,232,.16); --on-accent:#0f0f10;
+    --ok:#4cc38a; --warn:#e9b949; --warn-bg:rgba(233,185,73,.12); --warn-line:rgba(233,185,73,.35);
+    --err:#f0776e; --err-bg:rgba(229,89,79,.13); --add:#66d973; --shadow:0 18px 50px rgba(0,0,0,.6); --scrim:rgba(0,0,0,.5);
+    color-scheme:dark;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--page); color:var(--t1); font:13px/1.45 -apple-system,"SF Pro Text",system-ui,sans-serif; }
+  button, input { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  button:disabled { cursor:default; opacity:.5; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .mono { font-family:"SF Mono",ui-monospace,Menlo,monospace; }
+  [hidden] { display:none !important; }
+
+  /* Steuerung des Entwurfs */
+  .page { max-width:1440px; margin:0 auto; padding:20px 24px 48px; }
+  h1 { font-size:17px; margin:0 0 2px; }
+  .lead { margin:0 0 14px; color:var(--t2); max-width:105ch; }
+  .ctls { display:flex; flex-wrap:wrap; gap:10px 20px; margin-bottom:12px; }
+  .ctl > span { display:block; font-size:11px; font-weight:600; color:var(--t2); margin-bottom:4px; }
+  .seg { display:inline-flex; flex-wrap:wrap; gap:2px; padding:2px; border-radius:8px; background:var(--sel); }
+  .seg button { border:0; background:none; padding:4px 10px; border-radius:6px; font-size:12px; color:var(--t2); }
+  .seg button[aria-pressed="true"] { background:var(--panel); color:var(--t1); font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.15); }
+  .note { min-height:40px; margin:0 0 12px; color:var(--t2); max-width:120ch; }
+  .note b { color:var(--t1); }
+
+  /* Fenster */
+  .win { position:relative; height:700px; display:flex; background:var(--bg); border:1px solid var(--border2); border-radius:11px; box-shadow:var(--shadow); overflow:hidden; }
+  .side { width:218px; flex:none; background:var(--side); border-right:1px solid var(--border); padding:12px 8px; }
+  .lights { display:flex; gap:7px; padding:0 6px 16px; }
+  .lights i { width:12px; height:12px; border-radius:50%; background:#ff5f57; }
+  .lights i:nth-child(2) { background:#febc2e; } .lights i:nth-child(3) { background:#28c840; }
+  .side h2 { font-size:11px; margin:6px 8px; color:var(--t2); font-weight:600; }
+  .chat { width:100%; display:flex; align-items:center; gap:8px; border:0; background:none; text-align:left; padding:6px 8px; border-radius:6px; font-size:12px; }
+  .chat span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .chat:hover { background:var(--hover); } .chat[aria-current="true"] { background:var(--tint); font-weight:600; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--t3); flex:none; } .dot.work { background:var(--ok); }
+
+  .main { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .tabbar { height:36px; flex:none; background:var(--tabbar); display:flex; align-items:flex-end; padding:0 8px; }
+  .wtab { background:var(--head); border-radius:7px 7px 0 0; padding:6px 12px; font-size:12px; max-width:60%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .colbtn { margin-left:auto; align-self:center; border:0; background:none; width:28px; height:24px; border-radius:5px; color:var(--t2); display:grid; place-items:center; }
+  .colbtn[aria-pressed="true"] { background:var(--sel); color:var(--t1); }
+  .chead { height:36px; flex:none; background:var(--head); border-bottom:1px solid var(--border); display:flex; align-items:center; gap:8px; padding:0 12px; font-size:12px; white-space:nowrap; }
+  .chead b { overflow:hidden; text-overflow:ellipsis; }
+  .chead .path { color:var(--t3); font-size:11px; }
+  .mark { flex:none; border:1px solid var(--border2); background:var(--panel); border-radius:5px; padding:1px 7px; font-size:11px; font-weight:600; color:var(--accent-t); }
+  .mark.warn { color:var(--warn); border-color:var(--warn-line); background:var(--warn-bg); }
+  .chead .restart { margin-left:auto; font-size:11px; background:var(--control); border-radius:5px; padding:3px 8px; }
+  .term { flex:1; min-height:0; overflow:hidden; padding:14px 16px; font-size:12px; line-height:1.6; display:flex; flex-direction:column; }
+  .term p { margin:0 0 10px; } .term .me { background:var(--hover); padding:4px 8px; } .term .dim { color:var(--t3); }
+  .term .prompt { margin-top:auto; border-block:1px solid var(--border2); padding:7px 2px; }
+
+  /* Rechte Spalte */
+  .col { flex:none; border-left:1px solid var(--border); background:var(--bg); display:flex; flex-direction:column; min-height:0; }
+  .ctabs { height:40px; flex:none; display:flex; align-items:center; gap:4px; padding:0 8px; border-bottom:1px solid var(--border); background:var(--head); }
+  .ctab { border:0; background:none; border-radius:6px; padding:4px 9px; font-size:12px; color:var(--t2); }
+  .ctab[aria-selected="true"] { background:var(--sel); color:var(--t1); font-weight:600; }
+  .ctab .n { margin-left:3px; color:var(--accent-t); font-variant-numeric:tabular-nums; }
+  .icon { margin-left:auto; border:0; background:none; border-radius:5px; width:24px; height:24px; color:var(--t2); display:grid; place-items:center; }
+  .icon:hover { background:var(--hover); }
+  .cbody { flex:1; min-height:0; overflow:auto; }
+  .cfoot { flex:none; border-top:1px solid var(--border); padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
+  .stamp { font-size:11px; color:var(--t3); }
+
+  .list { border-bottom:1px solid var(--border); padding:5px; }
+  .trow { width:100%; border:0; background:none; border-radius:6px; text-align:left; padding:5px 7px; display:grid; grid-template-columns:auto auto 1fr; gap:7px; align-items:center; font-size:12px; }
+  .trow:hover { background:var(--hover); } .trow[aria-current="true"] { background:var(--tint); }
+  .trow .k { color:var(--t2); font-size:11px; font-variant-numeric:tabular-nums; }
+  .trow .tt { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .st { width:9px; height:9px; border-radius:50%; border:2px solid var(--t3); flex:none; }
+  .st.started { border-color:#c98a10; background:linear-gradient(90deg,transparent 50%,#c98a10 50%); }
+  .st.ready { border-color:var(--ok); background:var(--ok); }
+  .step { display:flex; align-items:center; justify-content:space-between; padding:6px 10px; font-size:11px; color:var(--t2); border-bottom:1px solid var(--border); }
+  .step div { display:flex; gap:4px; }
+  .mini { border:1px solid var(--border2); background:var(--panel); border-radius:5px; padding:1px 8px; font-size:12px; }
+  .ticket { padding:12px; overflow-wrap:anywhere; }
+  .ticket .meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 7px; font-size:11px; color:var(--t2); margin-bottom:6px; }
+  .ticket h3 { font-size:15px; line-height:1.3; margin:0 0 10px; }
+  .ticket h4 { font-size:12px; margin:14px 0 4px; } .ticket p { margin:0 0 8px; }
+  .ticket ul { list-style:none; margin:0; padding:0; } .ticket li { padding-left:20px; position:relative; margin:4px 0; }
+  .ticket li::before { content:""; position:absolute; left:0; top:3px; width:11px; height:11px; border:1.5px solid var(--t3); border-radius:3px; }
+  .ticket li.done::before { background:var(--accent); border-color:var(--accent); } .ticket li.done { color:var(--t2); }
+  .comment { border-top:1px solid var(--border); padding-top:8px; margin-top:8px; font-size:12px; } .comment small { display:block; font-size:11px; color:var(--t2); }
+  .earlier { border-top:1px solid var(--border); padding:8px 12px 12px; font-size:12px; color:var(--t2); }
+  .link { border:0; background:none; color:var(--accent-t); padding:2px 0; font-size:12px; text-align:left; text-decoration:underline; text-underline-offset:2px; }
+
+  .btn { border:1px solid var(--border2); background:var(--panel); border-radius:6px; padding:4px 10px; font-size:12px; }
+  .btn.pri { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:600; }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; }
+  .empty { padding:40px 20px; text-align:center; color:var(--t2); } .empty b { display:block; color:var(--t1); font-size:13px; margin-bottom:5px; }
+  .empty p { margin:0 0 14px; font-size:12px; } .empty .btns { justify-content:center; }
+  .empty code { display:block; background:var(--control); border-radius:6px; padding:7px; font-size:11px; color:var(--t1); overflow-wrap:anywhere; margin-bottom:12px; }
+  .info { margin:8px; border-radius:7px; padding:8px 10px; font-size:12px; border:1px solid var(--warn-line); background:var(--warn-bg); }
+  .info b { color:var(--warn); } .info p { margin:3px 0 8px; } .info.err { border-color:transparent; background:var(--err-bg); } .info.err b { color:var(--err); }
+  .files { padding:6px 0; font-size:12px; } .files .fh { font-weight:600; padding:5px 12px; } .files .fh span { color:var(--t2); font-weight:400; font-size:11px; }
+  .files .f { padding:3px 12px 3px 28px; color:var(--accent-t); } .files .f.new { color:var(--add); } .files .f.dir { color:var(--t1); padding-left:16px; }
+
+  /* Hinzufügen liegt in der Spalte, Dialoge über dem Fenster */
+  .add { padding:12px; display:flex; flex-direction:column; gap:9px; }
+  .add h3, .dlg h3 { margin:0; font-size:14px; } .add label, .dlg label { font-size:12px; font-weight:600; }
+  .add input[type=text], .dlg input { width:100%; border:1px solid var(--border2); background:var(--bg); border-radius:6px; padding:6px 8px; font-size:13px; }
+  .sub { font-size:11px; color:var(--t2); margin:0; }
+  .results { border:1px solid var(--border); border-radius:7px; padding:3px; min-height:40px; }
+  .results .none { padding:8px; font-size:12px; color:var(--t2); }
+  .check { display:flex; gap:7px; align-items:flex-start; font-weight:400 !important; }
+  .scrim { position:absolute; inset:0; background:var(--scrim); display:grid; place-items:center; padding:20px; z-index:5; }
+  .dlg { width:420px; max-width:100%; background:var(--panel); border:1px solid var(--border2); border-radius:11px; box-shadow:var(--shadow); padding:18px; display:flex; flex-direction:column; gap:11px; }
+  .dlg p { margin:0; color:var(--t2); font-size:12px; } .dlg .btns { justify-content:flex-end; }
+  .choice { border:1px solid var(--border2); background:var(--bg); border-radius:8px; padding:9px 11px; text-align:left; }
+  .choice:hover { border-color:var(--accent); } .choice b { display:block; } .choice span { font-size:12px; color:var(--t2); }
+  @media (max-width:980px) { .side { display:none; } .chead .path, .chead .restart { display:none; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Tickets am Chat</h1>
+  <p class="lead">Klick-Entwurf zu WM8-145. Im Fenster ist fast alles klickbar: Chats links, Reiter rechts, Ticket-Marke im Chat-Kopf, Hinzufügen, Lösen und das Eingabefeld für den Key. Alle Inhalte sind erfunden, nichts wird gespeichert.</p>
+  <div class="ctls" id="ctls"></div>
+  <p class="note" id="note" aria-live="polite"></p>
+  <div class="win" id="win"></div>
+</div>
+
+<script>
+'use strict';
+// ── Erfundene Daten ─────────────────────────────────────────────────────────
+const TICKETS = {
+  'ABC-12': { st:'started', status:['In Progress','In Arbeit'], prio:['High','Hoch'], title:['Fix the export of large lists','Export großer Listen reparieren'],
+    goal:['As a user, I want to export lists of any size without the app freezing.','Als Nutzer will ich Listen jeder Größe exportieren, ohne dass die App hängt.'],
+    crit:[[true,['An export with 10,000 rows finishes','Ein Export mit 10.000 Zeilen läuft durch']],[false,['Progress is visible','Der Fortschritt ist sichtbar']],[false,['Cancelling leaves no partial file','Nach einem Abbruch bleibt keine halbe Datei zurück']]],
+    comment:['The cause is found: the file was written on the main thread.','Ursache gefunden: Die Datei wurde auf dem Main Thread geschrieben.'] },
+  'ABC-31': { st:'ready', status:['Ready to merge','Merge-bereit'], prio:['Medium','Mittel'], title:['Show progress while exporting','Fortschritt beim Export zeigen'],
+    goal:['As a user, I want to see how far an export has got.','Als Nutzer will ich sehen, wie weit ein Export ist.'],
+    crit:[[true,['The bar shows the share of finished rows','Der Balken zeigt den Anteil fertiger Zeilen']]], comment:null },
+  'ABC-40': { st:'todo', status:['Todo','Als Nächstes'], prio:['Low','Niedrig'], title:['Remember the last export folder','Letzten Export-Ordner merken'],
+    goal:['As a user, I want the next export to start in the same folder.','Als Nutzer will ich, dass der nächste Export im selben Ordner beginnt.'],
+    crit:[[false,['The folder survives a restart','Der Ordner bleibt nach einem Neustart erhalten']]], comment:null },
+  'ABC-52': { st:'todo', status:['Backlog','Backlog'], prio:['Medium','Mittel'], title:['Import contacts from a file','Kontakte aus Datei importieren'],
+    goal:['As a user, I want to import contacts from a CSV file.','Als Nutzer will ich Kontakte aus einer CSV-Datei importieren.'],
+    crit:[[false,['Invalid rows are listed','Fehlerhafte Zeilen werden aufgelistet']]], comment:null }
+};
+const CHATS = {
+  one:   { title:['ABC-12 Ole · Export: fix','ABC-12 Ole · Export: Fehler beheben'], start:['ABC-12'], work:true },
+  three: { title:['ABC-12 Ida · Export: all parts','ABC-12 Ida · Export: alle Teile'], start:['ABC-12','ABC-31','ABC-40'], work:true },
+  none:  { title:['Question about the import','Frage zum Import'], start:[], work:false },
+  diff:  { title:['ABC-12 Kai · Export: folder','ABC-12 Kai · Export: Ordner'], start:['ABC-40'], work:false },
+  boss:  { title:['Jarvis: Supervisor','Jarvis: Supervisor'], start:[], work:false }
+};
+const NOTES = {
+  normal:'<b>Normal.</b> Wechsle links den Chat: Mit Ticket zeigt die Spalte „Tickets“, ohne zeigt sie „Dateien“. Wählst du selbst einen Reiter, gilt das für diesen Chat. Klapp die Spalte zu und klick auf die Marke im Chat-Kopf.',
+  loading:'<b>Erster Abruf.</b> Solange nichts geladen ist, behauptet die App nicht, der Chat habe kein Ticket.',
+  offline:'<b>Ohne Netz.</b> Der letzte Stand bleibt mit Uhrzeit stehen. Hinzufügen und Lösen sind aus. Hinweise auf falsche Verknüpfungen erscheinen nur bei einem frischen Stand.',
+  failed:'<b>Erster Abruf gescheitert.</b> Die App nennt den Grund. „Erneut versuchen“ führt in diesem Entwurf zum normalen Zustand.',
+  nokey:'<b>Key fehlt.</b> „Key eingeben…“ öffnet dasselbe Fenster wie der Befehl <span class="mono">whisperm8 tickets setup --ask-key</span> aus einem Chat.',
+  offA:'<b>Ticket-Ansicht aus, Empfehlung (E5 A).</b> Kein Reiter, keine Marke, kein Abruf. Die Spalte sieht aus wie heute.',
+  offB:'<b>Ticket-Ansicht aus, Alternative (E5 B).</b> Der Reiter ist immer da und erklärt die Einrichtung. Auch dann fragt die App weder Linear noch den Schlüsselbund.'
+};
+
+// ── Zustand ─────────────────────────────────────────────────────────────────
+const S = { theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', lang:'de', scene:'normal', width:292, open:true,
+  chat:'one', links:{}, picked:{}, manual:{}, earlier:{}, kept:{}, mode:'read', query:'', choice:null, progress:true, dialog:null, keyMsg:'', toast:'', statuses:{} };
+function resetData() {
+  for (const id in CHATS) S.links[id] = [...CHATS[id].start];
+  Object.assign(S, { picked:{}, manual:{}, earlier:{}, kept:{}, mode:'read', query:'', choice:null, dialog:null, keyMsg:'', toast:'', statuses:{} });
+}
+resetData();
+
+const L = (en, de) => S.lang === 'de' ? de : en;
+const P = pair => L(pair[0], pair[1]);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const off = () => S.scene === 'offA' || S.scene === 'offB';
+const readOnly = () => S.scene === 'offline';
+const known = () => S.scene === 'normal' || S.scene === 'offline';
+const links = () => S.links[S.chat];
+const statusOf = k => S.statuses[k] || { st:TICKETS[k].st, status:TICKETS[k].status };
+const titleKey = () => (CHATS[S.chat].title[0].match(/^([A-Z][A-Z0-9]*-[0-9]+)\b/) || [])[1];
+const mismatch = () => S.scene === 'normal' && titleKey() && !links().includes(titleKey()) && !S.kept[S.chat];
+const hasTab = () => S.scene !== 'offA';
+/** Automatische Wahl: „Tickets“ mit Verknüpfung, sonst „Dateien“; die Wahl des Nutzers gilt je Chat. */
+function activeTab() {
+  if (!hasTab()) return 'files';
+  if (S.manual[S.chat]) return S.manual[S.chat];
+  return known() && links().length ? 'tickets' : 'files';
+}
+const current = () => links().includes(S.picked[S.chat]) ? S.picked[S.chat] : links()[0];
+
+// ── Bausteine ───────────────────────────────────────────────────────────────
+const btn = (act, text, cls = '', arg = '', dis = false) =>
+  `<button class="btn ${cls}" data-act="${act}" data-arg="${esc(arg)}"${dis ? ' disabled' : ''}>${esc(text)}</button>`;
+const colIcon = '<svg width="16" height="13" viewBox="0 0 16 13" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x=".7" y=".7" width="14.6" height="11.6" rx="2"/><path d="M10.5 1v11"/></svg>';
+const row = (k, act, cur) => `<button class="trow" data-act="${act}" data-arg="${k}" aria-current="${cur}">
+  <span class="st ${statusOf(k).st}" role="img" aria-label="${esc(P(statusOf(k).status))}"></span><span class="k">${k}</span><span class="tt">${esc(P(TICKETS[k].title))}</span></button>`;
+
+function ticketView(k) {
+  const t = TICKETS[k], s = statusOf(k);
+  return `<article class="ticket">
+    <div class="meta"><span class="st ${s.st}" aria-hidden="true"></span><span>${k}</span><span>·</span><span>${esc(P(s.status))}</span><span>·</span><span>${esc(P(t.prio))}</span></div>
+    <h3>${esc(P(t.title))}</h3>
+    <h4>${L('Goal','Ziel')}</h4><p>${esc(P(t.goal))}</p>
+    <h4>${L('Done when','Fertig, wenn')}</h4>
+    <ul>${t.crit.map(([d, text]) => `<li class="${d ? 'done' : ''}">${esc(P(text))}</li>`).join('')}</ul>
+    <h4>${L('Activity','Verlauf')} · ${t.comment ? 1 : 0}</h4>
+    ${t.comment ? `<div class="comment"><small>Alex Beispiel · 10:24</small>${esc(P(t.comment))}</div>` : `<p class="sub">${L('No comments yet.','Noch keine Kommentare.')}</p>`}
+  </article>`;
+}
+
+function earlierView() {
+  return `<div class="earlier">${S.earlier[S.chat]
+    ? `<b>${L('Earlier tickets','Frühere Tickets')}</b><br>ABC-7 · ${L('Done','Erledigt')} · ${L('Tidy up the export menu','Export-Menü aufräumen')}`
+    : `<button class="link" data-act="earlier">${L('Show earlier tickets','Frühere Tickets anzeigen')}</button>`}</div>`;
+}
+
+function mismatchView() {
+  if (!mismatch()) return '';
+  const k = titleKey(), other = links()[0];
+  const text = other
+    ? L(`The title says ${k}, but ${other} is linked.`, `Im Titel steht ${k}, verknüpft ist ${other}.`)
+    : L(`${k} is in the title but not linked.`, `${k} steht im Titel, ist aber nicht verknüpft.`);
+  return `<div class="info" role="status"><b>${L('Title and link differ','Titel und Verknüpfung passen nicht zusammen')}</b><p>${esc(text)}</p>
+    <div class="btns">${btn('suggest', L(`Link ${k}…`, `${k} verknüpfen…`), '', k)}${btn('keep', L('Leave as is','So lassen'))}</div></div>`;
+}
+
+function ticketsView() {
+  if (S.scene === 'offB') return { body:`<div class="empty"><b>${L('Tickets are turned off','Tickets sind ausgeschaltet')}</b>
+    <p>${L('Ask a chat in this project to set them up:','Bitte einen Chat in diesem Projekt um die Einrichtung:')}</p>
+    <code>${L('“Set up Linear tickets for this project.”','„Richte die Linear-Tickets für dieses Projekt ein.“')}</code>
+    <div class="btns">${btn('settings', L('Open Ticket Settings','Ticket-Einstellungen öffnen'))}</div></div>` };
+  if (S.scene === 'loading') return { body:`<div class="empty" role="status"><b>${L('Loading tickets…','Tickets werden geladen…')}</b></div>` };
+  if (S.scene === 'failed') return { body:`<div class="empty"><b>${L('Tickets could not be loaded','Tickets konnten nicht geladen werden')}</b>
+    <p>${L('Linear is not reachable. This does not mean the chat has no tickets.','Linear ist nicht erreichbar. Das heißt nicht, dass der Chat kein Ticket hat.')}</p>
+    <div class="btns">${btn('retry', L('Try Again','Erneut versuchen'))}</div></div>` };
+  if (S.scene === 'nokey') return { body:`<div class="empty"><b>${L('No Linear key for this workspace','Für diesen Workspace fehlt der Linear-Key')}</b>
+    <p>${L('The key is checked with Linear and kept in the macOS Keychain. It never goes through a chat.','Der Key wird bei Linear geprüft und liegt im macOS-Schlüsselbund. Er läuft nie durch einen Chat.')}</p>
+    <div class="btns">${btn('askkey', L('Enter Key…','Key eingeben…'), 'pri')}</div></div>` };
+  if (S.mode === 'add') return { body: addView() };
+
+  const list = links(), k = current();
+  const offline = readOnly() ? `<div class="info err" role="status"><b>${L('No connection','Keine Verbindung')}</b><br>${L('Showing the state from 10:42. Tickets can’t be added or removed right now.','Stand von 10:42. Hinzufügen und Lösen gehen gerade nicht.')}</div>` : '';
+  const foot = `<div class="cfoot">${k ? `<div class="btns">${btn('linear', L('Open in Linear','In Linear öffnen'))}${btn('remove', L('Remove…','Lösen…'), '', k, readOnly())}</div>` : ''}
+    <div class="btns">${btn('add', L('Add Ticket…','Ticket hinzufügen…'), '', '', readOnly())}</div>
+    <span class="stamp" role="status">${esc(S.toast || L('Updated 10:42','Stand 10:42'))}</span></div>`;
+  if (!list.length) {
+    const boss = S.chat === 'boss';
+    return { body: offline + mismatchView() + `<div class="empty"><b>${boss ? L('Supervisor chats need no ticket','Supervisor-Chats brauchen kein Ticket') : L('This chat has no tickets','Dieser Chat hängt an keinem Ticket')}</b>
+      <p>${boss ? L('You can still add one.','Du kannst trotzdem eines hinzufügen.') : L('Add one to read it here while you work.','Füge eines hinzu, dann kannst du es hier neben dem Chat lesen.')}</p></div>` + earlierView(), foot };
+  }
+  const i = list.indexOf(k);
+  const multi = list.length > 1 ? `<div class="list">${list.map(x => row(x, 'pick', x === k)).join('')}</div>
+    <div class="step"><span>${L(`${i + 1} of ${list.length}`, `${i + 1} von ${list.length}`)}</span><div>
+    <button class="mini" data-act="step" data-arg="-1" aria-label="${L('Previous ticket','Voriges Ticket')}"${i === 0 ? ' disabled' : ''}>‹</button>
+    <button class="mini" data-act="step" data-arg="1" aria-label="${L('Next ticket','Nächstes Ticket')}"${i === list.length - 1 ? ' disabled' : ''}>›</button></div></div>` : '';
+  return { body: offline + mismatchView() + multi + ticketView(k) + earlierView(), foot };
+}
+
+function resultsHTML() {
+  const raw = S.query.trim(), q = ((raw.match(/issue\/([A-Za-z0-9]+-\d+)/) || [])[1] || raw).toLowerCase();
+  let keys = Object.keys(TICKETS).filter(k => !links().includes(k));
+  if (q) keys = keys.filter(k => k.toLowerCase().includes(q) || P(TICKETS[k].title).toLowerCase().includes(q));
+  const t = titleKey();
+  if (!q && t) keys.sort((a, b) => (b === t) - (a === t));
+  return keys.length ? keys.map(k => row(k, 'choose', k === S.choice)).join('')
+    : `<div class="none">${L('No open ticket matches. Enter a full number to look it up in Linear.','Kein offenes Ticket passt. Mit einer vollständigen Nummer fragt die App bei Linear nach.')}</div>`;
+}
+function addOptionsHTML() {
+  const notStarted = S.choice && statusOf(S.choice).st === 'todo';
+  return `${notStarted ? `<label class="check"><input type="checkbox" id="prog"${S.progress ? ' checked' : ''}> <span>${L('Move to In Progress','Auf „in Arbeit“ setzen')}</span></label>` : ''}
+    <p class="sub">${L('The ticket will show this chat’s title. Everyone in the workspace can see it.','Am Ticket steht dann der Titel dieses Chats. Jeder im Workspace kann ihn sehen.')}</p>
+    <div class="btns">${btn('link', L('Add','Hinzufügen'), 'pri', '', !S.choice)}${btn('cancelAdd', L('Cancel','Abbrechen'))}</div>`;
+}
+function addView() {
+  return `<div class="add"><h3>${L('Add ticket','Ticket hinzufügen')}</h3>
+    <label for="q">${L('Number, Linear link or words','Nummer, Linear-Link oder Wörter')}</label>
+    <input type="text" id="q" value="${esc(S.query)}" placeholder="ABC-12" autocomplete="off">
+    <div class="results" id="results">${resultsHTML()}</div>
+    <div class="add" style="padding:0" id="addopts">${addOptionsHTML()}</div></div>`;
+}
+
+const filesView = () => `<div class="files"><div class="fh">Unstaged <span>${L('3 files','3 Dateien')}</span></div>
+  <div class="f dir">▾ Sources/Export</div><div class="f">ExportWriter.swift</div><div class="f new">ExportProgress.swift</div>
+  <div class="f dir">▾ Tests</div><div class="f">ExportWriterTests.swift</div></div>`;
+
+function columnHTML() {
+  if (!S.open) return '';
+  const tab = activeTab(), n = known() ? links().length : 0;
+  const view = tab === 'tickets' ? ticketsView() : { body: filesView() };
+  const head = hasTab()
+    ? `<div role="tablist" aria-label="${L('Right column','Rechte Spalte')}">
+        <button class="ctab" role="tab" aria-selected="${tab === 'files'}" data-act="tab" data-arg="files">${L('Files','Dateien')}</button>
+        <button class="ctab" role="tab" aria-selected="${tab === 'tickets'}" data-act="tab" data-arg="tickets">Tickets${n ? `<span class="n">${n}</span>` : ''}</button></div>`
+    : `<b>${L('sample-project','beispiel-projekt')}</b>`;
+  return `<aside class="col" style="width:${S.width}px" aria-label="${L('Right column','Rechte Spalte')}">
+    <div class="ctabs">${head}${known() || tab === 'files' ? `<button class="icon" data-act="refresh" aria-label="${L('Refresh','Aktualisieren')}" title="${L('Refresh','Aktualisieren')}">↻</button>` : ''}</div>
+    <div class="cbody">${view.body}</div>${view.foot || ''}</aside>`;
+}
+
+function dialogHTML() {
+  if (!S.dialog) return '';
+  if (S.dialog.kind === 'remove') {
+    const k = S.dialog.key;
+    return `<div class="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt">
+      <h3 id="dt">${L(`Remove ${k} from this chat?`, `${k} von diesem Chat lösen?`)}</h3>
+      <p>${L('The ticket’s status stays the same.','Der Status des Tickets bleibt, wie er ist.')}</p>
+      <button class="choice" data-act="finish" data-arg="${k}"><b>${L('Finished with this ticket','Fertig mit diesem Ticket')}</b><span>${L('The ticket still shows that this chat worked on it.','Am Ticket bleibt sichtbar, dass dieser Chat daran saß.')}</span></button>
+      <button class="choice" data-act="unlink" data-arg="${k}"><b>${L('Linked by mistake','Falsch verknüpft')}</b><span>${L('Deletes the link from the ticket.','Löscht die Verknüpfung am Ticket.')}</span></button>
+      <div class="btns">${btn('close', L('Cancel','Abbrechen'))}</div></div></div>`;
+  }
+  return `<div class="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt">
+    <h3 id="dt">${L('Connect Linear','Linear verbinden')}</h3>
+    <p>${L('Requested by: ','Angefragt von: ')}<b>${esc(P(CHATS[S.chat].title))}</b></p>
+    <p>${L('Create a personal API key in Linear under Settings › Security & access, then paste it here. The chat never sees the key.','Lege in Linear unter Settings › Security & access einen persönlichen API-Key an und füge ihn hier ein. Der Chat sieht den Key nie.')}</p>
+    <div>${btn('linear', L('Open Linear','Linear öffnen'))}</div>
+    <label for="key">${L('API key','API-Key')}</label>
+    <input id="key" type="password" autocomplete="off" aria-describedby="keymsg" placeholder="${L('Draft only: don’t enter a real key','Nur ein Entwurf: keinen echten Key eingeben')}">
+    <p id="keymsg" role="status">${esc(S.keyMsg || L('After saving, WhisperM8 removes the copied key from the clipboard and its clipboard history.','Nach dem Speichern entfernt WhisperM8 den kopierten Key aus der Zwischenablage und aus dem eigenen Verlauf.'))}</p>
+    <div class="btns">${btn('close', L('Cancel','Abbrechen'))}${btn('savekey', L('Check and Save','Prüfen und speichern'), 'pri')}</div></div></div>`;
+}
+
+function windowHTML() {
+  const c = CHATS[S.chat], list = known() ? links() : [], warn = mismatch();
+  const k = list[0] || (warn ? titleKey() : null);
+  const mark = k ? `<button class="mark ${warn ? 'warn' : ''}" data-act="mark" aria-label="${esc(warn ? L('Title and link differ, show tickets','Titel und Verknüpfung passen nicht, Tickets zeigen') : L('Show tickets: ','Tickets zeigen: ') + list.join(', '))}">${warn ? '! ' : ''}${k}${list.length > 1 ? ' +' + (list.length - 1) : ''}</button>` : '';
+  return `<nav class="side" aria-label="Chats"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><h2>${L('sample-project','beispiel-projekt')}</h2>
+    ${Object.entries(CHATS).map(([id, x]) => `<button class="chat" data-act="chat" data-arg="${id}" aria-current="${id === S.chat}"><i class="dot ${x.work ? 'work' : ''}" aria-hidden="true"></i><span>${esc(P(x.title))}</span></button>`).join('')}</nav>
+  <section class="main"><div class="tabbar"><div class="wtab">${esc(P(c.title))}</div>
+      <button class="colbtn" data-act="column" aria-pressed="${S.open}" aria-label="${L('Show or hide right column','Rechte Spalte ein- oder ausblenden')}">${colIcon}</button></div>
+    <div class="chead"><i class="dot ${c.work ? 'work' : ''}" aria-hidden="true"></i><b>${esc(P(c.title))}</b>${mark}<span class="path">main · ~/beispiel-projekt</span><span class="restart">Restart</span></div>
+    <div class="term mono"><p class="me">› ${esc(S.chat === 'none' ? L('How does the import work?','Wie funktioniert der Import?') : L('Where do we stand?','Wie ist der Stand?'))}</p>
+      <p>● ${L('I’m reading the relevant files.','Ich lese die passenden Dateien.')}</p>
+      <p class="dim">⎿ Sources/Export/ExportWriter.swift</p><div class="prompt">›</div></div></section>${columnHTML()}${dialogHTML()}`;
+}
+
+// ── Steuerung über dem Fenster ──────────────────────────────────────────────
+const CONTROLS = [
+  ['Zustand','scene',[['normal','Normal'],['loading','Lädt'],['offline','Ohne Netz'],['failed','Fehler'],['nokey','Kein Key'],['offA','Aus (E5 A)'],['offB','Aus (E5 B)']]],
+  ['Breite der Spalte','width',[[292,'292 pt'],[260,'260 pt'],[400,'400 pt']]],
+  ['Aussehen','theme',[['light','Hell'],['dark','Dunkel']]],
+  ['Sprache im Fenster','lang',[['de','Deutsch'],['en','English']]]
+];
+function controlsHTML() {
+  return CONTROLS.map(([label, key, opts]) => `<div class="ctl"><span id="l-${key}">${label}</span><div class="seg" role="group" aria-labelledby="l-${key}">
+    ${opts.map(([v, t]) => `<button data-set="${key}" data-val="${v}" aria-pressed="${String(S[key]) === String(v)}">${t}</button>`).join('')}</div></div>`).join('')
+    + `<div class="ctl"><span>Direkt zu</span><div class="seg">
+      <button data-go="one">Ein Ticket</button><button data-go="three">Drei Tickets</button><button data-go="none">Kein Ticket</button><button data-go="diff">Abweichung</button>
+      <button data-go="add">Hinzufügen</button><button data-go="remove">Lösen</button><button data-go="key">Key-Fenster</button><button data-go="reset">Zurücksetzen</button></div></div>`;
+}
+
+const $ = id => document.getElementById(id);
+function render(focus) {
+  document.documentElement.dataset.theme = S.theme;
+  $('ctls').innerHTML = controlsHTML();
+  $('note').innerHTML = NOTES[S.scene];
+  $('win').lang = S.lang;
+  $('win').innerHTML = windowHTML();
+  if (focus) { const el = document.querySelector(focus); if (el) el.focus(); }
+}
+
+const leaveAdd = () => Object.assign(S, { mode:'read', query:'', choice:null, progress:true });
+function drop(k, message) {
+  S.links[S.chat] = links().filter(x => x !== k);
+  // Ohne eigene Wahl spränge der Reiter nach dem letzten Lösen weg; das Ergebnis soll sichtbar bleiben.
+  S.manual[S.chat] = 'tickets';
+  S.dialog = null; S.toast = message;
+  render('[data-act="add"]');
+}
+
+const ACT = {
+  chat(id) { S.chat = id; leaveAdd(); S.toast = ''; render(`[data-act="chat"][data-arg="${id}"]`); },
+  tab(t) { S.manual[S.chat] = t; leaveAdd(); render(`[data-act="tab"][data-arg="${t}"]`); },
+  column() { S.open = !S.open; render('[data-act="column"]'); },
+  mark() { S.open = true; S.manual[S.chat] = 'tickets'; leaveAdd(); render('[data-act="tab"][data-arg="tickets"]'); },
+  pick(k) { S.picked[S.chat] = k; render(`[data-act="pick"][data-arg="${k}"]`); },
+  step(d) { const l = links(); S.picked[S.chat] = l[l.indexOf(current()) + Number(d)]; render(`[data-act="step"][data-arg="${d}"]:not(:disabled), [data-act="step"]:not(:disabled)`); },
+  earlier() { S.earlier[S.chat] = true; render(); },
+  keep() { S.kept[S.chat] = true; render('[data-act="add"]'); },
+  add() { leaveAdd(); S.mode = 'add'; S.manual[S.chat] = 'tickets'; render('#q'); },
+  suggest(k) { leaveAdd(); S.mode = 'add'; S.choice = k; S.query = k; S.manual[S.chat] = 'tickets'; render('#q'); },
+  cancelAdd() { leaveAdd(); render('[data-act="add"]'); },
+  choose(k) { S.choice = k; $('results').innerHTML = resultsHTML(); $('addopts').innerHTML = addOptionsHTML();
+    const el = document.querySelector(`[data-act="choose"][data-arg="${k}"]`); if (el) el.focus(); },
+  link() {
+    const k = S.choice;
+    if (!k || links().includes(k)) return;
+    if (statusOf(k).st === 'todo' && S.progress) S.statuses[k] = { st:'started', status:['In Progress','In Arbeit'] };
+    links().push(k); S.picked[S.chat] = k; S.manual[S.chat] = 'tickets'; leaveAdd();
+    S.toast = L(`${k} added`, `${k} hinzugefügt`);
+    render('[data-act="add"]');
+  },
+  remove(k) { S.dialog = { kind:'remove', key:k }; render('.choice'); },
+  finish(k) { S.earlier[S.chat] = false; drop(k, L(`${k}: link ended, history kept`, `${k}: beendet, Spur bleibt am Ticket`)); },
+  unlink(k) { drop(k, L(`${k}: link deleted`, `${k}: Verknüpfung gelöscht`)); },
+  askkey() { S.dialog = { kind:'key' }; S.keyMsg = ''; render('#key'); },
+  savekey() {
+    const field = $('key'), filled = field.value.trim() !== '';
+    field.value = ''; // Der Entwurf prüft und behält nichts.
+    if (!filled) { $('keymsg').textContent = L('Enter any sample text to try this step.', 'Gib zum Ausprobieren irgendeinen Text ein.'); field.focus(); return; }
+    S.dialog = null; S.scene = 'normal'; S.manual[S.chat] = 'tickets';
+    S.toast = L('Key saved for workspace “sample”', 'Key gespeichert für Workspace „beispiel“');
+    render('[data-act="tab"][data-arg="tickets"]');
+  },
+  close() { const was = S.dialog; S.dialog = null; render(was && was.kind === 'remove' ? '[data-act="remove"]' : '[data-act="askkey"], [data-act="column"]'); },
+  retry() { S.scene = 'normal'; S.manual[S.chat] = 'tickets'; render('[data-act="tab"][data-arg="tickets"]'); },
+  refresh() { S.toast = S.scene === 'offline' ? L('Still offline, showing 10:42', 'Weiter ohne Netz, Stand 10:42') : L('Updated just now', 'Gerade aktualisiert'); render('[data-act="refresh"]'); },
+  linear() { $('note').innerHTML = '<b>In Linear öffnen.</b> Die App öffnet hier Linear, je nach Einstellung in der Linear-App oder im Browser. Der Entwurf öffnet nichts.'; },
+  settings() { $('note').innerHTML = '<b>Einstellungen.</b> Die App öffnet hier Einstellungen › Tickets.'; }
+};
+
+const GO = {
+  reset() { resetData(); Object.assign(S, { scene:'normal', chat:'one', open:true, width:292 }); },
+  add() { GO.reset(); S.chat = 'none'; S.manual.none = 'tickets'; S.mode = 'add'; },
+  remove() { GO.reset(); S.chat = 'three'; S.dialog = { kind:'remove', key:'ABC-12' }; },
+  key() { GO.reset(); S.scene = 'nokey'; S.manual.one = 'tickets'; S.dialog = { kind:'key' }; }
+};
+for (const id of ['one', 'three', 'none', 'diff']) {
+  // „Kein Ticket“ zeigt den leeren Reiter; von selbst stünde dort „Dateien“.
+  GO[id] = () => { GO.reset(); S.chat = id; if (id === 'none') S.manual.none = 'tickets'; };
+}
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('button');
+  if (!el || el.disabled) return;
+  if (el.dataset.set) {
+    const { set, val } = el.dataset;
+    S[set] = set === 'width' ? Number(val) : val;
+    if (set === 'scene') {
+      leaveAdd(); S.dialog = null; S.toast = ''; S.open = true;
+      // Diese Zustände sind nur im Reiter „Tickets“ zu sehen.
+      if (['loading', 'failed', 'nokey', 'offB'].includes(val)) S.manual[S.chat] = 'tickets';
+    }
+    render(`[data-set="${set}"][data-val="${val}"]`);
+  } else if (el.dataset.go) {
+    GO[el.dataset.go]();
+    render(S.dialog ? '.dlg input, .choice' : S.mode === 'add' ? '#q' : `[data-go="${el.dataset.go}"]`);
+  } else if (el.dataset.act) {
+    ACT[el.dataset.act](el.dataset.arg);
+  }
+});
+document.addEventListener('input', e => {
+  if (e.target.id !== 'q') return;
+  // Nur die Trefferliste neu, damit das Feld Fokus und Cursor behält.
+  S.query = e.target.value; S.choice = null;
+  $('results').innerHTML = resultsHTML();
+  $('addopts').innerHTML = addOptionsHTML();
+});
+document.addEventListener('change', e => { if (e.target.id === 'prog') S.progress = e.target.checked; });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (S.dialog) ACT.close(); else if (S.mode === 'add') ACT.cancelAdd(); return; }
+  if (e.key === 'Enter' && e.target.id === 'key') { e.preventDefault(); ACT.savekey(); return; }
+  if (e.key === 'Tab' && S.dialog) {
+    // Der Fokus bleibt im Dialog.
+    const items = [...document.querySelectorAll('.dlg button, .dlg input')];
+    const first = items[0], last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+render();
+</script>
+</body>
+</html>
