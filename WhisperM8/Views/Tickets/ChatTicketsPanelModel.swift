@@ -42,9 +42,8 @@ enum ChatEarlierTickets: Equatable {
 
 /// Zustand des Reiters „Tickets“ in einem Fenster. Den Chat zu wechseln oder
 /// zu blättern liest nur aus dem Speicher. Linear fragt er nur nach einem
-/// Klick: Verlauf, frühere Tickets, Aktualisieren. Antworten merkt er sich je
-/// Ticket und je Chat; eine späte ändert deshalb nie die Ansicht eines
-/// anderen. Er schreibt nie.
+/// Klick: Verlauf, frühere Tickets, Aktualisieren. Was er lädt, liegt in
+/// `ChatTicketsLoaded` und übersteht einen Reiterwechsel. Er schreibt nie.
 @MainActor
 @Observable
 final class ChatTicketsPanelModel {
@@ -53,17 +52,14 @@ final class ChatTicketsPanelModel {
     private(set) var document: TicketDocument?
     /// Verlauf des gezeigten Tickets; `nil`, solange ihn niemand geladen hat.
     private(set) var comments: TicketCommentsLoad?
+    /// Wann der gezeigte Verlauf geladen wurde: Er kann älter sein als der Stand.
+    private(set) var commentsLoadedAt: Date?
     /// Frühere Tickets dieses Chats; `nil`, solange sie niemand geladen hat.
     private(set) var earlier: ChatEarlierTickets?
 
     @ObservationIgnored private let tickets: ChatTickets
     @ObservationIgnored private let environment: ChatTicketsEnvironment
     @ObservationIgnored private var subscription: AnyCancellable?
-    @ObservationIgnored private var resolutions: [String: TicketBoardResolution] = [:]
-    @ObservationIgnored private var resolving = Set<String>()
-    @ObservationIgnored private var setupRevision = 0
-    @ObservationIgnored private var loadedComments: [String: TicketCommentsLoad] = [:]
-    @ObservationIgnored private var loadedEarlier: [UUID: ChatEarlierTickets] = [:]
     @ObservationIgnored private var documentInput: TicketTextDocument.Input?
     @ObservationIgnored private var documentRevision = 0
     @ObservationIgnored private var documentTask: Task<Void, Never>?
@@ -105,10 +101,6 @@ final class ChatTicketsPanelModel {
     }
 
     private func changed() {
-        if setupRevision != tickets.index.setupRevision {
-            setupRevision = tickets.index.setupRevision
-            resolutions = [:]
-        }
         reload()
         resolveIfNeeded()
     }
@@ -131,74 +123,84 @@ final class ChatTicketsPanelModel {
         tickets.keepIssue(chatID: chat.id, title: chat.title)
     }
 
-    /// Lädt das Verzeichnis neu und dazu nur, was schon geladen war. Wirkt ein
-    /// Klick gerade nicht, zeigt der Knopf es und tut nichts.
+    /// Lädt das Verzeichnis neu und dazu den gezeigten Verlauf, wenn er schon
+    /// geladen war. Frühere Tickets lädt wieder erst ein Klick. Wirkt ein Klick
+    /// gerade nicht, zeigt der Knopf es und tut nichts.
     func refresh() {
-        guard content.refresh == .ready else { return }
+        guard let chat, content.refresh == .ready else { return }
         content.refreshTargets.forEach(tickets.index.refresh(workspace:))
-        // Andere Tickets und Chats laden ihren Verlauf wieder erst nach einem Klick.
-        let shownID = content.current?.id
-        let reloadsComments = shownID.flatMap { loadedComments[$0] } != nil
-        loadedComments = loadedComments.filter { $0.key == shownID || $0.value == .loading }
-        if reloadsComments { loadComments() }
+        if let earlier = tickets.loaded.earlier[chat.id], !earlier.isLoading { tickets.loaded.earlier[chat.id] = nil }
+        if let id = content.current?.id, tickets.loaded.activities[id]?.load != nil { loadComments() }
+        tickets.changes.send()
     }
 
-    /// Eine Anfrage. Läuft schon eine für dieses Ticket, genügt sie.
+    /// Eine Anfrage. Läuft schon eine für dieses Ticket, auch aus einem
+    /// anderen Fenster, genügt sie.
     func loadComments() {
-        guard let ticket = content.current?.ticket, loadedComments[ticket.id] != .loading,
+        guard let ticket = content.current?.ticket,
               let workspace = tickets.index.workspace(ofTicketID: ticket.id) else { return }
-        let before = loadedComments[ticket.id]
-        loadedComments[ticket.id] = .loading
-        reload()
-        Task { [weak self] in
-            let result = await self?.ask(workspace) { source in
+        let tickets = tickets, environment = environment
+        var activity = tickets.loaded.activities[ticket.id] ?? .init()
+        guard !activity.isLoading else { return }
+        activity.isLoading = true
+        tickets.loaded.set(activity, ticketID: ticket.id)
+        tickets.changes.send()
+        // Hält das Modell nicht fest: Die Antwort zählt auch nach einem Reiterwechsel.
+        Task {
+            let result = await Self.ask(workspace, tickets, environment) { source in
                 try await PerfBudgets.ticketsComments.withInterval { try await source.comments(ticketID: ticket.id) }
             }
-            guard let self, let result else { return }
+            var activity = activity
+            activity.isLoading = false
             switch result {
-            case .success(let fresh): self.loadedComments[ticket.id] = .loaded(fresh)
-            // Ein geladener Verlauf geht durch einen Fehler nicht verloren.
-            case .failure(let error): self.loadedComments[ticket.id] = before.flatMap(Self.loaded) ?? .failed(error.userText)
+            case .success(let fresh):
+                activity.load = .loaded(fresh)
+                activity.loadedAt = environment.now()
+            case .failure(let error):
+                // Ein geladener Verlauf geht durch einen Fehler nicht verloren; seine Uhrzeit bleibt.
+                if activity.loadedAt == nil { activity.load = .failed(error.userText) }
             }
-            self.reload()
+            guard tickets.index.isEnabled else { return }
+            tickets.loaded.set(activity, ticketID: ticket.id)
+            tickets.changes.send()
         }
-    }
-
-    private static func loaded(_ load: TicketCommentsLoad) -> TicketCommentsLoad? {
-        if case .loaded = load { return load }
-        return nil
     }
 
     /// Eine Anfrage je eingerichtetem Workspace.
     func loadEarlier() {
-        guard let chat, loadedEarlier[chat.id] != .loading else { return }
+        guard let chat else { return }
+        let tickets = tickets, environment = environment
         let workspaces = tickets.index.workspaces
-        guard !workspaces.isEmpty else { return }
-        loadedEarlier[chat.id] = .loading
-        reload()
-        Task { [weak self] in
-            var found: [Ticket] = []
-            var problem: TicketSourceError?
+        var earlier = tickets.loaded.earlier[chat.id] ?? .init()
+        guard !earlier.isLoading, !workspaces.isEmpty else { return }
+        earlier.isLoading = true
+        tickets.loaded.earlier[chat.id] = earlier
+        tickets.changes.send()
+        Task {
+            var earlier = earlier
+            earlier.isLoading = false
+            earlier.problem = nil
             for workspace in workspaces {
-                guard let result = await self?.ask(workspace, { try await $0.tickets(linkedTo: chat.id) }) else { return }
-                switch result {
-                case .success(let linked): found += linked
-                case .failure(let error): problem = problem ?? error
+                switch await Self.ask(workspace, tickets, environment, { try await $0.tickets(linkedTo: chat.id) }) {
+                case .success(let linked):
+                    earlier.tickets[workspace] = linked.filter { ticket in
+                        let own = ticket.links.filter { $0.chatID == chat.id }
+                        return !own.isEmpty && own.allSatisfy { !$0.isActive }
+                    }
+                case .failure(let error):
+                    earlier.problem = earlier.problem ?? error
                 }
             }
-            guard let self else { return }
-            let ended = found.filter { ticket in
-                let own = ticket.links.filter { $0.chatID == chat.id }
-                return !own.isEmpty && own.allSatisfy { !$0.isActive }
-            }
-            self.loadedEarlier[chat.id] = .loaded(
-                ended.sorted { TicketBoardBuilder.keyOrder($0.key, $1.key) }, problem: problem)
-            self.reload()
+            guard tickets.index.isEnabled else { return }
+            tickets.loaded.earlier[chat.id] = earlier
+            tickets.changes.send()
         }
     }
 
-    /// Jede Anfrage beachtet die gemeinsame Pause und meldet ein Limit zurück.
-    private func ask<T>(_ workspace: String, _ work: (TicketSource) async throws -> T) async -> Result<T, TicketSourceError> {
+    /// Jede Anfrage beachtet Schalter und gemeinsame Pause und meldet ein Limit zurück.
+    private static func ask<T>(_ workspace: String, _ tickets: ChatTickets, _ environment: ChatTicketsEnvironment,
+                               _ work: (TicketSource) async throws -> T) async -> Result<T, TicketSourceError> {
+        guard tickets.index.isEnabled else { return .failure(.notConfigured) }
         let gate = environment.gate(workspace)
         guard !gate.isPaused(at: environment.now()) else { return .failure(.rateLimited) }
         let token = gate.begin()
@@ -208,10 +210,7 @@ final class ChatTicketsPanelModel {
             return .success(value)
         } catch {
             let problem = (error as? TicketSourceError) ?? .network("Netzfehler")
-            if problem == .rateLimited {
-                gate.limited(at: environment.now())
-                tickets.changes.send()
-            }
+            if problem == .rateLimited { gate.limited(at: environment.now()) }
             return .failure(problem)
         }
     }
@@ -227,38 +226,60 @@ final class ChatTicketsPanelModel {
             tickets: all, currentID: tickets.current(of: chat.id)?.id,
             issue: tickets.issue(chatID: chat.id, title: chat.title),
             isSupervisor: chat.isSupervisor,
-            resolution: chat.projectPath.map { resolutions[$0] } ?? .notMapped,
+            resolution: chat.projectPath.map { tickets.loaded.resolutions[$0] } ?? .notMapped,
             ticketWorkspaces: Set(all.compactMap { index.workspace(ofTicketID: $0.id) }),
             states: Dictionary(uniqueKeysWithValues: index.workspaces.compactMap { name in
                 index.state(workspace: name).map { (name, $0) }
             }))
         if fresh != content { content = fresh }
-        let shownComments = fresh.current.flatMap { loadedComments[$0.id] }
+        let activity = fresh.current.flatMap { tickets.loaded.activities[$0.id] }
+        let shownComments = activity.flatMap { $0.isLoading ? .loading : $0.load }
         if shownComments != comments { comments = shownComments }
-        let shownEarlier = loadedEarlier[chat.id]
+        if activity?.loadedAt != commentsLoadedAt { commentsLoadedAt = activity?.loadedAt }
+        let shownEarlier = earlierTickets(chat.id, working: Set(all.map(\.id)))
         if shownEarlier != earlier { earlier = shownEarlier }
         rebuildDocument()
     }
 
-    /// Nur solange das Projekt nicht fertig eingerichtet ist, und höchstens
-    /// einmal zur selben Zeit: Das liest `tickets.json` und den Schlüsselbund.
+    /// Ein wieder verknüpftes Ticket steht nur oben.
+    private func earlierTickets(_ chatID: UUID, working: Set<String>) -> ChatEarlierTickets? {
+        guard let earlier = tickets.loaded.earlier[chatID] else { return nil }
+        if earlier.isLoading { return .loading }
+        let found = earlier.tickets.values.joined().filter { !working.contains($0.id) }
+        return .loaded(found.sorted { TicketBoardBuilder.keyOrder($0.key, $1.key) }, problem: earlier.problem)
+    }
+
+    /// Nur solange der Reiter zu sehen, die Ticket-Ansicht an und das Projekt
+    /// nicht fertig eingerichtet ist, je Ordner höchstens einmal zur selben
+    /// Zeit: Das liest `tickets.json` und den Schlüsselbund.
     private func resolveIfNeeded() {
-        guard let path = chat?.projectPath, !resolving.contains(path) else { return }
+        let tickets = tickets, loaded = tickets.loaded
+        guard subscription != nil, tickets.index.isEnabled else { return }
+        if loaded.setupRevision != tickets.index.setupRevision {
+            loaded.setupRevision = tickets.index.setupRevision
+            loaded.resolutions = [:]
+        }
+        guard let path = chat?.projectPath, !loaded.resolving.contains(path) else { return }
         // Fertig eingerichtet, und das Verzeichnis kennt den Workspace noch.
-        if case .ready(_, let workspace, _, _) = resolutions[path],
+        if case .ready(_, let workspace, _, _) = loaded.resolutions[path],
            tickets.index.workspaces.isEmpty || tickets.index.workspaces.contains(workspace) { return }
-        resolving.insert(path)
+        loaded.resolving.insert(path)
         let resolve = environment.resolve
-        let revision = setupRevision
+        let revision = loaded.setupRevision
         Task { [weak self] in
             let resolution = await resolve(path)
-            guard let self else { return }
-            self.resolving.remove(path)
-            // Währenddessen geändert: Diese Antwort ist überholt.
-            guard revision == self.setupRevision else { return self.resolveIfNeeded() }
-            self.resolutions[path] = resolution
-            // Auch wenn inzwischen ein anderer Chat dran ist: Sein Pfad ist ein anderer.
-            self.reload()
+            loaded.resolving.remove(path)
+            guard tickets.index.isEnabled else { return }
+            guard revision == tickets.index.setupRevision else {
+                // Währenddessen geändert: Diese Antwort ist überholt.
+                self?.resolveIfNeeded()
+                return
+            }
+            let isNew = loaded.resolutions[path] != resolution
+            loaded.resolutions[path] = resolution
+            // Andere Fenster zeigen es mit. Ohne Änderung keine Meldung: Sie
+            // löste bei „kein Key“ sofort das nächste Lesen aus.
+            if isNew { tickets.changes.send() }
         }
     }
 

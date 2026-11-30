@@ -45,6 +45,13 @@ enum TicketsCLIRunner {
             }
         }
 
+        /// Ein Statuswechsel zählt für die App nur, wenn am Ticket ein Chat hängt
+        /// oder hing. Im Zweifel meldet er sich: Es sind nicht alle Anhänge geladen.
+        func reportingStatus(of ticket: Ticket, _ work: () async throws -> Void) async throws {
+            guard !ticket.links.isEmpty || ticket.mayMissLinks else { return try await work() }
+            try await reportingChange(ticket.key, work)
+        }
+
         init(env: TicketsCLIEnvironment, isWrite: Bool, allowOther: Bool) {
             self.env = env
             self.isWrite = isWrite
@@ -264,7 +271,7 @@ enum TicketsCLIRunner {
                         description: TicketStandLine.apply(noteText, to: context.ticket.description, on: env.now()))
                 }
                 if let target, target.id != context.ticket.status.id {
-                    try await access.reportingChange(key) {
+                    try await access.reportingStatus(of: context.ticket) {
                         try await source.setStatus(ticketID: context.ticket.id, statusID: target.id)
                     }
                 }
@@ -362,7 +369,7 @@ enum TicketsCLIRunner {
             let target = try resolveStatus(name, in: context)
             try guardCompletion(target, key: key, force: force, env)
             if target.id == context.ticket.status.id { return "\(key) steht schon auf \(target.name)." }
-            try await access.reportingChange(key) {
+            try await access.reportingStatus(of: context.ticket) {
                 try await source.setStatus(ticketID: context.ticket.id, statusID: target.id)
             }
             return "\(key): \(context.ticket.status.name) → \(target.name)"

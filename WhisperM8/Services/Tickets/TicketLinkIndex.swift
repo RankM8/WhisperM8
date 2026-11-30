@@ -89,12 +89,15 @@ final class TicketLinkIndex {
         var order: Int
         var startedAt: Date
         var isComplete: Bool
+        /// Einmal sortiert: Gelesen wird es bei jeder Meldung.
+        let byTeam: [String: [Ticket]]
 
         init(tickets: [Ticket], order: Int, startedAt: Date, isComplete: Bool) {
             self.tickets = Dictionary(tickets.map { ($0.key.uppercased(), $0) }, uniquingKeysWith: { first, _ in first })
             self.order = order
             self.startedAt = startedAt
             self.isComplete = isComplete
+            byTeam = Dictionary(grouping: self.tickets.values) { TicketConfig.team(ofKey: $0.key.uppercased()) }
         }
     }
 
@@ -143,6 +146,16 @@ final class TicketLinkIndex {
             return isFresh && best.order > changeOrder ? best : partial
         }
 
+        /// Teams, von denen Tickets gezeigt werden, mit ihrem maßgeblichen Stand.
+        func shown(now: Date) -> [(team: String, stand: Stand, tickets: [Ticket])] {
+            var teams = Set(boards.keys)
+            for stand in [complete, partial] { teams.formUnion(stand.map { Array($0.byTeam.keys) } ?? []) }
+            return teams.compactMap { team in
+                guard let stand = stand(forTeam: team, now: now), let tickets = stand.byTeam[team] else { return nil }
+                return (team, stand, tickets)
+            }
+        }
+
         /// Wann der Workspace das nächste Mal dran ist.
         ///
         /// Es zählt der älteste Stand seiner Teams. Einen eigenen Abruf braucht
@@ -168,7 +181,7 @@ final class TicketLinkIndex {
                 due = lastLoad.map { $0.addingTimeInterval(TicketLinkIndex.minimumGap) } ?? .distantPast
             } else {
                 if let own = complete ?? partial {
-                    let hasOutside = own.tickets.keys.contains { !teams.contains(TicketConfig.team(ofKey: $0)) }
+                    let hasOutside = shown(now: now).contains { !teams.contains($0.team) }
                     let lifetime = teams.isEmpty || hasOutside ? TicketLinkIndex.interval : TicketLinkIndex.fullLifetime
                     due = expiry(answeredAt ?? own.startedAt, lifetime)
                     for team in teams {
@@ -209,8 +222,12 @@ final class TicketLinkIndex {
     private var settleTasks: [String: Task<Void, Never>] = [:]
     /// Vorgemerkte Klicks auf „Aktualisieren“.
     private var refreshTasks: [String: Task<Void, Never>] = [:]
-    /// Workspaces, die beim letzten Lesen der Einrichtung gefehlt haben.
-    private var missing = Set<String>()
+    /// Workspaces, die beim letzten Lesen der Einrichtung gefehlt haben, und
+    /// seit wann (`uptime`). Es zählt die Zeit, nicht wie oft gelesen wurde:
+    /// Ein Klick oder eine Änderung der Einstellungen liest sofort noch einmal.
+    private var missing: [String: TimeInterval] = [:]
+    /// Workspace je gezeigtem Ticket, passend zu `workingTickets`.
+    private var workspaceByTicket: [String: String] = [:]
     /// Zählt, wie oft das Verzeichnis geleert wurde. Eine Antwort aus der Zeit
     /// davor trägt nichts mehr ein.
     private var generation = 0
@@ -289,23 +306,30 @@ final class TicketLinkIndex {
             guard let partition = partitions[scope.workspace] else { return true }
             return !partition.isLoading && !partition.waitsForBoard
         }.map { dueDate($0).timeIntervalSince(now) }.min() ?? Self.interval
-        return min(max(next, 1), missing.isEmpty ? Self.interval : Self.missingRecheck)
+        // Auch zum Ende einer Pause aufwachen: Der Knopf soll es gleich zeigen.
+        let pauseEnd = fresh.compactMap { scope -> TimeInterval? in
+            let gate = environment.gate(scope.workspace)
+            return gate.isPaused(at: now) ? gate.pausedUntil?.timeIntervalSince(now) : nil
+        }.min() ?? Self.interval
+        return min(max(min(next, pauseEnd), 1), missing.isEmpty ? Self.interval : Self.missingRecheck)
     }
 
-    /// Fehlt ein Workspace zum ersten Mal, bleibt sein Stand bis zum zweiten
-    /// Lesen stehen, geladen wird für ihn nichts. Fehlt er dann noch, sind
-    /// Workspace oder Key entfernt, und sein Stand gehört nicht mehr hierher.
+    /// Fehlt ein Workspace, bleibt sein Stand noch `missingRecheck` stehen,
+    /// geladen wird für ihn nichts. Fehlt er dann immer noch, sind Workspace
+    /// oder Key entfernt, und sein Stand gehört nicht mehr hierher.
     private func apply(_ fresh: [Scope]) {
         let known = Set(fresh.map(\.workspace))
         let absent = Set(scopes.map(\.workspace)).union(partitions.keys).subtracting(known)
-        for workspace in absent.intersection(missing) {
+        let uptime = environment.uptime()
+        let gone = absent.filter { workspace in missing[workspace].map { uptime - $0 >= Self.missingRecheck } ?? false }
+        for workspace in gone {
             partitions[workspace] = nil
             settleTasks.removeValue(forKey: workspace)?.cancel()
             refreshTasks.removeValue(forKey: workspace)?.cancel()
         }
-        let kept = absent.subtracting(missing)
+        let kept = absent.subtracting(gone)
         scopes = fresh + scopes.filter { kept.contains($0.workspace) }
-        missing = kept
+        missing = Dictionary(uniqueKeysWithValues: kept.map { ($0, missing[$0] ?? uptime) })
         publish()
     }
 
@@ -328,7 +352,7 @@ final class TicketLinkIndex {
     }
 
     private func loadIfDue(_ scope: Scope) {
-        guard isRunning, !missing.contains(scope.workspace), dueDate(scope) <= environment.now() else { return }
+        guard isRunning, missing[scope.workspace] == nil, dueDate(scope) <= environment.now() else { return }
         var partition = partitions[scope.workspace] ?? Partition()
         guard !partition.isLoading else { return }
         if !partition.boardFetches.isEmpty {
@@ -353,7 +377,7 @@ final class TicketLinkIndex {
     /// Die Pause nennt `error(workspace:)`.
     func refresh(workspace: String) {
         // Fehlte der Workspace eben: gleich noch einmal nachsehen.
-        if missing.contains(workspace) { return setupChanged() }
+        if missing[workspace] != nil { return setupChanged() }
         guard environment.isEnabled(), scopes.contains(where: { $0.workspace == workspace }),
               partitions[workspace]?.isLoading != true, refreshTasks[workspace] == nil,
               !environment.gate(workspace).isPaused(at: environment.now()) else { return }
@@ -453,7 +477,7 @@ final class TicketLinkIndex {
 
     // MARK: Änderungen
 
-    /// Ein `tickets`-Befehl hat eine Verknüpfung geändert. Welche, sagt die
+    /// Ein `tickets`-Befehl hat eine Verknüpfung oder einen Status geändert. Welche, sagt die
     /// Meldung bewusst nicht: Es zählt, was Linear antwortet.
     func linksChanged(workspace: String) {
         guard environment.isEnabled(), var partition = partitions[workspace] else { return }
@@ -480,7 +504,7 @@ final class TicketLinkIndex {
             guard !Task.isCancelled, let self else { return }
             self.settleTasks[workspace] = nil
             // Hat der Takt seit der Änderung geladen, ist nichts mehr zu tun.
-            guard self.isRunning, self.environment.isEnabled(), !self.missing.contains(workspace), let partition = self.partitions[workspace],
+            guard self.isRunning, self.environment.isEnabled(), self.missing[workspace] == nil, let partition = self.partitions[workspace],
                   partition.needsReload, !partition.isLoading, partition.retryAt == nil,
                   !self.environment.gate(workspace).isPaused(at: self.environment.now()) else { return }
             if self.remainingGap(workspace) > 0 {
@@ -604,17 +628,18 @@ final class TicketLinkIndex {
             state.refresh = .queued
         }
         if let partition = partitions[workspace], let own = partition.complete ?? partition.partial {
-            let teams = scope.teams.union(own.tickets.keys.map(TicketConfig.team(ofKey:)))
-            state.standAt = teams.compactMap { partition.stand(forTeam: $0, now: now)?.startedAt }.min() ?? own.startedAt
+            let stands = scope.teams.compactMap { partition.stand(forTeam: $0, now: now) }
+                + partition.shown(now: now).map(\.stand)
+            state.standAt = stands.map(\.startedAt).min() ?? own.startedAt
         }
         return state
     }
 
     /// Workspace, aus dem ein gezeigtes Ticket stammt.
-    func workspace(ofTicketID id: String) -> String? {
-        let now = environment.now()
-        return partitions.first { Self.currentTickets(of: $0.value, now: now).contains { $0.id == id } }?.key
-    }
+    func workspace(ofTicketID id: String) -> String? { workspaceByTicket[id] }
+
+    /// Ist die Ticket-Ansicht eingeschaltet? Wer etwas liest, fragt das vorher.
+    var isEnabled: Bool { environment.isEnabled() }
 
     // MARK: Aufbau
 
@@ -627,7 +652,7 @@ final class TicketLinkIndex {
         settleTasks = [:]
         cancelQueuedRefreshes()
         scopes = []
-        missing = []
+        missing = [:]
         partitions = [:]
         publish()
         changes.send()
@@ -637,8 +662,10 @@ final class TicketLinkIndex {
     private func publish() {
         let now = environment.now()
         var fresh: [UUID: [Ticket]] = [:]
-        for partition in partitions.values {
+        workspaceByTicket = [:]
+        for (workspace, partition) in partitions {
             for ticket in Self.currentTickets(of: partition, now: now) where !ticket.status.kind.isClosed {
+                workspaceByTicket[ticket.id] = workspace
                 for chatID in Set(ticket.activeLinks.map(\.chatID)) { fresh[chatID, default: []].append(ticket) }
             }
         }
@@ -652,12 +679,9 @@ final class TicketLinkIndex {
     /// ein gelöstes Ticket aus dem älteren stehen. Steht dasselbe Ticket unter
     /// zwei Nummern da (nach einem Teamwechsel), zählt der neuere Stand.
     private static func currentTickets(of partition: Partition, now: Date) -> [Ticket] {
-        let own = [partition.complete, partition.partial].compactMap { $0 }
-        let teams = Set(own.flatMap { $0.tickets.keys.map(TicketConfig.team(ofKey:)) }).union(partition.boards.keys)
         var newest: [String: (ticket: Ticket, order: Int)] = [:]
-        for team in teams {
-            guard let stand = partition.stand(forTeam: team, now: now) else { continue }
-            for (key, ticket) in stand.tickets where TicketConfig.team(ofKey: key) == team {
+        for (_, stand, tickets) in partition.shown(now: now) {
+            for ticket in tickets {
                 if let known = newest[ticket.id], known.order >= stand.order { continue }
                 newest[ticket.id] = (ticket, stand.order)
             }

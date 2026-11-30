@@ -46,7 +46,8 @@ struct ChatTicketMark: Equatable {
     /// sie nicht verknüpft ist. `nil`, wenn der Chat nur Tickets zeigt.
     var label: String? {
         guard let first = working.first else { return issue?.key }
-        return working.count > 1 ? "\(first) +\(working.count - 1)" : first
+        if working.count > 1 { return "\(first) +\(working.count - 1)" }
+        return first
     }
 
     /// Alles ausgeschrieben, für Hinweis und Bedienungshilfe.
@@ -96,6 +97,8 @@ final class ChatTickets {
 
     let index: TicketLinkIndex
     let changes = PassthroughSubject<Void, Never>()
+    /// Was der Nutzer geladen hat, für alle Fenster gemeinsam.
+    let loaded = ChatTicketsLoaded()
 
     private var chosenTabs: [UUID: ChatSideTab] = [:]
     private var pickedTickets: [UUID: String] = [:]
@@ -105,7 +108,12 @@ final class ChatTickets {
 
     init(index: TicketLinkIndex) {
         self.index = index
-        subscription = index.changes.sink { [weak self] in self?.changes.send() }
+        subscription = index.changes.sink { [weak self] in
+            guard let self else { return }
+            // Ausgeschaltet: Auch Geladenes gehört nicht mehr in den Speicher.
+            if !self.index.isEnabled { self.loaded.clear() }
+            self.changes.send()
+        }
     }
 
     func tickets(of chatID: UUID) -> [ChatTicket] {
@@ -150,6 +158,51 @@ final class ChatTickets {
     }
 }
 
+/// Was per Klick geladen wurde. Es liegt nicht in der Ansicht, sonst ginge es
+/// bei jedem Reiterwechsel verloren, und zwei Fenster fragten doppelt. Je
+/// Ticket und je Chat abgelegt: Eine späte Antwort trifft nie einen anderen.
+@MainActor
+final class ChatTicketsLoaded {
+    struct Activity {
+        /// `nil`, solange noch nie etwas kam.
+        var load: TicketCommentsLoad?
+        var loadedAt: Date?
+        var isLoading = false
+    }
+
+    struct Earlier {
+        /// Je Workspace: Antwortet einer nicht, bleibt sein voriges Ergebnis.
+        var tickets: [String: [Ticket]] = [:]
+        var problem: TicketSourceError?
+        var isLoading = false
+    }
+
+    /// Mehr geladene Verläufe behält die App nicht; die ältesten gehen zuerst.
+    static let maxActivities = 40
+
+    var resolutions: [String: TicketBoardResolution] = [:]
+    var resolving = Set<String>()
+    /// Stand der Einrichtung, zu dem `resolutions` gehören.
+    var setupRevision = 0
+    private(set) var activities: [String: Activity] = [:]
+    var earlier: [UUID: Earlier] = [:]
+
+    func clear() {
+        resolutions = [:]
+        activities = [:]
+        earlier = [:]
+    }
+
+    func set(_ activity: Activity, ticketID: String) {
+        activities[ticketID] = activity
+        let finished = activities.filter { !$0.value.isLoading }
+        guard finished.count > Self.maxActivities,
+              let oldest = finished.min(by: { ($0.value.loadedAt ?? .distantPast) < ($1.value.loadedAt ?? .distantPast) })
+        else { return }
+        activities[oldest.key] = nil
+    }
+}
+
 // MARK: - Inhalt des Reiters (pur)
 
 /// Alles, was der Reiter „Tickets“ zeigt, außer Text und Verlauf.
@@ -175,7 +228,8 @@ struct ChatTicketsContent: Equatable {
     /// Der letzte Abruf ist gescheitert, gezeigt wird der Stand davor.
     var problem: TicketSourceError?
     var isIncomplete = false
-    /// Andere eingerichtete Workspaces, aus denen noch nichts geladen werden konnte.
+    /// Andere eingerichtete Workspaces, deren Stand fehlt oder unvollständig
+    /// ist. Auch dort kann ein Ticket dieses Chats liegen.
     var missingWorkspaces: [String] = []
     /// Workspaces, die „Aktualisieren“ neu lädt.
     var refreshTargets: [String] = []
@@ -196,13 +250,13 @@ struct ChatTicketsContent: Equatable {
         if case .ready(_, let workspace, _, _) = resolution { home = workspace }
         let targets = ticketWorkspaces.union(home.map { [$0] } ?? []).filter { states[$0] != nil }
         content.refreshTargets = targets.sorted()
-        let shown = targets.compactMap { states[$0] }
+        let shown = content.refreshTargets.compactMap { states[$0] }
         content.standAt = shown.contains { $0.standAt == nil } ? nil : shown.compactMap(\.standAt).min()
         content.isIncomplete = shown.contains(where: \.isIncomplete)
         content.problem = shown.compactMap(\.error).first
         content.refresh = combined(shown.map(\.refresh))
         content.missingWorkspaces = states
-            .filter { !targets.contains($0.key) && $0.value.standAt == nil && $0.value.error != nil }
+            .filter { !targets.contains($0.key) && ($0.value.standAt == nil || $0.value.isIncomplete) }
             .map(\.key).sorted()
         content.phase = phase(hasTickets: !tickets.isEmpty, resolution: resolution, home: home.flatMap { states[$0] })
         return content

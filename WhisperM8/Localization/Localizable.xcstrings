@@ -12421,6 +12421,16 @@
         }
       }
     },
+    "Not fully loaded: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht vollständig geladen: %@"
+          }
+        }
+      }
+    },
     "Not granted": {
       "localizations": {
         "de": {
@@ -12727,16 +12737,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Belegt wird erst, wenn du ihn übernimmst."
-          }
-        }
-      }
-    },
-    "Nothing loaded yet from: %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch nichts geladen aus: %@"
           }
         }
       }
@@ -15190,6 +15190,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neu laden"
+          }
+        }
+      }
+    },
+    "Reload activity (from %@)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlauf neu laden (Stand %@)"
           }
         }
       }
@@ -20920,6 +20930,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tickets"
+          }
+        }
+      }
+    },
+    "Tickets are not loaded yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Tickets sind noch nicht geladen"
           }
         }
       }

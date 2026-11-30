@@ -59,6 +59,8 @@ struct TicketLinkIndexWindow: View {
         TicketBoardWindowVisibility(isVisible: $isVisible, activations: .constant(0))
             .onChange(of: isVisible) { _, visible in index.setVisible(visible, window: windowID) }
             .onChange(of: enabled) { index.enabledChanged() }
+            // Behielt die Ansicht ihren Zustand, gibt es keinen Wechsel zu melden.
+            .onAppear { index.setVisible(isVisible, window: windowID) }
             .onDisappear { index.setVisible(false, window: windowID) }
     }
 }

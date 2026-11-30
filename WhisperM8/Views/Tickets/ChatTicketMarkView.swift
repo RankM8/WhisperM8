@@ -16,35 +16,27 @@ struct ChatTicketMarkView: View, Equatable {
     var onBody: () -> Void = {}
 
     @AppStorage(PreferenceKeys.ticketBoardEnabled) private var ticketsEnabled = false
-    @State private var shown: Shown?
-
-    private struct Shown: Equatable {
-        var chatID: UUID
-        var title: String
-        var mark: ChatTicketMark?
-    }
+    @State private var shown = ShownValue<ChatTicketMark>()
+    /// Zählt hoch, wenn sich der gezeigte Wert geändert hat.
+    @State private var redraws = 0
 
     nonisolated static func == (lhs: ChatTicketMarkView, rhs: ChatTicketMarkView) -> Bool {
         lhs.chatID == rhs.chatID && lhs.title == rhs.title
     }
 
     var body: some View {
-        let _ = (PerformanceCounters.shared.count(.bodyChatTicketMark), onBody())
+        let _ = (PerformanceCounters.shared.count(.bodyChatTicketMark), onBody(), redraws)
         if ticketsEnabled {
-            let current = shown.flatMap { $0.chatID == chatID && $0.title == title ? $0 : nil } ?? read()
+            let mark = tickets.mark(chatID: chatID, title: title)
+            let _ = shown.value = mark
             // Auch ohne Marke im Baum: Sonst käme die erste Meldung nie an.
             ZStack {
-                if let mark = current.mark { ChatTicketMarkButton(mark: mark, show: show) }
+                if let mark { ChatTicketMarkButton(mark: mark, show: show) }
             }
             .onReceive(tickets.changes) {
-                let fresh = read()
-                if fresh != shown { shown = fresh }
+                if tickets.mark(chatID: chatID, title: title) != shown.value { redraws += 1 }
             }
         }
-    }
-
-    private func read() -> Shown {
-        Shown(chatID: chatID, title: title, mark: tickets.mark(chatID: chatID, title: title))
     }
 }
 

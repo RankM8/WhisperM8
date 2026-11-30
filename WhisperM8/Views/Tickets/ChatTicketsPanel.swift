@@ -13,14 +13,10 @@ struct ChatTicketsPanel: View {
 
     var body: some View {
         let _ = PerformanceCounters.shared.count(.bodyChatTicketsPanel)
-        Group {
-            // Vor `show` gehört der Inhalt noch zum vorigen Chat.
-            if model.chat?.id == chat.id {
-                ChatTicketsPanelContent(model: model)
-            } else {
-                Color.clear
-            }
-        }
+        // Vor `show` gehört der Inhalt noch zum vorigen Chat: nicht zeigen. Die
+        // Ansicht bleibt dabei stehen, sonst entstünde die Textansicht neu.
+        ChatTicketsPanelContent(model: model)
+        .opacity(model.chat?.id == chat.id ? 1 : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AgentTheme.background)
         .onAppear { model.show(chat) }
@@ -76,7 +72,7 @@ struct ChatTicketsPanelContent: View {
             }
             if !content.missingWorkspaces.isEmpty {
                 notice("questionmark.folder", Text("Some tickets may be missing")) {
-                    Text("Nothing loaded yet from: \(content.missingWorkspaces.joined(separator: ", "))")
+                    Text("Not fully loaded: \(content.missingWorkspaces.joined(separator: ", "))")
                 }
             }
         }
@@ -116,7 +112,12 @@ struct ChatTicketsPanelContent: View {
     private var empty: some View {
         switch content.phase {
         case .loading, .ready:
-            message("arrow.clockwise", Text("Loading tickets…"), nil)
+            // Hält die Bremse den ersten Abruf auf, lädt gerade nichts.
+            if !content.refreshTargets.isEmpty, content.refresh != .loading {
+                message("ticket", Text("Tickets are not loaded yet"), nil) { refreshAction(Text("Refresh")) }
+            } else {
+                message("arrow.clockwise", Text("Loading tickets…"), nil)
+            }
         case .notMapped:
             message("link", Text("This project is not linked to a team"),
                     Text("Link the folder of \(model.chat?.projectName ?? "") to a team in Settings › Tickets.")) {
@@ -129,12 +130,17 @@ struct ChatTicketsPanelContent: View {
             }
         case .failed(let error):
             message("exclamationmark.triangle", Text("Tickets could not be loaded"), Text(verbatim: error.userText)) {
-                Button("Try Again") { model.refresh() }
-                    .buttonStyle(SettingsButtonStyle.standard)
-                    .disabled(content.refresh != .ready)
-                refreshHint.font(.system(size: 11)).foregroundStyle(AgentTheme.textSecondary)
+                refreshAction(Text("Try Again"))
             }
         }
+    }
+
+    @ViewBuilder
+    private func refreshAction(_ title: Text) -> some View {
+        Button { model.refresh() } label: { title }
+            .buttonStyle(SettingsButtonStyle.standard)
+            .disabled(content.refresh != .ready)
+        refreshHint.font(.system(size: 11)).foregroundStyle(AgentTheme.textSecondary)
     }
 
     private func message(_ symbol: String, _ title: Text, _ detail: Text?) -> some View {
@@ -180,9 +186,15 @@ struct ChatTicketsPanelContent: View {
                        ticketKey: model.document?.ticketKey ?? "",
                        inset: NSSize(width: 8, height: 10), scrollsWithController: false)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        if model.comments == nil {
+        if model.comments != .loading {
             line
-            linkButton(Text("Load activity")) { model.loadComments() }
+            if let loadedAt = model.commentsLoadedAt {
+                linkButton(Text("Reload activity (from \(loadedAt.formatted(date: .omitted, time: .shortened)))")) {
+                    model.loadComments()
+                }
+            } else {
+                linkButton(Text("Load activity")) { model.loadComments() }
+            }
         }
     }
 

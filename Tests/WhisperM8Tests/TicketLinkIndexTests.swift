@@ -246,6 +246,7 @@ final class TicketLinkIndexTests: XCTestCase {
         sleeper.wakeShortest()
         await settle { self.sleeper.pending == [TicketLinkIndex.missingRecheck] }
         XCTAssertNotNil(index.workingTickets[chat], "ein einzelnes Fehlen kann der Schlüsselbund sein")
+        now += TicketLinkIndex.missingRecheck
         sleeper.wakeShortest()
         await settle { index.workingTickets.isEmpty }
         XCTAssertEqual(index.workspaces, ["two"])
@@ -267,6 +268,59 @@ final class TicketLinkIndexTests: XCTestCase {
         sleeper.wakeShortest()
         await finished(index, loads: 2)
         XCTAssertNotNil(index.workingTickets[chat])
+    }
+
+    /// Es zählt die Zeit, nicht wie oft die Einrichtung gelesen wird.
+    func testAClickDoesNotShortenTheWaitForAMissingWorkspace() async {
+        let index = await loadedIndex([TicketFixtures.ticket(1, links: [TicketFixtures.link(chat)])])
+        scopes.value = []
+        sleeper.wakeShortest()
+        await settle { self.sleeper.pending == [TicketLinkIndex.missingRecheck] }
+        for read in 3...5 {
+            now += 1
+            index.refresh(workspace: "one")
+            await settle { self.scopes.readCount == read && self.sleeper.pending.count == 1 }
+            XCTAssertNotNil(index.workingTickets[chat])
+        }
+        now += TicketLinkIndex.missingRecheck
+        index.refresh(workspace: "one")
+        await settle { index.workingTickets.isEmpty }
+    }
+
+    /// Ein fremdes Team nur im neueren, unvollständigen Stand: Alter und Takt müssen es kennen.
+    func testAgeAndTimerCountEveryShownTeam() async {
+        let index = await loadedIndex([TicketFixtures.ticket(1)])
+        let feed = index.boardFeed(workspace: "one")
+        var outside = TicketFixtures.ticket(5, links: [TicketFixtures.link(other)])
+        outside.key = "OPS-5"
+        source().onLinkedTickets = { [outside] in TicketLinkedTickets(tickets: [outside], isComplete: false) }
+        now += TicketLinkIndex.fullLifetime + 60
+        feed.began()(TicketFixtures.snapshot([]))
+        let loadedAt = now
+        sleeper.wakeShortest()
+        await finished(index, loads: 2)
+        await settle { self.sleeper.pending.count == 1 }
+        XCTAssertEqual(index.workingTickets[other]?.map(\.key), ["OPS-5"])
+        XCTAssertEqual(index.workspace(ofTicketID: "id-5"), "one")
+
+        now += TicketLinkIndex.interval - 1
+        feed.began()(TicketFixtures.snapshot([]))
+        XCTAssertEqual(index.state(workspace: "one")?.standAt, loadedAt, "nicht das frischere Board")
+        now += 1
+        sleeper.wakeShortest()
+        await finished(index, loads: 3)
+    }
+
+    func testTheTimerWakesAtTheEndOfAPause() async {
+        let index = await loadedIndex([])
+        gate().limited(at: now)
+        now += LinearRateGate.pause - 60
+        // Das frische Board schiebt den nächsten Abruf hinter das Ende der Pause.
+        index.boardFeed(workspace: "one").began()(TicketFixtures.snapshot([]))
+        index.setVisible(false, window: windowA)
+        index.setVisible(true, window: windowA)
+        await settle { self.sleeper.pending.count == 1 }
+        XCTAssertEqual(sleeper.pending.first ?? 0, 60, accuracy: 0.01)
     }
 
     func testChangedSettingsAreReadAtOnce() async {
@@ -863,6 +917,7 @@ final class TicketLinkIndexTests: XCTestCase {
         await settle { first.count == 1 && self.sleeper.pending.count == 1 }
         scopes.value = []
         for read in 2...3 {
+            now += TicketLinkIndex.missingRecheck
             sleeper.wakeShortest()
             await settle { self.sleeper.pending.count == 1 && self.scopes.readCount == read }
         }
@@ -1049,6 +1104,7 @@ final class TicketLinkIndexTests: XCTestCase {
         scopes.value = []
         sleeper.wakeShortest()
         await settle { self.sleeper.pending == [TicketLinkIndex.missingRecheck] }
+        now += TicketLinkIndex.missingRecheck
         sleeper.wakeShortest()
         await settle { index.workingTickets.isEmpty && self.sleeper.pending.count == 1 }
         let reads = scopes.readCount
@@ -1254,8 +1310,11 @@ final class TicketLinkIndexTests: XCTestCase {
 
     func testAnotherLoadFulfilsAQueuedClick() async {
         let index = await loadedIndex([])
+        now += 2
         index.refresh(workspace: "one")
         await settle { self.sleeper.pending.count == 2 }
+        // Wartet kürzer als der Klick, wacht also sicher zuerst auf.
+        now += 1
         index.linksChanged(workspace: "one")
         await settle { self.sleeper.pending.count == 3 }
         now += TicketLinkIndex.minimumGap

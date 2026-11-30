@@ -1583,6 +1583,16 @@ final class TicketsCLITests: XCTestCase {
         let world = makeWorld()
         prepareTicket(world, TicketFixtures.ticket(12, status: "In Progress"))
         _ = try await run(["status", "WM8-12", "Merge-bereit"], world)
+        XCTAssertEqual(world.linksChanged, [], "ohne Chat am Ticket zeigt die App es nirgends")
+        var unsure = TicketFixtures.ticket(12, status: "In Progress")
+        unsure.mayMissLinks = true
+        prepareTicket(world, unsure)
+        _ = try await run(["status", "WM8-12", "Merge-bereit"], world)
+        XCTAssertEqual(world.linksChanged.count, 1, "im Zweifel melden")
+        world.linksChanged = []
+
+        prepareTicket(world, TicketFixtures.ticket(12, status: "In Progress", links: [TicketFixtures.link(jon, active: false)]))
+        _ = try await run(["status", "WM8-12", "Merge-bereit"], world)
         XCTAssertEqual(world.linksChanged, ["whisperm8"])
         _ = try await run(["status", "WM8-12", "In Progress"], world)
         XCTAssertEqual(world.linksChanged.count, 1, "steht schon darauf")

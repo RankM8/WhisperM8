@@ -83,6 +83,15 @@ final class ChatTicketsTests: XCTestCase {
                                gate: { [unowned self] _ in gate }, now: { [unowned self] in now }, documents: .immediate)
     }
 
+    private static func kind(_ load: TicketCommentsLoad?) -> String {
+        switch load {
+        case .failed?: return "failed"
+        case .loading?: return "loading"
+        case .loaded?: return "loaded"
+        case nil: return "none"
+        }
+    }
+
     private func info(_ id: UUID, title: String = "Export", path: String? = "/tmp/demo") -> ChatTicketsChat {
         ChatTicketsChat(id: id, title: title, projectPath: path, projectName: "demo")
     }
@@ -192,7 +201,7 @@ final class ChatTicketsTests: XCTestCase {
         // Der Nutzer wechselt den Chat, dann kommt die Antwort.
         model.show(info(other))
         hold.releaseAll()
-        await drain()
+        await settle { tickets.loaded.activities["id-1"]?.isLoading == false }
         XCTAssertEqual(model.document?.ticketKey, "WM8-2")
         XCTAssertNil(model.comments, "die späte Antwort gehört zum anderen Ticket")
         XCTAssertEqual(source.calls.filter { $0.hasPrefix("comments") }, ["comments id-1"], "zwei Klicks, eine Anfrage")
@@ -211,7 +220,7 @@ final class ChatTicketsTests: XCTestCase {
         await drain()
         XCTAssertFalse(source.calls.contains("linked"))
         model.loadEarlier()
-        await settle { model.earlier != .loading }
+        await settle { model.earlier != nil && model.earlier != .loading }
         guard case .loaded(let found, nil) = model.earlier else { return XCTFail("nicht geladen") }
         XCTAssertEqual(found.map(\.key), ["WM8-9", "WM8-10"])
         XCTAssertEqual(source.calls.filter { $0 == "linked" }.count, 1)
@@ -256,8 +265,106 @@ final class ChatTicketsTests: XCTestCase {
         model.refresh()
         await settle { model.content.refresh == .ready && model.comments != .loading }
         XCTAssertEqual(Array(source.calls.dropFirst(before)).sorted(), ["comments id-2", "linkedTickets"])
+        XCTAssertEqual(model.commentsLoadedAt, now)
         model.step(-1)
-        XCTAssertNil(model.comments, "der andere Verlauf lädt erst wieder nach einem Klick")
+        XCTAssertEqual(model.commentsLoadedAt, now - 60, "der andere Verlauf bleibt, mit seiner eigenen Uhrzeit")
+    }
+
+    /// Ein Reiterwechsel baut den Reiter neu auf. Geladenes und laufende Anfragen bleiben.
+    func testLoadedDataSurvivesATabChangeAndIsSharedBetweenWindows() async {
+        let tickets = await makeTickets([working(1)])
+        let hold = Hold()
+        source.onComments = { _ in await hold.wait(); return TicketComments(items: [], hasMore: false) }
+        var first: ChatTicketsPanelModel? = ChatTicketsPanelModel(tickets: tickets, environment: environment())
+        first?.show(info(chat))
+        first?.loadComments()
+        await settle { hold.count == 1 }
+        first?.hide()
+        first = nil
+
+        let second = ChatTicketsPanelModel(tickets: tickets, environment: environment())
+        second.show(info(chat))
+        XCTAssertEqual(second.comments, .loading, "die laufende Anfrage gilt auch hier")
+        second.loadComments()
+        hold.releaseAll()
+        await settle { second.comments == .loaded(TicketComments(items: [], hasMore: false)) }
+        XCTAssertEqual(source.calls.filter { $0.hasPrefix("comments") }.count, 1)
+    }
+
+    func testAFailedActivityCanBeLoadedAgainAndAGoodOneIsKept() async {
+        let tickets = await makeTickets([working(1)])
+        let model = ChatTicketsPanelModel(tickets: tickets, environment: environment())
+        model.show(info(chat))
+        source.onComments = { _ in throw TicketSourceError.network("-1009") }
+        model.loadComments()
+        await settle { Self.kind(model.comments) == "failed" }
+        XCTAssertNil(model.commentsLoadedAt)
+        source.onComments = { _ in TicketComments(items: [], hasMore: true) }
+        model.loadComments()
+        await settle { model.comments == .loaded(TicketComments(items: [], hasMore: true)) }
+        source.onComments = { _ in throw TicketSourceError.network("-1009") }
+        model.loadComments()
+        await settle { tickets.loaded.activities["id-1"]?.isLoading == false }
+        XCTAssertEqual(model.comments, .loaded(TicketComments(items: [], hasMore: true)))
+    }
+
+    func testEarlierTicketsDoNotGoStale() async {
+        let tickets = await makeTickets([working(1)])
+        source.onLinked = { [unowned self] _ in await MainActor.run { [self.working(9, active: false)] } }
+        let model = ChatTicketsPanelModel(tickets: tickets, environment: environment())
+        func keys() -> [String]? {
+            if case .loaded(let found, _) = model.earlier { return found.map(\.key) }
+            return nil
+        }
+        model.show(info(chat))
+        await settle { model.content.refreshTargets == ["one"] }
+        model.loadEarlier()
+        await settle { keys() == ["WM8-9"] }
+
+        // Wieder verknüpft: Es steht nur noch oben.
+        await reload(tickets, [working(1), working(9)])
+        XCTAssertEqual(keys(), [])
+
+        // Ein gescheiterter neuer Versuch nimmt nichts weg.
+        await reload(tickets, [working(1)])
+        source.onLinked = { _ in throw TicketSourceError.network("-1009") }
+        model.loadEarlier()
+        await settle { tickets.loaded.earlier[self.chat]?.problem != nil }
+        XCTAssertEqual(keys(), ["WM8-9"])
+
+        now += 60
+        uptime += 60
+        model.refresh()
+        XCTAssertNil(model.earlier, "nach „Aktualisieren“ lädt sie erst wieder ein Klick")
+    }
+
+    /// Ausgeschaltet liest auch der Reiter weder Datei noch Schlüsselbund.
+    func testSwitchedOffNothingIsResolvedAndEverythingIsForgotten() async {
+        let tickets = await makeTickets([working(1)])
+        let reads = Counter()
+        let model = ChatTicketsPanelModel(tickets: tickets, environment: environment { _ in
+            await MainActor.run { reads.value += 1 }
+            return .noKey(workspace: "one")
+        })
+        source.onComments = { _ in TicketComments(items: [], hasMore: false) }
+        model.show(info(chat))
+        model.loadComments()
+        await settle { model.commentsLoadedAt != nil && tickets.loaded.resolving.isEmpty && reads.value > 0 }
+        // Ohne neue Antwort kommt keine Meldung, also auch kein Lesen in Schleife.
+        await drain()
+        let before = reads.value
+        XCTAssertLessThanOrEqual(before, 4)
+
+        enabled = false
+        tickets.index.enabledChanged()
+        tickets.changes.send()
+        let calls = source.calls
+        model.loadComments()
+        model.loadEarlier()
+        await drain()
+        XCTAssertEqual(reads.value, before)
+        XCTAssertEqual(source.calls, calls)
+        XCTAssertTrue(tickets.loaded.activities.isEmpty)
     }
 
     // MARK: Chat und Projekt
@@ -288,7 +395,7 @@ final class ChatTicketsTests: XCTestCase {
         model.show(info(other, path: "/tmp/fast"))
         await settle { model.content.phase == .ready }
         hold.releaseAll()
-        await drain()
+        await settle { tickets.loaded.resolutions["/tmp/slow"] == .notMapped }
         XCTAssertEqual(model.content.phase, .ready)
         model.show(info(chat, path: "/tmp/slow"))
         XCTAssertEqual(model.content.phase, .notMapped)
@@ -318,8 +425,10 @@ final class ChatTicketsTests: XCTestCase {
         let content = ChatTicketsContent.make(
             tickets: [], currentID: nil, issue: nil, isSupervisor: false,
             resolution: .ready(team: "WM8", workspace: "one", projectPath: "/tmp/demo"), ticketWorkspaces: [],
-            states: ["one": .init(standAt: now), "two": .init(error: .unauthorized), "three": .init(standAt: now)])
-        XCTAssertEqual(content.missingWorkspaces, ["two"])
+            states: ["one": .init(standAt: now), "two": .init(error: .unauthorized), "three": .init(standAt: now),
+                     "loading": .init(refresh: .loading), "partial": .init(standAt: now, isIncomplete: true)])
+        XCTAssertEqual(content.missingWorkspaces, ["loading", "partial", "two"],
+                       "auch dort kann ein Ticket dieses Chats liegen")
         XCTAssertEqual(content.refreshTargets, ["one"])
         XCTAssertNil(content.problem)
     }
@@ -368,7 +477,7 @@ final class ChatTicketsTests: XCTestCase {
         let environment: ChatTicketsEnvironment
         let chats: [ChatTicketsChat]
         let onWindow: () -> Void
-        let onPanel: () -> Void
+        let onPanel: (ChatSideTab?, Int) -> Void
         let onMark: (UUID) -> Void
 
         var body: some View {
@@ -397,7 +506,7 @@ final class ChatTicketsTests: XCTestCase {
         let chatCount = Counter(), otherCount = Counter()
         let root = Harness(
             ticks: ticks, tickets: tickets, environment: environment(), chats: [info(chat), info(other)],
-            onWindow: { windowCount.value += 1 }, onPanel: { panelCount.value += 1 },
+            onWindow: { windowCount.value += 1 }, onPanel: { _, _ in panelCount.value += 1 },
             onMark: { [chat] id in (id == chat ? chatCount : otherCount).value += 1 }
         ).defaultAppStorage(defaults)
         let host = NSHostingView(rootView: root)
@@ -413,25 +522,30 @@ final class ChatTicketsTests: XCTestCase {
                 await drain()
             }
         }
-        await layout()
-        XCTAssertGreaterThan(chatCount.value, 0)
-        XCTAssertGreaterThan(otherCount.value, 0)
+        func layoutUntil(_ condition: () -> Bool, line: UInt = #line) async {
+            for _ in 0..<60 where !condition() { await layout() }
+            XCTAssertTrue(condition(), "Bedingung nicht erreicht", line: line)
+        }
+        await layoutUntil({ chatCount.value > 0 && otherCount.value > 0 })
         // Einmal ohne Änderung: Danach hat jede Ansicht ihren Wert gemerkt.
         tickets.changes.send()
         await layout()
         // Beim ersten Auswerten des Fensters ruft SwiftUI `==` der Spalte noch
         // nicht auf und zeichnet sie einmal neu (gemessen am 30.11.2026), ab
         // dem zweiten vergleicht es. Gezählt wird erst danach.
+        let warmUp = windowCount.value
         ticks.value += 1
+        await layoutUntil({ windowCount.value > warmUp })
         await layout()
 
         // Statuswechsel: Das Fenster wertet aus, Marke und Spalte nicht.
         var before = (windowCount.value, panelCount.value, chatCount.value, otherCount.value)
         for _ in 0..<3 {
+            let evaluated = windowCount.value
             ticks.value += 1
-            await layout()
+            await layoutUntil({ windowCount.value > evaluated })
         }
-        XCTAssertGreaterThanOrEqual(windowCount.value, before.0 + 3)
+        await layout()
         XCTAssertEqual(panelCount.value, before.1, "Spalte")
         XCTAssertEqual(chatCount.value, before.2)
         XCTAssertEqual(otherCount.value, before.3)
@@ -439,10 +553,73 @@ final class ChatTicketsTests: XCTestCase {
         // Ein Ticket mehr am anderen Chat: Nur dessen Marke zeichnet sich neu.
         before = (windowCount.value, panelCount.value, chatCount.value, otherCount.value)
         await reload(tickets, [working(1), working(2, other), working(3, other)])
+        await layoutUntil({ otherCount.value > before.3 })
         await layout()
-        XCTAssertGreaterThan(otherCount.value, before.3)
         XCTAssertEqual(chatCount.value, before.2, "andere Marken nicht")
         XCTAssertEqual(panelCount.value, before.1, "Spalte eines anderen Chats nicht")
         XCTAssertEqual(windowCount.value, before.0, "das Fenster samt Seitenleiste nicht")
+    }
+
+    @Observable
+    final class Selection { var chat: ChatTicketsChat? }
+
+    private struct PanelHarness: View {
+        let selection: Selection
+        let tickets: ChatTickets
+        let environment: ChatTicketsEnvironment
+        let onPanel: (ChatSideTab?, Int) -> Void
+
+        var body: some View {
+            ChatSidePanel(project: nil, chat: selection.chat, tickets: tickets, environment: environment,
+                          onOpenPHPStorm: {}, onBody: onPanel)
+                .equatable()
+        }
+    }
+
+    /// Im Ticket-Modus oder bei einem Terminal-Tab gibt es keine Reiter. Was
+    /// sich dabei ändert, muss beim Zurückkommen sofort stimmen.
+    func testComingBackToAChatShowsItsCurrentTab() async throws {
+        let name = "ChatTicketsTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(true, forKey: PreferenceKeys.ticketBoardEnabled)
+
+        final class Last { var tab: ChatSideTab?; var count = -1 }
+        let tickets = await makeTickets([])
+        let last = Last(), selection = Selection()
+        selection.chat = info(chat)
+        let host = NSHostingView(rootView: PanelHarness(
+            selection: selection, tickets: tickets, environment: environment(),
+            onPanel: { last.tab = $0; last.count = $1 }).defaultAppStorage(defaults))
+        let hostWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 600),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+        hostWindow.isReleasedWhenClosed = false
+        hostWindow.contentView = host
+        defer { hostWindow.contentView = nil; hostWindow.close() }
+        func shows(_ tab: ChatSideTab?, _ count: Int, line: UInt = #line) async {
+            for _ in 0..<200 where last.tab != tab || last.count != count {
+                host.layoutSubtreeIfNeeded()
+                host.displayIfNeeded()
+                await drain()
+            }
+            XCTAssertEqual(last.tab, tab, line: line)
+            XCTAssertEqual(last.count, count, line: line)
+        }
+        await shows(.changes, 0)
+        tickets.changes.send()
+        selection.chat = nil
+        await shows(nil, 0)
+        await reload(tickets, [working(1)])
+        selection.chat = info(chat)
+        await shows(.tickets, 1)
+
+        selection.chat = nil
+        await shows(nil, 0)
+        tickets.choose(.changes, chatID: chat)
+        selection.chat = info(chat)
+        await shows(.changes, 1)
+        // Der Wert von ganz früher darf einen Wechsel dorthin nicht verschlucken.
+        await reload(tickets, [])
+        await shows(.changes, 0)
     }
 }

@@ -14,17 +14,19 @@ struct ChatSidePanel: View, Equatable {
     var tickets: ChatTickets = .shared
     var environment: ChatTicketsEnvironment = .live
     let onOpenPHPStorm: () -> Void
-    /// Für Tests: zählt, wie oft die Spalte neu gezeichnet wird.
-    var onBody: () -> Void = {}
+    /// Für Tests: was bei jedem Zeichnen gezeigt wird (`nil` = keine Reiter).
+    var onBody: (ChatSideTab?, Int) -> Void = { _, _ in }
 
     @AppStorage(PreferenceKeys.ticketBoardEnabled) private var ticketsEnabled = false
-    @State private var shown: Shown?
+    @State private var shown = ShownValue<Shown>()
+    /// Zählt hoch, wenn sich an der gezeigten Kopfzeile etwas geändert hat.
+    @State private var redraws = 0
     /// Eingeklappte Ordner je Projektpfad.
     @State private var collapsed: [String: Set<String>] = [:]
 
     /// Was die Kopfzeile zeigt, und für welchen Chat das gilt.
     private struct Shown: Equatable {
-        var chatID: UUID
+        var chat: ChatTicketsChat
         var tab: ChatSideTab
         var count: Int
     }
@@ -36,25 +38,32 @@ struct ChatSidePanel: View, Equatable {
     }
 
     var body: some View {
-        let _ = (PerformanceCounters.shared.count(.bodyChatSidePanel), onBody())
-        if ticketsEnabled, let chat {
-            // Gehört der gemerkte Wert noch zum vorigen Chat, zählt der frische:
-            // So erscheint nie kurz der falsche Reiter.
-            let current = shown.flatMap { $0.chatID == chat.id ? $0 : nil } ?? read(chat)
-            VStack(spacing: 0) {
-                ChatSideTabBar(tab: current.tab, count: current.count) { tickets.choose($0, chatID: chat.id) }
+        let current = read()
+        let _ = (PerformanceCounters.shared.count(.bodyChatSidePanel), redraws, onBody(current?.tab, current?.count ?? 0))
+        let _ = shown.value = current
+        // Ein Aufbau für beide Fälle: Kommt oder geht nur die Reiterzeile,
+        // bleibt „Changes“ stehen und lädt nicht neu.
+        VStack(spacing: 0) {
+            if let current {
+                ChatSideTabBar(tab: current.tab, count: current.count) { tickets.choose($0, chatID: current.chat.id) }
                 Divider().overlay(AgentTheme.border)
-                switch current.tab {
-                case .changes: changes(isTopmost: false)
-                case .tickets: ChatTicketsPanel(chat: chat, tickets: tickets, environment: environment)
-                }
             }
-            .background(AgentTheme.background)
-            .onReceive(tickets.changes) { update(chat) }
-            .onChange(of: chat) { _, chat in update(chat) }
-        } else {
-            changes(isTopmost: true)
+            if let current, current.tab == .tickets {
+                ChatTicketsPanel(chat: current.chat, tickets: tickets, environment: environment)
+            } else {
+                changes(isTopmost: current == nil)
+            }
         }
+        .background(AgentTheme.background)
+        .onReceive(tickets.changes) {
+            if read() != shown.value { redraws += 1 }
+        }
+    }
+
+    /// `nil` heißt: keine Reiter.
+    private func read() -> Shown? {
+        guard ticketsEnabled, let chat else { return nil }
+        return Shown(chat: chat, tab: tickets.tab(of: chat.id), count: tickets.tickets(of: chat.id).count)
     }
 
     private func changes(isTopmost: Bool) -> some View {
@@ -65,15 +74,6 @@ struct ChatSidePanel: View, Equatable {
             isTopmost: isTopmost,
             onOpenPHPStorm: onOpenPHPStorm
         )
-    }
-
-    private func read(_ chat: ChatTicketsChat) -> Shown {
-        Shown(chatID: chat.id, tab: tickets.tab(of: chat.id), count: tickets.tickets(of: chat.id).count)
-    }
-
-    private func update(_ chat: ChatTicketsChat) {
-        let fresh = read(chat)
-        if fresh != shown { shown = fresh }
     }
 }
 

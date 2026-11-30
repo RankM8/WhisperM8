@@ -154,8 +154,8 @@ Linear aus. Text und Verknüpfungen kommen aus dem Verzeichnis. Nur der gemeinsa
   eingerichteten Teams und sonst alle 30 Minuten: Solche Tickets sieht kein Board (Befund aus der Prüfung von Paket 1). Wartet für denselben Workspace schon ein Board-Abruf, beginnt der Takt erst danach und prüft dann neu. Je
   Workspace läuft höchstens ein Abruf des Verzeichnisses. Es zählt der **Beginn** eines Abrufs: Eine alte Antwort
   überschreibt keine neuere. Ein unvollständiger Board-Abruf (500-Ticket-Grenze) ersetzt nichts, ein
-  unvollständiger eigener Abruf keinen vollständigen Stand.
-- **Nach einer Änderung:** `link`, `unlink` und `done` melden sich über den Socket (`tickets.linksChanged`, nur mit dem
+  unvollständiger eigener Abruf erst einen überholten Stand (Teil 5).
+- **Nach einer Änderung:** `link`, `unlink`, `done` und `status` melden sich über den Socket (`tickets.linksChanged`, nur mit dem
   Workspace), ebenso das Verknüpfen aus `chats new --ticket`. Die App fasst zwei Sekunden lang zusammen und lädt
   höchstens alle zehn Sekunden neu, mit einer Obergrenze je Stunde (Teil 5). Es zählt, was Linear
   antwortet. Für diesen Abruf genügt kein älterer Board-Stand.

@@ -20,8 +20,9 @@ Tickets ändern, gibt es nicht. Stufe 1: [`../plans/ticket-board.md`](../plans/t
 
 - **Die Kommandozeile** liest und schreibt. Jeder Schreibzugriff auf Linear kommt aus einem `tickets`-Befehl.
 - **Die App** liest nur, und nur bei eingeschaltetem Labs-Schalter `ticketBoardEnabled` (ab Werk aus): für die
-  Ticket-Ansicht das Board eines Teams und ein Ticket, für `tickets open` das eine Ticket, für die Einrichtung das
-  Konto und die Teams eines Keys.
+  Ticket-Ansicht das Board eines Teams und ein Ticket, für Reiter und Marken am Chat die offenen Tickets mit
+  Chat-Anhang (im Takt, nach Änderungen und auf Klick), nur auf Klick den Verlauf eines Tickets und frühere Tickets,
+  für `tickets open` das eine Ticket, für die Einrichtung das Konto und die Teams eines Keys.
   Sie ändert in Linear nichts. Schalter aus heißt: keine Verbindung zu `api.linear.app`, kein Griff in den
   Schlüsselbund.
 - **Abseits des Main Threads:** Der Key wird über einen blockierenden Kindprozess gelesen. In der App läuft das
@@ -314,7 +315,8 @@ Ticket-Ansicht eingeschaltet ist.
   gemeldete Änderung auch. Eine alte, langsame Antwort überschreibt keinen neueren Stand, und ein
   Stand von vor der letzten Änderung begründet keinen Hinweis. Zieht ein Ticket in ein anderes Team um, steht es nur
   noch unter der neuen Nummer da, sobald ein neuerer Stand es enthält.
-- **Nach Änderungen:** `link`, `unlink`, `done` und `status` melden der App über den Socket `tickets.linksChanged`, in
+- **Nach Änderungen:** `link`, `unlink`, `done` und `status` (ein Statuswechsel nur, wenn am Ticket ein Chat hängt oder
+  hing, im Zweifel auch sonst) melden der App über den Socket `tickets.linksChanged`, in
   welchem Workspace sich eine Verknüpfung oder ein Status geändert hat, auch wenn danach etwas anderes scheitert. Was sich geändert hat,
   fragt die App bei Linear. Sie sammelt zwei Sekunden und lädt höchstens alle zehn Sekunden, mit der
   Obergrenze unten. Scheitert ein Abruf nach der Änderung, wartet sie fünf Minuten; eine neue Änderung wartet darauf
@@ -335,7 +337,8 @@ Ticket-Ansicht eingeschaltet ist.
   `changes` meldet nach Abruf, Meldung, Klick und Takt, dass sich etwas geändert haben kann, auch wenn kein Ticket
   anders ist. Beim Chat-Wechsel kommt keine Meldung.
 - **Einrichtung:** Fehlt ein Workspace beim Lesen (der Schlüsselbund antwortet manchmal kurz nicht), bleibt sein Stand
-  noch zehn Sekunden, ohne Abruf. Fehlt er dann immer noch, wird sein Stand vergessen. Änderungen in den
+  mindestens zehn Sekunden, ohne Abruf. Fehlt er danach immer noch, wird sein Stand vergessen. Es zählt die Zeit,
+  nicht wie oft gelesen wird. Änderungen in den
   Einstellungen liest das Verzeichnis sofort (`setupChanged`), solche durch `tickets setup` mit dem nächsten Takt.
 - **Gemeinsame Pause:** Nach „Rate limited“ ruhen 15 Minuten lang das Verzeichnis und alle Boards desselben
   Workspaces (`LinearRateGate`). Ein Board, das deshalb nicht fragt, nennt den Grund, das Verzeichnis ebenso
@@ -361,15 +364,21 @@ Nur mit eingeschalteter Ticket-Ansicht. Reiter und Marken ändern nichts in Line
   neue Fenster, auch nach einem Neustart (`chatSidePanelOpen`). Beim Chat-Wechsel öffnet sich nichts von selbst.
 - **Inhalt:** ab zwei Tickets eine Liste und „1 von 3“, darunter Eckdaten und Text (`TicketTextDocument`, ein
   `NSTextView`). „Verlauf laden“ kostet eine Anfrage, „Frühere Tickets anzeigen“ eine je Workspace, beides nur nach
-  einem Klick. „Aktualisieren“ lädt dazu nur den gezeigten Verlauf neu, wenn er schon geladen war. Diese Klicks
-  beachten die gemeinsame Pause und melden ein Limit an sie. „In Linear öffnen“ springt nie ins Board.
+  einem Klick. Was geladen ist, gilt für alle Fenster und übersteht einen Reiterwechsel (`ChatTicketsLoaded`, nur im
+  Speicher, höchstens 40 fertig geladene Verläufe). Neben dem Verlauf steht, von wann er ist. „Aktualisieren“ lädt den gezeigten
+  Verlauf neu, wenn er schon geladen war. Frühere Tickets lädt danach wieder erst ein Klick. Diese Klicks beachten
+  die gemeinsame Pause und melden ein Limit an sie. „In Linear öffnen“ springt nie ins Board. Frühere Tickets: Linear
+  liefert je Workspace höchstens 50 Tickets und je Ticket bis zu 20 Anhänge. Was darüber liegt, fehlt ohne Hinweis.
+- **Vollständig oder nicht:** Der Reiter nennt, wenn der Stand nicht aktuell ist oder Tickets fehlen können. Dazu
+  gehören auch andere eingerichtete Workspaces ohne oder mit unvollständigem Stand. Vor der ersten Antwort steht nie
+  „kein Ticket“, sondern „Tickets werden geladen“ oder, wenn gerade nichts lädt, „noch nicht geladen“ mit einem Knopf.
 - **Marke** (`ChatTicketMarkView`): `ABC-12` oder `ABC-12 +2`, im Chat-Kopf und in jeder Kachel. In Kacheln unter 320 pt
   steht nur ein Symbol mit der Gesamtzahl. Ein Ausrufezeichen heißt: Titel und Verknüpfung passen nicht zusammen. „So
   lassen“ blendet den Hinweis für diesen Titel bis zum Neustart aus, auch an der Marke. Ein Klick wählt den Chat,
   öffnet die Spalte in diesem Fenster und zeigt „Tickets“. Das Auge mit Zahl (Tickets „zur Ansicht“) kommt mit
   Paket 5. Modell und Bilder kennen es schon.
-- **Nur das Betroffene zeichnet neu:** Marke und Spalte hören auf `ChatTickets.changes` und vergleichen ihren eigenen
-  Wert. Ein Statuswechsel zeichnet sie nicht neu. Einzige gemessene Ausnahme: Beim ersten Auswerten des Fensters
+- **Nur das Betroffene zeichnet neu:** Marke und Spalte lesen beim Zeichnen immer den frischen Wert. Auf
+  `ChatTickets.changes` hin vergleichen sie ihn mit dem zuletzt gezeigten (`ShownValue`). Ein Statuswechsel zeichnet sie nicht neu. Einzige gemessene Ausnahme: Beim ersten Auswerten des Fensters
   vergleicht SwiftUI die Spalte noch nicht und zeichnet sie einmal neu. Zähler in der Stufe `.detail`:
   `body.chatSidePanel`, `body.chatTicketsPanel`, `body.chatTicketMark`.
 
