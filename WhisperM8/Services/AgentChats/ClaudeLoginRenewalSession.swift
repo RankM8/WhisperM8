@@ -15,6 +15,8 @@ final class ClaudeLoginRenewalSession {
         case waitingForBrowser
         case renewed(endsAt: Date?)
         case wrongAccount(signedInAs: String?)
+        /// Richtiges Konto, falsche Organisation gewählt.
+        case wrongOrganization(signedInAs: String?)
         case skipped
         case timedOut
         case failed(String)
@@ -23,6 +25,21 @@ final class ClaudeLoginRenewalSession {
             if case .renewed = self { return true }
             return false
         }
+
+        /// Der Lauf hält an, bis im Browser das richtige Konto angemeldet ist.
+        var pausesRun: Bool {
+            switch self {
+            case .wrongAccount, .wrongOrganization: return true
+            default: return false
+            }
+        }
+    }
+
+    /// Rückmeldung zum Code-Feld. Ein abgelehnter Code bleibt im Feld stehen.
+    enum CodeFeedback: Equatable {
+        case problem(ClaudeLoginCodeInput)
+        /// Der lange Code ist an die CLI gegangen.
+        case accepted
     }
 
     struct Row: Identifiable, Equatable {
@@ -48,10 +65,18 @@ final class ClaudeLoginRenewalSession {
     private(set) var loginURL: URL?
     /// Die Claude-CLI fehlt — dann hilft kein weiterer Versuch.
     private(set) var claudeMissing = false
+    /// Bis wann der laufende Login auf den Browser wartet.
+    private(set) var deadline: Date?
+    /// Letzter Hinweis der CLI zum laufenden Login, nie eine Adresse.
+    private(set) var cliNotice: String?
+    private(set) var codeFeedback: CodeFeedback?
 
     @ObservationIgnored var renew: Renew
     /// Nach jedem übernommenen Login, z. B. um Anzeigen nachzuladen.
     @ObservationIgnored var onRenewed: (String) -> Void = { _ in }
+    /// Wartezeit je Konto — dieselbe, die der Erneuerer der CLI lässt.
+    @ObservationIgnored var timeout: TimeInterval = ClaudeLoginRenewer.defaultTimeout
+    @ObservationIgnored var now: () -> Date = Date.init
 
     @ObservationIgnored private var control: ClaudeLoginProcessControl?
     @ObservationIgnored private var stopRequested = false
@@ -73,11 +98,21 @@ final class ClaudeLoginRenewalSession {
     }
 
     /// Fester Zwischenstand für Vorschau-Bilder — startet keinen Login.
-    static func preview(rows: [Row], currentName: String?, loginURL: URL?) -> ClaudeLoginRenewalSession {
+    static func preview(
+        rows: [Row],
+        currentName: String?,
+        loginURL: URL?,
+        deadline: Date? = nil,
+        cliNotice: String? = nil,
+        codeFeedback: CodeFeedback? = nil
+    ) -> ClaudeLoginRenewalSession {
         let session = ClaudeLoginRenewalSession(rows: rows) { _, _, _ in .cancelled }
         session.currentName = currentName
         session.loginURL = loginURL
         session.isRunning = currentName != nil
+        session.deadline = deadline
+        session.cliNotice = cliNotice
+        session.codeFeedback = codeFeedback
         return session
     }
 
@@ -117,6 +152,8 @@ final class ClaudeLoginRenewalSession {
     static let freshLoginDays = 29
 
     var selectedCount: Int { rows.filter { $0.isSelected && !$0.status.isDone }.count }
+    /// Ein Konto wartet darauf, dass im Browser das richtige angemeldet wird.
+    var isPaused: Bool { rows.contains { $0.status.pausesRun } }
     var renewedCount: Int { rows.filter(\.status.isDone).count }
 
     func setSelected(_ selected: Bool, for name: String) {
@@ -150,11 +187,26 @@ final class ClaudeLoginRenewalSession {
         control?.cancel()
     }
 
-    /// Code, den claude.ai anzeigt, wenn die Rückleitung in die CLI nicht klappt.
-    func submit(code: String) {
-        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        control?.submit(code: trimmed)
+    /// Der lange Code der letzten Seite, wenn die Rückleitung in die CLI nicht
+    /// klappt. Alles andere (etwa der kurze Bestätigungscode von claude.ai)
+    /// geht nicht an die CLI: sie lehnte es nur mit einem Hinweis ab und
+    /// wartete weiter. `true`, wenn der Code übernommen wurde.
+    @discardableResult
+    func submit(code: String) -> Bool {
+        let input = ClaudeLoginCodeInput.classify(code)
+        guard case .authorizationCode(let value) = input else {
+            codeFeedback = .problem(input)
+            return false
+        }
+        guard let control else { return false }
+        control.submit(code: value)
+        codeFeedback = .accepted
+        return true
+    }
+
+    /// Sobald jemand das Feld wieder ändert, gilt die alte Rückmeldung nicht mehr.
+    func clearCodeFeedback() {
+        if codeFeedback != nil { codeFeedback = nil }
     }
 
     private func run(_ queue: [String]) async {
@@ -163,14 +215,26 @@ final class ClaudeLoginRenewalSession {
             currentName = nil
             loginURL = nil
             control = nil
+            deadline = nil
+            cliNotice = nil
+            codeFeedback = nil
             if Self.active === self { Self.active = nil }
         }
         for name in queue {
             guard !stopRequested else { break }
             let control = ClaudeLoginProcessControl()
+            control.onNotice { [weak self] notice in
+                Task { @MainActor in
+                    guard let self, self.currentName == name else { return }
+                    self.cliNotice = notice
+                }
+            }
             self.control = control
             currentName = name
             loginURL = nil
+            cliNotice = nil
+            codeFeedback = nil
+            deadline = now().addingTimeInterval(timeout)
             setStatus(.waitingForBrowser, for: name)
 
             let outcome = await renew(name, control) { [weak self] url in
@@ -187,6 +251,9 @@ final class ClaudeLoginRenewalSession {
             case .wrongAccount(let signedInAs):
                 setStatus(.wrongAccount(signedInAs: signedInAs), for: name)
                 // Das nächste Konto träfe dieselbe Browser-Sitzung.
+                return
+            case .wrongOrganization(let signedInAs):
+                setStatus(.wrongOrganization(signedInAs: signedInAs), for: name)
                 return
             case .cancelled:
                 setStatus(.skipped, for: name)

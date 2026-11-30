@@ -21,6 +21,7 @@ final class ClaudeLoginProcessControl: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelHandler: (() -> Void)?
     private var codeHandler: ((String) -> Void)?
+    private var noticeHandler: ((String) -> Void)?
     private var cancelled = false
     private var finished = false
 
@@ -42,6 +43,23 @@ final class ClaudeLoginProcessControl: @unchecked Sendable {
         let handler = codeHandler
         lock.unlock()
         handler?(code)
+    }
+
+    /// Wer Hinweise der CLI sehen will, solange der Login wartet (der Dialog).
+    /// Bleibt über das Prozessende hinaus gesetzt: die letzten Zeilen kommen
+    /// erst nach `detach()` aus der Leitung.
+    func onNotice(_ handler: @escaping (String) -> Void) {
+        lock.lock()
+        noticeHandler = handler
+        lock.unlock()
+    }
+
+    /// Vom Runner: eine lesbare Zeile der CLI, nie eine Adresse.
+    func report(notice: String) {
+        lock.lock()
+        let handler = noticeHandler
+        lock.unlock()
+        handler?(notice)
     }
 
     /// Vom Runner aufgerufen, sobald der Prozess läuft. Wurde vorher schon
@@ -120,7 +138,9 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
             outputPipe.fileHandleForReading.readabilityHandler = { handle in
                 let chunk = handle.availableData
                 guard !chunk.isEmpty else { return }
-                if let url = state.append(chunk) { onLoginURL(url) }
+                let news = state.append(chunk)
+                if let url = news.loginURL { onLoginURL(url) }
+                for notice in news.notices { control.report(notice: notice) }
             }
 
             // Beenden mit Nachdruck: reagiert die CLI nicht auf SIGTERM, hinge
@@ -204,6 +224,33 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
         return URL(string: String(candidate))
     }
 
+    /// Zeilen der CLI, die einem Menschen etwas sagen: ohne Steuerzeichen, ohne
+    /// die Eingabeaufforderung davor, ohne Adressen und ohne die festen Zeilen
+    /// des Ablaufs. Adressen der Anmeldung dürfen weder in den Dialog noch ins Log.
+    static func readableLines(in output: String) -> [String] {
+        output.components(separatedBy: .newlines).compactMap { raw in
+            var line = String(raw.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F })
+                .trimmingCharacters(in: .whitespaces)
+            // Antworten der CLI landen hinter ihrer Aufforderung in derselben Zeile.
+            if line.hasPrefix("Paste code"), let end = line.range(of: "> ") ?? line.range(of: ">") {
+                line = String(line[end.upperBound...]).trimmingCharacters(in: .whitespaces)
+            }
+            guard !line.isEmpty, !line.contains("https://"), !line.contains("http://") else { return nil }
+            guard !boilerplatePrefixes.contains(where: { line.hasPrefix($0) }) else { return nil }
+            return String(line.prefix(200))
+        }
+    }
+
+    private static let boilerplatePrefixes = [
+        "Paste code", "Opening browser", "If the browser", "Sign in at", "Signing in", "Login successful",
+    ]
+
+    /// Was ein Lese-Block Neues gebracht hat.
+    struct OutputNews {
+        var loginURL: URL?
+        var notices: [String] = []
+    }
+
     /// Gesammelte Ausgabe und Abbruchgrund, von Lese-Handler, Timer und
     /// Abbruch aus verschiedenen Threads beschrieben.
     private final class RunState: @unchecked Sendable {
@@ -211,6 +258,8 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
         /// Rohe Bytes: ein UTF-8-Zeichen kann über zwei Lese-Blöcke verteilt ankommen.
         private var buffer = Data()
         private var reportedURL = false
+        /// Bis hierhin sind vollständige Zeilen schon als Hinweis gemeldet.
+        private var noticedBytes = 0
         private var endReason: ClaudeLoginProcessResult.End?
 
         var output: String {
@@ -224,17 +273,26 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
         }
 
         /// Hängt Text an; liefert die Login-Adresse genau einmal, sobald sie
-        /// vollständig in der Ausgabe steht.
-        func append(_ chunk: Data) -> URL? {
+        /// vollständig in der Ausgabe steht, und jede neue vollständige Zeile,
+        /// die ein Hinweis ist.
+        func append(_ chunk: Data) -> OutputNews {
             lock.lock(); defer { lock.unlock() }
             buffer.append(chunk)
-            guard !reportedURL else { return nil }
+            var news = OutputNews()
+            // Nur abgeschlossene Zeilen: eine halbe könnte der Anfang einer Adresse sein.
+            if let lastNewline = buffer.lastIndex(of: 0x0A), lastNewline >= noticedBytes {
+                let fresh = String(decoding: buffer[noticedBytes...lastNewline], as: UTF8.self)
+                news.notices = ClaudeLoginProcessRunner.readableLines(in: fresh)
+                noticedBytes = lastNewline + 1
+            }
+            guard !reportedURL else { return news }
             let text = String(decoding: buffer, as: UTF8.self)
             // Vollständig ist sie erst, wenn danach noch etwas folgt.
             guard text.contains("Paste code"),
-                  let url = ClaudeLoginProcessRunner.extractLoginURL(from: text) else { return nil }
+                  let url = ClaudeLoginProcessRunner.extractLoginURL(from: text) else { return news }
             reportedURL = true
-            return url
+            news.loginURL = url
+            return news
         }
 
         /// Der erste Grund gewinnt (Abbruch vor Timeout oder umgekehrt).

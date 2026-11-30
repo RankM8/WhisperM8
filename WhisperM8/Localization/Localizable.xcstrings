@@ -4711,16 +4711,6 @@
         }
       }
     },
-    "Code from the browser, if it shows one": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Code aus dem Browser, falls er einen anzeigt"
-          }
-        }
-      }
-    },
     "Code words": {
       "localizations": {
         "de": {
@@ -7247,16 +7237,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jeder Claude-Chat mit offenen Tasks bekommt eine Notiz-Karte mit seinen Tasks und klickbaren Links. Funktioniert auch ohne Jarvis."
-          }
-        }
-      }
-    },
-    "Every Claude login ends 30 days after sign-in, no matter how much you use it. For each account your browser opens the Claude sign-in with the email filled in — confirm the link from the email and approve. An account only changes once the right one is signed in.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jeder Claude-Login endet 30 Tage nach der Anmeldung, egal wie viel du ihn nutzt. Für jedes Konto öffnet dein Browser die Claude-Anmeldung mit eingetragener E-Mail-Adresse. Bestätige den Link aus der Mail und gib die Freigabe. Ein Konto wird erst geändert, wenn das richtige angemeldet ist."
           }
         }
       }
@@ -11857,16 +11837,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch kein Verlauf"
-          }
-        }
-      }
-    },
-    "No confirmation within 10 minutes": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine Bestätigung innerhalb von 10 Minuten"
           }
         }
       }
@@ -22314,26 +22284,6 @@
         }
       }
     },
-    "Your browser was signed in as %@. Sign out there, then continue.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Im Browser war %@ angemeldet. Melde dich dort ab und mach dann weiter."
-          }
-        }
-      }
-    },
-    "Your browser was signed in with another account. Sign out there, then continue.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Im Browser war ein anderes Konto angemeldet. Melde dich dort ab und mach dann weiter."
-          }
-        }
-      }
-    },
     "Your changes could not be saved yet. Trying again automatically.": {
       "localizations": {
         "de": {
@@ -27780,6 +27730,246 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ greift nie: Schreiben prüft Claude gegen Edit-Regeln. Edit(…) deckt auch Write."
+          }
+        }
+      }
+    },
+    "Every Claude login ends 30 days after sign-in, no matter how much you use it. For each account your browser opens the Claude sign-in with the email filled in. Bring the browser window where that account is signed in to the front first — then approving there is all it takes. An account only changes once the right one is signed in.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder Claude-Login endet 30 Tage nach der Anmeldung, egal wie viel du ihn nutzt. Für jedes Konto öffnet dein Browser die Claude-Anmeldung mit eingetragener E-Mail-Adresse. Hol vorher das Browser-Fenster nach vorn, in dem dieses Konto angemeldet ist, dann genügt dort die Freigabe. Ein Konto wird erst geändert, wenn das richtige angemeldet ist."
+          }
+        }
+      }
+    },
+    "A sign-in is still waiting": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Anmeldung wartet noch"
+          }
+        }
+      }
+    },
+    "End sign-in and close": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldung beenden und schließen"
+          }
+        }
+      }
+    },
+    "Keep waiting": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiter warten"
+          }
+        }
+      }
+    },
+    "Closing ends the sign-in for this account. A browser tab that is still open for it stops working.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen beendet die Anmeldung für dieses Konto. Ein dafür noch offener Browser-Tab funktioniert dann nicht mehr."
+          }
+        }
+      }
+    },
+    "Link copied. Paste it into the browser window where this account is signed in.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link kopiert. Füge ihn in das Browser-Fenster ein, in dem dieses Konto angemeldet ist."
+          }
+        }
+      }
+    },
+    "Got an email? Open its link in the same browser window. If a page shows a 6-digit code, enter it in the browser tab where the sign-in started, not here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommt eine Mail? Öffne den Link im selben Browser-Fenster. Zeigt eine Seite einen sechsstelligen Code, gehört er in den Browser-Tab, in dem die Anmeldung begann, nicht hierher."
+          }
+        }
+      }
+    },
+    "Long code from the last page (contains a #)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Langer Code der letzten Seite (enthält ein #)"
+          }
+        }
+      }
+    },
+    "Only needed when a page opened with the two buttons above ends with a long code instead of returning here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur nötig, wenn eine Seite, die du mit den beiden Knöpfen oben geöffnet hast, mit einem langen Code endet, statt hierher zurückzukehren."
+          }
+        }
+      }
+    },
+    "Code submitted. Finishing the sign-in…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code übernommen. Die Anmeldung wird abgeschlossen…"
+          }
+        }
+      }
+    },
+    "Claude CLI: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude CLI: %@"
+          }
+        }
+      }
+    },
+    "Waits less than a minute more for the browser": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet noch weniger als eine Minute auf den Browser"
+          }
+        }
+      }
+    },
+    "Waits up to %lld more minutes for the browser": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet noch bis zu %lld Minuten auf den Browser"
+          }
+        }
+      }
+    },
+    "Your browser was signed in with another account. Nothing was changed. Bring the browser window with the right account to the front, or sign out there, then continue.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Browser war ein anderes Konto angemeldet. Am Konto wurde nichts geändert. Hol das Browser-Fenster mit dem richtigen Konto nach vorn oder melde dich dort ab, dann mach weiter."
+          }
+        }
+      }
+    },
+    "Your browser was signed in as %@. Nothing was changed. Bring the browser window with the right account to the front, or sign out there, then continue.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Browser war %@ angemeldet. Am Konto wurde nichts geändert. Hol das Browser-Fenster mit dem richtigen Konto nach vorn oder melde dich dort ab, dann mach weiter."
+          }
+        }
+      }
+    },
+    "Right account, wrong organization. Nothing was changed. Continue and pick the other organization on the sign-in page.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Richtiges Konto, falsche Organisation. Am Konto wurde nichts geändert. Mach weiter und wähle auf der Anmeldeseite die andere Organisation."
+          }
+        }
+      }
+    },
+    "Signed in as %@: right account, wrong organization. Nothing was changed. Continue and pick the other organization on the sign-in page.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angemeldet als %@: richtiges Konto, falsche Organisation. Am Konto wurde nichts geändert. Mach weiter und wähle auf der Anmeldeseite die andere Organisation."
+          }
+        }
+      }
+    },
+    "Skipped. A browser tab still open for this sign-in no longer works.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übersprungen. Ein dafür noch offener Browser-Tab funktioniert nicht mehr."
+          }
+        }
+      }
+    },
+    "No confirmation within 10 minutes. The open browser tab no longer works — start again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Bestätigung innerhalb von 10 Minuten. Der offene Browser-Tab funktioniert nicht mehr, starte neu."
+          }
+        }
+      }
+    },
+    "Paste the long code first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füge zuerst den langen Code ein."
+          }
+        }
+      }
+    },
+    "That is a verification code from claude.ai. Enter it in the browser, on the page that asks for it (the tab where the sign-in started). Only the long code belongs here, and only if the last page shows one.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist ein Bestätigungscode von claude.ai. Gib ihn im Browser auf der Seite ein, die danach fragt (der Tab, in dem die Anmeldung begann). Hierher gehört nur der lange Code, und nur, wenn die letzte Seite einen anzeigt."
+          }
+        }
+      }
+    },
+    "That address only works in a browser on this Mac. Use “Open sign-in page again” and paste the code its last page shows.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Adresse funktioniert nur in einem Browser auf diesem Mac. Nimm „Anmeldeseite erneut öffnen“ und füge den Code ein, den die letzte Seite anzeigt."
+          }
+        }
+      }
+    },
+    "That is a web address, not the code. If it is a sign-in link, open it in the browser window where the sign-in started.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist eine Web-Adresse, nicht der Code. Ist es ein Anmelde-Link, öffne ihn in dem Browser-Fenster, in dem die Anmeldung begann."
+          }
+        }
+      }
+    },
+    "That is not the full code. Copy all of it, including the # in the middle.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist nicht der ganze Code. Kopiere ihn vollständig, mit dem # in der Mitte."
           }
         }
       }

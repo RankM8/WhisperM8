@@ -327,7 +327,8 @@ Browser-Sitzungen, um festzustellen, welches Konto wo angemeldet ist.
 Befehl öffnen in den Fällen aus Abschnitt C. Profilliste aus der App heraus lesen. Dann einmal mit einem echten
 Erneuern, das ohnehin fällig ist: Greift `BROWSER`, und kommt die Rückleitung an? Ergebnis in diese Datei.
 
-**Paket 1: Dialog reparieren (etwa 1 Tag).** Unabhängig von Paket 0 baubar.
+**Paket 1: Dialog reparieren (etwa 1 Tag).** Unabhängig von Paket 0 baubar. Gebaut am 30.11.2026 auf dem Branch
+`fix/WM8-149-erneuern-dialog`; beschrieben in [`../features/agent-chats/claude-konten.md`](../features/agent-chats/claude-konten.md).
 
 - Das Code-Feld prüft vor dem Senden: Eine reine Zahl wird nicht gesendet und nicht gelöscht. Der Dialog erklärt, dass
   sie in den Browser gehört. Dasselbe für eine eingefügte Adresse und einen Code ohne `#`.

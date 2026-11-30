@@ -77,6 +77,8 @@ final class LocalizationCatalogTests: XCTestCase {
         "WhisperM8/Views/Settings/Pages/AIOutputTestLabTab.swift",
         "WhisperM8/Views/Settings/Pages/AboutSettingsPage.swift",
         "WhisperM8/Views/Settings/Pages/AgentChatsClaudeAccountsTab.swift",
+        "WhisperM8/Views/Settings/Pages/ClaudeLoginRenewalSheet.swift",
+        "WhisperM8/Services/AgentChats/ClaudeLoginCodeInput.swift",
         "WhisperM8/Views/Settings/Pages/AgentChatsSettingsPage.swift",
         "WhisperM8/Views/Settings/Pages/AgentChatsVoiceAgentTab.swift",
         "WhisperM8/Views/Settings/Pages/CLISkillsSettingsPage.swift",
