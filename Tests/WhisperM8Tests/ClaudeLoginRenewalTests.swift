@@ -313,13 +313,14 @@ final class ClaudeLoginRenewerTests: XCTestCase {
         XCTAssertNil(keychain[ClaudeAccountProfiles.keychainService(forConfigDirPath: stagingDir)], "fremder Login wird verworfen")
     }
 
-    func testSameEmailInAnotherOrganizationIsTheWrongAccount() async {
+    func testSameEmailInAnotherOrganizationIsReportedAsWrongOrganization() async {
         var other = account
         other["organizationUuid"] = "org-team"
         other["organizationName"] = "Acme"
         let runner = FakeLoginRunner(keychain: keychain, signedInAccount: other, stagedSecret: freshSecret)
         let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
-        XCTAssertEqual(outcome, .wrongAccount(signedInAs: "ada@example.com · Acme"))
+        // Eigener Fall: abmelden hülfe hier nicht, auf der Anmeldeseite ist die andere Organisation zu wählen.
+        XCTAssertEqual(outcome, .wrongOrganization(signedInAs: "ada@example.com · Acme"))
         XCTAssertEqual(keychain[profiles.keychainService(forProfile: "work")], oldSecret)
     }
 

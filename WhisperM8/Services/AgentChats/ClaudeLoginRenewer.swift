@@ -19,6 +19,9 @@ struct ClaudeLoginRenewer {
         case renewed(endsAt: Date?)
         /// Im Browser war ein anderes Konto angemeldet; am Profil ist nichts geändert.
         case wrongAccount(signedInAs: String?)
+        /// Richtiges Konto, aber in einer anderen Organisation angemeldet
+        /// (privates Abo statt Team oder umgekehrt); am Profil ist nichts geändert.
+        case wrongOrganization(signedInAs: String?)
         case cancelled
         case timedOut
         case claudeMissing
@@ -35,7 +38,9 @@ struct ClaudeLoginRenewer {
     var makeStagingName: () -> String = { UUID().uuidString.lowercased().prefix(8).description }
     var now: () -> Date = Date.init
     /// Zeit für Mail-Link und Bestätigung im Browser.
-    var timeout: TimeInterval = 10 * 60
+    var timeout: TimeInterval = ClaudeLoginRenewer.defaultTimeout
+
+    static let defaultTimeout: TimeInterval = 10 * 60
     /// Wartezeit, bevor der geschriebene Login nachgeprüft wird. Ein laufender
     /// Chat desselben Kontos, der genau in diesem Moment sein Token erneuert,
     /// könnte den neuen Login mit dem alten überschreiben.
@@ -65,15 +70,26 @@ struct ClaudeLoginRenewer {
         /// mehreren Organisationen gehören (privates Abo und Team); der Login
         /// muss beide treffen.
         func matches(_ other: Identity) -> Bool {
+            mismatch(with: other) == nil
+        }
+
+        enum Mismatch: Equatable {
+            case account
+            /// Gleiche Person, andere Organisation.
+            case organization
+        }
+
+        /// Worin sich `other` unterscheidet; `nil`, wenn es dasselbe Konto ist.
+        func mismatch(with other: Identity) -> Mismatch? {
             if let mine = accountUUID, let theirs = other.accountUUID {
-                guard mine == theirs else { return false }
+                guard mine == theirs else { return .account }
             } else {
-                guard email.caseInsensitiveCompare(other.email) == .orderedSame else { return false }
+                guard email.caseInsensitiveCompare(other.email) == .orderedSame else { return .account }
             }
-            if let mine = organizationUUID, let theirs = other.organizationUUID {
-                return mine == theirs
+            if let mine = organizationUUID, let theirs = other.organizationUUID, mine != theirs {
+                return .organization
             }
-            return true
+            return nil
         }
 
         var displayText: String {
@@ -148,9 +164,15 @@ struct ClaudeLoginRenewer {
         guard let staged = Self.identity(inClaudeJSON: stagedJSON) else {
             return .failed(String(localized: "The login finished, but the account could not be verified."))
         }
-        guard expected.matches(staged) else {
+        switch expected.mismatch(with: staged) {
+        case .account:
             Logger.agentStore.notice("claude_login_renew_wrong_account profile=\(name, privacy: .public)")
             return .wrongAccount(signedInAs: staged.displayText)
+        case .organization:
+            Logger.agentStore.notice("claude_login_renew_wrong_organization profile=\(name, privacy: .public)")
+            return .wrongOrganization(signedInAs: staged.displayText)
+        case nil:
+            break
         }
         guard let stagedSecret = readStagedSecret(stagingDir: stagingDir) else {
             return .failed(String(localized: "The login finished, but its credentials were not found."))
@@ -270,17 +292,10 @@ struct ClaudeLoginRenewer {
 
     /// Letzte Zeile der CLI-Ausgabe, ohne Login-Adresse und Steuerzeichen.
     static func failureText(fromOutput output: String, exitCode: Int32) -> String {
-        let lines = output
-            .components(separatedBy: .newlines)
-            .map { line in
-                String(line.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F })
-                    .trimmingCharacters(in: .whitespaces)
-            }
-            .filter { !$0.isEmpty && !$0.contains("https://") && !$0.hasPrefix("Paste code") && !$0.hasPrefix("Opening browser") }
-        guard let last = lines.last else {
+        guard let last = ClaudeLoginProcessRunner.readableLines(in: output).last else {
             return String(localized: "The Claude CLI ended the login (exit \(Int(exitCode))).")
         }
-        return String(last.prefix(200))
+        return last
     }
 
     // MARK: - Zwischenordner

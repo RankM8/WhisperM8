@@ -32,6 +32,7 @@ final class LocalizationCatalogTests: XCTestCase {
         "WhisperM8/Windows/KeyboardLockPanel.swift",
         "WhisperM8/Services/Dictation/QuickActionRunner.swift",
         "WhisperM8/Views/Tickets/TicketErrorText.swift",
+        "WhisperM8/Services/AgentChats/ClaudeLoginCodeInput.swift",
     ] + settingsFiles
 
     /// Alle Einstellungsdateien (W6 · LR-ONB-011/LR-AU-030) außer der Entwickler-Vorschau
@@ -77,6 +78,7 @@ final class LocalizationCatalogTests: XCTestCase {
         "WhisperM8/Views/Settings/Pages/AIOutputTestLabTab.swift",
         "WhisperM8/Views/Settings/Pages/AboutSettingsPage.swift",
         "WhisperM8/Views/Settings/Pages/AgentChatsClaudeAccountsTab.swift",
+        "WhisperM8/Views/Settings/Pages/ClaudeLoginRenewalSheet.swift",
         "WhisperM8/Views/Settings/Pages/AgentChatsSettingsPage.swift",
         "WhisperM8/Views/Settings/Pages/AgentChatsVoiceAgentTab.swift",
         "WhisperM8/Views/Settings/Pages/CLISkillsSettingsPage.swift",
