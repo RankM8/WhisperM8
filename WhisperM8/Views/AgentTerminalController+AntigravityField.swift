@@ -1,15 +1,68 @@
 import AppKit
 import Foundation
 
+/// Ruhe nach einem Ereignis (WM8-142). Sie endet über die Main Queue, nicht
+/// per Uhrvergleich: Nach einem Hänger liefe sonst ein vorher eingereihter
+/// Auftrag, bevor agys Ausgabe gelesen ist, und die Frist wäre trotzdem um.
+/// Schlafzeit zählt nicht als Ruhe. Kosten: ein kleiner Block je Ereignis, nur bei agy.
+@MainActor
+final class AntigravityQuietPeriod {
+    private(set) var isQuiet = true
+    private(set) var lastAt: ContinuousClock.Instant?
+    private var generation = 0
+
+    func begin() {
+        generation += 1
+        isQuiet = false
+        lastAt = .now
+        let current = generation
+        DispatchQueue.main.asyncAfter(deadline: .now() + AgentTerminalController.antigravityQuietSeconds) { [weak self] in
+            // Noch ein Umlauf: erst die Ausgabe, die schon in der Reihe steht.
+            DispatchQueue.main.async {
+                guard let self, self.generation == current else { return }
+                self.isQuiet = true
+            }
+        }
+    }
+}
+
+/// Was zuletzt in einen agy-Tab ging (WM8-142). Bis der Bildschirm die Folge
+/// zeigt, ist er nicht verlässlich.
+@MainActor
+struct AntigravityInputMarks {
+    /// Taste oder Klick des Nutzers.
+    let userInput = AntigravityQuietPeriod()
+    /// Dasselbe ohne die Editier-Tasten des Controllers: Die ändern nur den
+    /// Text im Feld und dürfen schnell aufeinander folgen.
+    let userInputBesidesEditing = AntigravityQuietPeriod()
+    /// Text, den die App eingefügt hat, mit oder ohne Enter.
+    let appInsert = AntigravityQuietPeriod()
+    /// Einfügung, deren Enter noch nicht entschieden ist. Ohne Ablauf: Der
+    /// Versuch läuft immer, oder der Controller ist weg.
+    var enterOutstanding: Date?
+    /// Die letzte Einfügung war noch nicht im Feld zu sehen.
+    var insertUnseen = false
+    /// Erste und letzte Ablesung einer Folge von „zeichnet gerade neu“.
+    var redrawing: (since: ContinuousClock.Instant, last: ContinuousClock.Instant)?
+    /// Die letzte Einfügung kam, bevor die davor sichtbar war: Im Feld können
+    /// zwei Texte stehen. Dann geht kein Enter der App.
+    var insertOverlapped = false
+}
+
 /// agys Eingabefeld am Bildschirm (WM8-142): Text und Tasten nur, wenn es
 /// sichtbar frei ist. Gelesen wird nur der Speicher des Terminals: je Einfügen,
 /// solange ein Enter oder der Start noch aussteht (alle 0,1 bzw. 0,2 s,
-/// höchstens rund 7 s) und bei bestätigenden Tasten am Controller. Nie in einem Body.
+/// höchstens rund 7 s), je bestätigender oder Editier-Taste am Controller und je
+/// Stoß beim Leeren (dort nach bis zu zwei `stat` der Statusprüfung). Nie in einem Body.
 extension AgentTerminalController {
     /// So lange nach einer Taste oder einem Klick des Nutzers in diesem Tab geht
     /// weder Text noch Enter der App hinaus: Der Bildschirm zeigt die Folge erst verzögert
-    /// (Messung im Plan, Paket 3).
+    /// (Messung im Plan, Paket 3). Dieselbe Frist gilt nach jeder Einfügung der App.
     nonisolated static let antigravityQuietSeconds: TimeInterval = 0.5
+
+    nonisolated static let antigravityRedrawingLimit: TimeInterval = 5
+    /// Länger als der Abstand, in dem die Warteschlange nachsieht (1 s).
+    nonisolated static let antigravityRedrawingGap: TimeInterval = 3
 
     func antigravityInputScreen() -> AntigravityInputScreen {
         guard isRunning else { return .unknownLayout }
@@ -17,7 +70,10 @@ extension AgentTerminalController {
         terminal.flushPendingOutput()
         guard !isScrolledBack else { return .scrolledBack }
         PerformanceCounters.shared.count(.controllerScreenRead)
-        return ControllerScreenCapture.antigravityScreen(of: terminal.getTerminal())
+        let screen = ControllerScreenCapture.antigravityScreen(
+            of: terminal.getTerminal(), cursorVisible: !terminal.programHidCursor)
+        if case .text = screen { antigravityMarks.insertUnseen = false }
+        return screen
     }
 
     var antigravityVersion: String? {
@@ -27,10 +83,29 @@ extension AgentTerminalController {
     /// Nur agy-Tabs: Warum das Feld nicht frei und leer ist; `nil` = frei.
     func antigravityFieldProblem() -> AntigravityFieldProblem? {
         guard command.keyboardProfile == .antigravityChat else { return nil }
+        // Sonst stünden zwei Texte im Feld. Ist es oben abgeschnitten, sähe
+        // die Prüfung vor dem Enter nur den zweiten.
+        guard !antigravityInsertUnsettled else { return .insertPending }
         // Auch vor dem Text: Ein eben geöffneter Dialog ist vielleicht noch nicht gezeichnet.
-        let since = lastAntigravityUserInputAt.map { Self.seconds(since: $0) }
-        guard AntigravityEnterCheck.isQuiet(since, Self.antigravityQuietSeconds) else { return .recentInput }
-        return AntigravityFieldProblem(antigravityInputScreen(), version: antigravityVersion)
+        guard antigravityMarks.userInput.isQuiet else { return .recentInput }
+        let screen = antigravityInputScreen()
+        if screen == .redrawing {
+            // Dauerhaft versteckter Cursor, etwa nach einem agy-Update: Grund
+            // zeigen, statt jede Sekunde still nachzusehen.
+            // Liegen die Ablesungen weit auseinander, ist es keine Folge.
+            let previous = antigravityMarks.redrawing.flatMap {
+                Self.seconds(since: $0.last) < Self.antigravityRedrawingGap ? $0.since : nil
+            }
+            let since = previous ?? .now
+            antigravityMarks.redrawing = (since, .now)
+            if Self.seconds(since: since) >= Self.antigravityRedrawingLimit {
+                return .layoutUnknown(version: antigravityVersion)
+            }
+        } else {
+            antigravityMarks.redrawing = nil
+        }
+        if screen == .empty, antigravityMarks.insertUnseen { return .insertUnseen }
+        return AntigravityFieldProblem(screen, version: antigravityVersion)
     }
 
     /// Warum jetzt kein Text in diesen agy-Tab darf; `nil` = darf hinein (oder
@@ -38,7 +113,7 @@ extension AgentTerminalController {
     func antigravityTextBlock() -> DictationChatState? {
         guard command.keyboardProfile == .antigravityChat else { return nil }
         return Self.antigravityTextBlock(
-            status: AgentSessionStatusCoordinator.shared.antigravityDictationBlock(sessionID),
+            status: antigravityStatusBlock(),
             problem: { self.antigravityFieldProblem() })
     }
 
@@ -51,15 +126,51 @@ extension AgentTerminalController {
 
     /// Enter und Co., die der Nutzer selbst am Controller drückt: Sein Entwurf
     /// darf im Feld stehen, aber der Cursor muss darin sein und darunter nur
-    /// die Fußzeile.
-    func antigravityAcceptsKeys() -> Bool {
-        AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(sessionID) && antigravityInputScreen().fieldHasFocus
+    /// die Fußzeile. Auch hier muss der Tab kurz in Ruhe gewesen sein; nur
+    /// Editier-Tasten dürfen einander schnell folgen.
+    func antigravityAcceptsKeys(for key: TerminalControlKey) -> Bool {
+        let last = Self.antigravityEditingKeys.contains(key)
+            ? antigravityMarks.userInputBesidesEditing : antigravityMarks.userInput
+        return last.isQuiet && antigravityRests() && antigravityInputScreen().fieldHasFocus
     }
 
     /// Eine Taste oder ein Klick des Nutzers in diesem Tab.
-    func noteAntigravityUserInput() {
+    /// - Parameter editing: Editier-Taste vom Controller, die die Feldprüfung
+    ///   bestanden hat.
+    func noteAntigravityUserInput(editing: Bool = false) {
         guard command.keyboardProfile == .antigravityChat else { return }
-        lastAntigravityUserInputAt = .now
+        antigravityMarks.userInput.begin()
+        if !editing { antigravityMarks.userInputBesidesEditing.begin() }
+        // Der Nutzer war im Tab und sieht, was dort steht.
+        antigravityMarks.insertUnseen = false
+    }
+
+    /// Die App fügt gleich Text ein, mit oder ohne Enter. Vor dem Schreiben rufen.
+    /// - Parameter viaPasteKey: Cmd+V der App. Ob es hier ankommt, entscheidet
+    ///   AppKit; deshalb nur die kurze Ruhe. Kommt es an, meldet es der Tab
+    ///   (`noteAntigravityActivity`).
+    func noteAntigravityInsert(viaPasteKey: Bool = false) {
+        guard command.keyboardProfile == .antigravityChat else { return }
+        antigravityMarks.insertOverlapped = antigravityInsertUnsettled || antigravityMarks.insertUnseen
+        antigravityMarks.appInsert.begin()
+        if !viaPasteKey { antigravityMarks.insertUnseen = true }
+    }
+
+    /// Etwas geht ohne sichtbare Folge in den Tab (`paste:`, Esc der App): nur
+    /// Ruhe. Eine noch nicht sichtbare Einfügung bleibt gemerkt.
+    /// - Parameter withText: Dabei kam Text ins Feld, auch aus Cmd+V der App.
+    func noteAntigravityActivity(withText: Bool = false) {
+        guard command.keyboardProfile == .antigravityChat else { return }
+        antigravityMarks.userInput.begin()
+        antigravityMarks.userInputBesidesEditing.begin()
+        if withText { antigravityMarks.insertUnseen = true }
+    }
+
+    /// Wartet noch ein Enter, oder ist die letzte Einfügung der App so frisch,
+    /// dass der Bildschirm sie vielleicht noch nicht zeigt?
+    private var antigravityInsertUnsettled: Bool {
+        antigravityMarks.enterOutstanding != nil || Self.enterPending(for: sessionID)
+            || !antigravityMarks.appInsert.isQuiet
     }
 
     /// Läuft auch im Schlaf weiter und lässt sich nicht verstellen.
@@ -87,18 +198,26 @@ extension AgentTerminalController {
     /// bleibt das Enter aus.
     func scheduleAntigravityEnter(text: String) {
         let pastedAt = Date()
-        let marks = (writes: composerDraft.programmaticWrites, resets: composerDraft.fieldResets)
+        // `overlapped` gilt für genau diese Einfügung (`noteAntigravityInsert`
+        // lief im selben Durchlauf). Zweite Sicherung, falls ein Weg die
+        // Textprüfung auslässt.
+        let marks = (writes: composerDraft.programmaticWrites, resets: composerDraft.fieldResets,
+                     overlapped: antigravityMarks.insertOverlapped)
         Self.pendingEnterSince[sessionID] = pastedAt
+        antigravityMarks.enterOutstanding = pastedAt
         attemptAntigravityEnter(text: text, pastedAt: pastedAt, started: .now, marks: marks,
                                 after: DelayedEnterLanding.firstDelaySeconds)
     }
 
     private func attemptAntigravityEnter(text: String, pastedAt: Date, started: ContinuousClock.Instant,
-                                         marks: (writes: Int, resets: Int),
+                                         marks: (writes: Int, resets: Int, overlapped: Bool),
                                          after delay: TimeInterval) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self else { return }
             let key = AntigravityPaste(sessionID: self.sessionID, pastedAt: pastedAt)
+            // Entschieden ist es auf jedem Weg außer „weiter warten“.
+            var waiting = false
+            defer { if !waiting, self.antigravityMarks.enterOutstanding == pastedAt { self.antigravityMarks.enterOutstanding = nil } }
             guard Self.pendingEnterSince[self.sessionID] == pastedAt else {
                 // Ein neuerer Einfüge-Block hat übernommen.
                 Self.noteAntigravityEnter(.withheld(.touched), for: key)
@@ -110,17 +229,18 @@ extension AgentTerminalController {
                 return
             }
             let draft = self.composerDraft
-            let userInput = self.lastAntigravityUserInputAt
+            let userInput = self.antigravityMarks.userInput
+            let screen = self.antigravityInputScreen()
             let step = AntigravityEnterCheck.step(
-                screen: self.antigravityInputScreen(), text: text, version: self.antigravityVersion,
+                screen: screen, text: text, version: self.antigravityVersion,
                 elapsed: Self.seconds(since: started),
-                acceptsInput: { AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(self.sessionID) },
-                touched: draft.programmaticWrites != marks.writes || draft.fieldResets != marks.resets
-                    || (userInput.map { $0 >= started } ?? false),
-                sinceUserInput: userInput.map { Self.seconds(since: $0) },
-                quietSeconds: Self.antigravityQuietSeconds)
+                acceptsInput: { self.antigravityRests() },
+                touched: marks.overlapped || draft.programmaticWrites != marks.writes || draft.fieldResets != marks.resets
+                    || (userInput.lastAt.map { $0 >= started } ?? false),
+                quiet: userInput.isQuiet)
             switch step {
             case .wait:
+                waiting = true
                 self.attemptAntigravityEnter(text: text, pastedAt: pastedAt, started: started, marks: marks,
                                              after: DelayedEnterLanding.pollSeconds)
             case .withhold(let problem):

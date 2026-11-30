@@ -21,6 +21,71 @@ enum AntigravityScreenFixture {
         }
     }
 
+    // Modi `auto` und `plan` (M4): blasser Hinweis im leeren Feld, Fußzeile mit Modus.
+    static let autoStart = Screen(cols: 120, cursor: (row: 2, col: 2), alternate: false, text: #"""
+         x xxx xx xxxxxxx
+        =RULE=
+        > Auto mode: edits & safe commands auto-approved (shift+tab to cycle)
+        =RULE=
+        ? for shortcuts                                                                               auto x xxxxxx x xxxx x xxx
+        """#)
+
+    static let planStart = Screen(cols: 120, cursor: (row: 2, col: 2), alternate: false, text: #"""
+         x xxx xx xxxxxxx
+        =RULE=
+        > Plan mode: research & plan only (shift+tab to cycle)
+        =RULE=
+        ? for shortcuts                                                                               plan x xxxxxx x xxxx x xxx
+        """#)
+
+    static let autoDraft = Screen(cols: 120, cursor: (row: 2, col: 14), alternate: false, text: #"""
+         x xxx xx xxxxxxx
+        =RULE=
+        > entwurf eins
+        =RULE=
+                                                                                                      auto x xxxxxx x xxxx x xxx
+        """#)
+
+    static let planDraft = Screen(cols: 120, cursor: (row: 2, col: 14), alternate: false, text: #"""
+         x xxx xx xxxxxxx
+        =RULE=
+        > entwurf eins
+        =RULE=
+                                                                                                      plan x xxxxxx x xxxx x xxx
+        """#)
+
+    static let mediumAutoStart = Screen(cols: 60, cursor: (row: 2, col: 2), alternate: false, text: #"""
+         x xxx xx xxxxxxx
+        =RULE=
+        > Auto mode: edits & safe commands auto-approved (shift+...
+        =RULE=
+        ? for shortcuts                   auto x xxxxxx x xxxx x xxx
+        """#)
+
+    static let smallAutoStart = Screen(cols: 40, cursor: (row: 2, col: 2), alternate: false, text: #"""
+         x xxx xx xxxxxxx
+        =RULE=
+        > Auto mode: edits & safe commands a...
+        =RULE=
+        ? for shortcuts
+        """#)
+
+    static let smallPlanStart = Screen(cols: 40, cursor: (row: 2, col: 2), alternate: false, text: #"""
+         x xxx xx xxxxxxx
+        =RULE=
+        > Plan mode: research & plan only (s...
+        =RULE=
+        ? for shortcuts
+        """#)
+
+    static let smallPlanDraft = Screen(cols: 40, cursor: (row: 2, col: 14), alternate: false, text: #"""
+         x xxx xx xxxxxxx
+        =RULE=
+        > entwurf eins
+        =RULE=
+                      plan x xxxxxx x xxxx x xxx
+        """#)
+
     static let emptyWithSuggestion = Screen(cols: 120, cursor: (row: 2, col: 2), alternate: false, text: #"""
          x xxx xx xxxxxxx
         =RULE=

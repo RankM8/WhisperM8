@@ -735,11 +735,12 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
         let terminal = NSView(), inner = NSView()
         terminal.addSubview(inner)
         func pastes() async -> Int {
-            var posts = 0
+            var posts = 0, marked = 0
             var environment = PasteServiceEnvironment(
                 hasAccessibilityPermission: { true }, isFrontmost: { _ in true }, activate: { _ in },
-                postPasteKeyEvent: { posts += 1; return true },
+                postPasteKeyEvent: { posts += 1; XCTAssertEqual(marked, posts, "Marke vor jedem Cmd+V"); return true },
                 pasteboard: NSPasteboard(name: .init("wm8-agy-\(UUID().uuidString)")))
+            environment.willPostPaste = { _ in marked += 1 }
             environment.antigravityBlock = { _ in
                 AntigravityPasteGuard.block(
                     responders: [inner],

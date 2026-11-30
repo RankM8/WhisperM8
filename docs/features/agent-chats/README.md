@@ -154,13 +154,18 @@ deine Antwort“ oder neutral „kann gerade nicht sicher Eingaben annehmen“,
 jeweils ohne ⌘V-Tipp. Abgelegte Dateien lehnt die App mit Ton und Mitteilung ab. Eigenes Tippen und eigenes Cmd+V bleiben
 frei. Weil `idle` einen offenen Dialog (`/model`, `/skills`) nicht ausschließt,
 muss agys Eingabefeld außerdem am Bildschirm frei und leer sein
-(`AntigravityInputScreen`, vermessen mit agy 1.5.20; unbekannter Aufbau heißt
-gesperrt, der Hinweis nennt dann die Version). Text und Enter der App verlangen,
-dass der Nutzer den Tab 0,5 s nicht benutzt hat. Das Enter folgt nur innerhalb von
+(`AntigravityInputScreen`, vermessen mit agy 1.5.20 in `accept-edits`, `auto` und `plan`;
+unbekannter Aufbau heißt gesperrt, der Hinweis nennt dann die Version) und der
+Cursor sichtbar. Text und Enter der App verlangen,
+dass der Nutzer den Tab 0,5 s nicht benutzt hat. Solange ein Enter der App
+aussteht, 0,5 s nach jeder ihrer Einfügungen und solange eine davon nie im Feld zu
+sehen war, kommt kein weiterer Text hinein (`AntigravityInputMarks`; die Ruhe
+endet über die Main Queue, nicht per Uhr). Das Enter folgt nur innerhalb von
 3 s nach dem Einfügen und erst, wenn der Text sichtbar im Feld steht.
 „Zugestellt“ gilt erst, wenn das Feld danach leer war und agy Arbeit gemeldet
 hat, sonst „Ausgang unklar“ (Exit 6, nie wiederholt). Enter am Controller geht
-auch mit Entwurf, solange der Cursor im Feld steht und darunter nur die Fußzeile.
+auch mit Entwurf, solange der Cursor im Feld steht und darunter nur die Fußzeile;
+dieselbe Prüfung gilt für die Editier-Tasten (etwa die Rücktaste).
 Regeln, Messungen und Grenzen: Plan, Paket 3. Der Bericht eines Subagent-Jobs an einen
 agy-Tab geht nur bei sicher „ruht“ und als ein Einfüge-Block, sonst bleibt
 die Job-Ansicht stehen und der Bericht liegt mit Hinweis in der Zwischenablage. Ein Auftrag, dessen Enter zurückgehalten wurde, wird bei agy

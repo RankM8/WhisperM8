@@ -33,6 +33,22 @@ final class AntigravityInputScreenTests: XCTestCase {
         }
     }
 
+    /// M4: Der blasse Hinweis nach dem Start gilt nie als Entwurf. Ein Entwurf
+    /// gilt nie als leer, auch nicht mit dem Cursor am Anfang (Ctrl+A).
+    func testAutoAndPlanMode() throws {
+        for screen in [Fixture.autoStart, Fixture.planStart, Fixture.mediumAutoStart, Fixture.smallAutoStart,
+                       Fixture.smallPlanStart] {
+            XCTAssertEqual(screen.reading, .empty, screen.text)
+        }
+        for var screen in [Fixture.autoDraft, Fixture.planDraft, Fixture.smallPlanDraft] {
+            XCTAssertTrue(Screen.shows("entwurf eins", in: try field(screen)))
+            screen.cursor.col = 2
+            let moved = try field(screen)
+            XCTAssertEqual(moved.rows, ["entwurf eins"])
+            XCTAssertFalse(Screen.shows("entwurf eins", in: moved), "Cursor steht nicht am Ende")
+        }
+    }
+
     /// Der Kern des Befunds: In all diesen Fällen meldet agy „idle“ oder
     /// etwas, das wie Arbeit aussieht, und das Feld nimmt nichts an.
     func testDialogsAreNeverAFreeField() {
@@ -146,9 +162,9 @@ final class AntigravityInputScreenTests: XCTestCase {
     // MARK: Vor dem Enter
 
     private func step(_ screen: Screen, elapsed: TimeInterval = 0.1, accepts: Bool = true, touched: Bool = false,
-                      since: TimeInterval? = nil) -> AntigravityEnterCheck.Step {
+                      quiet: Bool = true) -> AntigravityEnterCheck.Step {
         AntigravityEnterCheck.step(screen: screen, text: "entwurf eins", version: "1.5.20", elapsed: elapsed,
-                                   acceptsInput: { accepts }, touched: touched, sinceUserInput: since, quietSeconds: 0.5)
+                                   acceptsInput: { accepts }, touched: touched, quiet: quiet)
     }
 
     func testEnterOnlyWhenOurTextIsInTheField() {
@@ -181,9 +197,9 @@ final class AntigravityInputScreenTests: XCTestCase {
         XCTAssertEqual(step(Fixture.draft.reading, accepts: false), .withhold(.notResting))
         XCTAssertEqual(step(Fixture.draft.reading, touched: true), .withhold(.touched))
         // Kurz vorher getippt oder geklickt: erst Ruhe abwarten.
-        XCTAssertEqual(step(Fixture.draft.reading, since: 0.1), .wait)
-        XCTAssertEqual(step(Fixture.draft.reading, since: 0.5), .send)
-        XCTAssertEqual(step(Fixture.draft.reading, elapsed: 3, since: 0.1), .withhold(.touched))
+        XCTAssertEqual(step(Fixture.draft.reading, quiet: false), .wait)
+        XCTAssertEqual(step(Fixture.draft.reading, quiet: true), .send)
+        XCTAssertEqual(step(Fixture.draft.reading, elapsed: 3, quiet: false), .withhold(.touched))
     }
 
     // MARK: Nach dem Enter
@@ -212,7 +228,7 @@ final class AntigravityInputScreenTests: XCTestCase {
             var count = 0
             _ = AntigravityEnterCheck.step(screen: screen, text: "entwurf eins", version: nil, elapsed: 0.1,
                                            acceptsInput: { count += 1; return true }, touched: false,
-                                           sinceUserInput: nil, quietSeconds: 0.5)
+                                           quiet: true)
             return count
         }
         XCTAssertEqual(reads(Fixture.empty.reading), 0)

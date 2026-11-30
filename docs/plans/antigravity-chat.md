@@ -506,7 +506,7 @@ auf die eigene `-wal` (je ein `fstat` abseits des Main Threads und ein kurzer Sp
 Thread); fremde agy-Sitzungen lösen nur Ordner-Ereignisse aus (rund 4 je fremdem Turn), je
 Ereignis ein `open`-Versuch für agy-Chats ohne offene `-wal`.
 
-Festgehalten (nicht gebaut, nicht gemessen): R3 halten (Ctrl+E/Ctrl+U), Mausrad- und
+Festgehalten (nicht gebaut, nicht gemessen; R3 halten siehe Nachbesserung unten): Mausrad- und
 Touch-Sequenzen und Esc prüfen für agy nur „nicht wartet“ oder nichts; vermutlich harmlos im
 Dialog. Der CLI-Status zählt bei einem Chat ohne gebundene Konversation eine liegengebliebene
 Statusdatei; die `flock`-Probe läuft bei jedem `list`/`wait` aus dem CLI-Prozess. In den ersten
@@ -553,7 +553,8 @@ Enter in `/model` (es könnte die Modellwahl dauerhaft ändern): Bei offenem `/m
 „?“ blieb die Meldung `idle`. Eingefügter Text ging in `/model` und `/skills` verloren (bei „?“ nicht versucht).
 
 Aufbau des Bildschirms (`AntigravityInputScreen`, bei 120×40, 60×20 und 40×12 mit SwiftTerm nachgerendert;
-Freigabe, Frage, laufender und beendeter Turn nur bei 120×40):
+Freigabe, Frage, laufender und beendeter Turn nur bei 120×40; zuerst nur im Modus
+`accept-edits`, `auto` und `plan` siehe Nachmessung unten):
 
 | Zustand | Merkmale |
 |---|---|
@@ -572,16 +573,18 @@ Regeln:
 1. Jeder Text der App (Senden, Warteschlange, Diktat, Board-Chat, Cmd+V der App, abgelegte
    Dateien, Bericht, Controller-Befehle) braucht zusätzlich zur Statuszeile ein sichtbar freies,
    leeres Feld, auch mit `--force`. Hochgescrollt, unbekannt oder gerade im Neuzeichnen
-   (synchronisierte Ausgabe; ob agy sie nutzt, ist nicht gemessen) heißt gesperrt, einen Schalter
-   dagegen gibt es nicht. Vorgemerktes bleibt liegen, die Pille am Chat nennt das Feld, und alle
+   (versteckter Cursor oder synchronisierte Ausgabe; die nutzt agy laut Nachmessung nicht) heißt
+   gesperrt, einen Schalter dagegen gibt es nicht. Dasselbe gilt, solange ein Enter der App aussteht,
+   0,5 s nach jeder Einfügung der App (auch ohne Enter) und bis eine Einfügung einmal im Feld zu
+   sehen war oder der Nutzer den Tab benutzt hat (siehe Nachbesserung). Vorgemerktes bleibt liegen, die Pille am Chat nennt das Feld, und alle
    30 s (nach einer frischen Eingabe oder beim Neuzeichnen nach 1 s) sieht die App wieder nach. Für `send` und die Warteschlange zählt diese Ablesung statt der
    Tasten-Schätzung; ein von Hand geleertes Feld hält sie nicht mehr auf.
 2. Das Enter der App folgt erst, wenn der Text wie oben beschrieben im Feld steht, der Cursor am Ende
    steht und agy weiter sicher ruht. Höchstens 3 s (asynchron, nur Terminal-Speicher), danach nie mehr,
    auch wenn der Text passt: Nach einem Hänger oder dem Schlaf des Macs hat der Absender schon eine
    Antwort. Gemessen wird mit einer Uhr, die im Schlaf weiterläuft. Bedienhinweise in der Fußzeile
-   gelten als Dialog. In allen 50 Aufnahmen mit Text im Feld stand dort nur der Modus „accept-edits“ mit
-   Modell und Effort; andere Modi sind nicht gemessen.
+   gelten als Dialog. In allen Aufnahmen mit Text im Feld stand dort nur der Modus
+   (`accept-edits`, `auto` oder `plan`) mit Modell und Effort.
    Text, der mit „/“ beginnt, öffnet die Vorschlagsliste und bekommt deshalb kein Enter; Aufträge aus
    `send` und Warteschlange beginnen mit der Marker-Zeile.
 3. „Zugestellt“ heißt: Nach dem Enter war das Feld leer **und** agy hat nach dem Enter Arbeit, eine
@@ -594,7 +597,11 @@ Regeln:
    `send --no-submit` meldet nur Erfolg, wenn der Text sichtbar im Feld steht.
 4. Enter, Shift+Tab, Ctrl+J, Leertaste und Ctrl+V vom Controller drückt der Nutzer selbst: Sein
    Entwurf darf dann im Feld stehen. Der Cursor muss im Feld stehen, darunter nur die Fußzeile, und
-   die Sperren aus Paket 3 gelten weiter. Pfeile, Escape und Tab sind davon nicht betroffen.
+   die Sperren aus Paket 3 gelten weiter. Dasselbe gilt für die sechs Editier-Tasten (Rücktaste, Wort
+   löschen, bis Zeilenanfang löschen, Zeilenende, Wort links, Wort rechts) und für „Eingabe leeren“,
+   dort vor jedem der acht Stöße. Über die heutige Chat-Belegung erreicht agy davon nur die Rücktaste:
+   R3 halten und „Wort löschen“ gibt es dort nur bei Claude und Codex. Alle verlangen 0,5 s Ruhe; nur
+   Editier-Tasten dürfen einander schnell folgen, nach einer anderen Taste oder einem Klick warten auch sie. Pfeile, Escape und Tab sind davon nicht betroffen.
 5. Nach einer Taste oder einem Klick des Nutzers im Tab geht 0,5 s lang kein Text der App hinein, und
    auch das Enter verlangt diese Ruhe. Eine Eingabe nach dem Einfügen verhindert das Enter ganz. Gemessen von der Eingabe bis zur Ausgabe: ohne Last höchstens
    17 ms (Taste) und 21 ms (`/model`, Einfügen), während eines Baus (Last 5,6 bis 7,9 bei 18 Kernen)
@@ -609,6 +616,77 @@ deshalb keinen zweiten Triage-Eintrag an, solange der erste nicht abgeschickt is
 sich nicht zu einem Entwurf ablegen. Anhänge eines Diktats ins vordere Programm bleiben in agy aus,
 sobald der eigene Text im Feld steht (Mitteilung; danach liegt der Text in der Zwischenablage). Nach einem
 agy-Update kann das Senden ausfallen, bis der Aufbau neu vermessen ist.
+
+**Nachmessung in `auto` und `plan` (30.11.2026, agy 1.5.20).** Sechs eigene Läufe (je Modus 120×40,
+60×20 und 40×12) mit zusammen zwei kurzen Turns, 62 Aufnahmen: Start, Entwurf, Entwurf mit dem
+Cursor am Anfang (Ctrl+A), wieder leer, zwei Zeilen, nach einem Turn (nur 120×40), `/skills`,
+`/model` und jeweils danach. In `/model` kein Enter, kein Shift+Tab. agys Einstellungsdateien waren vorher und nachher gleich.
+- Die Erkennung war in allen 62 Aufnahmen richtig. Das leere Feld gilt als frei, auch mit dem
+  Hinweis nach dem Start („Auto mode: …“, „Plan mode: …“), der bei 60 und 40 Spalten abgeschnitten
+  ist. Ein Entwurf gilt nie als leer, auch nicht mit dem Cursor am Anfang: Nur beim leeren Feld steht
+  links „? for shortcuts“.
+- Der Hinweis hat Farbe 8 und ist nicht als „dim“ markiert. Eine Prüfung auf „dim“ hätte ihn nie
+  erkannt; sie ist nicht nötig und nicht gebaut.
+- Der Cursor ist in `/model` und `/skills` versteckt (12 von 12 Aufnahmen) und sonst immer sichtbar
+  (50 von 50). agy versteckt ihn aber auch bei jedem Neuzeichnen, im Turn 74- und 92-mal. Synchronisierte
+  Ausgabe kam nie vor. Deshalb braucht nur ein Feld, das Tasten annähme, einen sichtbaren Cursor,
+  sonst gilt „zeichnet gerade neu“. „Arbeitet“ bleibt auch mit verstecktem Cursor ablesbar, sonst
+  ließe sich der Start nach dem Enter nicht bestätigen.
+
+**Nachbesserung nach zwei Durchsichten (30.11.2026).**
+- **Zwei Texte im Feld:** agy zeichnet eingefügten Text erst nach rund 20 ms. Bis dahin sah das Feld
+  leer aus, und ein zweiter Text der App kam dazu. War es danach oben abgeschnitten, passte das
+  sichtbare Ende auf den zweiten Text, und ein Enter hätte beide abgeschickt. Jetzt sperrt die
+  Textprüfung in dieser Zeit. Zweite Sicherung: Kommt ein Text trotzdem hinein, bevor der vorige
+  sichtbar ist, geht kein Enter der App.
+- **Hänger und Schlaf:** Ein reiner Uhrvergleich wäre nach einem Hänger des Main Threads abgelaufen,
+  bevor agys Ausgabe gelesen ist. Die Ruhe endet deshalb über die Main Queue (verzögerter Block, dann
+  ein weiterer Umlauf); vorher Eingereihtes sieht die Sperre noch. Schlafzeit zählt nicht. Ein
+  ausstehendes Enter ist ein Zustand im Controller ohne Ablauf.
+- **Nie sichtbarer Text:** Hängt agy selbst, kann ein Text noch später erscheinen. War eine Einfügung nie
+  im Feld zu sehen, bleibt der Chat für Text der App gesperrt (eigene Pille mit Ausweg, auch über
+  einen Neustart mit Übergabe), bis sie zu sehen ist oder der Nutzer im Tab tippt oder klickt.
+  Cmd+V mit Text zählt beim Ankommen als Einfügung, auch das des Nutzers; `chats interrupt` hebt die
+  Sperre nicht auf.
+- **Cmd+V der App** markiert die betroffenen agy-Tabs schon vor dem Auslösen, die Ansicht meldet jedes
+  `paste:` (auch Bearbeiten > Einfügen). Nach dem Esc aus `chats interrupt` gelten ebenso 0,5 s Ruhe.
+- **Dauerhaft versteckter Cursor:** Ergeben die Ablesungen 5 s lang nur „zeichnet gerade neu“ (mit
+  weniger als 3 s dazwischen), gilt der
+  Aufbau als nicht erkannt (Pille, Nachsehen alle 30 s). Ohne Fokus versteckt agy den Cursor nicht:
+  Es fordert keine Fokus-Meldungen an (`?1004`), und auch nach einer von Hand geschickten blieb er
+  sichtbar (120×40 und 60×20 in `auto`, gleich danach, nach 5 s, mit Entwurf und wieder leer).
+- **Warteschlange:** `enterSent` und `reviewed` gingen beim Lesen von der Platte verloren; ein
+  geprüfter Auftrag hieß in `chats queue` deshalb „storniert“.
+- **`enqueue`** wartet bis zu 11 s statt 8 s auf das Ergebnis einer sofortigen Zustellung, nach der Uhr
+  statt nach Durchläufen. Die Frist des Handlers ist für `enqueue` und `send` jetzt 15 s statt 10 s.
+  Das gilt für alle Chat-Typen.
+- Die Tests dazu laufen mit echtem Controller und echtem Prozess, der jedes ankommende Byte
+  festhält. Ohne die Korrekturen schlagen sie fehl.
+
+Preis der Nachbesserung: Solange agy arbeitet, löscht die Rücktaste am Controller nichts. Wer dort
+Enter, Shift+Tab, Ctrl+J, Leertaste oder Ctrl+V binnen 0,5 s nach einer anderen Taste drückt, muss
+noch einmal drücken. Eine so gesperrte Taste bleibt bei einzelnen Tasten (auch Kreuz und
+Moduswechsel) stumm, ohne „geht nicht“: Der Controller wertet das Ergebnis dort bei keinem Chat-Typ aus.
+
+Bekannte Grenzen (nicht gebaut):
+- Der Ablauf von der Textprüfung bis zum Enter ist nur für den abgeschnittenen Fall und für zwei
+  Texte als Ganzes getestet, die übrigen Fälle nur an der reinen Regel. Die Reihenfolge „erst
+  Feld, dann Text“ in `send` und Warteschlange hält ein Test am Quelltext fest.
+- Dateien, die in einen Tab ohne Prozess abgelegt werden, werden getippt statt eingefügt.
+- Zwischen Prüfung und Zustellung von Cmd+V der App bleibt ein kurzes Restfenster. Kommt es nach
+  einem Hänger erst nach mehr als 0,5 s an, gilt die Marke vom Auslösen nicht mehr.
+- Läuft bei `send` oder `enqueue` die Frist des Handlers ab (15 s), meldet die CLI Exit 4 statt 6,
+  obwohl der Text abgeschickt sein kann (aus dem Code gelesen).
+- Ein Enter vom Controller kann einen gerade eingefügten Text abschicken, bevor er zu sehen ist. Das
+  Enter der App bleibt dann aus; `enterSent: false` meint nur dieses.
+- Ein agy-Tab in einem zweiten Fenster kann das Einfügen in einen Claude-Chat im ersten verhindern,
+  wenn AppKit direkt nach dem Aktivieren noch kein Ziel nennt. Sicher, aber überraschend.
+- Nicht gemessen: `/resume`, Ctrl+R, `@`-Vorschläge, der `!`-Modus und `/vim`. Hätte eine dieser
+  Ansichten ein eigenes Feld genau in diesem Aufbau, gälte es als Eingabefeld.
+- Es bleibt ungefährlich liegen: „esc to cancel“ am Bildschirm bei `idle`, ein Auftrag, der auf
+  `@wort` endet, und schmale Raster-Kacheln mit umbrochener Fußzeile (Aufbau nicht erkannt).
+- Die Tastatur-Brücke des Controllers und der Stummschalter für Codex schicken Tasten des Nutzers
+  ohne diese Prüfung.
 
 **Dieselbe Klasse bei Claude und Codex? (nur notiert, aus dem Code gelesen, nicht gemessen)**
 - **Claude:** Vor dem Senden liest die App den unteren Bildschirm. Sie erkennt ihr bekannte Ansichten (Transkript,

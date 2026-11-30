@@ -135,8 +135,9 @@ enum ControllerScreenCapture {
     }
 
     /// agys Eingabefeld vom ganzen Bildschirm (es steht nicht immer unten).
-    /// Nur aufrufen, wenn die Ansicht unten steht.
-    static func antigravityScreen(of terminal: Terminal) -> AntigravityInputScreen {
+    /// Nur aufrufen, wenn die Ansicht unten steht. SwiftTerm hält die
+    /// Sichtbarkeit des Cursors intern; sie kommt von der Ansicht.
+    static func antigravityScreen(of terminal: Terminal, cursorVisible: Bool) -> AntigravityInputScreen {
         // Das Programm ist mitten im Neuzeichnen; der Puffer ist halb alt.
         guard !terminal.synchronizedOutputActive else { return .redrawing }
         let lines = (0..<terminal.rows).map { row in
@@ -150,7 +151,8 @@ enum ControllerScreenCapture {
         let cursor = terminal.getCursorLocation()
         return AntigravityInputScreen.read(
             lines: lines, cursorRowWidth: usedColumns(of: terminal, row: cursor.y),
-            cursor: (row: cursor.y, col: cursor.x), cols: terminal.cols, alternate: terminal.isCurrentBufferAlternate)
+            cursor: (row: cursor.y, col: cursor.x), cols: terminal.cols,
+            cursorVisible: cursorVisible, alternate: terminal.isCurrentBufferAlternate)
     }
 
     /// Belegte Spalten einer Zeile: ohne Leerzeichen am Ende, breite Zeichen doppelt.

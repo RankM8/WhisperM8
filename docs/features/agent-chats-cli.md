@@ -59,7 +59,9 @@ wenn das Feld nach dem Enter leer war und agy Arbeit gemeldet hat, `send --no-su
 steht. Sonst **Exit 6** (`unconfirmed`; mit `--json` auch `outcome`, `enterSent` und `resend` auf stdout, bei
 `resume --prompt` ebenso): nie wiederholen, erst im Chat nachsehen. Eine ältere CLI macht daraus Exit 4, also nie
 `send || enqueue` verwenden. Steht der Ausgang bei einem schon vorgemerkten Auftrag nicht fest, zeigt ihn
-`chats queue` als ungeklärt; nach dem Nachsehen entfernt ihn `chats dequeue <ref> <ID>`. `close --stop` schickt erst Esc, dann zweimal Ctrl+C. `interrupt --clear-input` gibt es für agy nicht.
+`chats queue` als ungeklärt; nach dem Nachsehen entfernt ihn `chats dequeue <ref> <ID>` (bei allen Chat-Typen, nie
+per Nummer oder `--all`). Er heißt danach „geprüft und entfernt“ statt „storniert“; `chats dequeue --json` nennt unter
+`reviewed`, wie viele der entfernten Aufträge solche waren. `close --stop` schickt erst Esc, dann zweimal Ctrl+C. `interrupt --clear-input` gibt es für agy nicht.
 
 **Terminal-Tab:** `whisperm8 chats new --project <ordner> --provider terminal [--title T] [--command "…"]`
 legt einen Terminal-Tab an wie das Menü. `--command` ist für Tests gedacht und braucht den Debug-Steuerkanal

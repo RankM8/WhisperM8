@@ -71,14 +71,18 @@ final class AntigravityLifeSignTests: XCTestCase {
         var manifest = HandoverManifest(chatID: "x", kind: "antigravity", pid: 1, cols: 80, rows: 24,
                                         sendsInterruptOnStop: true)
         manifest.antigravityWriteTrace = HandoverAntigravityWriteTrace(trace, conversationID: "c")
+        manifest.antigravityInsertUnseen = true
         let decoded = try JSONDecoder().decode(HandoverManifest.self, from: JSONEncoder().encode(manifest))
+        XCTAssertEqual(decoded.antigravityInsertUnseen, true)
         XCTAssertEqual(decoded.antigravityWriteTrace?.trace, trace)
         XCTAssertEqual(decoded.antigravityWriteTrace?.conversationID, "c")
         // Älteres Manifest ohne Feld.
         var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(manifest)) as? [String: Any])
         old.removeValue(forKey: "antigravityWriteTrace")
+        old.removeValue(forKey: "antigravityInsertUnseen")
         let legacy = try JSONDecoder().decode(HandoverManifest.self, from: JSONSerialization.data(withJSONObject: old))
         XCTAssertNil(legacy.antigravityWriteTrace)
+        XCTAssertNil(legacy.antigravityInsertUnseen)
     }
 }
 

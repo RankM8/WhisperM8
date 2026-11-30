@@ -62,6 +62,9 @@ enum ChatsControlProtocol {
         // Ticket öffnen (WM8-131): Einrichtung lesen, ein Ticket bei Linear
         // holen (Schlüsselbund beim ersten Mal), Fenster öffnen.
         case "tickets.open": return 30
+        // Zustellung abwarten: `send` bei agy bis zu 7,5 s und Luft unter Last,
+        // `enqueue` höchstens `enqueueSettleSeconds` (11 s).
+        case "session.send", "queue.enqueue": return 15
         default: return 10
         }
     }

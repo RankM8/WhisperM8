@@ -19604,6 +19604,56 @@
         }
       }
     },
+    "1 message waiting: inserted text never showed up": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Meldung wartet: eingefügter Text nie sichtbar"
+          }
+        }
+      }
+    },
+    "%lld messages waiting: inserted text never showed up": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Meldungen warten: eingefügter Text nie sichtbar"
+          }
+        }
+      }
+    },
+    "1 waiting · check chat": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 wartet · im Chat nachsehen"
+          }
+        }
+      }
+    },
+    "%lld waiting · check chat": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld warten · im Chat nachsehen"
+          }
+        }
+      }
+    },
+    "Check whether the text is missing or still on its way. Then click or type in the terminal; messages are sent after that.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sieh nach, ob der Text fehlt oder noch kommt. Klick oder tippe dann ins Terminal; danach gehen die Meldungen raus."
+          }
+        }
+      }
+    },
     "1 waiting · field not free": {
       "localizations": {
         "de": {
@@ -19650,6 +19700,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Chat wurde gerade erst benutzt."
+          }
+        }
+      }
+    },
+    "The app is still inserting text into the chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die App fügt gerade noch Text in den Chat ein."
+          }
+        }
+      }
+    },
+    "The target app is no longer in front. The text is on the clipboard – paste it yourself with Cmd+V.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Ziel-App ist nicht mehr vorn. Der Text liegt in der Zwischenablage – mit Cmd+V selbst einfügen."
+          }
+        }
+      }
+    },
+    "Text the app inserted never showed up in the chat. Click into the chat and check it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein von der App eingefügter Text war im Chat nie zu sehen. Klick in den Chat und sieh nach."
           }
         }
       }

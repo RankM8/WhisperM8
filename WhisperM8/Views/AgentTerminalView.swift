@@ -159,6 +159,29 @@ final class QuietableTerminalView: LocalProcessTerminalView {
         feedBatcher.flushPending()
     }
 
+    /// Hat das Programm den Cursor gerade versteckt (`ESC[?25l`)? Für agys
+    /// Eingabefeld (WM8-142); SwiftTerm gibt den Wert nicht heraus.
+    private(set) var programHidCursor = false
+
+    override func showCursor(source: Terminal) {
+        programHidCursor = false
+        super.showCursor(source: source)
+    }
+
+    override func hideCursor(source: Terminal) {
+        programHidCursor = true
+        super.hideCursor(source: source)
+    }
+
+    /// Vor jedem Einfügen über `paste:`: Cmd+V, Bearbeiten > Einfügen, auch
+    /// ohne Tastatur-Ereignis in diesem Fenster (WM8-142). `true` = mit Text.
+    var onPaste: ((Bool) -> Void)?
+
+    override func paste(_ sender: Any) {
+        onPaste?(NSPasteboard.general.string(forType: .string)?.isEmpty == false)
+        super.paste(sender)
+    }
+
     /// Wird AUSSCHLIESSLICH vom Output-Pfad (`Terminal.scroll()`) gerufen —
     /// SwiftTerm hat fuer User-getriggerte Scrolls einen anderen Code-Pfad,
     /// der diese Variante nicht feuert. Damit ist hier garantiert: jedes
@@ -395,8 +418,15 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
     private var scrollGuard: TerminalScrollGuard?
     /// Finger-Bedienung am Touch-Display (`AgentTerminalController+Touch`).
     var touchGestures: TerminalTouchGestures?
-    /// agy: letzte Taste oder letzter Klick des Nutzers in diesem Tab (WM8-142).
-    var lastAntigravityUserInputAt: ContinuousClock.Instant?
+    /// agy: was zuletzt in diesen Tab ging (WM8-142).
+    var antigravityMarks = AntigravityInputMarks()
+    /// agys Statuszeile: Text gesperrt (Grund) bzw. ruht sicher. Tests ersetzen beides.
+    lazy var antigravityStatusBlock: () -> DictationChatState? = { [sessionID] in
+        AgentSessionStatusCoordinator.shared.antigravityDictationBlock(sessionID)
+    }
+    lazy var antigravityRests: () -> Bool = { [sessionID] in
+        AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(sessionID)
+    }
     var antigravityClickMonitor: Any?
     /// Ersetzt SwiftTerms internen `terminalDelegate`, um Link-Klicks abzufangen
     /// (siehe `AgentTerminalLinkInterceptor`). Stark gehalten, weil
@@ -519,6 +549,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
 
     private func pastePrompt(_ text: String, submit: Bool) {
         guard isRunning else { return }
+        noteAntigravityInsert()
         // Bereinigt: ein eingebettetes ESC[201~ beendete sonst den Paste-Block (LR-CLI-001).
         // Klammern nur, wo das Programm sie angefordert hat (WM8-47).
         terminal.send(txt: TerminalPasteSanitizer.payload(
@@ -542,6 +573,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
     /// send-keys: bewusst nur dieses eine Signal.
     func sendInterrupt() {
         guard isRunning else { return }
+        noteAntigravityActivity()
         terminal.send([0x1B])
     }
 
@@ -556,7 +588,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
         guard controllerAllows(key, status: status, now: now) else { return false }
         // agy: unmittelbar vor der Taste agys Statuszeile (WM8-142, Paket 3).
         guard Self.antigravityKeyAllowed(key, profile: command.keyboardProfile,
-                                         acceptsInput: { self.antigravityAcceptsKeys() }) else { return false }
+                                         acceptsInput: { self.antigravityAcceptsKeys(for: key) }) else { return false }
         let isClaude = command.keyboardProfile == .claudeCodeChat
         let reportsInterrupt = isClaude || command.keyboardProfile == .antigravityChat
         if key == .escape, reportsInterrupt, composerDraft.countsAsInterrupt(status: status, now: now) {
@@ -582,7 +614,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
             composerDraft.recordSuggestionAccepted()
         }
         noteControllerKey(key, status: status, now: now)
-        noteAntigravityUserInput()
+        noteAntigravityUserInput(editing: Self.antigravityEditingKeys.contains(key))
         if key == .enter || key == .sendNow { noteAntigravityEnterSent() }
         terminal.send(key.bytes(applicationCursor: terminal.getTerminal().applicationCursor))
         return true
@@ -731,6 +763,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
             attachedTo: terminal,
             profile: command.keyboardProfile
         )
+        terminal.onPaste = { [weak self] in self?.noteAntigravityActivity(withText: $0) }
         keyboardShortcutHandler?.onTerminalKeyDownEvent = { [weak self] event in
             guard let self else { return }
             self.touchGestures?.stopMomentum()

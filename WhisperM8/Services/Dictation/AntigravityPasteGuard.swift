@@ -15,16 +15,32 @@ enum AntigravityPasteGuard {
     static func block(target: NSRunningApplication) -> DictationChatState? {
         // Andere Programme haben keine Chats von uns.
         guard target.processIdentifier == ProcessInfo.processInfo.processIdentifier else { return nil }
-        let app = NSApplication.shared
         return block(
-            responders: receivers(
-                actionTarget: app.target(forAction: #selector(NSText.paste(_:)), to: nil, from: nil),
-                keyResponder: app.keyWindow?.firstResponder,
-                visibleResponders: { app.windows.filter(\.isVisible).compactMap(\.firstResponder) }),
-            terminals: AgentTerminalRegistry.shared.runningControllers.map {
-                Terminal(view: $0.terminal, sessionID: $0.sessionID, profile: $0.command.keyboardProfile)
-            },
+            responders: currentReceivers(), terminals: runningTerminals(),
             chatBlock: { AgentTerminalRegistry.shared.controller(for: $0)?.antigravityTextBlock() })
+    }
+
+    /// Unmittelbar vor dem Cmd+V der App: Bis es ankommt und gezeichnet ist,
+    /// geht kein anderer Text der App in diese agy-Tabs.
+    static func noteInsert(target: NSRunningApplication) {
+        guard target.processIdentifier == ProcessInfo.processInfo.processIdentifier else { return }
+        for id in antigravityChats(responders: currentReceivers(), terminals: runningTerminals()) {
+            AgentTerminalRegistry.shared.controller(for: id)?.noteAntigravityInsert(viaPasteKey: true)
+        }
+    }
+
+    private static func currentReceivers() -> [NSResponder] {
+        let app = NSApplication.shared
+        return receivers(
+            actionTarget: app.target(forAction: #selector(NSText.paste(_:)), to: nil, from: nil),
+            keyResponder: app.keyWindow?.firstResponder,
+            visibleResponders: { app.windows.filter(\.isVisible).compactMap(\.firstResponder) })
+    }
+
+    private static func runningTerminals() -> [Terminal] {
+        AgentTerminalRegistry.shared.runningControllers.map {
+            Terminal(view: $0.terminal, sessionID: $0.sessionID, profile: $0.command.keyboardProfile)
+        }
     }
 
     /// Wer das Einfügen bekäme. Das sagt AppKit, nicht der Fokus: Nimmt im
@@ -45,12 +61,17 @@ enum AntigravityPasteGuard {
     static func block(
         responders: [NSResponder], terminals: [Terminal], chatBlock: (UUID) -> DictationChatState?
     ) -> DictationChatState? {
-        for case let focused as NSView in responders {
-            for terminal in terminals where terminal.profile == .antigravityChat && focused.isDescendant(of: terminal.view) {
-                if let blocked = chatBlock(terminal.sessionID) { return blocked }
-            }
+        for id in antigravityChats(responders: responders, terminals: terminals) {
+            if let blocked = chatBlock(id) { return blocked }
         }
         return nil
+    }
+
+    /// Die agy-Chats unter den Empfängern.
+    static func antigravityChats(responders: [NSResponder], terminals: [Terminal]) -> [UUID] {
+        responders.compactMap { $0 as? NSView }.flatMap { focused in
+            terminals.filter { $0.profile == .antigravityChat && focused.isDescendant(of: $0.view) }.map(\.sessionID)
+        }
     }
 
     /// Die übrigen Anhänge kamen nicht an (Ziel nicht mehr vorn oder nicht bereit).

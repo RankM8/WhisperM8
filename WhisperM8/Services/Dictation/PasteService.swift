@@ -47,6 +47,10 @@ struct PasteServiceEnvironment {
     var antigravityBlock: @MainActor (NSRunningApplication) -> DictationChatState? = {
         AntigravityPasteGuard.block(target: $0)
     }
+    /// Läuft unmittelbar vor jedem Cmd+V der App.
+    var willPostPaste: @MainActor (NSRunningApplication) -> Void = {
+        AntigravityPasteGuard.noteInsert(target: $0)
+    }
     var pasteboard: NSPasteboard = .general
     var activationTimeout: TimeInterval = 1.0
 
@@ -144,13 +148,13 @@ final class PasteService {
             onMissingTarget()
             return PasteDeliveryResult(
                 textPasted: false, pastedAttachments: [],
-                errors: ["Die Ziel-App ist nicht mehr vorn. Der Text liegt in der Zwischenablage – mit Cmd+V selbst einfügen."])
+                errors: [String(localized: "The target app is no longer in front. The text is on the clipboard – paste it yourself with Cmd+V.")])
         }
         if let blocked = antigravityBlock(targetApp) {
             return PasteDeliveryResult(textPasted: false, pastedAttachments: [], errors: [], blockedBy: blocked)
         }
         Logger.paste.info("Posting text Cmd+V CGEvent")
-        let textPasted = postPasteEvent()
+        let textPasted = postPasteEvent(to: targetApp)
         if !textPasted {
             errors.append("Could not create paste event for text.")
         }
@@ -164,7 +168,7 @@ final class PasteService {
                     break
                 }
                 Logger.paste.info("Posting attachment Cmd+V CGEvent for \(attachment.label, privacy: .public)")
-                if postPasteEvent() {
+                if postPasteEvent(to: targetApp) {
                     pastedAttachments.append(attachment)
                 } else {
                     errors.append("Could not create paste event for \(attachment.label).")
@@ -223,7 +227,7 @@ final class PasteService {
             onBlocked(blocked)
             return false
         }
-        return postPasteEvent()
+        return postPasteEvent(to: targetApp)
     }
 
     private func antigravityBlock(_ app: NSRunningApplication) -> DictationChatState? {
@@ -281,7 +285,8 @@ final class PasteService {
         ClipboardInternalWrites.claim(pasteboard)
     }
 
-    private func postPasteEvent() -> Bool {
+    private func postPasteEvent(to target: NSRunningApplication) -> Bool {
+        environment.willPostPaste(target)
         let posted = environment.postPasteKeyEvent()
         if posted {
             Logger.paste.info("Paste event posted successfully")

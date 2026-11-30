@@ -99,6 +99,8 @@ struct QueuedPrompt: Codable, Equatable, Identifiable {
         enterWithheld = try container.decodeIfPresent(Bool.self, forKey: .enterWithheld) ?? false
         withheldText = try container.decodeIfPresent(String.self, forKey: .withheldText)
         withheldAt = try container.decodeIfPresent(Date.self, forKey: .withheldAt)
+        enterSent = try container.decodeIfPresent(Bool.self, forKey: .enterSent)
+        reviewed = try container.decodeIfPresent(Bool.self, forKey: .reviewed)
     }
 
     init(id: UUID = UUID(), sequence: Int = 0, sessionID: UUID, prompt: String,

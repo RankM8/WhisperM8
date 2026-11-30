@@ -6,8 +6,8 @@ import Foundation
 /// `idle`. Eingefügter Text ging bei `/model` und `/skills` verloren, ein Enter
 /// kann dort etwas auswählen. Deshalb muss der Bildschirm das Feld zeigen.
 ///
-/// Aufbau, gemessen mit agy 1.5.20 bei 120×40, 60×20 und 40×12 (nachgerendert
-/// mit SwiftTerm): Der Cursor steht zwischen zwei Linien über die ganze
+/// Aufbau, gemessen mit agy 1.5.20 bei 120×40, 60×20 und 40×12 in den Modi
+/// `accept-edits`, `auto` und `plan` (nachgerendert mit SwiftTerm): Der Cursor steht zwischen zwei Linien über die ganze
 /// Breite, das Feld beginnt mit „> “, Folgezeilen sind um zwei Zeichen
 /// eingerückt. Darunter steht genau eine Fußzeile: „? for shortcuts“ (leer),
 /// links nichts (Text im Feld) oder „esc to cancel“ (arbeitet). Bei offener
@@ -25,7 +25,8 @@ enum AntigravityInputScreen: Equatable {
     case dialog
     /// Ansicht hochgescrollt: nicht sicher ablesbar.
     case scrolledBack
-    /// agy zeichnet gerade neu (synchronisierte Ausgabe): Bild ist halb fertig.
+    /// agy zeichnet gerade neu (synchronisierte Ausgabe oder versteckter
+    /// Cursor): Bild ist vielleicht halb fertig.
     case redrawing
     case unknownLayout
 
@@ -49,9 +50,18 @@ enum AntigravityInputScreen: Equatable {
     ///   - lines: der ganze lebendige Bildschirm, oben zuerst.
     ///   - cursorRowWidth: belegte Spalten der Cursorzeile; breite Zeichen belegen
     ///     zwei. Fehlt sie, zählt ein Zeichen als eine Spalte.
+    ///   - cursorVisible: agy versteckt den Cursor in `/model` und `/skills`
+    ///     und bei jedem Neuzeichnen, auch während es arbeitet. Nur ein Feld, das
+    ///     Tasten annähme, braucht deshalb einen sichtbaren Cursor.
     ///   - alternate: agy zeigt eine bildschirmfüllende Ansicht.
     static func read(lines: [String], cursorRowWidth: Int? = nil, cursor: (row: Int, col: Int)?, cols: Int,
-                     alternate: Bool) -> Self {
+                     cursorVisible: Bool = true, alternate: Bool) -> Self {
+        let screen = layout(lines: lines, cursorRowWidth: cursorRowWidth, cursor: cursor, cols: cols, alternate: alternate)
+        return screen.fieldHasFocus && !cursorVisible ? .redrawing : screen
+    }
+
+    private static func layout(lines: [String], cursorRowWidth: Int?, cursor: (row: Int, col: Int)?, cols: Int,
+                               alternate: Bool) -> Self {
         if alternate { return .dialog }
         let rows = lines.map { line in
             String(line.reversed().drop { $0 == " " || $0 == "\0" }.reversed()).replacingOccurrences(of: "\0", with: " ")
@@ -67,7 +77,9 @@ enum AntigravityInputScreen: Equatable {
             return below.count == 1 ? .busy(fieldEmpty: single) : .suggestions
         }
         guard below.count == 1 else { return looksLikeDialog(rows) ? .dialog : .unknownLayout }
-        // Im leeren Feld kann ein blasser Vorschlag stehen; der Cursor bleibt davor.
+        // Im leeren Feld kann ein blasser Hinweis stehen (Farbe 8, nicht „dim“);
+        // der Cursor bleibt davor. Bei einem Entwurf ist die Fußzeile links
+        // leer, auch mit dem Cursor am Anfang (Ctrl+A).
         if footer.hasPrefix("? for shortcuts") { return single ? .empty : .unknownLayout }
         // Links leer, rechts nur Modus und Modell. Bedienhinweise gehören zu
         // einem Dialog mit eigenem Textfeld.
@@ -161,6 +173,12 @@ enum AntigravityFieldProblem: Equatable {
     /// Der Nutzer hat den Tab gerade benutzt; der Bildschirm zeigt die Folge
     /// vielleicht noch nicht.
     case recentInput
+    /// Die App hat gerade etwas eingefügt: Ein Enter steht noch aus, oder der
+    /// Bildschirm zeigt den Text vielleicht noch nicht.
+    case insertPending
+    /// Eine Einfügung der App war nie im Feld zu sehen. Sie kann noch kommen,
+    /// wenn agy hängt; ein zweiter Text stünde dann daneben.
+    case insertUnseen
     case redrawing
     /// Der Tab endete, bevor das Enter hinausging.
     case ended
@@ -205,6 +223,10 @@ enum AntigravityFieldProblem: Equatable {
             return String(localized: "The chat stopped being idle. Check the chat.")
         case .recentInput:
             return String(localized: "The chat was used a moment ago.")
+        case .insertPending:
+            return String(localized: "The app is still inserting text into the chat.")
+        case .insertUnseen:
+            return String(localized: "Text the app inserted never showed up in the chat. Click into the chat and check it.")
         case .redrawing:
             return String(localized: "The chat is redrawing its screen.")
         case .ended:
@@ -227,10 +249,6 @@ enum AntigravityEnterCheck {
     /// Längstens so lange auf den Text im Feld warten. Danach kein Enter.
     static let maxWaitSeconds: TimeInterval = 3
 
-    static func isQuiet(_ sinceUserInput: TimeInterval?, _ quietSeconds: TimeInterval) -> Bool {
-        sinceUserInput.map { $0 >= quietSeconds } ?? true
-    }
-
     /// Wie eine Einfügung ausging. `sentAt` ist der Moment des Enters.
     enum Outcome: Equatable {
         case sent(Date)
@@ -238,15 +256,13 @@ enum AntigravityEnterCheck {
     }
 
     /// - Parameters:
-    ///   - sinceUserInput: Zeit seit der letzten Taste oder dem letzten Klick
-    ///     des Nutzers in diesem Tab (`nil` = keine bekannt).
+    ///   - quiet: Der Nutzer hat den Tab gerade nicht benutzt (`AntigravityQuietPeriod`).
     ///   - touched: Seit dem Einfügen hat jemand den Tab benutzt.
     static func step(
         screen: AntigravityInputScreen, text: String, version: String?, elapsed: TimeInterval,
-        acceptsInput: () -> Bool, touched: Bool, sinceUserInput: TimeInterval?, quietSeconds: TimeInterval
+        acceptsInput: () -> Bool, touched: Bool, quiet: Bool
     ) -> Step {
         guard !touched else { return .withhold(.touched) }
-        let quiet = isQuiet(sinceUserInput, quietSeconds)
         var shown = false
         if case .text(let field) = screen { shown = AntigravityInputScreen.shows(text, in: field) }
         // Die Frist gilt immer, auch wenn der Text passt: Nach einem Hänger oder

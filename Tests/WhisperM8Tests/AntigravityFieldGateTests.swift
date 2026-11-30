@@ -11,19 +11,36 @@ final class AntigravityFieldGateTests: XCTestCase {
     // MARK: Echtes Terminal
 
     private final class Delegate: TerminalDelegate {
+        var cursorVisible = true
         func send(source: Terminal, data: ArraySlice<UInt8>) {}
+        func showCursor(source: Terminal) { cursorVisible = true }
+        func hideCursor(source: Terminal) { cursorVisible = false }
     }
 
     /// Zeichnet einen Bildschirm in ein echtes SwiftTerm-Terminal und liest ihn
     /// über denselben Weg wie die App.
-    private func readThroughTerminal(_ screen: Fixture.Screen, redrawing: Bool = false) -> AntigravityInputScreen {
+    private func readThroughTerminal(_ screen: Fixture.Screen, redrawing: Bool = false,
+                                     hideCursor: Bool = false) -> AntigravityInputScreen {
         let delegate = Delegate()
         let terminal = Terminal(delegate: delegate, options: TerminalOptions(cols: screen.cols, rows: 40))
         if screen.alternate { terminal.feed(text: "\u{1B}[?1049h") }
         for (row, line) in screen.lines.enumerated() { terminal.feed(text: "\u{1B}[\(row + 1);1H\(line)") }
         terminal.feed(text: "\u{1B}[\(screen.cursor.row + 1);\(screen.cursor.col + 1)H")
         if redrawing { terminal.feed(text: "\u{1B}[?2026h") }
-        return ControllerScreenCapture.antigravityScreen(of: terminal)
+        if hideCursor { terminal.feed(text: "\u{1B}[?25l") }
+        return ControllerScreenCapture.antigravityScreen(of: terminal, cursorVisible: delegate.cursorVisible)
+    }
+
+    /// agy versteckt den Cursor in Dialogen und bei jedem Neuzeichnen. „Arbeitet“
+    /// bleibt ablesbar, sonst ließe sich der Start nach dem Enter nie bestätigen.
+    func testFieldNeedsAVisibleCursor() {
+        for screen in [Fixture.empty, Fixture.emptyWithSuggestion, Fixture.autoStart, Fixture.draft, Fixture.threeLines] {
+            XCTAssertTrue(readThroughTerminal(screen).fieldHasFocus, screen.text)
+            XCTAssertEqual(readThroughTerminal(screen, hideCursor: true), .redrawing, screen.text)
+        }
+        XCTAssertEqual(readThroughTerminal(Fixture.working, hideCursor: true), .busy(fieldEmpty: true))
+        XCTAssertEqual(readThroughTerminal(Fixture.model, hideCursor: true), .dialog)
+        XCTAssertEqual(readThroughTerminal(Fixture.suggestions, hideCursor: true), .suggestions)
     }
 
     func testScreenIsNotReadWhileTheProgramRedraws() {
@@ -140,6 +157,10 @@ final class AntigravityFieldGateTests: XCTestCase {
         let longest = AntigravityEnterCheck.maxWaitSeconds + AntigravityStartCheck.windowSeconds + 1
         XCTAssertLessThanOrEqual(longest, AgentControlRequestHandler.enqueueSettleSeconds)
         XCTAssertLessThan(longest, TimeInterval(ChatsControlProtocol.handlerTimeoutSeconds(for: "session.send")))
+        // Unter Last braucht das Nachsehen länger; sonst hieße „zugestellt“ „unklar“.
+        XCTAssertGreaterThanOrEqual(AgentControlRequestHandler.enqueueSettleSeconds, longest + 2)
+        XCTAssertGreaterThanOrEqual(TimeInterval(ChatsControlProtocol.handlerTimeoutSeconds(for: "queue.enqueue")),
+                                    AgentControlRequestHandler.enqueueSettleSeconds + 3)
     }
 
     // MARK: CLI und Warteschlange
@@ -232,6 +253,10 @@ final class AntigravityFieldGateTests: XCTestCase {
         let entry = try store.enqueue(sessionID: id, prompt: "Auftrag", by: "Test", verified: true)
         XCTAssertEqual(store.reserveNext(for: id)?.id, entry.id)
         store.markUnknown(id: entry.id, error: "unklar", enterSent: true)
+        // Die CLI und die App nach einem Neustart lesen von der Platte.
+        func onDisk() throws -> QueuedPrompt { try XCTUnwrap(AgentPromptQueueStore(fileURL: file).all().first) }
+        XCTAssertEqual(try onDisk().enterSent, true)
+        XCTAssertNil(try onDisk().reviewed)
         let stored = try XCTUnwrap(store.all().first)
         XCTAssertEqual(stored.state, .unknown)
         XCTAssertTrue(stored.needsReview)
@@ -249,7 +274,11 @@ final class AntigravityFieldGateTests: XCTestCase {
         let removed = try XCTUnwrap(store.all().first)
         XCTAssertEqual(removed.state, .cancelled)
         XCTAssertEqual(removed.reviewed, true)
-        XCTAssertFalse(ChatsQueueSupport.line(for: removed, position: nil, now: Date()).contains("storniert"))
+        XCTAssertEqual(try onDisk().reviewed, true)
+        XCTAssertEqual(try onDisk().enterSent, true)
+        for entry in [removed, try onDisk()] {
+            XCTAssertFalse(ChatsQueueSupport.line(for: entry, position: nil, now: Date()).contains("storniert"))
+        }
         XCTAssertTrue(AgentPromptQueueDelivery.unconfirmedNotice(targetTitle: "Ziel", targetID: id)
             .contains("Nicht noch einmal senden"))
     }
@@ -260,6 +289,19 @@ final class AntigravityFieldGateTests: XCTestCase {
             XCTAssertFalse(QueueHoldNotices.text(for: notice).contains("Claude"))
             XCTAssertFalse(QueueHoldNotices.shortText(for: notice).isEmpty)
             XCTAssertFalse(QueueHoldNotices.hint(for: notice).contains("Claude"))
+        }
+    }
+
+    /// Das Feld sieht leer aus: Der Rat, es zu leeren, hülfe nicht.
+    func testQueueNoticeForUnseenTextNamesTheWayOut() {
+        XCTAssertEqual(AgentPromptQueueDelivery.antigravityHoldReason(.insertUnseen), .insertUnseen)
+        XCTAssertEqual(AgentPromptQueueDelivery.antigravityHoldReason(.draft), .fieldNotFree)
+        for count in [1, 3] {
+            let unseen = QueueHoldNotices.Notice(count: count, reason: .insertUnseen)
+            let notFree = QueueHoldNotices.Notice(count: count, reason: .fieldNotFree)
+            XCTAssertNotEqual(QueueHoldNotices.text(for: unseen), QueueHoldNotices.text(for: notFree))
+            XCTAssertNotEqual(QueueHoldNotices.shortText(for: unseen), QueueHoldNotices.shortText(for: notFree))
+            XCTAssertNotEqual(QueueHoldNotices.hint(for: unseen), QueueHoldNotices.hint(for: notFree))
         }
     }
 
@@ -274,6 +316,7 @@ final class AntigravityFieldGateTests: XCTestCase {
         typealias Q = AgentPromptQueueDelivery
         XCTAssertEqual(Q.antigravityWait(.busy), .turnEnd)
         XCTAssertEqual(Q.antigravityWait(.recentInput), .retrySoon)
+        XCTAssertEqual(Q.antigravityWait(.insertPending), .retrySoon)
         XCTAssertEqual(Q.antigravityWait(.redrawing), .retrySoon)
         for problem in [AntigravityFieldProblem.dialog, .draft, .suggestions, .scrolledBack, .layoutUnknown(version: nil)] {
             XCTAssertEqual(Q.antigravityWait(problem), .hold)
