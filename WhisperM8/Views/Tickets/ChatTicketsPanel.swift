@@ -140,6 +140,7 @@ struct ChatTicketsPanelContent: View {
         Button { model.refresh() } label: { title }
             .buttonStyle(SettingsButtonStyle.standard)
             .disabled(content.refresh != .ready)
+            .opacity(content.refresh == .ready ? 1 : 0.4)
         refreshHint.font(.system(size: 11)).foregroundStyle(AgentTheme.textSecondary)
     }
 
