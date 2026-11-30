@@ -81,6 +81,8 @@ final class ClaudeGPTRouterSocketTransport: ClaudeGPTRouterClientTransport {
     private var readSourceSuspended = true
     private var writeSourceSuspended = true
     private var pendingReceive: (maximumLength: Int, completion: (Data?, Bool, Bool) -> Void)?
+    /// `attemptRead` läuft gerade; ein `receive` aus dem Abschluss liest nicht selbst.
+    private var isReading = false
     private var outgoing: [(data: Data, offset: Int, completion: (Bool) -> Void)] = []
     private var liveSources = 0
     private var isCancelled = false
@@ -168,23 +170,34 @@ final class ClaudeGPTRouterSocketTransport: ClaudeGPTRouterClientTransport {
         Darwin.close(fd)
     }
 
+    /// Bedient die offene Leseanforderung, solange Daten anliegen. Fordert der
+    /// Abschluss gleich den nächsten Block an, merkt sich `receive` das nur und
+    /// diese Schleife liest weiter. Ein verschachtelter Aufruf je Block ließe
+    /// den Stapel mit der Größe der Anfrage wachsen (Überlauf, WM8-151).
     private func attemptRead() {
-        guard let pending = pendingReceive, !isCancelled else { return }
-        var buffer = [UInt8](repeating: 0, count: max(1, pending.maximumLength))
-        let count = buffer.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress, $0.count) }
-        if count > 0 {
-            pendingReceive = nil
-            suspendRead()
-            pending.completion(Data(buffer.prefix(count)), false, false)
-        } else if count == 0 {
-            pendingReceive = nil
-            suspendRead()
-            pending.completion(nil, true, false)
-        } else if errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR {
-            armRead()
-        } else {
-            pendingReceive = nil
-            pending.completion(nil, false, true)
+        guard !isReading else { return }
+        isReading = true
+        defer { isReading = false }
+        // Nach einem cancel() im Abschluss kann der Deskriptor schon zu sein:
+        // `isCancelled` vor jedem Lesen prüfen.
+        while !isCancelled, let pending = pendingReceive {
+            var buffer = [UInt8](repeating: 0, count: max(1, pending.maximumLength))
+            let count = buffer.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress, $0.count) }
+            if count > 0 {
+                pendingReceive = nil
+                suspendRead()
+                pending.completion(Data(buffer.prefix(count)), false, false)
+            } else if count == 0 {
+                pendingReceive = nil
+                suspendRead()
+                pending.completion(nil, true, false)
+            } else if errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR {
+                armRead()
+                return
+            } else {
+                pendingReceive = nil
+                pending.completion(nil, false, true)
+            }
         }
     }
 
