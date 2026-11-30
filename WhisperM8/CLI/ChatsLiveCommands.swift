@@ -508,7 +508,8 @@ struct ChatsNewArguments: Equatable {
     /// Nur `--provider terminal`: Befehl für `/bin/sh -c` im Projektordner.
     var command: String? = nil
 
-    static let usage = "Usage: whisperm8 chats new --project <pfad|name> [--provider claude|codex|terminal] [--title T] [--prompt \"…\"] [--command \"…\"] [--account <profil>]\n"
+    static let usage = "Usage: whisperm8 chats new --project <pfad|name> [--provider claude|codex|antigravity|terminal] [--title T] [--prompt \"…\"] [--command \"…\"] [--account <profil>]\n"
+        + "  --provider antigravity startet Googles agy (Labs-Schalter „Antigravity chats“ muss an sein).\n"
         + "  --provider terminal legt einen Terminal-Tab an; mit --command führt er den Befehl per /bin/sh -c im Projektordner aus.\n"
         + "  --command ist nur für Tests und braucht debugControlEnabled; keine Geheimnisse hineinschreiben (steht im Klartext im Workspace).\n"
         + "  Ohne --account startet ein Claude-Chat im Konto, das in WhisperM8 unter Einstellungen → Konten aktiv ist.\n"
@@ -528,8 +529,8 @@ struct ChatsNewArguments: Equatable {
             case .missingValue(let flag): return "\(flag) erwartet einen Wert."
             case .unknownOption(let option): return "Unbekannte Option: \(option)"
             case .projectMissing: return ChatsNewArguments.usage
-            case .invalidProvider: return "--provider muss claude, codex oder terminal sein."
-            case .accountRequiresClaude: return "--account gilt nur für Claude-Chats (Codex kennt keine Claude-Konten)."
+            case .invalidProvider: return "--provider muss claude, codex, antigravity oder terminal sein."
+            case .accountRequiresClaude: return "--account gilt nur für Claude-Chats (Codex und Antigravity kennen keine Claude-Konten)."
             case .commandRequiresTerminal: return "--command gilt nur mit --provider terminal."
             case .optionNotForTerminal(let flag): return "\(flag) gilt nicht für Terminal-Tabs."
             }
@@ -579,10 +580,10 @@ struct ChatsNewArguments: Equatable {
             index += 1
         }
         guard let project, !project.isEmpty else { return .failure(.projectMissing) }
-        guard ["claude", "codex", "terminal"].contains(provider) else {
+        guard ["claude", "codex", "antigravity", "terminal"].contains(provider) else {
             return .failure(.invalidProvider(provider))
         }
-        if provider == "codex", account != nil { return .failure(.accountRequiresClaude) }
+        if ["codex", "antigravity"].contains(provider), account != nil { return .failure(.accountRequiresClaude) }
         if provider != "terminal", command != nil { return .failure(.commandRequiresTerminal) }
         if provider == "terminal" {
             if prompt != nil { return .failure(.optionNotForTerminal("--prompt")) }

@@ -31,16 +31,30 @@ final class AgentPromptQueueDelivery {
 
     /// Chat zur ID aus dem Workspace der App; im Test austauschbar.
     private let sessionLookup: @MainActor (UUID) -> AgentChatSession?
+    /// Freigabe-Prüfung für agy-Chats; im Test austauschbar.
+    private let antigravityAcceptsInput: @MainActor (UUID) -> Bool
+    /// Grund, wenn nicht: steht im Auftrag (`chats queue`).
+    private let antigravityRefusalMessage: @MainActor (UUID) -> String
 
     init(store: AgentPromptQueueStore = .shared, settleDelay: TimeInterval = 0.6,
          notices: QueueHoldNotices = .shared,
          sessionLookup: @escaping @MainActor (UUID) -> AgentChatSession? = { id in
              AgentWorkspaceUIModel.shared.workspace.sessions.first { $0.id == id }
+         },
+         antigravityAcceptsInput: @escaping @MainActor (UUID) -> Bool = { id in
+             AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(id)
+         },
+         antigravityRefusalMessage: @escaping @MainActor (UUID) -> String = { id in
+             AgentControlRequestHandler.antigravitySendRefusal(
+                 verdict: AgentSessionStatusCoordinator.shared.antigravityInputVerdict(id))?.message
+                 ?? AgentControlRequestHandler.antigravityNotReadyMessage
          }) {
         self.store = store
         self.settleDelay = settleDelay
         self.notices = notices
         self.sessionLookup = sessionLookup
+        self.antigravityAcceptsInput = antigravityAcceptsInput
+        self.antigravityRefusalMessage = antigravityRefusalMessage
     }
 
     /// Stellt den nächsten offenen Auftrag der Session zu, falls einer wartet.
@@ -85,10 +99,11 @@ final class AgentPromptQueueDelivery {
             store.markFailed(id: reserved.id, error: "Session nicht gefunden oder archiviert", retry: false)
             return
         }
-        // Keine Zustellung in agy, solange kein Status eine offene Freigabe
-        // meldet (sonst bestätigte das Enter sie, WM8-75).
-        if let refusal = AgentControlRequestHandler.cliDeliveryRefusal(for: session) {
-            store.markFailed(id: reserved.id, error: refusal, retry: false)
+        // Antigravity: nur zustellen, wenn agy laut Statuszeile sicher ruht;
+        // sonst bleibt der Auftrag vorgemerkt (Turn-Ende oder „bereit“ stößt
+        // erneut an). Eine offene Freigabe bestätigte das Enter (WM8-75).
+        if session.provider == .antigravity, !antigravityAcceptsInput(sessionID) {
+            store.markFailed(id: reserved.id, error: antigravityRefusalMessage(sessionID), retry: true)
             return
         }
         guard let controller = AgentTerminalRegistry.shared.controller(for: sessionID),

@@ -360,7 +360,7 @@ struct ControllerMenuModel: Equatable, Sendable {
     static func isVisible(_ item: ControllerMenuItem, setup: ControllerMenuSetup) -> Bool {
         let chat = setup.sessionID == nil ? nil : setup.chat
         switch item {
-        case .continueWork, .cycleMode: return setup.acceptsInput && setup.profile != .antigravity
+        case .continueWork, .cycleMode: return setup.acceptsInput
         case .commands: return setup.acceptsInput && !ControllerSlashCommands.list(for: setup.profile).isEmpty
         case .redraw: return setup.acceptsInput && setup.profile == .claude
         case .switchAccount:
@@ -402,7 +402,6 @@ struct ControllerMenuModel: Equatable, Sendable {
                 return !ControllerSlashCommands.list(for: setup.profile).isEmpty
             }
             if item == .redraw { return setup.profile == .claude }
-            if item.needsRestingChat, setup.profile == .antigravity { return false }
             return !(item.needsRestingChat && setup.chatBusy)
         }
         guard item.group != .controller else {

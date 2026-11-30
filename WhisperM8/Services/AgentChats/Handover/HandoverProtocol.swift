@@ -252,6 +252,10 @@ struct HandoverManifest: Codable, Equatable {
     var pendingExternalSessionID: String?
     /// IDs der Background-Forks dieses Chats, die nie gebunden werden.
     var forkExternalSessionIDs: [String]?
+    /// Antigravity (WM8-142, Auflage D): Spur der Schreibungen in agys
+    /// Sitzungsdatei, damit die neue App mit derselben Regel entscheidet.
+    /// `nil` bei älteren Manifesten: gesperrt bis zur nächsten Statusmeldung.
+    var antigravityWriteTrace: HandoverAntigravityWriteTrace?
 
     init(
         chatID: String,
@@ -269,6 +273,28 @@ struct HandoverManifest: Codable, Equatable {
         self.cols = cols
         self.rows = rows
         self.sendsInterruptOnStop = sendsInterruptOnStop
+    }
+}
+
+/// Spur eines Antigravity-Chats (Sekunden seit 1970).
+struct HandoverAntigravityWriteTrace: Codable, Equatable {
+    /// Konversation, zu der die Spur gehört (sonst gilt die des Workspace).
+    var conversationID: String?
+    var lastWriteAt: Double?
+    var walUnlinkedAt: Double?
+    var lastSentAt: Double?
+
+    init(_ trace: AntigravityWriteTrace, conversationID: String? = nil) {
+        self.conversationID = conversationID
+        lastWriteAt = trace.lastWriteAt?.timeIntervalSince1970
+        walUnlinkedAt = trace.walUnlinkedAt?.timeIntervalSince1970
+        lastSentAt = trace.lastSentAt?.timeIntervalSince1970
+    }
+
+    var trace: AntigravityWriteTrace {
+        AntigravityWriteTrace(lastWriteAt: lastWriteAt.map(Date.init(timeIntervalSince1970:)),
+                              walUnlinkedAt: walUnlinkedAt.map(Date.init(timeIntervalSince1970:)),
+                              lastSentAt: lastSentAt.map(Date.init(timeIntervalSince1970:)))
     }
 }
 

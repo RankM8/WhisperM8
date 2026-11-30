@@ -17,29 +17,48 @@ struct AntigravityStatusLine: Equatable {
     var taskCount: Int
     /// Nachrichten, die agy für nach dem Turn vorgemerkt hat.
     var pendingInputCount: Int
+    /// `tool_confirmation_pending` war da, aber kein Bool (etwa nach einem
+    /// agy-Update): dann gilt der Zustand als unbekannt, nie als „keine Freigabe“.
+    var confirmationFieldInvalid: Bool = false
+    /// agy meldete eine Konversations-ID, die keine UUID ist (Formatwechsel):
+    /// gilt als gebunden ohne lesbare Datei, also nie als bereit.
+    var conversationIDInvalid: Bool = false
 
     /// Nur die gebrauchten Felder; `nil`, wenn kein JSON-Objekt.
     static func parse(_ data: Data) -> AntigravityStatusLine? {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let confirmation = object["tool_confirmation_pending"]
+        let rawConversation = object["conversation_id"]
+        let conversation = AntigravityConversationID.validated(rawConversation as? String)
+        // Leer oder fehlend heißt „noch keine Konversation“; alles andere muss passen.
+        let conversationGiven = !(rawConversation == nil || rawConversation is NSNull
+            || (rawConversation as? String)?.isEmpty == true)
         return AntigravityStatusLine(
             agentState: object["agent_state"] as? String,
             // Nur eine gültige UUID; alles andere wird nie gebunden.
-            conversationID: AntigravityConversationID.validated(object["conversation_id"] as? String),
+            conversationID: conversation,
             toolConfirmationPending: object["tool_confirmation_pending"] as? Bool ?? false,
             taskCount: object["task_count"] as? Int ?? 0,
-            pendingInputCount: object["pending_input_count"] as? Int ?? 0
+            pendingInputCount: object["pending_input_count"] as? Int ?? 0,
+            confirmationFieldInvalid: confirmation != nil && !(confirmation is Bool)
+                // JSONSerialization liefert Zahlen 0/1 auch als Bool-fähige NSNumber:
+                // nur echte JSON-Wahrheitswerte zählen.
+                || (confirmation as? NSNumber).map { CFGetTypeID($0) != CFBooleanGetTypeID() } == true,
+            conversationIDInvalid: conversationGiven && conversation == nil
         )
     }
 
     /// Was der Zustand für den Status-Punkt heißt.
     var observation: AntigravityStatusObservation {
+        if confirmationFieldInvalid { return .unknown }
         if toolConfirmationPending { return .waitingForPermission }
         switch agentState {
         case "working", "tool_use":
             return .busy
-        // Annahme (nicht gemessen): agy wartet auf die Freigabe eines Artefakts.
+        // Gemessen: Ein Turn endete mit einem Plan-Artefakt, agy wartet auf
+        // die Durchsicht (normales Eingabefeld, kein Auswahl-Dialog).
         case "reviewing":
-            return .waitingForPermission
+            return .waitingForPlanReview
         case "idle":
             return .idle
         case "authenticating", "initializing":
@@ -55,6 +74,8 @@ enum AntigravityStatusObservation: Equatable {
     case starting
     case busy
     case waitingForPermission
+    /// Plan-Artefakt wartet auf die Durchsicht durch den Nutzer.
+    case waitingForPlanReview
     case idle
     /// Kein verwertbarer Zustand: der Chat zeigt keinen Lauf.
     case unknown
@@ -98,8 +119,10 @@ enum AntigravitySettingsBuilder {
         let template = shellQuoted(statusFile.deletingLastPathComponent().path + "/.agy-status.XXXXXX")
         let stripAddress = #"s/("[A-Za-z_]*email[A-Za-z_]*")[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*"/\1:""/gI; "#
             + #"s/"([^"\\]|\\.)*@([^"\\]|\\.)*"/""/g"#
+        // Scheitert ein Schritt, räumt der Befehl auf und meldet den Fehler
+        // (agy zählt ihn; das Lebenszeichen der Sitzungsdatei fängt den Rest).
         return "umask 077; t=$(/usr/bin/mktemp \(template)) && /usr/bin/sed -E '\(stripAddress)' > \"$t\""
-            + " && /bin/mv -f \"$t\" \(final) || /bin/rm -f \"$t\""
+            + " && /bin/mv -f \"$t\" \(final) || { /bin/rm -f \"$t\"; exit 1; }"
     }
 
     static func settings(statusFile: URL) -> [String: Any] {

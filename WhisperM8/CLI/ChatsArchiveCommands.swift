@@ -150,8 +150,8 @@ extension ChatsCLIParser {
             case "--group": options.group = try nextArchivedValue(arguments, &index, for: arg)
             case "--provider":
                 let raw = try nextArchivedValue(arguments, &index, for: arg)
-                guard raw == "claude" || raw == "codex" else {
-                    throw ParseError.invalidValue(flag: arg, value: raw, allowed: "claude, codex")
+                guard AgentProvider(rawValue: raw) != nil else {
+                    throw ParseError.invalidValue(flag: arg, value: raw, allowed: "claude, codex, antigravity")
                 }
                 options.provider = raw
             case "--since": options.since = try nextArchivedValue(arguments, &index, for: arg)
@@ -214,7 +214,7 @@ enum ChatsArchivedCommand {
             options = try ChatsCLIParser.parseArchived(arguments)
         } catch {
             CLIIO.err(error.localizedDescription)
-            CLIIO.err("Usage: whisperm8 chats archived [query] [--project P] [--group G] [--provider claude|codex] [--since D] [--until D] [--content \"text\"] [--limit N] [--json]")
+            CLIIO.err("Usage: whisperm8 chats archived [query] [--project P] [--group G] [--provider claude|codex|antigravity] [--since D] [--until D] [--content \"text\"] [--limit N] [--json]")
             return ChatsCLIExit.usage
         }
 

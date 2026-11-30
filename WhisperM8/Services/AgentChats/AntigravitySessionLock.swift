@@ -10,6 +10,11 @@ enum AntigravityConversationID {
         guard let raw, raw.count == 36, UUID(uuidString: raw) != nil else { return nil }
         return raw
     }
+
+    /// Heimatordner, in dem agy seine Dateien schreibt: der echte des Nutzers.
+    /// Nicht `AppInstance.home` — die Test-Instanz lenkt das um, agy läuft dort
+    /// aber mit dem echten `HOME` (`scripts/test-instance.sh`). Nur gelesen.
+    static var agyHome: URL { FileManager.default.homeDirectoryForCurrentUser }
 }
 
 /// Läuft eine agy-Konversation schon? agy hält solange eine `flock`-Sperre auf
@@ -19,14 +24,14 @@ enum AntigravityConversationID {
 /// Nur gelesen: geöffnet ohne Schreibrecht, die Probe-Sperre sofort gelöst.
 enum AntigravitySessionLock {
     /// `nil` für alles, was keine gültige ID ist (nie ein Pfad mit `../`).
-    static func lockURL(conversationID: String, home: URL = AppInstance.home) -> URL? {
+    static func lockURL(conversationID: String, home: URL = AntigravityConversationID.agyHome) -> URL? {
         guard let id = AntigravityConversationID.validated(conversationID) else { return nil }
         return home.appendingPathComponent(".gemini/antigravity-cli/presence", isDirectory: true)
             .appendingPathComponent("\(id).lock")
     }
 
     /// Hat agy die Konversation noch? (Sitzungsdatei, nur ihr Dasein geprüft.)
-    static func conversationExists(conversationID: String, home: URL = AppInstance.home) -> Bool {
+    static func conversationExists(conversationID: String, home: URL = AntigravityConversationID.agyHome) -> Bool {
         guard let id = AntigravityConversationID.validated(conversationID) else { return false }
         return FileManager.default.fileExists(atPath: home
             .appendingPathComponent(".gemini/antigravity-cli/conversations/\(id).db").path)
@@ -34,7 +39,7 @@ enum AntigravitySessionLock {
 
     /// `true`, wenn ein Prozess die Sperre hält. Keine Datei oder keine
     /// Berechtigung = läuft nicht (nichts, woran ein Start scheitern sollte).
-    static func isHeld(conversationID: String, home: URL = AppInstance.home) -> Bool {
+    static func isHeld(conversationID: String, home: URL = AntigravityConversationID.agyHome) -> Bool {
         guard let path = lockURL(conversationID: conversationID, home: home)?.path else { return false }
         let descriptor = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK)
         guard descriptor >= 0 else { return false }

@@ -197,6 +197,12 @@ final class AgentSessionStatusCoordinator {
     var interruptMarks: [UUID: Date] = [:]
     /// Statuszeilen-Brücke der Antigravity-Chats; im Test austauschbar.
     var antigravityBridge: AntigravityStatusBridge = .shared
+    /// Heimatordner für agys Sitzungsdateien (Tests setzen einen eigenen).
+    var antigravityHome: URL = AntigravityConversationID.agyHome
+    /// Schreibungen in agys Sitzungsdateien (Auflage D, Plan Paket 3).
+    lazy var antigravityWriteWatch = AntigravityWriteWatch(home: { [weak self] in
+        self?.antigravityHome ?? AntigravityConversationID.agyHome
+    })
     nonisolated static let interruptWindowSeconds: TimeInterval = 10
     /// Prozessende je Session — späte Registry-Events danach ignorieren.
     private var terminatedAt: [UUID: Date] = [:]
@@ -461,7 +467,7 @@ final class AgentSessionStatusCoordinator {
         }
         // Antigravity: Status aus agys Statuszeile, kein Transcript-Watch.
         if isAntigravitySession(sessionID) {
-            antigravityTrackingStarted(sessionID: sessionID, graceSeconds: nil)
+            antigravityTrackingStarted(sessionID: sessionID, graceSeconds: nil, fresh: true)
             return
         }
 
@@ -501,7 +507,8 @@ final class AgentSessionStatusCoordinator {
         if isAntigravitySession(sessionID) {
             antigravityTrackingStarted(
                 sessionID: sessionID,
-                graceSeconds: restedAtHandover ? launchGraceSeconds : adoptedUnconfirmedGraceSeconds)
+                graceSeconds: restedAtHandover ? launchGraceSeconds : adoptedUnconfirmedGraceSeconds,
+                fresh: false)
             return
         }
         attachWatch(sessionID: sessionID)

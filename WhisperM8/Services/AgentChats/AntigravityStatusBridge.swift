@@ -68,8 +68,10 @@ final class AntigravityStatusBridge {
 
     /// Beginnt (oder setzt nach einer Übernahme fort) das Lesen der
     /// Statusdatei und liest den aktuellen Stand sofort.
-    func startTracking(localSessionID: UUID) {
-        if tracked[localSessionID] == nil { tracked[localSessionID] = Entry() }
+    /// - Parameter fresh: neuer Prozess — ein gemerkter Stand eines früheren
+    ///   Laufs wird verworfen; bei einer Übernahme (`false`) bleibt er.
+    func startTracking(localSessionID: UUID, fresh: Bool = false) {
+        if fresh || tracked[localSessionID] == nil { tracked[localSessionID] = Entry() }
         ensureSource()
         requestScan()
     }
@@ -133,6 +135,7 @@ final class AntigravityStatusBridge {
     /// Zuletzt gesehener Zustand (für Diagnose und Tests).
     func lastLine(for localSessionID: UUID) -> AntigravityStatusLine? { tracked[localSessionID]?.line }
 
+    /// Änderungszeit der zuletzt gelesenen Statusdatei.
     func lastEventDate(for localSessionID: UUID) -> Date? { tracked[localSessionID]?.lastEventAt }
 
     private func ensureSource() {
@@ -206,10 +209,14 @@ final class AntigravityStatusBridge {
         }
     }
 
-    private func apply(_ results: [ReadResult]) {
+    /// Ergebnisse übernehmen und melden (aus `requestScan`, im Test direkt).
+    func apply(_ results: [ReadResult]) {
         for result in results where tracked[result.localSessionID] != nil {
             tracked[result.localSessionID]?.lastModified = result.modified
-            tracked[result.localSessionID]?.lastEventAt = Date()
+            // Die Änderungszeit der Datei, nicht die Lesezeit: Nach einer
+            // Übernahme wäre ein alter Stand sonst „neuer“ als agys Sitzungsdatei.
+            // Nie in der Zukunft (Uhr zurückgestellt): das verlängerte das „frisch“.
+            tracked[result.localSessionID]?.lastEventAt = min(result.modified, Date())
             tracked[result.localSessionID]?.line = result.line
             onUpdate?(result.localSessionID, result.line)
         }
@@ -237,9 +244,22 @@ final class AntigravityStatusBridge {
         return now.timeIntervalSince(newest) > staleWorkingSeconds
     }
 
+    /// Änderungszeiten von `<id>.db` und `<id>.db-wal` (nur `stat`).
+    nonisolated static func conversationFiles(conversationID rawID: String,
+                                              home: URL = AntigravityConversationID.agyHome)
+        -> (database: Date?, wal: Date?) {
+        guard let conversationID = AntigravityConversationID.validated(rawID) else { return (nil, nil) }
+        let directory = home.appendingPathComponent(".gemini/antigravity-cli/conversations", isDirectory: true)
+        func modified(_ name: String) -> Date? {
+            (try? FileManager.default.attributesOfItem(
+                atPath: directory.appendingPathComponent(name).path))?[.modificationDate] as? Date
+        }
+        return (modified("\(conversationID).db"), modified("\(conversationID).db-wal"))
+    }
+
     /// Letzte Änderung der Sitzungsdatei von agy (nur gelesen, nie geschrieben).
     nonisolated static func conversationActivity(conversationID rawID: String,
-                                                 home: URL = AppInstance.home) -> Date? {
+                                                 home: URL = AntigravityConversationID.agyHome) -> Date? {
         guard let conversationID = AntigravityConversationID.validated(rawID) else { return nil }
         let directory = home.appendingPathComponent(".gemini/antigravity-cli/conversations", isDirectory: true)
         return ["\(conversationID).db", "\(conversationID).db-wal"].compactMap { name in

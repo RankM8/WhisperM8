@@ -348,14 +348,171 @@ wird verhindert. Ist ein eigenes Statuszeilen-Skript des Nutzers betroffen, steh
   mit `-` beginnt, könnte sonst als Schalter gelesen werden).
 - Die Sperren aus Paket 1 (send, enqueue, resume `--prompt`, Warteschlange, Controller, Diktat
   ohne Enter) an den echten Status binden statt an den Provider.
-- Vorher messen: Liefert agy bei der Drosselung „höchstens alle 300 ms“ den letzten Zustand nach,
-  oder kann ein abschließendes `idle` fehlen (dann bliebe Grün bis zum Zehn-Minuten-Netz)? Startet
-  agy den Statuszeilen-Befehl über `/bin/sh` oder über die Login-Shell (mit fish scheiterte
-  `t=$(…)`, dann gäbe es stumm keinen Status)? Was heißt `reviewing`?
+- Gemessen 28.11.2026 (eigene interaktive Starts im Scratchpad, agy 1.5.19):
+  - **Drosselung:** agy fasst schnelle Wechsel zusammen und liefert den letzten Stand nach. Enter
+    und Esc binnen 150 ms: kein `working` gemeldet, aber das abschließende `idle`. Zweimal „eine
+    Sekunde arbeiten, dann Esc“: jedes Mal `working` und danach `idle`.
+  - **Shell:** Der Statuszeilen-Befehl läuft als `sh`, direktes Kind von agy, nicht über die
+    Login-Shell (gemessen mit zsh als Login-Shell; `ps` im Befehl).
+  - **`reviewing`:** agy beendet einen Turn mit einem Plan-Artefakt (`/plan …` →
+    `implementation_plan.md`) und wartet auf die Durchsicht („Please review and let me know if
+    you'd like me to proceed“). Kein Auswahl-Dialog, sondern das normale Eingabefeld mit dem Hinweis
+    „1 artifact · /artifact to review“. Eingeordnet als „wartet auf Plan-Freigabe“; die App sendet
+    dort nichts von selbst.
+  - **0x0A:** agy liest Ctrl+J als neue Zeile, nicht als Absenden (Auftrag kam zweizeilig an).
+    Ohne Antwort auf agys Kitty-Abfrage gemessen; unter der Kitty-Tastatur der echten App bleibt
+    das ein Handtest.
 - `ChatsStatusProbe` meldet agy-Chats noch als „unsupported“; die CLI soll den Status der App zeigen.
 - Prüfen, ob das Datei-I/O von `prepareLaunch` und der Minuten-Prüfung abseits des Main Threads
   gehört (heute klein).
 - Bekannt: Ein Esc bis zehn Sekunden vor `idle` schluckt „fertig“, auch wenn es nur ein Menü schloss.
+
+**Stand 28.11.2026:** gebaut auf dem Branch. Eine zentrale Prüfung
+(`antigravityAcceptsInput`) gibt Eingaben mit Enter nur bei sicher „ruht“ aus agys Statuszeile frei;
+`enqueue` und `resume --prompt` merken immer vor, zugestellt wird erst im Ruhezustand. Das Datum
+der Sitzungsdatei im Sicherheitsnetz wird abseits des Main Threads gelesen; `prepareLaunch` bleibt
+auf dem Main Thread (drei kleine Dateizugriffe, die der Start ohnehin abwartet). `--prompt-interactive=`
+mit einem Auftrag, der mit `-p` beginnt, an agy gemessen: kam als Text an.
+
+Bewusst offen nach dem Review (niedrig): Eine zweite, unabhängige Quelle vor dem Enter (agys
+Freigabe-Dialog am Bildschirm erkennen) ist nicht gebaut; erst messen, wie der Dialog aussieht.
+Nicht gemessen: was Shift+Tab in agy der Reihe nach einstellt, und ob agys Freigabe-Dialog
+eingefügten Text ohne Enter ignoriert. Mehrere Chats gemeinsam anhalten und das App-Ende schicken
+agy kein Esc vorweg (nur `close --stop` und Tab schließen); ein arbeitender agy endet dort per
+Signal. Das Schließen eines agy-Tabs hält den Main Thread rund 410 statt 260 ms.
+
+**Auflagen nach dem Gegenlesen (29.11.2026):** Diktat und Board-Diktat gehen in einen agy-Tab nur
+bei sicher „ruht“ oder solange die Statuszeile nachweislich „arbeitet“ meldet (dann ohne Enter);
+sonst Zwischenablage mit Hinweis „wartet“ bzw. „startet“. Das Lebenszeichen vergleicht
+Dateizeiten (Statusdatei gegen Sitzungsdatei), nicht die Lesezeit der App. Ist eine Konversation
+gebunden und ihre Datei fehlt, gilt der Chat als nicht bereit. Der Bericht eines Subagent-Jobs
+an einen agy-Tab, der gerade nichts annimmt, landet mit Hinweis in der Zwischenablage.
+
+Messung zum Lebenszeichen (eigener Lauf im Scratchpad, drei Turns: einfache Antwort, Datei
+lesen, Antwort nach `/clear`; Dateizeiten bis zwei Minuten nach jedem Turn-Ende):
+
+| Turn | letzte WAL-Schreibung | danach |
+| --- | --- | --- |
+| 1 | 0,31 s vor „idle“ | nur `.db` nach +29,7 s, sonst 171 s nichts |
+| 2 (Werkzeug) | 0,16 s vor „idle“ | nur `.db` nach +29,8 s, sonst 130 s nichts |
+| 3 (nach `/clear`) | 0,31 s vor „idle“ | nur `.db` nach +29,7 s, sonst 119 s nichts |
+
+Die `.db` ändert sich etwa 30 s nach der letzten Schreibung (WAL-Checkpoint). Der erste
+Beobachter übersah dabei, dass agy die `-wal` im selben Moment löscht (er meldete nur geänderte,
+keine verschwundenen Dateien); Messung D3 unten. Agys Transcript-Dateien unter `brain/<id>/.system_generated/logs/`
+ändern sich nur im Turn. `/clear` vergibt sofort eine neue Konversations-ID; agy legt deren
+`.db` 0,3 s vor der ersten „idle“-Zeile mit der neuen ID an. Folge für das Lebenszeichen:
+Mit der `.db` als Quelle nähme ein agy-Chat 30 s nach jedem Turn nichts mehr an, bis zur
+nächsten Statusmeldung. Die Lösung wird vor dem Bau mit dem Supervisor abgestimmt.
+
+Messung D2 (Freigabe-Dialog; Modus `accept-edits`, weil agy im Modus `auto` den Befehl `date`
+ohne Frage ausführte; einen Modus `default` hat agy 1.5.19 nicht): Nach einem „idle“ ein Auftrag
+mit Shell-Befehl, Dialog offen, mit Esc abgebrochen, nichts freigegeben. Zweimal:
+
+| Lauf | „idle“ | Enter | `-wal` geschrieben | Dialog offen (Statuszeile) | `-wal` > idle + 3 s |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 0,0 s | +7,1 s | +10,1 s | +10,3 s | ja |
+| 2 | 0,0 s | +6,7 s | +10,5 s | +10,7 s | ja |
+
+Fortsetzen mit `--conversation`: Vorher keine `-wal` (beim Beenden entfernt), agy legt sie 1,9 s
+vor der ersten „idle“-Zeile an; 40 s später ist sie wieder weg, die `.db` blieb unverändert älter
+als das „idle“.
+
+Messung D3 (zwei Turns, `.db` und `-wal` je 75 s verfolgt, Existenz und Zeit): Rund 30 s nach
+dem Turn-Ende schreibt agy die `.db` und löscht die `-wal` (Turn 1: +29,8 s, Turn 2 ebenso). Danach
+gibt es keine `-wal`, und die `.db` ist jünger als das letzte „idle“. Die Regel „fehlt die `-wal`,
+ist die `.db` das Lebenszeichen“ sperrte damit jeden agy-Chat 30 s nach jedem Turn dauerhaft.
+Sie ist deshalb nicht gebaut; Rückmeldung an den Supervisor.
+
+Messung D4 (Dialog bzw. Plan-Durchsicht 95 s offen, `.db` und `-wal` alle 0,25 s verfolgt):
+
+| Lauf | `-wal` zuletzt geschrieben | `-wal` gelöscht, `.db` neu | Status beim Löschen |
+| --- | --- | --- | --- |
+| A1 Freigabe (`accept-edits`, Shell) | 0,3 s vor „Dialog offen“ | +29,7 s | `tool_use`, Freigabe offen |
+| A2 Freigabe | 0,3 s vor „Dialog offen“ | +29,7 s | `tool_use`, Freigabe offen |
+| B Plan-Durchsicht (`/plan …`) | 0,3 s vor `reviewing` | +29,7 s | `reviewing` |
+
+agy schließt die Datenbank 29,7 s nach der letzten Schreibung, gleich ob ein Dialog offen ist.
+Die Regel „`-wal` war beim idle da und ist jetzt weg → bereit“ hielte damit einen offenen Dialog
+für bereit; sie ist nicht gebaut. In A1 lag der Dialog 10 s nach dem „idle“: Die `-wal` des
+vorigen Turns bestand noch und wurde an Ort und Stelle beschrieben (kein Checkpoint dazwischen,
+`.db` unverändert). Ein Beobachter, der nur Anlegen und Löschen im Ordner sieht, bemerkt diese
+Schreibung nicht; erst das Löschen 29,7 s später, dann ist die Zeit der Schreibung weg.
+
+Messung D5 (Beobachter per kqueue auf die `-wal`, `open(O_EVTONLY)`; drei Löschvorgänge):
+
+| Zyklus | `fstat` nach dem Löschen | `.db`-Zeit minus Löschzeit | Ereignis minus Löschzeit |
+| --- | --- | --- | --- |
+| 1 (nach Turn) | `nlink=0`, `st_ctime` = Löschzeit | −0,001 s | +0,000 s |
+| 2 (nach Esc im Dialog) | wie oben | −0,001 s | +0,000 s |
+| 3 (nach Turn, 51 Schreib-Ereignisse im Turn) | wie oben | −0,001 s | +0,000 s |
+
+Nachgestellte Lücke: Beobachter nach Zyklus 1 angehalten, ein ganzer Zyklus mit offenem Dialog
+lief durch (neue `-wal`, Dialog, Löschen); danach war die `.db` 35,75 s jünger als das zuletzt
+beobachtete Löschen, die Regel unten sperrt.
+
+**Gebaute Regel (Auflage D, abgestimmt mit dem Supervisor).** `AntigravityWriteWatch` beobachtet je
+agy-Chat die `-wal` der gebundenen Konversation (Datei-Ereignisse, kein Takt; Deskriptor
+`O_EVTONLY|O_CLOEXEC`, nach dem Löschen geschlossen) und den Ordner `conversations/` nur, um eine
+neu angelegte `-wal` zu öffnen. Je Ereignis liest `fstat` über den offenen Deskriptor die Zeit der
+Schreibung und beim Löschen `st_ctime`. Die Sende-Prüfung (`AntigravityLifeSign`) ist nicht bereit,
+wenn
+- eine Schreibung jünger ist als das letzte „ruht“ plus 3 s (auch wenn die `-wal` schon weg ist),
+- die `-wal` jetzt steht und jünger ist als das „ruht“ plus 3 s,
+- keine `-wal` steht und die `.db` jünger ist als das beobachtete Löschen plus 3 s (ein ganzer
+  Zyklus lief unbemerkt),
+- noch nie ein Löschen beobachtet wurde und die `.db` jünger ist als das „ruht“ plus 3 s,
+- eine Konversation gebunden ist und ihre `.db` fehlt,
+- die App selbst ein Enter geschickt hat und agy seitdem keine Statusmeldung geschrieben hat
+  (Review: agys Schritt nach unserem Enter fiele sonst ins 3-s-Fenster; ohne gebundene
+  Konversation gäbe es gar keine Spur).
+Die nächste Bereit-Meldung hebt eine Schreibung davor auf. Die Übergabe beim Neustart gibt
+letzte Schreibung und Löschzeit im Manifest mit (optional); ohne diese Felder ist der Chat bis zur
+nächsten Statusmeldung gesperrt. `chats send` und die Warteschlange nennen den Grund („agy hat seit
+der letzten Bereit-Meldung in seine Sitzung geschrieben“).
+
+Bekannte Grenzen (sicher, aber lästig): Ein Enter der App, das in agy keinen Turn auslöst
+(Controller-Enter auf ein leeres Feld), sperrt bis zur nächsten Statusmeldung; ein Ablauf nach
+Zeit wäre unsicher, weil agy die erste Schreibung erst mit dem nächsten Schritt macht (D2: 3 s
+nach dem Enter). Fällt ein Checkpoint in die Sekunden einer Übergabe beim Neustart, bleibt der
+Chat bis zur nächsten Statusmeldung gesperrt (den Deskriptor durch die Übergabe zu reichen, wäre
+die Abhilfe; nicht gebaut). Wechselt der Nutzer bei ausgefallener Statuszeile mit `/clear` die
+Konversation, beobachtet die App weiter die alte (Vermutung aus dem Review, nicht gemessen).
+Die Sperre nach eigenem Enter kann ohne folgende Statusmeldung dauerhaft halten, auch bei einem
+Slash-Befehl per `send`/`enqueue`, der keinen Zustandswechsel auslöst, und falls die Drosselung ein
+„arbeitet“ verschluckt und agy das folgende „ruht“ als unverändert nicht meldet (nicht gemessen).
+Handtest: `send` mit einem Slash-Befehl an einen ruhenden agy, danach noch einmal `send`.
+
+Diktat in einen arbeitenden agy (Nachzug nach der Nachprüfung): Text ohne Enter geht nur hinein,
+solange agy nach seiner letzten Statusmeldung nicht weitergeschrieben hat (Toleranz 3 s). agy
+schreibt im Turn laufend (rund 50 Schreibungen je Turn), ohne den Zustand neu zu melden; ein Diktat
+in einen agy, der schon länger arbeitet, landet deshalb meist in der Zwischenablage. Der Bericht
+eines Subagent-Jobs nennt zwei Gründe: Ziel nimmt gerade nichts an (agy) oder Chat kam in der
+Wartezeit nicht hoch (jeder Chat-Typ, eigener Text).
+
+Die Regel hängt am WAL-Modus von agys Datenbank. Stellt ein agy-Update ihn ab, gibt es keine
+`-wal` mehr und kein beobachtetes Löschen; dann gilt die `.db`-Zeit gegen das „ruht“, also eher
+Sperre als Senden.
+
+Verworfen: die `.db` als einziges Lebenszeichen (Dauersperre 30 s nach jedem Turn, D1); „fehlt
+die `-wal`, zählt die `.db`“ (dieselbe Dauersperre, D3); „`-wal` beim ruht da, jetzt weg → bereit“
+(agy löscht sie auch bei offenem Dialog, D4); nur den Ordner beobachten (übersieht die Schreibung
+an Ort und Stelle, D4 Lauf A1); ein `stat`-Takt (unter App Nap oder im Schlaf kann er länger als
+29,7 s ausbleiben); eine Zeitregel „Checkpoint = letzte Schreibung + 29,7 s“ (hängt an einer
+gemessenen Zahl von agy); größere Toleranz (ließe eine neue Freigabe durch); Inhalte der
+Datenbank lesen (Daten des Nutzers).
+
+Kosten: ein Deskriptor je agy-Chat und einer für den Ordner. Je Turn rund 50 Schreib-Ereignisse
+auf die eigene `-wal` (je ein `fstat` abseits des Main Threads und ein kurzer Sprung auf den Main
+Thread); fremde agy-Sitzungen lösen nur Ordner-Ereignisse aus (rund 4 je fremdem Turn), je
+Ereignis ein `open`-Versuch für agy-Chats ohne offene `-wal`.
+
+Festgehalten (nicht gebaut, nicht gemessen): R3 halten (Ctrl+E/Ctrl+U), Mausrad- und
+Touch-Sequenzen und Esc prüfen für agy nur „nicht wartet“ oder nichts; vermutlich harmlos im
+Dialog. Der CLI-Status zählt bei einem Chat ohne gebundene Konversation eine liegengebliebene
+Statusdatei; die `flock`-Probe läuft bei jedem `list`/`wait` aus dem CLI-Prozess. In den ersten
+3 s nach „idle“ schützt nur die Statuszeile. Handtest: wie agys Freigabe-Dialog eingefügten Text
+behandelt.
 
 **Fertig, wenn:** Jarvis startet einen Antigravity-Chat mit Auftrag, sieht „arbeitet“ und „bereit“,
 reiht einen zweiten Auftrag ein, unterbricht und stoppt ihn; eine offene Freigabe meldet die CLI als
@@ -468,6 +625,8 @@ im Tab ist **nicht gemessen**.
 - Aktiv: 13 eigene Starts in einem Python-PTY im Scratchpad, zusammen fünf kurze Turns
   (`low`-Aufwand), jeder Start wieder beendet; kein `-p`, keine übersprungenen Freigaben.
   Ordner-Vertrauen über `--settings` nur für den Scratchpad-Ordner.
+- Paket 3: weitere eigene Läufe nach demselben Muster (Drosselung, Shell, `reviewing`, Ctrl+J,
+  Lebenszeichen), dabei nur Änderungszeiten der eigenen Sitzungsdateien beobachtet.
 - Hinterlassen hat die Messung, wie jede agy-Nutzung: fünf kleine Probe-Sitzungen unter
   `~/.gemini/antigravity-cli/conversations/` und `brain/`, ihre Sperrdateien, Einträge in
   `history.jsonl` und `cache/last_conversations.json`. Entfernen lassen sie sich bei Bedarf mit

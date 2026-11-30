@@ -14,7 +14,17 @@ import Foundation
 protocol PromptRoutableTerminal: AnyObject {
     var isRunning: Bool { get }
     var hasStarted: Bool { get }
-    func sendUserText(_ text: String)
+    /// `false`, wenn der Text zurückgehalten wurde (agy ruht nicht sicher).
+    @discardableResult
+    func sendUserText(_ text: String) -> Bool
+}
+
+/// Warum ein gerouteter Text nicht ankam.
+enum AgentPromptRoutingWithheld: Equatable {
+    /// Das Terminal läuft, nimmt aber gerade nichts an (agy ruht nicht sicher).
+    case notAccepted
+    /// Das Terminal kam in der Wartezeit nicht hoch.
+    case notStarted
 }
 
 @MainActor
@@ -23,14 +33,14 @@ struct AgentPromptRoutingService {
     var controllerResolver: (UUID) -> PromptRoutableTerminal?
     var focusRequester: (UUID) -> Void
     var sessionStarter: (UUID) -> Void
-    var textSender: (PromptRoutableTerminal, String) -> Void
+    var textSender: (PromptRoutableTerminal, String) -> Bool
     var schedule: (TimeInterval, @escaping @MainActor () -> Void) -> Void
 
     init(
         controllerResolver: ((UUID) -> PromptRoutableTerminal?)? = nil,
         focusRequester: ((UUID) -> Void)? = nil,
         sessionStarter: ((UUID) -> Void)? = nil,
-        textSender: ((PromptRoutableTerminal, String) -> Void)? = nil,
+        textSender: ((PromptRoutableTerminal, String) -> Bool)? = nil,
         schedule: ((TimeInterval, @escaping @MainActor () -> Void) -> Void)? = nil
     ) {
         self.controllerResolver = controllerResolver ?? { AgentTerminalRegistry.shared.controller(for: $0) }
@@ -53,25 +63,34 @@ struct AgentPromptRoutingService {
     /// Fokussiert die Ziel-Session und injiziert den Text. Läuft das PTY
     /// noch nicht, wird die Injektion gestaged: bis zu `maxAttempts`
     /// Versuche im `retryInterval`-Abstand (Grace für den TUI-Start).
+    /// - Parameter onWithheld: Der Text kam nicht an, weil das Ziel ihn
+    ///   gerade nicht annimmt (agy ruht nicht sicher). Der Aufrufer zeigt das an.
     func route(
         text: String,
         toLocalSessionID sessionID: UUID,
         maxAttempts: Int = 8,
-        retryInterval: TimeInterval = 0.7
+        retryInterval: TimeInterval = 0.7,
+        onWithheld: @escaping @MainActor (AgentPromptRoutingWithheld) -> Void = { _ in }
     ) {
-        focusRequester(sessionID)
-
         if let controller = controllerResolver(sessionID), controller.isRunning {
-            textSender(controller, text)
+            // Erst einfügen, dann zum Tab: Hält das Ziel den Text zurück,
+            // bleibt die Ansicht stehen und zeigt den Hinweis.
+            if textSender(controller, text) {
+                focusRequester(sessionID)
+            } else {
+                onWithheld(.notAccepted)
+            }
             return
         }
 
+        focusRequester(sessionID)
         sessionStarter(sessionID)
         attemptStagedSend(
             text: text,
             sessionID: sessionID,
             remainingAttempts: maxAttempts,
-            retryInterval: retryInterval
+            retryInterval: retryInterval,
+            onWithheld: onWithheld
         )
     }
 
@@ -79,10 +98,12 @@ struct AgentPromptRoutingService {
         text: String,
         sessionID: UUID,
         remainingAttempts: Int,
-        retryInterval: TimeInterval
+        retryInterval: TimeInterval,
+        onWithheld: @escaping @MainActor (AgentPromptRoutingWithheld) -> Void
     ) {
         guard remainingAttempts > 0 else {
             Logger.agentStore.warning("prompt_routing_gave_up sessionID=\(sessionID.uuidString, privacy: .public)")
+            onWithheld(.notStarted)
             return
         }
         let service = self
@@ -92,8 +113,9 @@ struct AgentPromptRoutingService {
                 // Kleine Extra-Grace nach hasStarted: die TUI braucht einen
                 // Moment, bis der Composer Eingaben annimmt.
                 service.schedule(1.0) {
-                    if let live = service.controllerResolver(sessionID), live.isRunning {
-                        service.textSender(live, text)
+                    if let live = service.controllerResolver(sessionID), live.isRunning,
+                       !service.textSender(live, text) {
+                        onWithheld(.notAccepted)
                     }
                 }
                 return
@@ -102,7 +124,8 @@ struct AgentPromptRoutingService {
                 text: text,
                 sessionID: sessionID,
                 remainingAttempts: remainingAttempts - 1,
-                retryInterval: retryInterval
+                retryInterval: retryInterval,
+                onWithheld: onWithheld
             )
         }
     }

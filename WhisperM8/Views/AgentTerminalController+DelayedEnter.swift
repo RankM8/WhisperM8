@@ -95,6 +95,7 @@ extension AgentTerminalController {
                 }
                 guard self.delayedEnterAllowed(statusAtPaste: statusAtPaste, questionAtPaste: questionAtPaste,
                                                text: text, screen: screen) else { return }
+                self.noteAntigravityEnterSent()
                 self.terminal.send([0x0D])
             }
         }
@@ -132,9 +133,16 @@ extension AgentTerminalController {
         // Bildschirm macht hier nur strenger. Kosten gemessen: rund 5 ms im
         // Debug-Build je Lesen der untersten 16 Zeilen, einmal je Versuch
         // (`scheduleDelayedEnter`).
-        guard !DelayedEnterGuard.allowsEnter(
-            statusAtPaste: statusAtPaste, questionAtPaste: questionAtPaste, statusNow: statusNow, screen: screen,
-            textLooksLikeOption: DelayedEnterGuard.looksLikeOption(text)) else {
+        // Antigravity: unmittelbar vor dem Enter noch einmal agys Statuszeile —
+        // ist inzwischen eine Freigabe offen oder der Zustand unklar, kein Enter.
+        guard !DelayedEnterGuard.allowsEnterIncludingAntigravity(
+            profile: command.keyboardProfile,
+            antigravityAcceptsInput: { AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(self.sessionID) },
+            generalAllows: {
+                DelayedEnterGuard.allowsEnter(
+                    statusAtPaste: statusAtPaste, questionAtPaste: questionAtPaste, statusNow: statusNow,
+                    screen: screen, textLooksLikeOption: DelayedEnterGuard.looksLikeOption(text))
+            }) else {
             return true
         }
         Self.lastWithheldEnterAt[sessionID] = Date()

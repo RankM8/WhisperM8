@@ -157,16 +157,20 @@ final class ControllerActionDispatcherPaddleTests: XCTestCase {
         XCTAssertEqual(haptics, [.rejected, .rejected])
     }
 
-    /// Antigravity (WM8-142): Paddles schicken weder Enter, „Weiter“ noch Shift+Tab.
-    func testPaddlesSendNothingIntoAntigravity() {
-        setTerminal(.idle, profile: .antigravity)
+    /// Antigravity (WM8-142, Paket 3): Paddles schicken bei offener Freigabe
+    /// oder Arbeit weder Enter, „Weiter“ noch Shift+Tab; im Ruhezustand schon.
+    func testPaddlesReachAgyOnlyWhenIdle() {
+        setTerminal(.awaitingInput, profile: .antigravity)
         perform(.sendNowOrContinue)
-        setTerminal(.idle, profile: .antigravity, draft: true)
+        perform(.cycleMode)
+        setTerminal(.working, profile: .antigravity, draft: true)
         perform(.sendNowOrContinue)
         perform(.cycleMode)
         XCTAssertTrue(terminals.keys.isEmpty)
         XCTAssertTrue(terminals.texts.isEmpty)
-        XCTAssertEqual(haptics, [.rejected, .rejected, .rejected])
+        setTerminal(.idle, profile: .antigravity)
+        perform(.sendNowOrContinue)
+        XCTAssertEqual(terminals.texts.map(\.text), [ControllerMenuText.continueWork])
     }
 
     // MARK: Modus, Befehle

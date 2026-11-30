@@ -446,31 +446,28 @@ final class ControllerActionDispatcherIslandTests: XCTestCase {
         XCTAssertEqual(window.selected, chats[1], "kein Chatwechsel")
     }
 
-    /// Antigravity-Chat (WM8-142, Paket 1): ohne Status gilt er immer als
-    /// ruhend. R1 + Kreuz und R1 + Dreieck schicken dort weder „Weiter“ mit
-    /// Enter noch Shift+Tab — eine offene Freigabe in agy würde bestätigt.
-    func testQuickDrawSendsNothingIntoAntigravity() {
+    /// Antigravity-Chat (WM8-142, Paket 3): R1 + Kreuz und R1 + Dreieck schicken
+    /// nur im Ruhezustand etwas; bei offener Freigabe oder Arbeit nichts.
+    func testQuickDrawSendsNothingIntoAgyWhileItWaitsOrWorks() {
+        for status: AgentSessionRuntimeStatus in [.awaitingInput, .working] {
+            setTerminal(chats[1], status: status, profile: .antigravity)
+            press(.r1, at: 0)
+            tick(0.3)
+            press(.cross, at: 0.4)
+            press(.triangle, at: 0.5)
+            release(.r1, at: 0.6)
+        }
+        XCTAssertTrue(terminals.texts.isEmpty, "kein „Weiter“")
+        XCTAssertTrue(terminals.keys.isEmpty, "weder Enter noch Shift+Tab")
+    }
+
+    func testQuickDrawContinuesInAgyWhenIdle() {
         setTerminal(chats[1], status: .idle, profile: .antigravity)
         press(.r1, at: 0)
         tick(0.3)
-        guard case let .quickDraw(slots)? = island.last?.content else { return XCTFail("Raute erwartet") }
-        XCTAssertFalse(slots.enabled.contains(.continueWork))
-        XCTAssertFalse(slots.enabled.contains(.cycleMode))
-        XCTAssertNil(slots.cross)
         press(.cross, at: 0.4)
-        press(.triangle, at: 0.5)
-        XCTAssertTrue(terminals.texts.isEmpty, "kein „Weiter“")
-        XCTAssertTrue(terminals.keys.isEmpty, "weder Enter noch Shift+Tab")
-        release(.r1, at: 0.6)
-    }
-
-    func testQuickDrawBeforeTheIslandSendsNoBackTabIntoAntigravity() {
-        setTerminal(chats[1], status: .idle, profile: .antigravity)
-        press(.r1, at: 0)
-        press(.triangle, at: 0.05)
-        press(.cross, at: 0.1)
-        XCTAssertTrue(terminals.keys.isEmpty)
-        XCTAssertTrue(terminals.texts.isEmpty)
+        XCTAssertEqual(terminals.texts.map(\.text), [ControllerMenuText.continueWork])
+        release(.r1, at: 0.45)
     }
 
     /// Quick Draw vor 0,3 s: führt aus, die Insel erscheint danach nicht mehr.

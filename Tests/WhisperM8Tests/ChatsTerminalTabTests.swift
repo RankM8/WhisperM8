@@ -36,7 +36,7 @@ final class ChatsTerminalTabTests: XCTestCase {
 
     /// Dex erkennt das Paket an der Hilfe.
     func testHelpNamesTerminalProviderAndDebugTerminal() {
-        XCTAssertTrue(ChatsNewArguments.usage.contains("--provider claude|codex|terminal"))
+        XCTAssertTrue(ChatsNewArguments.usage.contains("--provider claude|codex|antigravity|terminal"))
         XCTAssertTrue(DebugCLICommand.help.components(separatedBy: "\n").contains { $0.hasPrefix("  terminal") })
     }
 

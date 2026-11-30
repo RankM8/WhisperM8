@@ -19,74 +19,103 @@ final class AntigravityGuardsTests: XCTestCase {
         AgentChatSession(provider: provider, projectID: UUID(), title: "T", status: .running)
     }
 
-    // MARK: send, enqueue, Zustellung, resume
+    // MARK: send, enqueue, Zustellung (Paket 3: nur bei sicher „ruht“)
 
-    func testDeliveryRefusalOnlyForAntigravity() {
-        XCTAssertEqual(AgentControlRequestHandler.cliDeliveryRefusal(for: session(.antigravity)),
-                       AgentControlRequestHandler.antigravityDeliveryUnsupported)
-        XCTAssertNil(AgentControlRequestHandler.cliDeliveryRefusal(for: session(.claude)))
-        XCTAssertNil(AgentControlRequestHandler.cliDeliveryRefusal(for: session(.codex)))
+    func testSendRefusalFollowsTheRealStatus() {
+        typealias H = AgentControlRequestHandler
+        XCTAssertNil(H.antigravitySendRefusal(acceptsInput: true, lifecycle: .ready))
+        XCTAssertEqual(H.antigravitySendRefusal(acceptsInput: false, lifecycle: .awaitingInput(.permission))?.code,
+                       .approvalPending)
+        XCTAssertEqual(H.antigravitySendRefusal(acceptsInput: false, lifecycle: .awaitingInput(.planApproval))?.code,
+                       .approvalPending)
+        XCTAssertEqual(H.antigravitySendRefusal(acceptsInput: false, lifecycle: .working)?.code, .notReady,
+                       "notReady lässt die CLI vormerken")
+        XCTAssertEqual(H.antigravitySendRefusal(acceptsInput: false, lifecycle: .ready)?.code, .notReady,
+                       "„bereit“ ohne sicheres Lebenszeichen der Statuszeile")
+        XCTAssertEqual(H.antigravitySendRefusal(acceptsInput: false, lifecycle: nil)?.code, .notReady)
     }
 
-    /// `send` prüft die Sperre, bevor `--force` überhaupt gelesen wird —
-    /// `--force` kann sie also nicht übergehen.
-    func testSendRefusesBeforeForceIsConsidered() throws {
+    /// `send` prüft agy nach dem Status-Guard (den `--force` übergeht) und vor
+    /// dem Einfügen; `--force` kann die agy-Prüfung also nicht übergehen.
+    func testSendChecksAgyAfterForceAndBeforePaste() throws {
         let send = try source("WhisperM8/Services/AgentChats/AgentControlRequestHandler+Send.swift")
-        let refusal = try XCTUnwrap(send.range(of: "Self.cliDeliveryRefusal(for: session)"))
-        let force = try XCTUnwrap(send.range(of: "request.params[\"force\"]"))
+        let force = try XCTUnwrap(send.range(of: "Self.statusGuardMessage(runtime, allowed: ifStatus, force: force)"))
+        let refusal = try XCTUnwrap(send.range(of: "Self.antigravitySendRefusal(for: session)"))
         let paste = try XCTUnwrap(send.range(of: "controller.sendPrompt("))
-        XCTAssertLessThan(refusal.lowerBound, force.lowerBound)
+        XCTAssertLessThan(force.lowerBound, refusal.lowerBound)
         XCTAssertLessThan(refusal.lowerBound, paste.lowerBound)
+        // Die agy-Prüfung selbst kennt kein force und steht in keinem force-Zweig.
+        let lineStart = send[..<refusal.lowerBound].lastIndex(of: "\n") ?? send.startIndex
+        let lineEnd = send[refusal.upperBound...].firstIndex(of: "\n") ?? send.endIndex
+        XCTAssertFalse(send[lineStart..<lineEnd].contains("force"))
+        let windowStart = send.index(lineStart, offsetBy: -200, limitedBy: send.startIndex) ?? send.startIndex
+        let before = String(send[windowStart..<lineStart])
+        XCTAssertFalse(before.contains("if force"))
+        XCTAssertFalse(before.contains("if !force"))
     }
 
-    func testEnqueueRefusesBeforeStoring() throws {
-        let queue = try source("WhisperM8/Services/AgentChats/AgentControlRequestHandler+Queue.swift")
-        let refusal = try XCTUnwrap(queue.range(of: "Self.cliDeliveryRefusal(for: target)"))
-        let store = try XCTUnwrap(queue.range(of: "try store.enqueue("))
-        XCTAssertLessThan(refusal.lowerBound, store.lowerBound)
-    }
-
-    /// Ein vorgemerkter Auftrag an einen Antigravity-Chat wird nie zugestellt,
-    /// sondern als gescheitert abgeschlossen (sonst wartete er ewig).
+    /// Zustellung aus der Warteschlange: ohne sicheres „ruht“ bleibt der
+    /// Auftrag vorgemerkt, mit geht er an den Zustellweg weiter.
     @MainActor
-    func testQueueNeverDeliversToAntigravity() throws {
+    func testQueueDeliversOnlyWhenAgyRests() throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("antigravity-queue-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
         let store = AgentPromptQueueStore(fileURL: url)
         let chat = session(.antigravity)
+        var accepts = false
         let delivery = AgentPromptQueueDelivery(store: store, settleDelay: 0,
-                                                sessionLookup: { $0 == chat.id ? chat : nil })
+                                                sessionLookup: { $0 == chat.id ? chat : nil },
+                                                antigravityAcceptsInput: { _ in accepts })
         let queued = try store.enqueue(sessionID: chat.id, prompt: "Mach weiter", by: "whisperm8/Test")
 
         delivery.deliverNow(for: chat.id)
+        var after = try XCTUnwrap(store.all().first { $0.id == queued.id })
+        XCTAssertEqual(after.state, .pending, "bleibt vorgemerkt")
+        XCTAssertEqual(after.lastError, AgentControlRequestHandler.antigravityNotReadyMessage)
 
-        let after = try XCTUnwrap(store.all().first { $0.id == queued.id })
-        XCTAssertEqual(after.state, .failed)
-        XCTAssertEqual(after.lastError, AgentControlRequestHandler.antigravityDeliveryUnsupported)
+        accepts = true
+        delivery.deliverNow(for: chat.id)
+        after = try XCTUnwrap(store.all().first { $0.id == queued.id })
+        XCTAssertNotEqual(after.lastError, AgentControlRequestHandler.antigravityNotReadyMessage,
+                          "ruht agy sicher, geht es weiter (hier: kein Tab, also wieder vorgemerkt)")
     }
 
-    func testResumeWithPromptIsRefusedBeforeStart() throws {
-        XCTAssertNotNil(AgentControlRequestHandler.resumeRefusal(for: session(.antigravity), withPrompt: true))
-        XCTAssertNil(AgentControlRequestHandler.resumeRefusal(for: session(.antigravity), withPrompt: false))
-        XCTAssertNil(AgentControlRequestHandler.resumeRefusal(for: session(.codex), withPrompt: true))
-        // Die Ablehnung steht vor dem Setzen des Start-Merkers.
-        let handler = try source("WhisperM8/Services/AgentChats/AgentControlRequestHandler.swift")
-        let refusal = try XCTUnwrap(handler.range(of: "Self.resumeRefusal(for: session"))
-        let launch = try XCTUnwrap(handler.range(of: "$0.shouldLaunchOnOpen = true"))
-        XCTAssertLessThan(refusal.lowerBound, launch.lowerBound)
-        // Die CLI meldet den Auftrag beim Fortsetzen an.
-        let cli = try source("WhisperM8/CLI/ChatsResumeSubmitCommands.swift")
-        XCTAssertTrue(cli.contains("resumeParams[\"withPrompt\"] = true"))
+    // MARK: CLI-Status
+
+    func testCLIStatusComesFromTheStatusFile() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("agy-probe-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("status.json")
+        XCTAssertNil(ChatsStatusProbe.probeAntigravity(statusFile: file).status, "ohne Datei unbekannt")
+        XCTAssertEqual(ChatsStatusProbe.probeAntigravity(statusFile: file).availability, .missingTranscript)
+        for (raw, expected) in [
+            (#"{"agent_state":"working"}"#, AgentSessionRuntimeStatus.working),
+            (#"{"agent_state":"tool_use","tool_confirmation_pending":true}"#, .awaitingInput),
+            (#"{"agent_state":"reviewing"}"#, .awaitingInput),
+            (#"{"agent_state":"idle"}"#, .idle),
+        ] {
+            try Data(raw.utf8).write(to: file)
+            let info = ChatsStatusProbe.probeAntigravity(statusFile: file)
+            XCTAssertEqual(info.status, expected, raw)
+            XCTAssertEqual(info.source, "agyStatusLine")
+        }
+        try Data(#"{"agent_state":"neu"}"#.utf8).write(to: file)
+        XCTAssertNil(ChatsStatusProbe.probeAntigravity(statusFile: file).status, "unbekannt, nie arbeitet")
     }
 
     // MARK: Diktat
 
-    func testDictationNeverSubmitsIntoAntigravity() {
-        XCTAssertFalse(LiveDictationChatWriter.submits(requested: true, profile: .antigravityChat))
-        XCTAssertFalse(LiveDictationChatWriter.submits(requested: false, profile: .antigravityChat))
-        XCTAssertTrue(LiveDictationChatWriter.submits(requested: true, profile: .codexChat))
-        XCTAssertTrue(LiveDictationChatWriter.submits(requested: true, profile: .claudeCodeChat))
+    func testDictationSubmitsIntoAgyOnlyWhenItRests() {
+        XCTAssertFalse(LiveDictationChatWriter.submits(requested: true, profile: .antigravityChat,
+                                                       antigravityAcceptsInput: false))
+        XCTAssertTrue(LiveDictationChatWriter.submits(requested: true, profile: .antigravityChat,
+                                                      antigravityAcceptsInput: true))
+        XCTAssertFalse(LiveDictationChatWriter.submits(requested: false, profile: .antigravityChat,
+                                                       antigravityAcceptsInput: true))
+        XCTAssertTrue(LiveDictationChatWriter.submits(requested: true, profile: .codexChat,
+                                                      antigravityAcceptsInput: false))
     }
 
     // MARK: Kopfloser Lauf (Auflage C)
@@ -151,7 +180,7 @@ final class AntigravityGuardsTests: XCTestCase {
         var chat = session(.antigravity).withProject(project)
         chat.initialPrompt = "Auftrag der App"
         let command = try builder.command(for: chat, project: project)
-        XCTAssertEqual(command.arguments, ["--prompt-interactive", "Auftrag der App", "--sandbox"])
+        XCTAssertEqual(command.arguments, ["--prompt-interactive=Auftrag der App", "--sandbox"])
         XCTAssertEqual(
             AgentCLIArgumentsPreview.droppedArguments(binary: "agy",
                                                       extraArguments: "--prompt-interactive \"aus den Einstellungen\""),
@@ -160,10 +189,15 @@ final class AntigravityGuardsTests: XCTestCase {
 
     // MARK: Fehlende Tests aus der Nachprüfung
 
-    func testLiveAdapterNeverSendsTextWithEnterToAgy() {
-        XCTAssertFalse(LiveControllerTerminals.allowsText(submit: true, profile: .antigravityChat))
-        XCTAssertTrue(LiveControllerTerminals.allowsText(submit: false, profile: .antigravityChat))
-        XCTAssertTrue(LiveControllerTerminals.allowsText(submit: true, profile: .codexChat))
+    func testLiveAdapterSendsTextWithEnterToAgyOnlyWhenItRests() {
+        XCTAssertFalse(LiveControllerTerminals.allowsText(submit: true, profile: .antigravityChat,
+                                                          antigravityAcceptsInput: false))
+        XCTAssertTrue(LiveControllerTerminals.allowsText(submit: true, profile: .antigravityChat,
+                                                         antigravityAcceptsInput: true))
+        XCTAssertTrue(LiveControllerTerminals.allowsText(submit: false, profile: .antigravityChat,
+                                                         antigravityAcceptsInput: false))
+        XCTAssertTrue(LiveControllerTerminals.allowsText(submit: true, profile: .codexChat,
+                                                         antigravityAcceptsInput: false))
     }
 
     func testInterruptClearInputIsRefusedForAgy() throws {

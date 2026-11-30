@@ -78,12 +78,15 @@ enum TerminalControlKey: String, CaseIterable, Sendable {
         composerMayHaveText: Bool = false
     ) -> Bool {
         let isAgentChat = profile == .claudeCodeChat || profile == .codexChat || profile == .antigravityChat
-        // agy meldet noch keinen Status: Enter bestätigte eine offene
-        // Freigabe, Shift+Tab wechselte den Modus. Beides nie vom Controller.
-        // Ctrl+J (Zeilenumbruch) ebenso, falls agy es in einem Dialog als
-        // Enter liest.
-        if profile == .antigravityChat, [.enter, .sendNow, .backTab, .newline].contains(key) {
-            return false
+        // agy: Enter, Shift+Tab und Ctrl+J nur, wenn der Chat ruht. Eine
+        // offene Freigabe bestätigte das Enter, Shift+Tab wechselte den Modus.
+        // Ob agy wirklich sicher ruht (Statuszeile dieses Laufs), prüft
+        // `AgentTerminalController.sendKey` zusätzlich.
+        if profile == .antigravityChat {
+            // „Jetzt senden“ (Ctrl+X Ctrl+S) ist in agy nicht gemessen: nie.
+            if key == .sendNow { return false }
+            // Leertaste könnte in einer Auswahl wählen.
+            if [.enter, .backTab, .newline, .space].contains(key) { return status == .idle }
         }
         switch key {
         // Links bei Claude nie ins vermutlich leere Eingabefeld: Dort schickt

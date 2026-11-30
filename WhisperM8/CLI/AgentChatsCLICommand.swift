@@ -903,7 +903,7 @@ enum ChatsCLIHelp {
       whisperm8 chats wait [--ref R]… [--until attention|idle|statusChange]
                            [--since REV] [--timeout SEC] [--json]
       whisperm8 chats audit [--limit N] [--session <ref>] [--json]
-      whisperm8 chats archived [query] [--project P] [--group G] [--provider claude|codex]
+      whisperm8 chats archived [query] [--project P] [--group G] [--provider claude|codex|antigravity]
                                [--since D] [--until D] [--content "text"] [--limit N] [--json]
                                Archiv durchsuchen (D: yyyy-MM-dd oder 14d/8w)
       whisperm8 chats duplicates [--json]
@@ -1009,7 +1009,7 @@ enum ChatsCLIHelp {
       whisperm8 chats resume <ref> [--prompt "…" | -- "…"] [--json]
                                geschlossenen Chat wieder hochfahren; mit Auftrag
                                geht er raus, sobald das Eingabefeld steht
-      whisperm8 chats new --project <pfad|name> [--provider claude|codex|terminal] [--title T] [--prompt "…"] [--command "…"]
+      whisperm8 chats new --project <pfad|name> [--provider claude|codex|antigravity|terminal] [--title T] [--prompt "…"] [--command "…"]
                           [--account <profil>] [--json]
                                Claude-Konto: ohne --account das in WhisperM8 unter
                                Einstellungen → Konten aktive Konto. Abgemeldet,

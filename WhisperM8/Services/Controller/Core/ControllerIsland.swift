@@ -584,14 +584,14 @@ struct ControllerQuickDrawSlots: Equatable, Sendable {
         switch profile {
         case .claude:
             return .sendNow
-        case .codex:
+        // agy wie Codex: nur im Ruhezustand (`busy` umfasst unklare Zustände);
+        // das Enter prüft zusätzlich agys Statuszeile.
+        case .codex, .antigravity:
             if busy { return nil }
             if fieldHasText, onlyRecalledPrompt { return nil }
             return fieldHasText ? .send : .continueWork
         case .shell, .other, nil:
             return .continueWork
-        case .antigravity:
-            return nil
         }
     }
 

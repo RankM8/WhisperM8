@@ -233,6 +233,16 @@ enum HandoverManifestFactory {
         manifest.pendingExternalSessionID = binding.pendingExternalID
         manifest.forkExternalSessionIDs = binding.forkExternalIDs.isEmpty ? nil : binding.forkExternalIDs
         manifest.terminalColors = detached.colors
+        // Eine unklare Spur (selbst übernommen ohne Spur) gibt es nicht weiter:
+        // dann sperrt auch die neue App bis zur nächsten Statusmeldung.
+        if session.provider == .antigravity {
+            let watch = AgentSessionStatusCoordinator.shared.antigravityWriteWatch
+            let trace = watch.trace(for: session.id)
+            if trace.blockedUntilStatusAfter == nil {
+                manifest.antigravityWriteTrace = HandoverAntigravityWriteTrace(
+                    trace, conversationID: watch.conversationID(for: session.id))
+            }
+        }
         return manifest
     }
 }

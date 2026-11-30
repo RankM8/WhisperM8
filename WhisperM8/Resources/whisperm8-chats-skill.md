@@ -99,8 +99,12 @@ whisperm8 chats window list                          # Fenster-Inventar (+ shows
 whisperm8 chats resume <ref> [--prompt "…"]          # geschlossenen Chat wieder hochfahren; mit --prompt
                                                      # (oder -- "…") geht der Auftrag raus, sobald Claudes
                                                      # Eingabefeld steht. Statt `resume` + sofort `send`
-whisperm8 chats new --project <pfad|name> [--provider claude|codex|terminal] [--title T] [--prompt "…"]
-                    [--command "…"] [--account <profil>]
+whisperm8 chats new --project <pfad|name> [--provider claude|codex|antigravity|terminal] [--title T]
+                    [--prompt "…"] [--command "…"] [--account <profil>]
+                                                     # antigravity = Googles agy (Labs-Schalter muss an sein,
+                                                     # kein --account). Aufträge gehen nur rein, wenn agy sicher
+                                                     # ruht; sonst approvalPending (Freigabe/Plan offen, im Tab
+                                                     # entscheiden lassen) bzw. notReady (vormerken mit enqueue).
                                                      # ohne --account: das in den WhisperM8-Einstellungen
                                                      # (Konten) aktive Claude-Konto; --account main = Hauptkonto.
                                                      # Unbekannt, abgemeldet oder Login abgelaufen → Exit 3
@@ -214,7 +218,7 @@ nur wissen willst, wann der Chat fertig ist: `notify_when_idle: true`.
   Nachrichten ausdrücklich als Wort eines Kollegen, das nie als Zustimmung des
   Users gilt. Am Ticket hält die Entscheidung fest, wer sie bekommt
   (`whisperm8 tickets decide`).
-- Codex-Chats, gestoppte Chats (`resume <ref> --prompt …`), Terminal-Tabs.
+- Codex- und Antigravity-Chats, gestoppte Chats (`resume <ref> --prompt …`), Terminal-Tabs.
 - Wenn `chats address` Exit 4 meldet oder ein `[Cross-session delivery notice]`
   sagt, dass die Nachricht zurückgehalten oder abgelehnt wurde (Absender und
   Ziel in verschiedenen Rechte-Klassen); dann dem User melden.

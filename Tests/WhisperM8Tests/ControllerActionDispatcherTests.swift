@@ -739,22 +739,29 @@ final class ControllerActionDispatcherTests: XCTestCase {
         XCTAssertNil(ui.menu)
     }
 
-    /// Antigravity (WM8-142): „Weiter“ und „Modus wechseln“ fehlen im Menü
-    /// und schicken auch direkt ausgelöst nichts.
-    func testContinueAndCycleModeNeverReachAntigravity() {
-        setTerminal(status: .idle, profile: .antigravity)
-        perform(.menuToggle)
-        XCTAssertNotEqual(ui.menu?.selected, .continueWork)
-        if let setup = ui.menu?.setup {
-            XCTAssertFalse(ControllerMenuModel.isVisible(.continueWork, setup: setup))
-            XCTAssertFalse(ControllerMenuModel.isEnabled(.cycleMode, setup: setup))
-            dispatcher.perform(.continueWork, setup: setup)
-            dispatcher.perform(.cycleMode, setup: setup)
-        } else {
-            XCTFail("Menü erwartet")
+    /// Antigravity (WM8-142, Paket 3): „Weiter“ und „Modus wechseln“ nur im
+    /// Ruhezustand; in einer Rückfrage oder bei Arbeit gehen sie nicht raus.
+    func testContinueAndCycleModeReachAgyOnlyWhenIdle() {
+        for status: AgentSessionRuntimeStatus in [.awaitingInput, .working] {
+            setTerminal(status: status, profile: .antigravity)
+            perform(.menuToggle)
+            if let setup = ui.menu?.setup {
+                dispatcher.perform(.continueWork, setup: setup)
+                dispatcher.perform(.cycleMode, setup: setup)
+            }
+            ui.menu = nil
         }
         XCTAssertTrue(terminals.texts.isEmpty)
         XCTAssertTrue(terminals.keys.isEmpty)
+
+        setTerminal(status: .idle, profile: .antigravity)
+        perform(.menuToggle)
+        let setup = try? XCTUnwrap(ui.menu?.setup)
+        XCTAssertTrue(setup.map { ControllerMenuModel.isEnabled(.continueWork, setup: $0) } ?? false)
+        if let setup {
+            dispatcher.perform(.cycleMode, setup: setup)
+        }
+        XCTAssertEqual(terminals.keys, [.backTab])
     }
 
     func testContinueWritesIntoTheChat() {

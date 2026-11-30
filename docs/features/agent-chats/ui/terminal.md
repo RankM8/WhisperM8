@@ -243,7 +243,7 @@ damit tote PTYs nicht weiter jedes App-Event durchlaufen.
 
 ## Schlüsseldateien
 
-- `WhisperM8/Views/AgentTerminalView.swift` enthält SwiftTerm-View, Registry, Controller, Keyboard-Profile, Shortcut-Handler, Scroll-Guard, Link-Ausführung und Datei-Drop.
+- `WhisperM8/Views/AgentTerminalView.swift` enthält SwiftTerm-View, Registry, Controller, Scroll-Guard, Link-Ausführung und Datei-Drop; Keyboard-Profile, Kürzel-Übersetzung und Shortcut-Handler stehen in `WhisperM8/Views/TerminalKeyboard.swift`.
 - `WhisperM8/Views/TerminalTouchGestures.swift` (Erkenner, Schwung, nachgebildete Mausereignisse), `WhisperM8/Views/TerminalTouchScrolling.swift` (reine Logik) und `WhisperM8/Views/AgentTerminalController+Touch.swift` (Ziel des Scrolls) bedienen das Terminal per Finger.
 - `WhisperM8/Views/AgentTerminalPalette.swift` definiert die Light-/Dark-Terminalpaletten und ANSI-16-Farben.
 - `WhisperM8/Views/AgentTerminalLinkInterceptor.swift` proxied SwiftTerms `terminalDelegate` und fängt nur Link-Klicks ab.

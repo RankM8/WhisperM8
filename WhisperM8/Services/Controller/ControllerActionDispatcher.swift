@@ -834,7 +834,6 @@ final class ControllerActionDispatcher: ControllerActionPerforming {
         // ob der Chat ruht — auf jedem Weg (Menü und R1-Raute).
         if item.needsRestingChat {
             guard let sessionID = setup.sessionID, let terminal = terminals.state(of: sessionID),
-                  terminal.profile != .antigravity,
                   terminal.status == .idle, !isBusy(terminal) else {
                 return playHaptic(.rejected)
             }

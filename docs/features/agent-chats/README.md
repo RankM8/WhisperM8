@@ -120,12 +120,42 @@ Start eine neue. Beim Neustart ohne Chatverlust wird
 der Chat wie ein Terminal übergeben (Art `antigravity`); agy läuft weiter, die
 neue App liest die liegengebliebene Statusdatei sofort.
 
-**Bis Paket 3 gesperrt:** `chats new --provider antigravity`, `chats send`
-(auch mit `--force`), `chats enqueue`, `chats resume --prompt` und die
-Warteschlange (`AgentControlRequestHandler.cliDeliveryRefusal`); der Controller
-schickt weder „Weiter“ noch Enter, Ctrl+J oder Shift+Tab (Profil `antigravity`;
-Kreuz meldet „geht nicht“), `chats interrupt --clear-input` ist abgelehnt, ein
-Diktat landet ohne Enter im Eingabefeld. In den Zusatz-Argumenten fallen
+**Eingaben nur bei sicher „ruht“ (Paket 3).** Alles, was ein Enter, Ctrl+J oder
+Shift+Tab in einen agy-Tab schickt (`chats send`, die Warteschlange, der
+Controller, ein Diktat mit Senden, das verzögerte Enter nach dem Einfügen),
+fragt `AgentSessionStatusCoordinator.antigravityAcceptsInput`: Nur wenn agys
+Statuszeile in diesem Lauf zuletzt `idle` gemeldet hat und der Zustand dazu
+passt, geht es raus — nie bei offener Freigabe, Plan-Durchsicht (`reviewing`),
+Arbeit, Start, unbekanntem Zustand, nach dem Sicherheitsnetz, solange agy
+selbst Nachrichten vorgemerkt hat oder ein Hintergrund-Befehl läuft, und nie,
+wenn agy seine Sitzungsdatei nach dem letzten „ruht“ weiter beschrieben hat
+(Lebenszeichen, fängt eine ausgefallene Statuszeile); auch nicht mit
+`--force`. Das Lebenszeichen kommt aus agys Sitzungsdatei:
+`AntigravityWriteWatch` beobachtet die `conversations/<id>.db-wal` per
+Datei-Ereignis (agy löscht sie 29,7 s nach der letzten Schreibung, auch bei
+offenem Dialog) und merkt sich Schreibungen nach dem „ruht“ und die Löschzeit;
+`AntigravityLifeSign` entscheidet (Regeln, Messungen und verworfene Wege:
+Plan, Paket 3). Die Übergabe beim Neustart gibt die Spur im Manifest mit;
+`chats send` und die Warteschlange nennen den Grund, wenn agy seit der letzten
+Bereit-Meldung geschrieben hat. Ist eine
+Konversation gebunden und ihre `.db` fehlt, gilt der Chat als nicht bereit;
+eine nur im Workspace gemerkte ID ohne Datei (agy startete frisch) bindet
+nicht. Gelesen wird im echten Heimatordner, auch aus der Test-Instanz. Ein
+Freigabe-Feld, das kein Wahrheitswert ist, und eine Konversations-ID in
+fremdem Format gelten als unbekannt. Diktat und Board-Diktat gehen nur bei
+sicher „ruht“ hinein oder solange die Statuszeile „arbeitet“ meldet und sich
+in der letzten Minute etwas gerührt hat (dann ohne Enter); sonst landen sie
+mit Hinweis in der Zwischenablage. Der Bericht eines Subagent-Jobs an einen
+agy-Tab geht nur bei sicher „ruht“ und als ein Einfüge-Block, sonst bleibt
+die Job-Ansicht stehen und der Bericht liegt mit Hinweis in der Zwischenablage. Ein Auftrag, dessen Enter zurückgehalten wurde, wird bei agy
+nie ein zweites Mal zugestellt. Ruht agy wieder sicher, stößt die App die
+Warteschlange an (dazu einmal je Minute). Das verzögerte Enter und der Controller prüfen unmittelbar vor
+der Taste noch einmal. `chats send` lehnt mit `approvalPending` bzw.
+`notReady` ab, Vorgemerktes bleibt bis zum Ruhezustand liegen.
+`chats new --provider antigravity` startet bei eingeschaltetem Schalter (ohne
+`--account`), `close --stop` schickt erst Esc, `chats interrupt --clear-input`
+bleibt abgelehnt. Die CLI liest den Status auch ohne App aus der Statusdatei
+(`ChatsStatusProbe.probeAntigravity`). In den Zusatz-Argumenten fallen
 `-p`/`--print`/`--prompt` und alles, was die App selbst setzt (`-i`/
 `--prompt-interactive`, `-c`/`--continue`, `-r`/`--resume`/`--conversation`,
 `--settings`), samt Wert weg (`AntigravityLaunchArguments`); agy liest Schalter
