@@ -25,6 +25,25 @@ enum TicketsCLIRunner {
         let allowOther: Bool
         /// Zuletzt angesprochener Workspace, für Fehlermeldungen zum Zugang.
         private(set) var used: String?
+        /// Workspace, in dem dieser Befehl eine Verknüpfung geändert hat.
+        private(set) var changedLinks: String?
+
+        /// Schreibt eine Verknüpfung und merkt sich den Workspace, auch wenn
+        /// danach etwas anderes scheitert. Ging nur die Antwort verloren, kann
+        /// Linear schon geschrieben haben: Dann fragt die App lieber einmal zu viel.
+        func writingLink(_ key: String, _ work: () async throws -> Void) async throws {
+            let workspace = env.config().workspace(forTeam: TicketConfig.team(ofKey: key))
+            do {
+                try await work()
+                changedLinks = workspace
+            } catch {
+                switch error as? TicketSourceError {
+                case .network, .invalidResponse: changedLinks = workspace
+                default: break
+                }
+                throw error
+            }
+        }
 
         init(env: TicketsCLIEnvironment, isWrite: Bool, allowOther: Bool) {
             self.env = env
@@ -101,6 +120,8 @@ enum TicketsCLIRunner {
             return TicketsOpenCommand.execute(key: key, json: asJSON, send: env.openInApp)
         }
         let access = Access(env: env, isWrite: arguments.isWrite, allowOther: otherWorkspace)
+        // Auch nach einem Fehler: Die Verknüpfung kann da schon geändert sein.
+        defer { if let workspace = access.changedLinks { env.linksChanged(workspace) } }
         do {
             let text = try await run(arguments, env, access)
             guard json, arguments.isWrite else { return Output(exitCode: TicketsCLIExit.ok, stdout: text) }
@@ -140,12 +161,12 @@ enum TicketsCLIRunner {
             return TicketsCLICommand.help
 
         case .board(let team, let all, let json):
-            let (model, snapshot, reachable, _) = try await board(team: team, env, access)
-            return TicketsCLIFormatter.board(model, snapshot: snapshot, includeBacklog: true, includeClosed: all,
-                                             appReachable: reachable, json: json)
+            let (model, snapshot, reachable, _, issues) = try await board(team: team, env, access)
+            return TicketsCLIFormatter.board(model, snapshot: snapshot, issues: issues, includeBacklog: true,
+                                             includeClosed: all, appReachable: reachable, json: json)
 
         case .list(let team, let filter, let json):
-            let (model, _, reachable, source) = try await board(team: team, env, access)
+            let (model, _, reachable, source, _) = try await board(team: team, env, access)
             var boardFilter = TicketBoardFilter(agent: filter.agent, project: filter.project)
             if filter.unassigned { boardFilter.person = .unassigned }
             if let query = filter.person {
@@ -178,7 +199,9 @@ enum TicketsCLIRunner {
             let source = try access.source(forKey: key)
             try access.guardChat(chat, key: key)
             let context = try await source.ticket(key: key)
-            try await source.saveLink(ticketID: context.ticket.id, chat: chat, active: true, at: env.now())
+            try await access.writingLink(key) {
+                try await source.saveLink(ticketID: context.ticket.id, chat: chat, active: true, at: env.now())
+            }
             var statusName = context.ticket.status.name
             let notStarted: Set<TicketStatusKind> = [.backlog, .unstarted, .triage]
             if !keepStatus, notStarted.contains(context.ticket.status.kind), let started = context.firstStatus(of: .started) {
@@ -231,7 +254,9 @@ enum TicketsCLIRunner {
                 // Nur eine laufende Verknüpfung beenden; eine schon beendete behält ihre Zeit.
                 let wasActive = context.ticket.activeLinks.contains { $0.chatID == chat.id }
                 if wasActive {
-                    try await source.saveLink(ticketID: context.ticket.id, chat: chat, active: false, at: env.now())
+                    try await access.writingLink(key) {
+                        try await source.saveLink(ticketID: context.ticket.id, chat: chat, active: false, at: env.now())
+                    }
                 }
                 if let noteText {
                     try await source.setDescription(
@@ -324,7 +349,9 @@ enum TicketsCLIRunner {
             let source = try access.source(forKey: key)
             let context = try await source.ticket(key: key)
             let mine = context.ticket.links.filter { $0.chatID == chat.id }
-            for link in mine { try await source.removeLink(id: link.id) }
+            for link in mine {
+                try await access.writingLink(key) { try await source.removeLink(id: link.id) }
+            }
             return mine.isEmpty ? "\(key): „\(chat.shortName)“ war nicht verknüpft." : "\(key): Verknüpfung mit „\(chat.shortName)“ entfernt."
 
         case .status(let key, let name, let force):
@@ -411,7 +438,7 @@ enum TicketsCLIRunner {
     // MARK: Bausteine
 
     private static func board(team: String?, _ env: TicketsCLIEnvironment, _ access: Access) async throws
-        -> (TicketBoardModel, TicketBoardSnapshot, Bool, TicketSource) {
+        -> (TicketBoardModel, TicketBoardSnapshot, Bool, TicketSource, [TicketLinkIssue]) {
         let resolved = try resolveTeam(team, env)
         let source = try access.source(forTeam: resolved)
         let snapshot = try await source.board(team: resolved)
@@ -423,7 +450,8 @@ enum TicketsCLIRunner {
             ? config.projectPath(forDirectory: env.currentDirectory()) ?? config.projectPaths(forTeam: resolved).first
             : config.projectPaths(forTeam: resolved).first
         let model = TicketBoardBuilder.build(snapshot: snapshot, chats: chats, projectPath: projectPath)
-        return (model, snapshot, reachable, source)
+        let issues = TicketLinkIssue.find(snapshot: snapshot, chats: chats, projectPath: projectPath)
+        return (model, snapshot, reachable, source, issues)
     }
 
     /// Team eines Befehls ohne Ticket-Nummer (`board`, `list`, `new`): `--team`,
@@ -1078,8 +1106,8 @@ enum TicketsCLIFormatter {
 
     private static let columnTitles: [TicketStatusKind: String] = [.started: "In Arbeit", .unstarted: "Als Nächstes", .backlog: "Backlog"]
 
-    static func board(_ model: TicketBoardModel, snapshot: TicketBoardSnapshot, includeBacklog: Bool, includeClosed: Bool,
-                      appReachable: Bool, json: Bool) -> String {
+    static func board(_ model: TicketBoardModel, snapshot: TicketBoardSnapshot, issues: [TicketLinkIssue] = [],
+                      includeBacklog: Bool, includeClosed: Bool, appReachable: Bool, json: Bool) -> String {
         let columns = TicketBoardLayout.columns(model.entries)
         let closed = includeClosed ? snapshot.tickets.filter { $0.status.kind.isClosed } : []
         if json {
@@ -1094,6 +1122,7 @@ enum TicketsCLIFormatter {
                     return item
                 },
                 "supervisors": model.supervisors.map(chatObject),
+                "linkIssues": issues.map(issueObject),
             ]
             if includeClosed { object["closedWithLink"] = closed.map(ticketObject) }
             return jsonString(object)
@@ -1107,6 +1136,13 @@ enum TicketsCLIFormatter {
                 if ticket.isBlocked { marks += ", blockiert" }
                 if let criteria = ticket.criteria { marks += " \(criteria.done)/\(criteria.total)" }
                 lines.append("  \(pad(ticket.key, 8))\(pad(ticket.title, 50)) | \(pad(marks, 30)) | \(pad(ticket.assignee?.name.components(separatedBy: " ").first ?? "–", 9)) | \(agentText(entry))")
+            }
+            lines.append("")
+        }
+        if !issues.isEmpty {
+            lines.append("== Titel und Verknüpfung (\(issues.count), bitte klären)")
+            for issue in issues {
+                lines.append("  \(String(issue.chat.id.uuidString.prefix(8)).lowercased())  \(pad(issue.chat.title, 52)) | \(issueText(issue))")
             }
             lines.append("")
         }
@@ -1135,6 +1171,38 @@ enum TicketsCLIFormatter {
         }
         while lines.last == "" { lines.removeLast() }
         return lines.joined(separator: "\n")
+    }
+
+    static func issueText(_ issue: TicketLinkIssue) -> String {
+        switch issue.problem {
+        case .title(.notLinked(let key)): return "\(key) steht im Titel, ist aber nicht verknüpft"
+        case .title(.otherLinked(let key, let linked)):
+            return "im Titel steht \(key), verknüpft ist \(linked.joined(separator: ", "))"
+        case .title(.closed(let key, let status)): return "\(key) im Titel ist erledigt (\(status))"
+        case .closedStillLinked(let key, let status): return "hängt noch an \(key), das ist erledigt (\(status))"
+        }
+    }
+
+    static func issueObject(_ issue: TicketLinkIssue) -> [String: Any] {
+        var object: [String: Any] = ["chat": chatObject(issue.chat), "message": issueText(issue)]
+        switch issue.problem {
+        case .title(.notLinked(let key)):
+            object["kind"] = "titleNotLinked"
+            object["key"] = key
+        case .title(.otherLinked(let key, let linked)):
+            object["kind"] = "titleOtherLinked"
+            object["key"] = key
+            object["linked"] = linked
+        case .title(.closed(let key, let status)):
+            object["kind"] = "titleClosed"
+            object["key"] = key
+            object["status"] = status
+        case .closedStillLinked(let key, let status):
+            object["kind"] = "closedStillLinked"
+            object["key"] = key
+            object["status"] = status
+        }
+        return object
     }
 
     static func list(_ entries: [TicketBoardEntry], appReachable: Bool, json: Bool) -> String {

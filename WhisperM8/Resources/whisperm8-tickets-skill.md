@@ -95,6 +95,8 @@ whisperm8 tickets list --status "Merge-bereit"
     Dasselbe gilt für einen Status nach dem Merge („wartet aufs Ausliefern“): Der Chat hat nichts mehr zu tun.
   - „noch nie verknüpft“: Er arbeitet ohne Ticket. Ticket anlegen und verknüpfen, oder stoppen.
   Supervisor-Chats (Titel beginnt mit „Jarvis“) stehen getrennt und brauchen kein Ticket.
+- **„Titel und Verknüpfung“:** Das Board nennt laufende Chats, deren Titel mit einer Ticket-Nummer beginnt, die nicht
+  verknüpft oder schon erledigt ist, und Chats, die noch an einem erledigten Ticket hängen (`--json`: `linkIssues`). Was dann zu tun ist, steht im Skill `jarvis`, Abschnitt 11. Maßgeblich ist der Auftrag, nicht der Titel.
 - **Abgegebene Tickets:** Ein Ticket, das ein Chat mit `done` abgegeben hat und das noch in Arbeit steht (etwa
   „Merge-bereit“), zeigt „abgegeben von <Chat>“ und zählt nicht zu `--no-agent`. Es wartet auf dich.
 - **Beim Auftrag selbst anhängen:** direkt nach `chats new` bzw. dem Auftrag an einen laufenden Chat

@@ -26534,6 +26534,16 @@
         }
       }
     },
+    "View could not be loaded.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansicht konnte nicht geladen werden."
+          }
+        }
+      }
+    },
     "View not available. It may have been deleted in Linear.": {
       "localizations": {
         "de": {

@@ -60,8 +60,10 @@ struct TicketListView: View {
                         }
                         if presentation.groups.isEmpty {
                             Group {
-                                if model.isViewUnavailable {
+                                if model.isViewUnavailable, model.isViewMissing {
                                     Text("View not available. It may have been deleted in Linear.")
+                                } else if model.isViewUnavailable {
+                                    Text("View could not be loaded.")
                                 } else if model.isViewLoading {
                                     Text("Loading view…")
                                 } else {

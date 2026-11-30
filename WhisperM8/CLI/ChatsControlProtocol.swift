@@ -65,6 +65,9 @@ enum ChatsControlProtocol {
         // Zustellung abwarten: `send` bei agy bis zu 7,5 s und Luft unter Last,
         // `enqueue` höchstens `enqueueSettleSeconds` (11 s).
         case "session.send", "queue.enqueue": return 15
+        // Nur eine Meldung: Der `tickets`-Befehl ist schon fertig und soll auf
+        // eine hängende App nicht warten (WM8-145).
+        case "tickets.linksChanged": return 1
         default: return 10
         }
     }

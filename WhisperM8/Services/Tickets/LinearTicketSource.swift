@@ -62,6 +62,7 @@ struct LinearTicketSource: TicketSource {
         }
         var tickets = Self.nodes(head["closed"]).compactMap(Self.ticket)
 
+        var isComplete = false
         var cursor: String?
         for _ in 0..<maxPages {
             var variables: [String: Any] = ["team": team, "closed": Self.closedTypes, "prefix": TicketChatLinkFormat.urlPrefix]
@@ -76,12 +77,44 @@ struct LinearTicketSource: TicketSource {
             let issues = page["issues"] as? [String: Any] ?? [:]
             tickets.append(contentsOf: Self.nodes(issues).compactMap(Self.ticket))
             let info = issues["pageInfo"] as? [String: Any] ?? [:]
+            // Ohne klare Auskunft gilt der Abzug als unvollständig.
+            isComplete = info["hasNextPage"] as? Bool == false
             guard info["hasNextPage"] as? Bool == true, let next = info["endCursor"] as? String else { break }
             cursor = next
         }
         let viewerID = (head["viewer"] as? [String: Any])?["id"] as? String
         return TicketBoardSnapshot(team: team, statuses: Self.statuses(teamNode["states"]), tickets: tickets, fetchedAt: now(),
-                                   viewerID: viewerID)
+                                   viewerID: viewerID, isComplete: isComplete)
+    }
+
+    // MARK: Verzeichnis der Verknüpfungen (WM8-145)
+
+    /// Eine Anfrage je Seite. Gemessen am 30.11.2026 in zwei Workspaces: eine
+    /// Seite, 36 Punkte. Mit dem Untertitel als zweitem Filter kostet es
+    /// dasselbe, aber die beendeten Verknüpfungen fehlten. An ihnen ist zu
+    /// erkennen, dass ein Chat abgegeben hat.
+    func linkedTickets() async throws -> TicketLinkedTickets {
+        var tickets: [Ticket] = []
+        var isComplete = false
+        var cursor: String?
+        for _ in 0..<maxPages {
+            var variables: [String: Any] = ["closed": Self.closedTypes, "prefix": TicketChatLinkFormat.urlPrefix]
+            if let cursor { variables["after"] = cursor }
+            let page = try await client.run("""
+            query($closed: [String!]!, $prefix: String!, $after: String) {
+              issues(first: 100, after: $after, filter: {
+                state: { type: { nin: $closed } }, attachments: { some: { url: { startsWith: $prefix } } }
+              }) { nodes { \(Self.boardFields) } pageInfo { hasNextPage endCursor } }
+            }
+            """, variables: variables)
+            guard let issues = page["issues"] as? [String: Any] else { throw TicketSourceError.invalidResponse("issues") }
+            tickets.append(contentsOf: Self.nodes(issues).compactMap(Self.ticket))
+            let info = issues["pageInfo"] as? [String: Any] ?? [:]
+            isComplete = info["hasNextPage"] as? Bool == false
+            guard info["hasNextPage"] as? Bool == true, let next = info["endCursor"] as? String else { break }
+            cursor = next
+        }
+        return TicketLinkedTickets(tickets: tickets, isComplete: isComplete)
     }
 
     // MARK: Ansichten (WM8-125)
@@ -508,7 +541,9 @@ struct LinearTicketSource: TicketSource {
             isBlocked: blocked,
             url: node["url"] as? String,
             updatedAt: (node["updatedAt"] as? String).flatMap(date),
-            parentKey: (node["parent"] as? [String: Any])?["identifier"] as? String)
+            parentKey: (node["parent"] as? [String: Any])?["identifier"] as? String,
+            // Roh gezählt: Anhänge ohne unsere Marke belegen auch einen Platz.
+            mayMissLinks: nodes(node["attachments"]).count >= TicketTitleCheck.loadedLinksLimit)
     }
 
     /// Linear schreibt Zeiten mit Millisekunden (`2026-11-14T03:57:12.345Z`).

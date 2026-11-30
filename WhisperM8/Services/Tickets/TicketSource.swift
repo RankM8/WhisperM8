@@ -13,6 +13,9 @@ protocol TicketSource {
     func ticket(key: String) async throws -> TicketContext
     /// Tickets, an denen der Chat hängt oder hing.
     func tickets(linkedTo chatID: UUID) async throws -> [Ticket]
+    /// Alle offenen Tickets des Workspaces mit einer Verknüpfung, laufend oder
+    /// beendet, mit denselben Feldern wie das Board (WM8-145). Liest nur.
+    func linkedTickets() async throws -> TicketLinkedTickets
     func setStatus(ticketID: String, statusID: String) async throws
     /// Legt die Verknüpfung an oder frischt sie auf (eine je Chat und Ticket).
     func saveLink(ticketID: String, chat: TicketChat, active: Bool, at date: Date) async throws
@@ -48,6 +51,9 @@ extension TicketSource {
     /// Quellen ohne gespeicherte Ansichten (Tests, andere Werkzeuge): Das Board
     /// zeigt dann alle offenen Tickets des Teams.
     func views() async throws -> TicketViewCatalog { .empty }
+    /// Eine Quelle ohne diese Abfrage weiß nichts; „unvollständig“ verhindert,
+    /// dass daraus „nicht verknüpft“ wird.
+    func linkedTickets() async throws -> TicketLinkedTickets { TicketLinkedTickets(tickets: [], isComplete: false) }
     func tickets(inView viewID: String) async throws -> [Ticket] { [] }
 }
 
