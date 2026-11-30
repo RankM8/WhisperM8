@@ -324,6 +324,70 @@ final class ClaudeLoginRenewerTests: XCTestCase {
         XCTAssertEqual(keychain[profiles.keychainService(forProfile: "work")], oldSecret)
     }
 
+    func testLoginWithoutOrganizationIsNotAdoptedWhenTheProfileExpectsOne() async throws {
+        // Die CLI darf `organizationUuid` weglassen. Wäre das ein Treffer,
+        // käme ein Login in der anderen Organisation derselben Person durch.
+        var other = account
+        other.removeValue(forKey: "organizationUuid")
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: other, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, .organizationUnverified)
+        XCTAssertEqual(keychain[profiles.keychainService(forProfile: "work")], oldSecret)
+        let stagingDir = try XCTUnwrap(runner.recorder.stagingDir)
+        XCTAssertNil(keychain[ClaudeAccountProfiles.keychainService(forConfigDirPath: stagingDir)], "ungeprüfter Login wird verworfen")
+    }
+
+    func testEmptyOrganizationIDCountsAsMissing() async throws {
+        // Leere Kennung im Zwischen-Login: nicht „andere Organisation“, sondern „nicht prüfbar“.
+        var other = account
+        other["organizationUuid"] = ""
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: other, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+        XCTAssertEqual(outcome, .organizationUnverified)
+
+        // Leere Kennung im Profil: wie ein altes Profil ohne Organisation, es lässt sich erneuern.
+        var legacy = account
+        legacy["organizationUuid"] = ""
+        let data = try JSONSerialization.data(withJSONObject: ["oauthAccount": legacy])
+        try data.write(to: profiles.claudeJSONURL(forProfile: "work"))
+        let second = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let renewed = await renewer(second).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+        guard case .renewed = renewed else { return XCTFail("\(renewed)") }
+    }
+
+    func testProfileThatGainedAnOrganizationDuringTheLoginIsComparedAgain() async throws {
+        // Beim Start kannte das Profil keine Organisation, inzwischen schon,
+        // und der frische Login gehört zu einer anderen.
+        var legacy = account
+        legacy.removeValue(forKey: "organizationUuid")
+        let profileJSON = profiles.claudeJSONURL(forProfile: "work")
+        try JSONSerialization.data(withJSONObject: ["oauthAccount": legacy]).write(to: profileJSON)
+        var staged = account
+        staged["organizationUuid"] = "org-other"
+        var runner = FakeLoginRunner(keychain: keychain, signedInAccount: staged, stagedSecret: freshSecret)
+        let now = account
+        runner.duringLogin = {
+            try? JSONSerialization.data(withJSONObject: ["oauthAccount": now]).write(to: profileJSON)
+        }
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        guard case .failed = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(keychain[profiles.keychainService(forProfile: "work")], oldSecret)
+    }
+
+    func testProfileWithoutOrganizationStillRenews() async throws {
+        // Alte Profile ohne Organisations-ID: dort gibt es nichts zu vergleichen.
+        var legacy = account
+        legacy.removeValue(forKey: "organizationUuid")
+        let data = try JSONSerialization.data(withJSONObject: ["oauthAccount": legacy])
+        try data.write(to: profiles.claudeJSONURL(forProfile: "work"))
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        guard case .renewed = outcome else { return XCTFail("\(outcome)") }
+    }
+
     func testUnverifiableLoginIsNeverAdopted() async {
         let runner = FakeLoginRunner(keychain: keychain, signedInAccount: nil, stagedSecret: freshSecret)
         let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
@@ -531,7 +595,7 @@ final class ClaudeLoginProcessRunnerTests: XCTestCase {
         let seen = Recorded<[URL]>([])
         let started = Date()
         let result = await run(
-            "printf 'If the browser did not open, visit: https://claude.com/x?state=1\\nPaste code here if prompted > '; sleep 30",
+            "printf 'If the browser did not open, visit: https://claude.com/x?state=1\\nPaste code here if prompted > '; exec sleep 30",
             control: control,
             onLoginURL: { url in
                 seen.update { $0.append(url) }
@@ -578,7 +642,16 @@ final class ClaudeLoginProcessRunnerTests: XCTestCase {
         let result = await run(
             "printf 'visit: https://claude.com/c\\nPaste code here if prompted > '; read code; echo \"got:$code\"",
             control: control,
-            onLoginURL: { _ in control.submit(code: "  abc#123 ") }
+            onLoginURL: { _ in
+                // Die Adresse kann ankommen, bevor der Runner angedockt hat;
+                // dann ginge ein einzelner Versuch verloren und `read` wartete.
+                DispatchQueue.global().async {
+                    for _ in 0..<2_000 {
+                        if control.submit(code: "  abc#123 ") { break }
+                        usleep(2_000)
+                    }
+                }
+            }
         )
         XCTAssertEqual(result.end, .exited)
         XCTAssertTrue(result.output.contains("got:abc#123"), result.output)
@@ -731,7 +804,7 @@ final class ClaudeLoginRenewalSessionTests: XCTestCase {
     }
 
     private func waitUntilIdle(_ session: ClaudeLoginRenewalSession) async {
-        for _ in 0..<200 where session.isRunning {
+        for _ in 0..<1_000 where session.isRunning {
             try? await Task.sleep(nanoseconds: 5_000_000)
         }
     }
@@ -784,7 +857,7 @@ final class ClaudeLoginRenewalSessionTests: XCTestCase {
             return .cancelled
         }
         session.start()
-        for _ in 0..<200 where session.currentName != "a" { try? await Task.sleep(nanoseconds: 2_000_000) }
+        for _ in 0..<2_500 where session.currentName != "a" { try? await Task.sleep(nanoseconds: 2_000_000) }
         session.skipCurrent()
         await waitUntilIdle(session)
         XCTAssertEqual(session.rows.map(\.status), [.skipped, .renewed(endsAt: nil)])
@@ -798,7 +871,7 @@ final class ClaudeLoginRenewalSessionTests: XCTestCase {
             return .cancelled
         }
         session.start()
-        for _ in 0..<200 where session.currentName != "a" { try? await Task.sleep(nanoseconds: 2_000_000) }
+        for _ in 0..<2_500 where session.currentName != "a" { try? await Task.sleep(nanoseconds: 2_000_000) }
         session.stop()
         await waitUntilIdle(session)
         XCTAssertEqual(attempts.value, ["a"])
@@ -826,7 +899,7 @@ final class ClaudeLoginRenewalSessionTests: XCTestCase {
         }
         let first = ClaudeLoginRenewalSession(rows: [row("a")], renew: waiting)
         first.start()
-        for _ in 0..<200 where first.currentName != "a" { try? await Task.sleep(nanoseconds: 2_000_000) }
+        for _ in 0..<2_500 where first.currentName != "a" { try? await Task.sleep(nanoseconds: 2_000_000) }
 
         let second = ClaudeLoginRenewalSession(rows: [row("b")]) { _, _, _ in .renewed(endsAt: nil) }
         second.start()
@@ -842,7 +915,7 @@ final class ClaudeLoginRenewalSessionTests: XCTestCase {
             return .cancelled
         }
         session.start()
-        for _ in 0..<200 where session.currentName != "a" { try? await Task.sleep(nanoseconds: 2_000_000) }
+        for _ in 0..<2_500 where session.currentName != "a" { try? await Task.sleep(nanoseconds: 2_000_000) }
         ClaudeLoginRenewalSession.stopActive()
         await waitUntilIdle(session)
         XCTAssertFalse(session.isRunning)

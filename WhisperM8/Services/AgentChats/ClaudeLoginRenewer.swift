@@ -22,6 +22,9 @@ struct ClaudeLoginRenewer {
         /// Richtiges Konto, aber in einer anderen Organisation angemeldet
         /// (privates Abo statt Team oder umgekehrt); am Profil ist nichts geändert.
         case wrongOrganization(signedInAs: String?)
+        /// Richtiges Konto, aber der Login nennt keine Organisation, obwohl
+        /// das Profil eine erwartet; am Profil ist nichts geändert.
+        case organizationUnverified
         case cancelled
         case timedOut
         case claudeMissing
@@ -77,17 +80,27 @@ struct ClaudeLoginRenewer {
             case account
             /// Gleiche Person, andere Organisation.
             case organization
+            /// Gleiche Person, aber `other` nennt keine Organisation, obwohl
+            /// hier eine erwartet wird — der Abgleich ist nicht möglich.
+            case organizationUnknown
         }
 
         /// Worin sich `other` unterscheidet; `nil`, wenn es dasselbe Konto ist.
+        ///
+        /// Erwartet dieses Konto eine Organisation und `other` nennt keine, ist
+        /// das kein Treffer: die CLI darf das Feld weglassen, und ein Login in
+        /// der anderen Organisation derselben Person käme sonst ungeprüft durch.
+        /// Kennt dieses Konto selbst keine Organisation, gibt es nichts zu
+        /// vergleichen.
         func mismatch(with other: Identity) -> Mismatch? {
             if let mine = accountUUID, let theirs = other.accountUUID {
                 guard mine == theirs else { return .account }
             } else {
                 guard email.caseInsensitiveCompare(other.email) == .orderedSame else { return .account }
             }
-            if let mine = organizationUUID, let theirs = other.organizationUUID, mine != theirs {
-                return .organization
+            if let mine = organizationUUID {
+                guard let theirs = other.organizationUUID else { return .organizationUnknown }
+                if mine != theirs { return .organization }
             }
             return nil
         }
@@ -105,10 +118,16 @@ struct ClaudeLoginRenewer {
               let email = account["emailAddress"] as? String, !email.isEmpty else {
             return nil
         }
+        // Eine leere Kennung ist keine: sonst gälte „“ gegen eine echte als
+        // andere Organisation, und das Konto ließe sich nie erneuern.
+        func nonEmpty(_ key: String) -> String? {
+            guard let value = account[key] as? String, !value.isEmpty else { return nil }
+            return value
+        }
         return Identity(
             email: email,
-            accountUUID: account["accountUuid"] as? String,
-            organizationUUID: account["organizationUuid"] as? String,
+            accountUUID: nonEmpty("accountUuid"),
+            organizationUUID: nonEmpty("organizationUuid"),
             organizationName: account["organizationName"] as? String
         )
     }
@@ -171,6 +190,9 @@ struct ClaudeLoginRenewer {
         case .organization:
             Logger.agentStore.notice("claude_login_renew_wrong_organization profile=\(name, privacy: .public)")
             return .wrongOrganization(signedInAs: staged.displayText)
+        case .organizationUnknown:
+            Logger.agentStore.notice("claude_login_renew_organization_unknown profile=\(name, privacy: .public)")
+            return .organizationUnverified
         case nil:
             break
         }
@@ -181,8 +203,11 @@ struct ClaudeLoginRenewer {
         // Der Login kann bis zu zehn Minuten gedauert haben. Wurde das Profil
         // in der Zeit auf ein anderes Konto umgestellt (Terminal-/login,
         // „Zum Hauptkonto machen“), gehört der neue Login nicht mehr hierher.
+        // Auch der frische Login muss zum jetzigen Stand passen: ein Profil,
+        // das erst während des Logins eine Organisation bekam, hat sie oben
+        // noch nicht verglichen.
         guard let stillThere = Self.identity(inClaudeJSON: profiles.claudeJSONURL(forProfile: name)),
-              expected.matches(stillThere) else {
+              expected.matches(stillThere), stillThere.matches(staged) else {
             return .failed(String(localized: "The account of this profile changed during the login. Nothing was changed."))
         }
 

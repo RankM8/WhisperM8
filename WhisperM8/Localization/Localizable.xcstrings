@@ -28473,6 +28473,16 @@
           }
         }
       }
+    },
+    "The login finished, but its organization could not be verified. Nothing was changed. The run stops here, because the next account would likely end the same way.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Login ist durchgelaufen, aber seine Organisation ließ sich nicht prüfen. Am Konto wurde nichts geändert. Der Lauf hält hier an, weil das nächste Konto vermutlich genauso endet."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

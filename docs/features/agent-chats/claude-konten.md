@@ -54,7 +54,9 @@ claude.ai-Sitzung hat. Je Konto (`ClaudeLoginRenewer`):
    Organisation müssen zum Profil passen. War im Browser ein anderes Konto angemeldet, wird der Zwischen-Login verworfen,
    das Profil bleibt unverändert, und der Lauf hält an, bis im Browser das richtige Konto vorn ist. Dasselbe Konto in
    einer anderen Organisation ist ein eigener Fall mit eigenem Text: Abmelden hülfe dort nicht, auf der Anmeldeseite
-   ist die andere Organisation zu wählen.
+   ist die andere Organisation zu wählen. Nennt der Zwischen-Login gar keine Organisation, obwohl das Profil eine
+   erwartet, gilt das nicht als Treffer: Der Login wird verworfen („ließ sich nicht prüfen“), und der Sammel-Lauf hält
+   an, weil die Ursache eher bei der CLI als beim einzelnen Konto liegt. Eine leere Kennung zählt wie eine fehlende.
 3. Passt das Konto, ersetzt der neue Login das `claudeAiOauth` im Keychain-Eintrag des Profils. Alles andere im Eintrag
    (`mcpOAuth`) bleibt stehen. Vorher wird das Konto des Profils noch einmal abgeglichen (der Login kann zehn Minuten
    gedauert haben). Lässt sich der bestehende Eintrag nicht sicher lesen (Lesefehler, kein JSON), wird nichts geschrieben:
@@ -79,7 +81,8 @@ lässt einen abgelehnten Code im Feld stehen und sagt, wohin er gehört. Diese R
 eine spätere CLI das Format des langen Codes, muss `ClaudeLoginCodeInput` nachziehen. Vorher ging jede Eingabe an die CLI, das Feld
 leerte sich, die CLI lehnte mit einem Hinweis ab, den niemand sah, und wartete weiter. Hinweise der CLI erscheinen
 jetzt in der Zeile des Kontos, sobald sie kommen (`ClaudeLoginProcessControl.onNotice`); Adressen der Anmeldung zeigt
-und loggt die App dabei nie. Die kopierte Adresse wird als eigener Schreibvorgang beansprucht und landet nicht im
+und loggt die App dabei nie. Wörter, die eine Adresse, einen ihrer Parameter, einen langen Code oder ein Token tragen könnten,
+werden geschwärzt (`[…]`), der Rest der Zeile bleibt stehen, damit etwa ein Netzfehler lesbar bleibt. Die kopierte Adresse wird als eigener Schreibvorgang beansprucht und landet nicht im
 Zwischenablage-Verlauf.
 
 Es läuft nie mehr als ein Login, und nie einer ohne sichtbaren Dialog: Verschwindet die Konten-Seite oder wird die App

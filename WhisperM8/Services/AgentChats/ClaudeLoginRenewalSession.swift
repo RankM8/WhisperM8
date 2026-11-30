@@ -264,6 +264,11 @@ final class ClaudeLoginRenewalSession {
             case .wrongOrganization(let signedInAs):
                 setStatus(.wrongOrganization(signedInAs: signedInAs), for: name)
                 return
+            case .organizationUnverified:
+                // Liegt eher an der CLI als am Konto: das nächste Konto
+                // bestätigte man sonst im Browser, nur um es auch zu verwerfen.
+                setStatus(.failed(String(localized: "The login finished, but its organization could not be verified. Nothing was changed. The run stops here, because the next account would likely end the same way.")), for: name)
+                return
             case .cancelled:
                 setStatus(.skipped, for: name)
             case .timedOut:

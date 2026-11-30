@@ -138,6 +138,10 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
             // Logins starten (SwiftTerm forkt ohne Deskriptoren zu schließen).
             _ = fcntl(outputPipe.fileHandleForReading.fileDescriptor, F_SETFD, FD_CLOEXEC)
             _ = fcntl(inputPipe.fileHandleForWriting.fileDescriptor, F_SETFD, FD_CLOEXEC)
+            // Ein Code für eine schon beendete CLI soll als Fehler zurückkommen
+            // (EPIPE), nicht als SIGPIPE — unabhängig davon, ob der Prozess
+            // dafür einen Handler gesetzt hat (Testläufe haben keinen).
+            _ = fcntl(inputPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
 
             let state = RunState()
             outputPipe.fileHandleForReading.readabilityHandler = { handle in
@@ -242,28 +246,78 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
             if line.hasPrefix("Paste code"), let end = line.range(of: "> ") ?? line.range(of: ">") {
                 line = String(line[end.upperBound...]).trimmingCharacters(in: .whitespaces)
             }
-            guard !line.isEmpty, !mentionsAddress(line) else { return nil }
-            guard !boilerplateLines.contains(line),
+            guard !line.isEmpty,
+                  !boilerplateLines.contains(line),
                   !boilerplatePrefixes.contains(where: { line.hasPrefix($0) }) else { return nil }
-            return String(line.prefix(200))
+            guard let safe = redactingAddresses(in: line) else { return nil }
+            return String(safe.prefix(200))
         }
     }
 
-    /// Dieser Filter ist die einzige Sperre zwischen der Ausgabe der CLI und
-    /// Dialog bzw. Fehlertext; lieber eine Zeile zu viel verwerfen.
-    /// Trifft auch den Rest einer umbrochenen Adresse (`…&state=…`) und eine
-    /// Zeile, die einen eingefügten langen Code wiederholt.
-    private static func mentionsAddress(_ line: String) -> Bool {
-        let lowered = line.lowercased()
-        if addressMarkers.contains(where: { lowered.contains($0) }) { return true }
-        return line.range(of: #"[A-Za-z0-9_-]{20,}#"#, options: .regularExpression) != nil
+    /// Platzhalter für ein geschwärztes Stück einer Zeile.
+    static let redactionMark = "[…]"
+
+    /// Diese Sperre ist die einzige zwischen der Ausgabe der CLI und Dialog
+    /// bzw. Fehlertext. Geschwärzt wird wortweise: jedes Wort, das eine
+    /// Adresse, ein Stück davon oder einen langen Code tragen könnte. Der Rest
+    /// der Zeile bleibt stehen — „connect ECONNREFUSED […]“ sagt dem Nutzer
+    /// mehr als gar nichts. `nil`, wenn danach nichts Lesbares übrig ist
+    /// (etwa der Rest einer umbrochenen Adresse).
+    static func redactingAddresses(in line: String) -> String? {
+        var redacted = false
+        let words = line.split(separator: " ", omittingEmptySubsequences: true).map { word -> String in
+            guard carriesAddressOrCode(word) else { return String(word) }
+            redacted = true
+            return redactionMark
+        }
+        guard redacted else { return line }
+        let hasText = words.contains { word in
+            word != redactionMark && word.contains(where: { $0.isLetter || $0.isNumber })
+        }
+        return hasText ? words.joined(separator: " ") : nil
     }
 
-    private static let addressMarkers = [
-        "https://", "http://", "localhost", "127.0.0.1", "[::1]",
-        "claude.ai/", "claude.com/", "anthropic.com",
-        "code=", "state=", "redirect_uri", "code_challenge",
+    private static func carriesAddressOrCode(_ word: Substring) -> Bool {
+        let lowered = word.lowercased()
+        if alwaysRedacted.contains(where: { lowered.contains($0) }) { return true }
+        // Ein nackter Rechnername („api.anthropic.com“) hilft bei Netzfehlern
+        // und verrät nichts; mit Pfad oder Parametern ist es eine Adresse.
+        if knownHosts.contains(where: { lowered.contains($0) }),
+           lowered.contains("/") || lowered.contains("?") || lowered.contains("=") {
+            return true
+        }
+        // Ein eingefügter langer Code, den die CLI wiederholt (viele
+        // Code-Zeichen direkt vor einem `#`), und alles, was nach Token,
+        // State-Wert oder Code ohne `#` aussieht: ein langer Lauf solcher
+        // Zeichen. Eine Kennung der Anfrage fällt dabei mit weg.
+        var run = 0
+        for scalar in word.unicodeScalars {
+            if scalar == "#", run >= 20 { return true }
+            if isCodeCharacter(scalar) {
+                run += 1
+                if run >= 32 { return true }
+            } else {
+                run = 0
+            }
+        }
+        return false
+    }
+
+    private static func isCodeCharacter(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x30...0x39, 0x41...0x5A, 0x61...0x7A, 0x5F, 0x2D: return true
+        default: return false
+        }
+    }
+
+    private static let alwaysRedacted = [
+        "://", "localhost", "127.0.0.1", "[::1]",
+        "code=", "state=", "redirect_uri=", "code_challenge=",
+        // Felder eines Anfrage-Körpers, falls die CLI je einen ausgibt.
+        "\"code\"", "\"state\"", "code_verifier", "access_token", "refresh_token", "sk-ant-",
     ]
+
+    private static let knownHosts = ["claude.ai", "claude.com", "anthropic.com"]
 
     /// Entfernt Terminal-Steuerung als Ganzes: OSC (`ESC ] … BEL` oder
     /// `ESC \`), CSI (`ESC [ … Buchstabe`), die übrigen Escape-Folgen
@@ -295,7 +349,7 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
         "Signing in…", "Signing in...", "Login successful.", "Login successful",
     ]
 
-    private static let boilerplatePrefixes = ["Paste code", "If the browser didn't open", "Sign in at:"]
+    private static let boilerplatePrefixes = ["Paste code", "If the browser did", "Sign in at:"]
 
     /// Was ein Lese-Block Neues gebracht hat.
     struct OutputNews {
