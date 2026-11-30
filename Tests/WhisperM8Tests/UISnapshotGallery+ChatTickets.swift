@@ -29,7 +29,7 @@ extension UISnapshotGallery {
         }
         func column(_ name: String, _ content: ChatTicketsContent, width: CGFloat = 292, height: CGFloat = 640,
                     title: String = "ABC-12 Ole · Export", comments: TicketCommentsLoad? = nil,
-                    earlier: ChatEarlierTickets? = nil) -> Fixture {
+                    commentsProblem: TicketSourceError? = nil, earlier: ChatEarlierTickets? = nil) -> Fixture {
             Fixture(name: "chat-tickets-\(name)", size: CGSize(width: width, height: height)) {
                 let index = TicketLinkIndex(environment: .init(
                     isEnabled: { false }, scopes: { [] }, source: { _ in TicketSourceStub() }, gate: { _ in LinearRateGate() }))
@@ -38,7 +38,8 @@ extension UISnapshotGallery {
                     gate: { _ in LinearRateGate() }, documents: .immediate)
                 let model = ChatTicketsPanelModel.fixed(
                     chat: ChatTicketsChat(id: chatID, title: title, projectPath: "/Users/demo/beispiel", projectName: "beispiel"),
-                    content: content, comments: comments, earlier: earlier, environment: environment,
+                    content: content, comments: comments, commentsLoadedAt: comments == nil ? nil : stand,
+                    commentsProblem: commentsProblem, earlier: earlier, environment: environment,
                     tickets: ChatTickets(index: index))
                 return AnyView(
                     VStack(spacing: 0) {
@@ -62,6 +63,9 @@ extension UISnapshotGallery {
         paused.refresh = .paused(until: stand.addingTimeInterval(15 * 60))
         var failed = ChatTicketsContent(phase: .failed(.network("-1009")))
         failed.refreshTargets = ["demo"]
+        var notLoaded = ChatTicketsContent()
+        notLoaded.refreshTargets = ["demo"]
+        notLoaded.refresh = .queued
         var supervisor = ready([])
         supervisor.isSupervisor = true
         let comment = TicketCommentsLoad.loaded(TicketComments(items: [], hasMore: false))
@@ -70,7 +74,9 @@ extension UISnapshotGallery {
             column("eins", ready([export])),
             column("eins-260", ready([export]), width: 260),
             column("mehrere", ready([export, progress]), comments: comment,
-                   earlier: .loaded([ticket(7, "Export-Menü aufräumen", done)], problem: nil)),
+                   earlier: .loaded([ticket(7, "Export-Menü aufräumen", done)], at: stand, problem: nil)),
+            column("verlauf-fehler", ready([export]), width: 260, comments: comment, commentsProblem: .network("-1009")),
+            column("noch-nicht-geladen", notLoaded, width: 260, height: 420),
             column("beide-arten", ready([export, folder, contacts]), width: 400),
             column("abweichung", mismatch),
             column("ohne-netz", offline, width: 260),

@@ -188,8 +188,11 @@ struct ChatTicketsPanelContent: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         if model.comments != .loading {
             line
+            if let problem = model.commentsProblem {
+                Text("Activity could not be reloaded: \(problem.userText)").chatTicketsNote()
+            }
             if let loadedAt = model.commentsLoadedAt {
-                linkButton(Text("Reload activity (from \(loadedAt.formatted(date: .omitted, time: .shortened)))")) {
+                linkButton(Text("Reload activity (from \(ChatTicketsTime.text(loadedAt)))")) {
                     model.loadComments()
                 }
             } else {
@@ -235,9 +238,9 @@ struct ChatTicketsPanelContent: View {
             linkButton(Text("Show earlier tickets")) { model.loadEarlier() }
         case .loading:
             Text("Loading earlier tickets…").chatTicketsNote()
-        case .loaded(let tickets, let problem):
+        case .loaded(let tickets, let loadedAt, let problem):
             VStack(alignment: .leading, spacing: 4) {
-                Text("Earlier tickets")
+                earlierTitle(loadedAt)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(AgentTheme.textSecondary)
                 if let problem {
@@ -257,6 +260,11 @@ struct ChatTicketsPanelContent: View {
             }
             .chatTicketsNote()
         }
+    }
+
+    private func earlierTitle(_ loadedAt: Date?) -> Text {
+        guard let loadedAt else { return Text("Earlier tickets") }
+        return Text("Earlier tickets (from \(ChatTicketsTime.text(loadedAt)))")
     }
 
     private func earlierRow(_ ticket: Ticket) -> some View {
@@ -303,7 +311,7 @@ struct ChatTicketsPanelContent: View {
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 1) {
                     if let standAt = content.standAt {
-                        Text("Updated \(standAt.formatted(date: .omitted, time: .shortened))")
+                        Text("Updated \(ChatTicketsTime.text(standAt))")
                     }
                     refreshHint
                 }
@@ -326,7 +334,7 @@ struct ChatTicketsPanelContent: View {
         case .ready: EmptyView()
         case .loading: Text("Refreshing…")
         case .queued: Text("Refreshes shortly")
-        case .paused(let until): Text("Paused until \(until.formatted(date: .omitted, time: .shortened))")
+        case .paused(let until): Text("Paused until \(ChatTicketsTime.text(until))")
         }
     }
 
@@ -343,6 +351,17 @@ struct ChatTicketsPanelContent: View {
         .opacity(isReady ? 1 : 0.4)
         .help(Text("Refresh"))
         .accessibilityLabel(Text("Refresh"))
+    }
+}
+
+/// Uhrzeit, und wenn sie nicht von heute ist, mit Datum: Sonst sähe ein alter
+/// Stand nach einer Nacht aus wie von heute.
+enum ChatTicketsTime {
+    static func text(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        guard calendar.isDate(date, inSameDayAs: now) else {
+            return date.formatted(.dateTime.day().month().hour().minute())
+        }
+        return date.formatted(date: .omitted, time: .shortened)
     }
 }
 

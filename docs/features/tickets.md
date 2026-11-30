@@ -365,7 +365,8 @@ Nur mit eingeschalteter Ticket-Ansicht. Reiter und Marken ändern nichts in Line
 - **Inhalt:** ab zwei Tickets eine Liste und „1 von 3“, darunter Eckdaten und Text (`TicketTextDocument`, ein
   `NSTextView`). „Verlauf laden“ kostet eine Anfrage, „Frühere Tickets anzeigen“ eine je Workspace, beides nur nach
   einem Klick. Was geladen ist, gilt für alle Fenster und übersteht einen Reiterwechsel (`ChatTicketsLoaded`, nur im
-  Speicher, höchstens 40 fertig geladene Verläufe). Neben dem Verlauf steht, von wann er ist. „Aktualisieren“ lädt den gezeigten
+  Speicher, höchstens 40 fertig geladene Verläufe). Bei Verlauf und früheren Tickets steht, von wann sie sind, wenn nicht von heute, mit Datum. Scheitert ein Neuladen
+  des Verlaufs, bleibt er mit dem Grund stehen. „Aktualisieren“ lädt den gezeigten
   Verlauf neu, wenn er schon geladen war. Frühere Tickets lädt danach wieder erst ein Klick. Diese Klicks beachten
   die gemeinsame Pause und melden ein Limit an sie. „In Linear öffnen“ springt nie ins Board. Frühere Tickets: Linear
   liefert je Workspace höchstens 50 Tickets und je Ticket bis zu 20 Anhänge. Was darüber liegt, fehlt ohne Hinweis.

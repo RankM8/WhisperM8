@@ -221,7 +221,7 @@ final class ChatTicketsTests: XCTestCase {
         XCTAssertFalse(source.calls.contains("linked"))
         model.loadEarlier()
         await settle { model.earlier != nil && model.earlier != .loading }
-        guard case .loaded(let found, nil) = model.earlier else { return XCTFail("nicht geladen") }
+        guard case .loaded(let found, _, nil) = model.earlier else { return XCTFail("nicht geladen") }
         XCTAssertEqual(found.map(\.key), ["WM8-9", "WM8-10"])
         XCTAssertEqual(source.calls.filter { $0 == "linked" }.count, 1)
     }
@@ -243,7 +243,7 @@ final class ChatTicketsTests: XCTestCase {
         await settle { model.earlier != .loading && model.comments != .loading }
         await drain()
         XCTAssertEqual(source.calls, before, "während der Pause keine Anfrage")
-        guard case .loaded([], .rateLimited) = model.earlier else { return XCTFail("der Grund fehlt") }
+        guard case .loaded([], nil, .rateLimited) = model.earlier else { return XCTFail("der Grund fehlt") }
     }
 
     func testRefreshReloadsOnlyTheShownActivity() async {
@@ -306,6 +306,86 @@ final class ChatTicketsTests: XCTestCase {
         model.loadComments()
         await settle { tickets.loaded.activities["id-1"]?.isLoading == false }
         XCTAssertEqual(model.comments, .loaded(TicketComments(items: [], hasMore: true)))
+        XCTAssertEqual(model.commentsProblem, .network("-1009"), "der Grund steht trotzdem da")
+        source.onComments = { _ in TicketComments(items: [], hasMore: false) }
+        model.loadComments()
+        await settle { model.comments == .loaded(TicketComments(items: [], hasMore: false)) }
+        XCTAssertNil(model.commentsProblem)
+    }
+
+    func testTheLimitNeverRemovesTheNewestEntry() {
+        let loaded = ChatTicketsLoaded()
+        for n in 0..<ChatTicketsLoaded.maxActivities {
+            loaded.set(.init(load: .loaded(TicketComments(items: [], hasMore: false)), loadedAt: now + Double(n)),
+                       ticketID: "t\(n)")
+        }
+        loaded.set(.init(load: .failed("Grund")), ticketID: "neu")
+        XCTAssertEqual(loaded.activities["neu"]?.load, .failed("Grund"))
+        XCTAssertNil(loaded.activities["t0"], "der älteste geht")
+        XCTAssertEqual(loaded.activities.count, ChatTicketsLoaded.maxActivities)
+    }
+
+    func testOlderTimesShowTheDate() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 14, minute: 5)))
+        let today = ChatTicketsTime.text(date, now: date + 60, calendar: calendar)
+        let later = ChatTicketsTime.text(date, now: date + 2 * 24 * 3600, calendar: calendar)
+        XCTAssertFalse(today.contains("30"))
+        XCTAssertTrue(later.contains("30"), later)
+    }
+
+    /// Aus und wieder an, während eine Anfrage läuft: Ihre Antwort zählt nicht mehr.
+    func testAnAnswerFromBeforeSwitchingOffIsDropped() async {
+        let tickets = await makeTickets([working(1)])
+        let old = Hold(), fresh = Hold()
+        source.onComments = { _ in await old.wait(); return TicketComments(items: [], hasMore: true) }
+        let model = ChatTicketsPanelModel(tickets: tickets, environment: environment())
+        model.show(info(chat))
+        model.loadComments()
+        await settle { old.count == 1 }
+        enabled = false
+        tickets.index.enabledChanged()
+        enabled = true
+        tickets.index.enabledChanged()
+        await settle { model.content.current != nil }
+
+        source.onComments = { _ in await fresh.wait(); return TicketComments(items: [], hasMore: false) }
+        model.loadComments()
+        await settle { fresh.count == 1 }
+        old.releaseAll()
+        await drain()
+        XCTAssertEqual(model.comments, .loading, "die alte Antwort beendet die neue Anfrage nicht")
+        fresh.releaseAll()
+        await settle { model.comments == .loaded(TicketComments(items: [], hasMore: false)) }
+        XCTAssertEqual(source.calls.filter { $0.hasPrefix("comments") }.count, 2)
+    }
+
+    /// Ein Fenster liest, ein zweites wartet auf dieselbe Antwort. Ändert sich
+    /// die Einrichtung und das erste verschwindet, liest das zweite selbst.
+    func testAnOutdatedMappingIsReadAgainByWhoeverStillShowsIt() async {
+        let tickets = await makeTickets([])
+        let hold = Hold(), reads = Counter()
+        let resolve: @Sendable (String) async -> TicketBoardResolution = { path in
+            let first = await MainActor.run { reads.value += 1; return reads.value == 1 }
+            guard first else { return .ready(team: "WM8", workspace: "one", projectPath: path) }
+            await hold.wait()
+            return .notMapped
+        }
+        let first = ChatTicketsPanelModel(tickets: tickets, environment: environment(resolve))
+        first.show(info(chat))
+        await settle { hold.count == 1 }
+        let second = ChatTicketsPanelModel(tickets: tickets, environment: environment(resolve))
+        second.show(info(chat))
+        tickets.index.setupChanged()
+        // Auf die Meldung der geänderten Einrichtung warten: Danach käme keine mehr.
+        await settle { tickets.loaded.setupRevision == tickets.index.setupRevision }
+        await drain()
+        first.hide()
+        XCTAssertEqual(second.content.phase, .loading)
+        hold.releaseAll()
+        await settle { second.content.phase == .ready }
+        XCTAssertEqual(reads.value, 2)
     }
 
     func testEarlierTicketsDoNotGoStale() async {
@@ -313,7 +393,7 @@ final class ChatTicketsTests: XCTestCase {
         source.onLinked = { [unowned self] _ in await MainActor.run { [self.working(9, active: false)] } }
         let model = ChatTicketsPanelModel(tickets: tickets, environment: environment())
         func keys() -> [String]? {
-            if case .loaded(let found, _) = model.earlier { return found.map(\.key) }
+            if case .loaded(let found, _, _) = model.earlier { return found.map(\.key) }
             return nil
         }
         model.show(info(chat))

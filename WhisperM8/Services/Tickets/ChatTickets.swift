@@ -167,12 +167,15 @@ final class ChatTicketsLoaded {
         /// `nil`, solange noch nie etwas kam.
         var load: TicketCommentsLoad?
         var loadedAt: Date?
+        /// Das letzte Neuladen ist gescheitert; `load` ist dann noch das vorige.
+        var problem: TicketSourceError?
         var isLoading = false
     }
 
     struct Earlier {
         /// Je Workspace: Antwortet einer nicht, bleibt sein voriges Ergebnis.
         var tickets: [String: [Ticket]] = [:]
+        var loadedAt: Date?
         var problem: TicketSourceError?
         var isLoading = false
     }
@@ -186,8 +189,12 @@ final class ChatTicketsLoaded {
     var setupRevision = 0
     private(set) var activities: [String: Activity] = [:]
     var earlier: [UUID: Earlier] = [:]
+    /// Zählt, wie oft geleert wurde. Eine Anfrage von vorher trägt nichts mehr
+    /// ein, auch wenn die Ticket-Ansicht inzwischen wieder an ist.
+    private(set) var generation = 0
 
     func clear() {
+        generation += 1
         resolutions = [:]
         activities = [:]
         earlier = [:]
@@ -195,9 +202,11 @@ final class ChatTicketsLoaded {
 
     func set(_ activity: Activity, ticketID: String) {
         activities[ticketID] = activity
+        // Der eben gesetzte bleibt immer: Ein Fehler hat keine Uhrzeit und wäre
+        // sonst sofort der älteste.
         let finished = activities.filter { !$0.value.isLoading }
         guard finished.count > Self.maxActivities,
-              let oldest = finished.min(by: { ($0.value.loadedAt ?? .distantPast) < ($1.value.loadedAt ?? .distantPast) })
+              let oldest = finished.filter({ $0.key != ticketID }).min(by: { ($0.value.loadedAt ?? .distantPast) < ($1.value.loadedAt ?? .distantPast) })
         else { return }
         activities[oldest.key] = nil
     }

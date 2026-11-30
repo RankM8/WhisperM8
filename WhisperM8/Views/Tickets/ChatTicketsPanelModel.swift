@@ -36,8 +36,8 @@ struct ChatTicketsEnvironment {
 /// Tickets, an denen der Chat früher saß.
 enum ChatEarlierTickets: Equatable {
     case loading
-    /// `problem`: Nicht alle Workspaces haben geantwortet.
-    case loaded([Ticket], problem: TicketSourceError?)
+    /// `at`: wann geladen. `problem`: Nicht alle Workspaces haben geantwortet.
+    case loaded([Ticket], at: Date?, problem: TicketSourceError?)
 }
 
 /// Zustand des Reiters „Tickets“ in einem Fenster. Den Chat zu wechseln oder
@@ -54,6 +54,8 @@ final class ChatTicketsPanelModel {
     private(set) var comments: TicketCommentsLoad?
     /// Wann der gezeigte Verlauf geladen wurde: Er kann älter sein als der Stand.
     private(set) var commentsLoadedAt: Date?
+    /// Warum das letzte Neuladen des Verlaufs scheiterte; gezeigt wird der vorige.
+    private(set) var commentsProblem: TicketSourceError?
     /// Frühere Tickets dieses Chats; `nil`, solange sie niemand geladen hat.
     private(set) var earlier: ChatEarlierTickets?
 
@@ -71,12 +73,15 @@ final class ChatTicketsPanelModel {
 
     /// Fester Zustand für Bilder, ohne Verzeichnis und ohne Netz.
     static func fixed(chat: ChatTicketsChat, content: ChatTicketsContent, comments: TicketCommentsLoad? = nil,
+                      commentsLoadedAt: Date? = nil, commentsProblem: TicketSourceError? = nil,
                       earlier: ChatEarlierTickets? = nil, environment: ChatTicketsEnvironment,
                       tickets: ChatTickets) -> ChatTicketsPanelModel {
         let model = ChatTicketsPanelModel(tickets: tickets, environment: environment)
         model.chat = chat
         model.content = content
         model.comments = comments
+        model.commentsLoadedAt = commentsLoadedAt
+        model.commentsProblem = commentsProblem
         model.earlier = earlier
         model.rebuildDocument()
         return model
@@ -144,23 +149,25 @@ final class ChatTicketsPanelModel {
         guard !activity.isLoading else { return }
         activity.isLoading = true
         tickets.loaded.set(activity, ticketID: ticket.id)
+        let generation = tickets.loaded.generation
         tickets.changes.send()
         // Hält das Modell nicht fest: Die Antwort zählt auch nach einem Reiterwechsel.
         Task {
             let result = await Self.ask(workspace, tickets, environment) { source in
                 try await PerfBudgets.ticketsComments.withInterval { try await source.comments(ticketID: ticket.id) }
             }
+            guard generation == tickets.loaded.generation else { return }
             var activity = activity
             activity.isLoading = false
+            activity.problem = nil
             switch result {
             case .success(let fresh):
                 activity.load = .loaded(fresh)
                 activity.loadedAt = environment.now()
             case .failure(let error):
                 // Ein geladener Verlauf geht durch einen Fehler nicht verloren; seine Uhrzeit bleibt.
-                if activity.loadedAt == nil { activity.load = .failed(error.userText) }
+                if activity.loadedAt == nil { activity.load = .failed(error.userText) } else { activity.problem = error }
             }
-            guard tickets.index.isEnabled else { return }
             tickets.loaded.set(activity, ticketID: ticket.id)
             tickets.changes.send()
         }
@@ -175,14 +182,18 @@ final class ChatTicketsPanelModel {
         guard !earlier.isLoading, !workspaces.isEmpty else { return }
         earlier.isLoading = true
         tickets.loaded.earlier[chat.id] = earlier
+        let generation = tickets.loaded.generation
         tickets.changes.send()
         Task {
             var earlier = earlier
             earlier.isLoading = false
             earlier.problem = nil
             for workspace in workspaces {
-                switch await Self.ask(workspace, tickets, environment, { try await $0.tickets(linkedTo: chat.id) }) {
+                let result = await Self.ask(workspace, tickets, environment) { try await $0.tickets(linkedTo: chat.id) }
+                guard generation == tickets.loaded.generation else { return }
+                switch result {
                 case .success(let linked):
+                    earlier.loadedAt = environment.now()
                     earlier.tickets[workspace] = linked.filter { ticket in
                         let own = ticket.links.filter { $0.chatID == chat.id }
                         return !own.isEmpty && own.allSatisfy { !$0.isActive }
@@ -191,7 +202,6 @@ final class ChatTicketsPanelModel {
                     earlier.problem = earlier.problem ?? error
                 }
             }
-            guard tickets.index.isEnabled else { return }
             tickets.loaded.earlier[chat.id] = earlier
             tickets.changes.send()
         }
@@ -236,17 +246,20 @@ final class ChatTicketsPanelModel {
         let shownComments = activity.flatMap { $0.isLoading ? .loading : $0.load }
         if shownComments != comments { comments = shownComments }
         if activity?.loadedAt != commentsLoadedAt { commentsLoadedAt = activity?.loadedAt }
+        if activity?.problem != commentsProblem { commentsProblem = activity?.problem }
         let shownEarlier = earlierTickets(chat.id, working: Set(all.map(\.id)))
         if shownEarlier != earlier { earlier = shownEarlier }
         rebuildDocument()
     }
 
-    /// Ein wieder verknüpftes Ticket steht nur oben.
+    /// Ein wieder verknüpftes Ticket steht nur oben, und ein entfernter
+    /// Workspace zählt nicht mehr.
     private func earlierTickets(_ chatID: UUID, working: Set<String>) -> ChatEarlierTickets? {
         guard let earlier = tickets.loaded.earlier[chatID] else { return nil }
         if earlier.isLoading { return .loading }
-        let found = earlier.tickets.values.joined().filter { !working.contains($0.id) }
-        return .loaded(found.sorted { TicketBoardBuilder.keyOrder($0.key, $1.key) }, problem: earlier.problem)
+        let found = tickets.index.workspaces.flatMap { earlier.tickets[$0] ?? [] }.filter { !working.contains($0.id) }
+        return .loaded(found.sorted { TicketBoardBuilder.keyOrder($0.key, $1.key) },
+                       at: earlier.loadedAt, problem: earlier.problem)
     }
 
     /// Nur solange der Reiter zu sehen, die Ticket-Ansicht an und das Projekt
@@ -266,13 +279,14 @@ final class ChatTicketsPanelModel {
         loaded.resolving.insert(path)
         let resolve = environment.resolve
         let revision = loaded.setupRevision
-        Task { [weak self] in
+        Task {
             let resolution = await resolve(path)
             loaded.resolving.remove(path)
             guard tickets.index.isEnabled else { return }
             guard revision == tickets.index.setupRevision else {
-                // Währenddessen geändert: Diese Antwort ist überholt.
-                self?.resolveIfNeeded()
+                // Währenddessen geändert: Diese Antwort ist überholt. Wer den
+                // Ordner noch zeigt, liest neu, auch ein anderes Fenster.
+                tickets.changes.send()
                 return
             }
             let isNew = loaded.resolutions[path] != resolution

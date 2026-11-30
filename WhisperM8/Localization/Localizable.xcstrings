@@ -1271,6 +1271,16 @@
         }
       }
     },
+    "Activity could not be reloaded: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Verlauf ließ sich nicht neu laden: %@"
+          }
+        }
+      }
+    },
     "Added to each agy launch, for example a mode. Whitespace-separated; quotes are supported.": {
       "localizations": {
         "de": {
@@ -6947,6 +6957,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Frühere Tickets"
+          }
+        }
+      }
+    },
+    "Earlier tickets (from %@)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frühere Tickets (Stand %@)"
           }
         }
       }

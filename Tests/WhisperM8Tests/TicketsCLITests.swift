@@ -1600,6 +1600,18 @@ final class TicketsCLITests: XCTestCase {
         XCTAssertEqual(world.linksChanged.count, 2, "auch ohne laufende Verknüpfung")
     }
 
+    /// Nach einem Teamwechsel nennt Linear eine Nummer, deren Team nicht eingerichtet ist.
+    func testAMovedTicketIsStillReported() async throws {
+        let world = makeWorld()
+        var moved = TicketFixtures.ticket(12, status: "In Progress", links: [TicketFixtures.link(jon)])
+        moved.key = "OPS-5"
+        prepareTicket(world, moved)
+        _ = try await run(["status", "WM8-12", "Merge-bereit"], world)
+        XCTAssertEqual(world.linksChanged, ["whisperm8"])
+        _ = try await run(["done", "WM8-12", "--no-summary", "--status", "Merge-bereit"], world)
+        XCTAssertEqual(world.linksChanged.count, 2)
+    }
+
     func testOnlyRealLinkChangesAreReported() async throws {
         let world = makeWorld()
         prepareTicket(world, TicketFixtures.ticket(12))

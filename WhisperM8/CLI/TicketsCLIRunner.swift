@@ -32,7 +32,8 @@ enum TicketsCLIRunner {
         /// Chat) und merkt sich den Workspace, auch wenn danach etwas anderes scheitert. Ging nur die Antwort verloren, kann
         /// Linear schon geschrieben haben: Dann fragt die App lieber einmal zu viel.
         func reportingChange(_ key: String, _ work: () async throws -> Void) async throws {
-            let workspace = env.config().workspace(forTeam: TicketConfig.team(ofKey: key))
+            // Was schon gemeldet werden soll, geht nicht wieder verloren.
+            let workspace = env.config().workspace(forTeam: TicketConfig.team(ofKey: key)) ?? changedLinks
             do {
                 try await work()
                 changedLinks = workspace
@@ -47,9 +48,11 @@ enum TicketsCLIRunner {
 
         /// Ein Statuswechsel zählt für die App nur, wenn am Ticket ein Chat hängt
         /// oder hing. Im Zweifel meldet er sich: Es sind nicht alle Anhänge geladen.
-        func reportingStatus(of ticket: Ticket, _ work: () async throws -> Void) async throws {
+        /// `key` ist die eingegebene Nummer: Nach einem Teamwechsel nennt Linear
+        /// eine andere, deren Team hier nicht eingerichtet sein muss.
+        func reportingStatus(of ticket: Ticket, key: String, _ work: () async throws -> Void) async throws {
             guard !ticket.links.isEmpty || ticket.mayMissLinks else { return try await work() }
-            try await reportingChange(ticket.key, work)
+            try await reportingChange(key, work)
         }
 
         init(env: TicketsCLIEnvironment, isWrite: Bool, allowOther: Bool) {
@@ -271,7 +274,7 @@ enum TicketsCLIRunner {
                         description: TicketStandLine.apply(noteText, to: context.ticket.description, on: env.now()))
                 }
                 if let target, target.id != context.ticket.status.id {
-                    try await access.reportingStatus(of: context.ticket) {
+                    try await access.reportingStatus(of: context.ticket, key: key) {
                         try await source.setStatus(ticketID: context.ticket.id, statusID: target.id)
                     }
                 }
@@ -369,7 +372,7 @@ enum TicketsCLIRunner {
             let target = try resolveStatus(name, in: context)
             try guardCompletion(target, key: key, force: force, env)
             if target.id == context.ticket.status.id { return "\(key) steht schon auf \(target.name)." }
-            try await access.reportingStatus(of: context.ticket) {
+            try await access.reportingStatus(of: context.ticket, key: key) {
                 try await source.setStatus(ticketID: context.ticket.id, statusID: target.id)
             }
             return "\(key): \(context.ticket.status.name) → \(target.name)"
