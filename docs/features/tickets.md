@@ -298,24 +298,42 @@ und die Meldung nach Änderungen; `tickets board` zeigt die Abweichungen.
 - **Abfrage** (`LinearTicketSource.linkedTickets`): offene Tickets des Workspaces mit WhisperM8-Anhang, mit den
   Feldern des Boards. Dabei sind auch beendete Verknüpfungen: An ihnen ist zu erkennen, dass ein Chat abgegeben hat.
   Höchstens fünf Seiten; ist danach noch etwas übrig, gilt der Stand als unvollständig.
+- **Unvollständige Antwort:** Sie ersetzt weder einen Board-Stand noch einen vollständigen eigenen Stand, und kein
+  einzelnes Ticket daraus ergänzt ein Team mit Board-Stand. Gezeigt wird sie nur, solange es keinen vollständigen
+  eigenen Stand gibt, und nur für Teams ohne Board-Stand. `isIncomplete(workspace:)` sagt, dass die letzte Antwort
+  unvollständig war. Ein behaltener Stand behält seine Nummer und sein Alter, aus ihm folgt nach einer Änderung also
+  nichts mehr. Öfter gefragt wird deswegen nicht. Grenze: Bleibt jede eigene Antwort unvollständig, bleibt ein
+  älterer Board- oder vollständiger eigener Stand stehen, bis ein vollständiger Abruf (auch des Boards) ihn ersetzt
+  oder das Verzeichnis geleert wird (Schalter aus, Workspace entfernt, Neustart der App).
 - **Takt:** fünf Minuten, solange ein Agent-Chats-Fenster sichtbar ist, einmal für alle Fenster. Fällig ist ein
   Workspace, wenn der älteste Stand seiner Teams so alt ist. Nach einem Fehler wartet er ebenfalls fünf Minuten.
 - **Board:** Jeder vollständige Board-Abruf ersetzt den Stand seines Teams. Hält das Board alle Teams frisch, lädt
   das Verzeichnis nur noch alle 30 Minuten selbst: Tickets aus nicht eingerichteten Teams sieht kein Board. Gibt es
   solche Tickets, bleibt es bei fünf Minuten. Läuft gerade ein Board-Abruf, wartet der Takt auf ihn und prüft neu.
 - **Was neuer ist, entscheidet eine laufende Nummer,** nicht die Uhr: Jeder Abruf bekommt sie bei seinem Beginn, jede
-  gemeldete Änderung auch. Eine alte, langsame Antwort überschreibt keinen neueren Stand, eine unvollständige ersetzt
-  keinen Board-Stand, und ein Stand von vor der letzten Änderung begründet keinen Hinweis. Zieht ein Ticket in ein
-  anderes Team um, steht es nur noch unter der neuen Nummer da, sobald ein neuerer Stand es enthält.
+  gemeldete Änderung auch. Eine alte, langsame Antwort überschreibt keinen neueren Stand, und ein
+  Stand von vor der letzten Änderung begründet keinen Hinweis. Zieht ein Ticket in ein anderes Team um, steht es nur
+  noch unter der neuen Nummer da, sobald ein neuerer Stand es enthält.
 - **Nach Änderungen:** `link`, `unlink` und `done` melden der App über den Socket `tickets.linksChanged`, in welchem
   Workspace sich eine Verknüpfung geändert hat, auch wenn danach der Statuswechsel scheitert. Was sich geändert hat,
-  fragt die App bei Linear. Sie sammelt zwei Sekunden und lädt höchstens alle zehn Sekunden. Ist kein Fenster
-  sichtbar, lädt sie beim nächsten Zeigen. Die Meldung ändert nichts. Deshalb gilt sie als lesend und wird auch
-  verspätet noch angenommen. Auch wenn nach dem Schreiben die Antwort von Linear ausbleibt, kommt die Meldung, denn Linear kann schon
-  geschrieben haben. Der Befehl wartet höchstens rund fünf Sekunden auf die App, sein Ergebnis hängt nicht davon ab.
+  fragt die App bei Linear. Sie sammelt zwei Sekunden und lädt höchstens alle zehn Sekunden, mit der
+  Obergrenze unten. Scheitert ein Abruf nach der Änderung, wartet sie fünf Minuten; eine neue Änderung wartet darauf
+  nicht. Ist kein Fenster sichtbar, lädt sie beim nächsten Zeigen. Die Meldung ändert nichts. Deshalb gilt sie als
+  lesend und wird auch verspätet noch angenommen. Auch wenn nach dem Schreiben die Antwort von Linear ausbleibt,
+  kommt die Meldung, denn Linear kann schon geschrieben haben. Der Befehl wartet höchstens rund fünf Sekunden auf die App, sein Ergebnis hängt nicht davon ab.
+- **Obergrenze je Stunde** (`TicketLoadBrake`): Die Meldung darf jeder Prozess des Nutzers schicken. Deshalb zählt die
+  App je Workspace jeden Abruf des Verzeichnisses. Nach 24 in einer Stunde gilt ein größerer Abstand: fünf Minuten,
+  für Klicks eine Minute. Mehr als 35 Abrufe je Stunde werden es so nicht, mit ständigen Klicks nicht mehr als 83.
+  Aus- und Einschalten, Verdecken und ein kurz fehlender Workspace setzen den Zähler nicht zurück, ein Neustart der
+  App schon. Die Bremse läuft auf einer eigenen Uhr, die auch im Ruhezustand weiterzählt. Eine verstellte Uhrzeit
+  ändert deshalb nichts an ihr. Fallen genug ältere Abrufe aus der Stunde, endet sie sofort.
+- **Klick auf „Aktualisieren“** (`refresh`): höchstens alle zehn Sekunden, und nicht während der Pause. Auf die Frist
+  nach einem Fehler wartet er nicht.
 - **Gemeinsame Pause:** Nach „Rate limited“ ruhen 15 Minuten lang das Verzeichnis und alle Boards desselben
-  Workspaces (`LinearRateGate`). Ein Board, das deshalb nicht fragt, nennt den Grund. Ein Klick fragt trotzdem. Ein
-  Erfolg beendet die Pause nur, wenn Linear seit dem Beginn seiner Anfrage nicht erneut begrenzt hat.
+  Workspaces (`LinearRateGate`). Ein Board, das deshalb nicht fragt, nennt den Grund, das Verzeichnis ebenso
+  (`error(workspace:)`). Der Knopf im Board fragt trotzdem, `refresh` nicht: Ein weiteres Limit finge die Pause von
+  vorn an, und das Budget gehört auch den Chats. Ein Erfolg beendet die Pause nur, wenn
+  Linear seit dem Beginn seiner Anfrage nicht erneut begrenzt hat.
 - **Schalter aus:** kein Netz, kein Schlüsselbund, kein Lesen von `tickets.json`. Antworten von vorher tragen
   nichts mehr ein.
 
@@ -346,6 +364,7 @@ Services/Tickets/TicketBoardModel.swift      wer sitzt woran, Chats ohne offenes
 Services/Tickets/TicketBoardLanes.swift      Spalten des Boards nach echtem Status
 Services/Tickets/TicketTeamRule.swift        Regel je Team: was ein Status bedeutet, wann ein Ticket auf mich wartet
 Services/Tickets/TicketLinkIndex.swift       Verzeichnis: welcher Chat an welchen Tickets arbeitet (Takt, Board, Änderungen)
+Services/Tickets/TicketLoadBrake.swift       Obergrenze der Abrufe des Verzeichnisses je Stunde und Workspace
 Services/Tickets/TicketTitleCheck.swift      Titel gegen Verknüpfung, pur; Abweichungen für `tickets board`
 Services/Tickets/LinearRateGate.swift        gemeinsame Pause nach „Rate limited“, je Workspace
 Services/Tickets/TicketSource.swift          Grenze zum Ticket-Werkzeug, Fehler, Stand-Zeile
@@ -677,6 +696,10 @@ Abfrage über den ganzen Workspace an. Beide Male reichte eine Seite:
 Der zweite Filter kostet genauso viel, lässt aber die beendeten Verknüpfungen weg. Wo es sich prüfen ließ (in einem
 der beiden Workspaces), gelten beide Bedingungen für denselben Anhang. Braucht ein Workspace einmal drei oder mehr Seiten, gehört der Takt auf zehn Minuten.
 
+Im schlechtesten Fall, also bei Dauerfeuer an Meldungen, braucht das Verzeichnis je Stunde und Key 35 Anfragen
+(1,4 %), bei fünf Seiten 175 (7 %). Mit ständigen Klicks sind es 83 (3,3 %) und 415 (16,6 %). Board und Befehle kommen
+dazu. Rechnung: [`../plans/tickets-am-chat.md`](../plans/tickets-am-chat.md), Teil 5.
+
 ### Regel je Team
 
 Welcher Status was bedeutet, ist je Team verschieden: In einem Team heißt ein Status, der nach Code-Prüfung
@@ -897,7 +920,7 @@ So bleibt die Triage schnell:
 Kommandozeile gegen eine Quelle aus Closures. Kein Test braucht Netz, Schlüsselbund oder die App.
 
 Für das Verzeichnis: `TicketLinkIndexTests` (Takt, zwei Fenster, null Anfragen beim Lesen, Board, überholte und
-unvollständige Antworten, Änderungen, gemeinsame Pause, Schalter) und `TicketTitleCheckTests` (Nummer im Titel,
+unvollständige Antworten, Änderungen, Klicks, Obergrenze je Stunde, gemeinsame Pause, Schalter) und `TicketTitleCheckTests` (Nummer im Titel,
 Abweichungen).
 
 Für die Ansicht: `TicketViewTests` (Reiter aus Linear, Standard, Abruf), `TicketListGroupingTests` (Gruppen,

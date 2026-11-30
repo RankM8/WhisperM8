@@ -153,10 +153,12 @@ Linear aus. Text und Verknüpfungen kommen aus dem Verzeichnis. Nur der gemeinsa
   Takt. Ein eigener Abruf bleibt nötig, solange noch keiner gelungen ist, im Takt bei Tickets aus nicht
   eingerichteten Teams und sonst alle 30 Minuten: Solche Tickets sieht kein Board (Befund aus der Prüfung von Paket 1). Wartet für denselben Workspace schon ein Board-Abruf, beginnt der Takt erst danach und prüft dann neu. Je
   Workspace läuft höchstens ein Abruf des Verzeichnisses. Es zählt der **Beginn** eines Abrufs: Eine alte Antwort
-  überschreibt keine neuere. Ein unvollständiger Board-Abruf (500-Ticket-Grenze) ersetzt nichts.
+  überschreibt keine neuere. Ein unvollständiger Board-Abruf (500-Ticket-Grenze) ersetzt nichts, ein
+  unvollständiger eigener Abruf keinen vollständigen Stand.
 - **Nach einer Änderung:** `link`, `unlink` und `done` melden sich über den Socket (`tickets.linksChanged`, nur mit dem
   Workspace), ebenso das Verknüpfen aus `chats new --ticket`. Die App fasst zwei Sekunden lang zusammen und lädt
-  höchstens alle zehn Sekunden neu. Es zählt, was Linear antwortet. Für diesen Abruf genügt kein älterer Board-Stand.
+  höchstens alle zehn Sekunden neu, mit einer Obergrenze je Stunde (Teil 5). Es zählt, was Linear
+  antwortet. Für diesen Abruf genügt kein älterer Board-Stand.
 - **Gemeinsame Pause:** `LinearRateGate` (neu) hält sie je Workspace für Verzeichnis, Board, Verlauf und `present`.
 - **Schalter aus:** kein Netz und kein Schlüsselbund, laufende Antworten werden verworfen.
 
@@ -309,8 +311,8 @@ ein Board-Abruf laut `doctor` 2 Anfragen und 142 Punkte (mehr offene Tickets kos
 |---|---|
 | Chat-, Kachel- oder Reiterwechsel, Blättern, Spalte öffnen, Suchwörter tippen | **0** |
 | Verzeichnis | höchstens 12 je Stunde, Key und Seite; 2, wenn das Board alle Teams frisch hält und es keine Tickets aus nicht eingerichteten Teams gibt |
-| Nach Änderungen | 1 je Seite und Bündel |
-| „Aktualisieren“ | Verzeichnis (1 je Seite), dazu nur der geladene Verlauf und Tickets zur Ansicht, die sonst fehlen |
+| Nach Änderungen | 1 je Seite und Bündel, mit Obergrenze (unten) |
+| „Aktualisieren“ | Verzeichnis (1 je Seite, höchstens alle zehn Sekunden), dazu nur der geladene Verlauf und Tickets zur Ansicht, die sonst fehlen |
 | „Verlauf laden“ | 1 |
 | „Frühere Tickets anzeigen“ | 1 je Workspace |
 | `present`, bis zu 10 Tickets | 1 je Workspace, wenn eine Sammelabfrage geht, sonst 1 je Ticket |
@@ -344,13 +346,40 @@ dort ja. An der Grenze von acht geladenen Anhängen lag kein Ticket.
 
 Änderungen und Klicks kommen zum Takt dazu. Gemessen wird im Alltag zusätzlich, wie oft sie neu laden.
 
+**Schlechtester Fall je Stunde und Key (Nacharbeit zu Paket 1).** Zehn Sekunden Abstand allein ließen bei Dauerfeuer
+360 Abrufe zu. Deshalb zählt `TicketLoadBrake` jeden Abruf des Verzeichnisses. Haben in der letzten Stunde 24
+begonnen, gilt bis zum Freiwerden ein größerer Abstand: fünf Minuten für Takt und Änderungen, eine Minute für Klicks.
+So beginnen in jeder Stunde höchstens 24 + 11 = 35 Abrufe, mit ständigen Klicks höchstens 24 + 59 = 83. Der Zähler
+übersteht Verdecken, Aus- und Einschalten und einen kurz fehlenden Workspace, aber keinen Neustart der App. Er läuft
+auf einer eigenen Uhr, die auch im Ruhezustand weiterzählt. Eine vor- oder zurückgestellte Uhrzeit ändert nichts daran.
+
+| Verzeichnis, Anfragen je Stunde und Key | 1 Seite (heute) | 5 Seiten (Höchstzahl) |
+|---|---|---|
+| nur der Takt | 12 (0,5 %) | 60 (2,4 %) |
+| Dauerfeuer an Meldungen, **vorher** | 360 (14,4 %) | 1.800 (72 %) |
+| Dauerfeuer an Meldungen, **jetzt** (samt Takt) | 35 (1,4 %) | 175 (7 %) |
+| dazu eine Stunde lang ständige Klicks | 83 (3,3 %) | 415 (16,6 %) |
+
+Bei einer Seite sind das 1.260 Punkte (0,04 %), mit Klicks 2.988 (0,1 %). Bei fünf Seiten sind die Punkte nicht
+gemessen. Dazu kommen rund 96 Anfragen (3,8 %) je Fenster mit offenem Board (je weitere 100 offene
+Tickets rund 30 mehr), Klicks im Board und die
+`tickets`-Befehle der Chats. Sie laufen nicht durch diese Bremse. Meldet Linear „Rate limited“, ruht das Verzeichnis
+wie bisher 15 Minuten.
+
+**Auch „Aktualisieren“ im Reiter wartet die Pause ab (Nacharbeit, ersetzt „fragt einmal je Druck“).** Jedes weitere
+„Rate limited“ beginnt die 15 Minuten von vorn, ein Klick verlängerte sie also meist nur. Außerdem teilen sich alle
+Chats das Budget. Der Reiter zeigt weiter den letzten Stand mit Uhrzeit und nennt die Pause als Grund
+(`error(workspace:)`), auch wenn sie von einem Board kommt. Im Ticket-Board bleibt es beim bisherigen Verhalten: Dort
+fragt der Knopf auch in der Pause, und ein Erfolg beendet sie für alle.
+
 | Lage | Verhalten |
 |---|---|
 | Schalter aus | kein Reiter, keine Marke, kein Netz, kein Schlüsselbund, Spalte wie heute; `present` lehnt ab, die Datei wird nicht gelesen |
 | Projekt ohne Team oder kein Key | Grund und Knopf zu den Einstellungen; Tickets zur Ansicht als Nummern, wegnehmen geht |
 | Erster Abruf läuft oder scheitert | „Lädt…“ oder der Grund mit „Erneut versuchen“, nie „kein Ticket“; Tickets zur Ansicht wie ohne Key |
 | Netz fällt später aus | letzter Stand mit Uhrzeit; keine Hinweise bei altem Stand; hinzufügen und lösen aus, wegnehmen geht |
-| „Rate limited“ | gemeinsame Pause von 15 Minuten, „Aktualisieren“ fragt einmal je Druck |
+| „Rate limited“ | gemeinsame Pause von 15 Minuten; „Aktualisieren“ im Reiter wartet sie ab, der Grund steht da; im Board fragt der Knopf trotzdem |
+| Eigener Abruf unvollständig | ein vollständiger Stand bleibt, auch über weitere unvollständige Abrufe hinweg, und der Reiter sagt es (`isIncomplete(workspace:)`); Änderungen fehlen dann bis zum nächsten vollständigen Abruf, auch dem des Boards |
 | Ein anderer Workspace fehlt | eine Zeile sagt es, die Ansicht gilt nicht als vollständig |
 | Gezeigtes Ticket nicht gefunden | Nummer mit „nicht gefunden“ und ×; nicht bei einem Netzfehler |
 
@@ -392,6 +421,8 @@ Neuer Rahmen `ChatSidePanel` in eigener Datei. Er merkt sich auch die eingeklapp
       Arbeitsordnern neben dem Projekt, schnellem Wechsel und später Antwort.
 - [ ] „In Linear öffnen“ springt bei keiner Einstellung ins Board (Test mit `.board`, `.app`, `.browser`).
 - [ ] Das Modell kennt beide Arten (`ChatTicketRelation`), ein Bild zeigt sie. Bis Paket 5 liefert die App nur Arbeit.
+- [ ] „Noch kein Stand“ ist von „kein Ticket“ zu unterscheiden, auch wenn Bremse oder Pause den ersten Abruf
+      aufhalten. Kann ein Klick auf „Aktualisieren“ noch nichts bewirken, ist das am Knopf zu sehen.
 - [ ] Der Verlauf lädt nur nach einem Klick. Chat- und Reiterwechsel kosten null Anfragen (Test).
 - [ ] Bei 260 pt bleiben in beiden Sprachen mindestens 40 pt zum Verschieben. Im Ticket-Reiter läuft kein Git.
 - [ ] Ein Statuswechsel eines Chats zeichnet weder Reiter noch Marke neu. Eine geänderte Marke zeichnet weder
