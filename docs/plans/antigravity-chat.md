@@ -460,22 +460,42 @@ wenn
 - eine Schreibung jünger ist als das letzte „ruht“ plus 3 s (auch wenn die `-wal` schon weg ist),
 - die `-wal` jetzt steht und jünger ist als das „ruht“ plus 3 s,
 - keine `-wal` steht und die `.db` jünger ist als der spätere Zeitpunkt aus „ruht“ und beobachtetem
-  Löschen plus 3 s (ein ganzer Zyklus lief unbemerkt). Ohne `-wal` steht jede Schreibung in
-  der `.db`; ist sie höchstens 3 s jünger als das „ruht“, kam danach keine mehr, auch wenn die App ein
-  späteres Löschen verpasst hat (Uhrsprünge ausgenommen). Bis zum 30.11.2026 zählte
-  nur das Löschen, sobald die App je eins gesehen hatte. Ohne beobachtetes Löschen zählt das „ruht“,
-- eine Konversation gebunden ist und ihre `.db` fehlt,
+  Löschen plus 3 s (ein ganzer Zyklus lief unbemerkt). Ohne beobachtetes Löschen zählt nur das
+  „ruht“. Ohne `-wal` steht jede Schreibung in der `.db`; ist sie höchstens 3 s jünger als das „ruht“,
+  gab es keine Schreibung später als „ruht“ plus 3 s, auch wenn die App ein späteres Löschen verpasst
+  hat (Uhrsprünge ausgenommen, siehe unten). Bis zum 30.11.2026 zählte nur das Löschen, sobald die
+  App je eins gesehen hatte,
+- eine Konversation gebunden ist und ihre `.db` fehlt oder die `-wal` nicht lesbar ist (nur ENOENT
+  heißt „fehlt“),
+- die Wanduhr seit der letzten Meldung zurücksprang oder die Statusdatei aus der Zukunft kam
+  (`AntigravityClockWatch`; beides bleibt bis zur nächsten Meldung gemerkt), oder solange „ruht“ oder
+  eine der Datei-, Schreib- und Löschzeiten in der Zukunft liegt. Verglichen wird mit einer stetigen
+  Uhr, bei jeder Prüfung, einmal je Minute und wenn das System eine Uhränderung meldet. Als Sprung
+  zählt mehr als 1 s plus 0,01 % der Zeit, gemessen am vorigen und am höchsten Messpunkt. Lassen
+  sich die Uhren bei der Meldung nicht zusammen ablesen, bleibt der Chat bis zur nächsten gesperrt,
+  später gilt das nur für die eine Prüfung. Der Wechsel auf „unsicher“ steht als `agy_clock_unsure`
+  im Log. Eine Löschzeit in der Zukunft
+  fällt mit der nächsten Meldung weg. Nach einem erkannten Sprung gibt die Übergabe beim
+  Neustart keine Spur weiter; mit gebundener Konversation bleibt der Chat gesperrt. Nicht
+  erkannt werden Sprünge, bevor die App die Meldung liest, und ein Hin- und Rücksprung ohne
+  Messpunkt dazwischen. Liegen Schreib- oder Enter-Zeit nach einer Korrektur in der Zukunft, kann
+  die Ablehnung statt der Uhr eine Schreibung oder ein Enter nennen und hält, bis ein „ruht“ spät
+  genug ist,
 - die App selbst ein Enter geschickt hat und agy seitdem keine Statusmeldung geschrieben hat
   (Review: agys Schritt nach unserem Enter fiele sonst ins 3-s-Fenster; ohne gebundene
   Konversation gäbe es gar keine Spur).
-Die nächste Bereit-Meldung hebt eine Schreibung davor auf. Die Übergabe beim Neustart gibt
+Gelesen wird erst die `-wal`, dann die `.db` und noch einmal die `-wal`: Läge der Checkpoint
+zwischen den ersten beiden, sähe die App in der anderen Reihenfolge eine alte `.db` ohne `-wal`; die
+dritte Lesung fängt eine eben erst angelegte `-wal`. Ein Lesefehler an der `.db` macht einen Chat mit
+gemerkter Konversation nicht ungebunden. Die nächste Bereit-Meldung hebt eine Schreibung davor auf. Die Übergabe beim Neustart gibt
 letzte Schreibung und Löschzeit im Manifest mit (optional); ohne diese Felder ist der Chat bis zur
 nächsten Statusmeldung gesperrt. `chats send` und die Warteschlange nennen den Grund („agy hat seit
 der letzten Bereit-Meldung in seine Sitzung geschrieben“). Jede solche Ablehnung steht als
 `agy_written_refused` im Log: Regel (`observedWrite`, `walNewer` oder `databaseNewer`), die zwei
 verglichenen Zeiten, ihr Abstand und alle übrigen Zeiten der Prüfung, ohne Inhalte und ohne
-Konversations-ID. Dieselbe Zeile kommt binnen einer Sekunde nur einmal; die Vorprüfungen bei einer Statusmeldung und
-einmal je Minute schreiben nichts.
+Konversations-ID. Dieselbe Ablehnung steht je Chat höchstens einmal je Sekunde dort, nicht nur einmal
+insgesamt; ändert sich eine Zeit oder die Regel, kommt sofort eine neue Zeile. Die Vorprüfungen bei
+einer Statusmeldung und einmal je Minute schreiben nichts.
 
 **Warum ein ruhender Chat gesperrt blieb (30.11.2026, agy 1.5.20).** Zwei Ablehnungen in einem
 ruhenden Chat, jeweils Minuten nach dem letzten „ruht“ (beim zweiten laut Meldung mit freiem Feld

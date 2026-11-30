@@ -52,8 +52,10 @@ agys Statuszeile (`chats show/list`: `source: agyStatusLine`), auch ohne laufend
 Antigravity-Chat gehen `send`, die Warteschlange (`enqueue`, `resume --prompt`), der Controller und ein Diktat mit
 Enter **nur, wenn agy laut Statuszeile sicher ruht** (`idle` aus diesem Lauf). Wartet agy auf eine Freigabe oder die
 Durchsicht eines Plans, lehnt `send` mit `approvalPending` ab; arbeitet agy, startet es noch oder ist sein Zustand
-unbekannt, mit `notReady` (die CLI merkt dann vor). Beides auch mit `--force`. Vorgemerktes geht raus, sobald agy
-ruht. Weil `idle` einen offenen Dialog nicht ausschließt, muss außerdem das Eingabefeld am Bildschirm frei und leer
+unbekannt, mit `notReady` (die CLI merkt dann vor), ebenso, wenn agy seit der letzten Bereit-Meldung geschrieben
+hat, seine Sitzungsdatei nicht lesbar ist, nach einem Enter oder einer Übergabe ohne Spur noch eine Meldung
+aussteht, die Uhr des Macs zurückgestellt wurde oder eine Zeit in der Zukunft liegt. Beides auch mit `--force`.
+Vorgemerktes geht raus, sobald agy sicher ruht; nach einem Uhrsprung muss es sich dafür erst neu melden. Weil `idle` einen offenen Dialog nicht ausschließt, muss außerdem das Eingabefeld am Bildschirm frei und leer
 sein; sonst `notReady` mit Grund und Ausweg. `send` und eine sofortige Zustellung per `enqueue` melden nur Erfolg,
 wenn das Feld nach dem Enter leer war und agy Arbeit gemeldet hat, `send --no-submit` nur, wenn der Text im Feld
 steht. Sonst **Exit 6** (`unconfirmed`; mit `--json` auch `outcome`, `enterSent` und `resend` auf stdout, bei

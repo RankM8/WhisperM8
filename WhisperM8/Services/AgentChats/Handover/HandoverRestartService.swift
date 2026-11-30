@@ -187,6 +187,11 @@ enum HandoverManifestFactory {
         return runtime?.rawValue
     }
 
+    /// Pur: Spur fürs Manifest; `nil` sperrt in der neuen App.
+    nonisolated static func handedOverTrace(_ trace: AntigravityWriteTrace, clockReliable: Bool) -> AntigravityWriteTrace? {
+        trace.blockedUntilStatusAfter == nil && clockReliable ? trace : nil
+    }
+
     static func manifest(
         for controller: AgentTerminalController,
         session: AgentChatSession,
@@ -233,13 +238,14 @@ enum HandoverManifestFactory {
         manifest.pendingExternalSessionID = binding.pendingExternalID
         manifest.forkExternalSessionIDs = binding.forkExternalIDs.isEmpty ? nil : binding.forkExternalIDs
         manifest.terminalColors = detached.colors
-        // Eine unklare Spur (selbst übernommen ohne Spur) gibt es nicht weiter:
-        // dann sperrt auch die neue App bis zur nächsten Statusmeldung.
+        // Eine unklare Spur (selbst übernommen ohne Spur) oder eine nach einem
+        // Uhrsprung gibt es nicht weiter: dann sperrt auch die neue App bis zur
+        // nächsten Statusmeldung. Sie läse sonst die alte Statusdatei wie neu.
         if session.provider == .antigravity {
             if controller.antigravityMarks.insertUnseen { manifest.antigravityInsertUnseen = true }
             let watch = AgentSessionStatusCoordinator.shared.antigravityWriteWatch
-            let trace = watch.trace(for: session.id)
-            if trace.blockedUntilStatusAfter == nil {
+            let clockReliable = AgentSessionStatusCoordinator.shared.antigravityBridge.clockIsReliable(for: session.id)
+            if let trace = handedOverTrace(watch.trace(for: session.id), clockReliable: clockReliable) {
                 manifest.antigravityWriteTrace = HandoverAntigravityWriteTrace(
                     trace, conversationID: watch.conversationID(for: session.id))
             }

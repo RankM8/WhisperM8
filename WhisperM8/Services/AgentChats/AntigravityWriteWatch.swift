@@ -32,9 +32,12 @@ enum AntigravityLifeSign {
     enum Result: Equatable {
         case ok
         /// agy hat seit dem „ruht“ in seine Sitzung geschrieben.
-        case written
-        /// Gebunden, aber die `.db` fehlt.
+        case written(Evidence)
+        /// Gebunden, aber die `.db` fehlt, oder die `-wal` ist nicht lesbar.
         case unreadable
+        /// Den Zeiten ist nicht zu trauen: Die Uhr wurde zurückgestellt, oder
+        /// eine Zeit liegt in der Zukunft.
+        case clockUnsure
         /// Nach eigenem Enter oder einer Übernahme ohne Spur: erst agys
         /// nächste Statusmeldung abwarten.
         case awaitingStatus
@@ -43,7 +46,7 @@ enum AntigravityLifeSign {
     static func allows(idleAt: Date?, conversationBound: Bool, database: Date?, wal: Date?,
                        trace: AntigravityWriteTrace) -> Bool {
         check(idleAt: idleAt, conversationBound: conversationBound, database: database, wal: wal,
-              trace: trace) == .ok
+              trace: trace, walReadable: true, clockReliable: true) == .ok
     }
 
     /// - Parameters:
@@ -51,15 +54,26 @@ enum AntigravityLifeSign {
     ///   - conversationBound: Eine Konversation ist gebunden (sonst gibt es
     ///     vor dem ersten Auftrag noch keine Datei).
     ///   - database, wal: Änderungszeiten jetzt; `nil` = Datei fehlt.
+    ///   - walReadable: `false` = die `-wal` ließ sich nicht lesen. Das ist
+    ///     nicht dasselbe wie „fehlt“.
+    ///   - clockReliable: Seit der letzten Meldung kein Rücksprung der Uhr erkannt
+    ///     (`AntigravityStatusBridge.clockIsReliable`).
+    ///   - now: nach dem Lesen der Dateien genommen.
     static func check(idleAt: Date?, conversationBound: Bool, database: Date?, wal: Date?,
-                      trace: AntigravityWriteTrace) -> Result {
+                      trace: AntigravityWriteTrace, walReadable: Bool, clockReliable: Bool,
+                      now: Date = Date()) -> Result {
         guard let idleAt else { return .awaitingStatus }
         if let blocked = trace.blockedUntilStatusAfter, idleAt <= blocked { return .awaitingStatus }
         if let sent = trace.lastSentAt, idleAt <= sent { return .awaitingStatus }
-        guard conversationBound else { return .ok }
+        let clockSure = clockReliable && idleAt <= now
+        guard conversationBound else { return clockSure ? .ok : .clockUnsure }
         // Gebunden ohne `.db`: nicht lesbar, nie bereit.
-        guard let database else { return .unreadable }
-        return writtenEvidence(idleAt: idleAt, database: database, wal: wal, trace: trace) == nil ? .ok : .written
+        guard let database, walReadable else { return .unreadable }
+        if let evidence = writtenEvidence(idleAt: idleAt, database: database, wal: wal, trace: trace) {
+            return .written(evidence)
+        }
+        let times = [database, wal, trace.lastWriteAt, trace.walUnlinkedAt].compactMap { $0 }
+        return clockSure && times.allSatisfy { $0 <= now } ? .ok : .clockUnsure
     }
 
     /// Welche Regel „geschrieben“ ergab und welche zwei Zeiten sie verglich.
@@ -92,26 +106,35 @@ enum AntigravityLifeSign {
         // Keine `-wal`: Nach dem beobachteten Löschen darf sich die `.db` nicht
         // geändert haben, sonst lief ein ganzer Zyklus unbemerkt. Liegt das
         // „ruht“ später, zählt es: Ohne `-wal` steht jede Schreibung in der
-        // `.db`. Ist die höchstens 3 s jünger als das „ruht“, kam danach keine
-        // mehr, auch wenn die App ein späteres Löschen verpasst hat. Nie ein
-        // Löschen gesehen (oder agy ohne WAL): nur das „ruht“.
+        // `.db`. Ist die höchstens 3 s jünger als das „ruht“, gab es keine
+        // Schreibung später als „ruht“ plus 3 s, auch wenn die App ein
+        // späteres Löschen verpasst hat (Uhrsprünge ausgenommen, siehe
+        // `check`). Nie ein Löschen gesehen (oder agy ohne WAL): nur das „ruht“.
         return newer(.databaseNewer, database, than: max(idleAt, trace.walUnlinkedAt ?? idleAt))
     }
 
-    /// Log-Zeile einer Ablehnung wegen „geschrieben“: nur Regel und Zeiten,
-    /// keine Inhalte und keine Konversations-ID.
-    static func refusalLog(_ evidence: Evidence, idleAt: Date, database: Date?, wal: Date?,
-                           trace: AntigravityWriteTrace) -> String {
-        func text(_ date: Date?) -> String {
-            guard let date else { return "none" }
-            return date.formatted(.iso8601.year().month().day().timeZone(separator: .omitted)
-                .time(includingFractionalSeconds: true))
+    /// Eine Ablehnung wegen „geschrieben“ fürs Log. Verglichen wird diese
+    /// Struktur; die Zeile entsteht erst, wenn sie wirklich geschrieben wird.
+    struct Refusal: Equatable {
+        var evidence: Evidence
+        var idleAt: Date?
+        var database: Date?
+        var wal: Date?
+        var trace: AntigravityWriteTrace
+
+        /// Nur Regel und Zeiten, keine Inhalte und keine Konversations-ID.
+        var logLine: String {
+            func text(_ date: Date?) -> String {
+                guard let date else { return "none" }
+                return date.formatted(.iso8601.year().month().day().timeZone(separator: .omitted)
+                    .time(includingFractionalSeconds: true))
+            }
+            let late = Int((evidence.found.timeIntervalSince(evidence.reference) * 1000).rounded())
+            return "rule=\(evidence.rule.rawValue) found=\(text(evidence.found)) reference=\(text(evidence.reference))"
+                + " lateMs=\(late) toleranceMs=\(Int(AntigravityLifeSign.tolerance * 1000))"
+                + " idle=\(text(idleAt)) db=\(text(database)) wal=\(text(wal))"
+                + " lastWrite=\(text(trace.lastWriteAt)) unlinked=\(text(trace.walUnlinkedAt))"
         }
-        let late = Int((evidence.found.timeIntervalSince(evidence.reference) * 1000).rounded())
-        return "rule=\(evidence.rule.rawValue) found=\(text(evidence.found)) reference=\(text(evidence.reference))"
-            + " lateMs=\(late) toleranceMs=\(Int(tolerance * 1000))"
-            + " idle=\(text(idleAt)) db=\(text(database)) wal=\(text(wal))"
-            + " lastWrite=\(text(trace.lastWriteAt)) unlinked=\(text(trace.walUnlinkedAt))"
     }
 }
 
@@ -188,7 +211,12 @@ final class AntigravityWriteWatch {
 
     /// agy hat eine Statusmeldung mit dieser Dateizeit geschrieben: Sperren
     /// bis dahin erledigen sich (auch für die Übergabe beim nächsten Neustart).
-    func noteStatus(sessionID: UUID, at date: Date) {
+    /// Eine Löschzeit in der Zukunft (die Uhr ging beim Löschen vor) fällt weg:
+    /// Als späterer Zeitpunkt verdeckte sie sonst einen verpassten Zyklus.
+    func noteStatus(sessionID: UUID, at date: Date, now: Date = Date()) {
+        if let unlinked = watched[sessionID]?.trace.walUnlinkedAt, unlinked > now {
+            watched[sessionID]?.trace.walUnlinkedAt = nil
+        }
         if let sent = sentAt[sessionID], date > sent { sentAt[sessionID] = nil }
         if let blocked = watched[sessionID]?.trace.blockedUntilStatusAfter, date > blocked {
             watched[sessionID]?.trace.blockedUntilStatusAfter = nil
