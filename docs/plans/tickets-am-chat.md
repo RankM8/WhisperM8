@@ -17,7 +17,8 @@ Alle Zeilenangaben beziehen sich auf `92de20d4`. Beispiele verwenden erfundene T
    aber nicht am Chat. Der Reiter „Tickets“ und eine kleine Marke im Chat-Kopf schließen diese Lücke.
 2. **Die Verknüpfung kommt zu spät.** Sie ist ein zweiter Befehl nach dem Start. In einer Messung hing sie erst
    21 Sekunden nach dem Start am Ticket. Empfehlung: `chats new --ticket ABC-12`, mehrfach möglich. Die Tickets
-   werden geprüft, bevor der Chat entsteht.
+   werden geprüft, bevor der Chat entsteht. Fällt Linear aus, startet der Chat ohne Verknüpfung und der Befehl
+   meldet das.
 3. **Ein gemeinsames Verzeichnis statt einer Abfrage je Chat:** Eine Anfrage je Workspace liefert alle laufenden
    Verknüpfungen. Daraus entstehen Reiter, Marke und Abgleich mit dem Titel. Wer zwischen Chats wechselt, löst
    dafür keine Anfrage aus.
@@ -39,7 +40,7 @@ Alle Zeilenangaben beziehen sich auf `92de20d4`. Beispiele verwenden erfundene T
 | Was | Wo |
 |---|---|
 | Die Spalte kennt nur das gewählte **Projekt**, keinen Chat | `Views/ProjectDetailPanel.swift:16-18`, eingebaut in `Views/AgentChatsView.swift:546-550` |
-| Sie ist ab Werk zu; ob sie offen ist, merkt sich jedes Fenster | `AgentChatsView.swift:247` (`@SceneStorage`), Knopf `AgentChatsView+TabStrip.swift:446` |
+| Sie ist ab Werk zu. Ob sie offen ist, merkt sich jedes Fenster, vermutlich aber nur bis zum Neustart der App (Befund 10) | `AgentChatsView.swift:247` (`@SceneStorage`), `AgentChatsWindowAccessor.swift:53`, Knopf `AgentChatsView+TabStrip.swift:446` |
 | Breite 292 pt, mindestens 260 pt, höchstens das halbe Fenster; für den Inhalt bleiben 480 pt | `Views/InspectorWidthResolver.swift:10-21` |
 | Dateiliste und Git-Wächter leben nur, solange das Panel sichtbar ist | `ProjectDetailPanel.swift`, Kopfkommentar, `onAppear`/`onDisappear` |
 | Welche Ordner eingeklappt sind, steht in `@State` und geht verloren, wenn die Ansicht verschwindet | `ProjectDetailPanel.swift`, `collapsedIDs` |
@@ -110,11 +111,19 @@ bleiben.
    Jarvis-Skill „Lücken schließt du sofort“ (`whisperm8-jarvis-skill.md:667-670`). Ein Supervisor, der sich daran
    hält, verknüpft einen Produkt-Chat falsch oder stoppt ihn mitten im Gespräch.
 
+10. **Eine geöffnete Spalte ist nach dem Neustart der App vermutlich wieder zu.** Ihre Sichtbarkeit liegt in
+    `@SceneStorage`. Laut Kommentar im Code (`AgentChatsView.swift:258-261`) hängt das an der Wiederherstellung durch
+    macOS, und die ist mit `isRestorable = false` abgeschaltet (`AgentChatsWindowAccessor.swift:53`). Die Breite der
+    Spalte liegt deshalb in `@AppStorage`, ihre Sichtbarkeit nicht. Aus dem Code gelesen, nicht mit einem Neustart
+    geprüft. Wer die Spalte „standardmäßig offen“ will, müsste sie nach jedem Neustart neu öffnen.
+11. **In engen Fenstern ginge eine automatisch geöffnete Spalte auf Kosten des Terminals.** Die 480 pt für den Inhalt
+    sind keine feste Grenze: `InspectorWidthResolver.maxWidth` gibt der Spalte immer mindestens 260 pt.
+
 ## Teil 3: Geprüfte Vermutungen
 
 | Vermutung | Ergebnis |
 |---|---|
-| Verknüpfen als Teil des Starts ist am robustesten | **Ja, mit einer Ergänzung.** Erst alle Tickets prüfen (gibt es sie, richtiger Workspace), dann den Chat anlegen, dann verknüpfen. Eine kurze Lücke bleibt, weil es die Chat-ID erst nach dem Anlegen gibt. Scheitert der letzte Schritt, läuft der Chat weiter, und der Befehl nennt genau das, was nachzuholen ist. |
+| Verknüpfen als Teil des Starts ist am robustesten | **Ja, mit einer Ergänzung.** Erst alle Tickets prüfen (gibt es sie, richtiger Workspace), dann den Chat anlegen, dann verknüpfen. Fällt Linear aus, startet der Chat trotzdem, ohne Verknüpfung. Eine kurze Lücke bleibt, weil es die Chat-ID erst nach dem Anlegen gibt. Scheitert der letzte Schritt, läuft der Chat weiter, und der Befehl nennt genau das, was nachzuholen ist. |
 | Die App soll Abweichungen selbst anzeigen | **Ja.** Im Reiter für den Nutzer, in `tickets board` für den Supervisor. Beide nutzen dieselbe pure Regel. Nicht in der Seitenleiste: Das brächte einen weiteren Auslöser für das Neuzeichnen. |
 | Das Plugin gibt beim Start einen Hinweis | **Nur gezielt.** Ein Hinweis bei jedem Start kostet in jedem Chat Kontext, auch ohne Tickets. Besser ein Hinweis, wenn der Nutzer ein bekanntes Ticket nennt und der Chat an keinem hängt. Die Plugin-Datei nutzt heute kein Ereignis, das die Eingabe des Nutzers liefert (`register.tsx`: `session.start`, `skill.prompt`, `tool.call` und andere). Ob es eines gibt, muss Paket 5 zuerst klären. Es gilt ohnehin nur für Claude. |
 | Ein Knopf „Ticket hinzufügen“ im Reiter | **Ja.** Das ist der einzige Weg, der für Claude, Codex und Antigravity gleich geht. |
@@ -145,26 +154,48 @@ bleiben.
 
 ### Reiter
 
-- Oben in der Spalte stehen zwei Reiter: **Files** und **Tickets**, mit der Zahl der offenen Verknüpfungen.
+- Oben in der Spalte stehen zwei Reiter: **Changes** und **Tickets**, mit der Zahl der offenen Verknüpfungen.
 - **Zwei Abschnitte**, sobald es beide Arten gibt: „Arbeitet daran“ und darunter „Zur Ansicht“, je mit Anzahl. Sie
   unterscheiden sich durch Überschrift und Symbol, nicht nur durch Farbe. Die Zahl am Reiter zählt beide. Ein Ticket
   steht nie doppelt da: „Arbeitet daran“ geht vor.
 - **Automatische Wahl:** Hat der gewählte Chat mindestens ein Ticket, gleich welcher Art, zeigt die Spalte „Tickets“, sonst
-  „Files“. Wählt der Nutzer selbst einen Reiter, gilt das für diesen Chat bis zum Neustart der App. Trifft die
+  „Changes“. Wählt der Nutzer selbst einen Reiter, gilt das für diesen Chat bis zum Neustart der App. Trifft die
   Antwort von Linear erst später ein, wechselt der Reiter nur, solange der Nutzer in diesem Chat noch nichts
   gewählt hat.
-- **Die Spalte öffnet sich nicht selbst** (E2). Beim Auf- und Zuklappen ändert sich die Breite jedes sichtbaren
+- **„Changes“ bleibt, wie die Spalte heute ist:** Projekt, Branch und die vier Knöpfe stehen dort unter den Reitern.
+- **Die App merkt sich, ob die Spalte offen ist** (Befund 10), bei jeder Wahl in E2. Der zuletzt gesetzte Zustand
+  wird gespeichert und gilt als Startwert für jedes Fenster, schon vor dem ersten Layout. Danach führt jedes Fenster
+  seinen eigenen Zustand: Wer die Spalte in einem Fenster öffnet, verschiebt in den anderen nichts. **Einmal geöffnet
+  bleibt sie offen**, auch nach einem Neustart, und zeigt bei Chats mit Ticket von selbst „Tickets“. Ab Werk bleibt
+  sie zu.
+- **Die Spalte öffnet sich nicht selbst** (E2, Möglichkeit A). Beim Auf- und Zuklappen ändert sich die Breite jedes sichtbaren
   Terminals. Wer zwischen Chats mit und ohne Ticket wechselt, sähe bei jedem Wechsel einen Sprung, und jede CLI
   zeichnete neu. Stattdessen steht im Chat-Kopf eine Marke (`ABC-12`, bei mehreren `ABC-12 +2`). Sie
   nennt nur Tickets, an denen der Chat arbeitet. Für Tickets zur Ansicht steht daneben „3 zur Ansicht“. Ein Klick
   öffnet die Spalte mit den Tickets. Sie ist ohne Überfahren sichtbar.
-- **Ein Ticket:** Nummer, Titel, Status und Text direkt. **Mehrere:** oben eine kurze Liste, darunter das gewählte
-  Ticket, dazu „‹ 1 von 3 ›“. Den Text setzt `TicketTextDocument` wie in der Triage: ein `NSTextView`, nur
+- **„+ Ticket“ statt der Marke,** wenn der Chat noch gar kein Ticket hat. So findet man das Hinzufügen auch bei
+  geschlossener Spalte. Das steht nur in Projekten mit zugeordnetem Team, mit frischem Stand und nicht in
+  Supervisor-Chats oder Terminal-Tabs. Es kommt mit dem Hinzufügen-Feld (Paket 5 oder 7), vorher nicht.
+- **Falls E2, Möglichkeit B:** Die Spalte öffnet sich nur in dem Moment, in dem der Nutzer zu einem Chat mit
+  mindestens einem bekannten Ticket wechselt, gleich welcher Art. Kommt die Antwort von Linear erst danach, bleibt sie
+  zu, sonst spränge der Text beim Tippen. Sie bleibt auch zu,
+  - wenn der Nutzer sie in diesem Chat geschlossen oder dort „Changes“ gewählt hat (bis zum Neustart der App),
+  - im Raster und im Ticket-Modus,
+  - wenn dem Terminal weniger als 480 pt blieben (Befund 11),
+  - beim Start der App und wenn nur die Auswahl nachrückt, etwa nach dem Schließen eines Tabs,
+  - bei `tickets present`.
+
+  Von selbst schließt sie sich nie. Automatisches Öffnen ändert den gespeicherten Startwert nicht, das tut nur der
+  Nutzer.
+- **Ein Ticket:** Nummer, Titel, Status und Text direkt. **Mehrere:** oben eine Liste mit Nummer **und Titel**, darunter das gewählte
+  Ticket, dazu „‹ 1 von 3 ›“. Die Liste zeigt rund sechs Zeilen und scrollt dann für sich.
+  Sonst schöben 20 Tickets den Text aus dem Bild. Den Text setzt `TicketTextDocument` wie in der Triage: ein `NSTextView`, nur
   sichere Links, keine Bilder.
-- **Knöpfe:** „In Linear öffnen“ (folgt der Einstellung `linearLinkTarget`), „Ticket hinzufügen“, „Lösen…“ und
+- **Über dem Titel:** Status, Priorität, Person, Stand der Kästchen (`1/3`) und Labels. Die Zeile bricht um.
+- **Knöpfe:** „In Linear öffnen“ (folgt der Einstellung `linearLinkTarget`), „Link kopieren“ (`TicketCopyText`), „Ticket hinzufügen“, „Lösen…“ und
   „Aktualisieren“. Status, Text und Kommentare lassen sich hier nicht ändern.
 - **Frühere Tickets:** „Frühere Tickets anzeigen“ lädt beendete Verknüpfungen erst nach dem Klick.
-- **Im Ticket-Modus** (Board) zeigt die Spalte nur „Files“. Ihr Ticket-Reiter zeigte sonst die Tickets eines
+- **Im Ticket-Modus** (Board) zeigt die Spalte nur „Changes“. Ihr Ticket-Reiter zeigte sonst die Tickets eines
   Chats, der hinter dem Board liegt.
 - **Raster:** Es gilt die Kachel mit dem Fokus. **Terminal-Tabs** haben keinen Ticket-Reiter.
 - **Supervisor-Chats** (Titel beginnt mit „Jarvis“) brauchen kein Ticket. Der Reiter sagt das, statt eine Lücke
@@ -205,7 +236,7 @@ schaltet aufs Board.
   30 Sekunden.
 - **Stört nicht.** Der Befehl holt die App nicht nach vorn, wechselt weder Chat noch Fokus oder Diktat-Ziel und
   öffnet die Spalte nicht (E2). Hat der Nutzer schon ein Ticket gewählt, bleibt es offen. Sonst zeigt der Reiter
-  das erste neue. Hat er in diesem Chat „Files“ gewählt, steigt nur die Zahl.
+  das erste neue. Hat er in diesem Chat „Changes“ gewählt, steigt nur die Zahl.
 - **Schreibt nichts nach Linear.** Der Dienst dahinter (`TicketPresentService`, neu) bekommt eine schmale
   Schnittstelle, die nur Tickets lesen kann. Ein versehentlicher Schreibaufruf ist dort nicht möglich.
 - **Obergrenze:** 20 Tickets je Chat (E11). Was darüber liegt, wird ganz abgelehnt, nicht still gekürzt. Die Meldung
@@ -265,13 +296,18 @@ Das Verzeichnis kennt nur laufende Verknüpfungen. Bevor die App eine fehlende V
 einmal nach den Tickets dieses Chats. So wird ein abgegebener Chat nicht zur Abweichung. Sie fragt je Chat und
 Titel höchstens alle zehn Minuten. „So lassen“ gilt für diesen Titel, bis die App neu startet.
 
+**Zusätzlich fürs Board: noch verknüpft, obwohl erledigt.** Steht ein **laufender** Chat noch als Bearbeiter an einem
+erledigten oder verworfenen Ticket, meldet `tickets board` auch das. Der Supervisor beendet die Verknüpfung mit
+`tickets done ABC-12 --no-summary --chat <ID>`. Der Status bleibt dabei gleich. Mehrere Chats am selben Ticket sind
+keine Abweichung: Bauender Chat und Prüfer arbeiten oft zusammen, und `link` weist ohnehin darauf hin.
+
 ### Verzeichnis der Verknüpfungen
 
 `TicketLinkIndex` (neu) hält je Workspace, welcher Chat an welchen offenen Tickets hängt, mit Nummer, Titel,
 Status, Adresse und Änderungszeit, aber ohne Beschreibung. Es gibt **eines je App**, nicht je Fenster. Es liegt
 nur im Speicher.
 
-- **Abfrage:** Tickets mit mindestens einem Anhang, dessen Adresse mit `whisperm8://chat/` und dessen Untertitel
+- **Abfrage:** offene Tickets mit mindestens einem Anhang, dessen Adresse mit `whisperm8://chat/` und dessen Untertitel
   mit „arbeitet“ beginnt; Seiten zu 100, höchstens fünf. Die Marke `source: whisperm8` wird wie bisher geprüft.
   Beim Lesen zählt jeder Anhang einzeln.
 - **Vor dem Bau zu prüfen:** ob Linear den Filter auf Untertitel in der Schnittstelle annimmt und was die Abfrage
@@ -295,12 +331,20 @@ nur im Speicher.
   1. Argumente prüfen. Terminal-Tabs lehnen `--ticket` ab. Das Projekt muss ein Pfad oder ein eindeutiger Name
      sein. Die Kommandozeile bestimmt den Ordner **vor** dem Start, weil `guardChat` ihn braucht, und schickt genau
      diesen Pfad an `session.new`.
-  2. Alle Tickets lesen und den Workspace prüfen. Scheitert eines, entsteht **kein** Chat (Exit 3, 4 oder 5). Ein
-     erledigtes Ticket gibt nur einen Hinweis, wie bei `link`.
+  2. Erst den Workspace prüfen (geht ohne Netz), dann alle Tickets lesen. **Was sicher falsch ist, verhindert den
+     Start; was sich gerade nicht prüfen lässt, nicht:**
+     - Ticket gibt es nicht, Nummer oder Team ist unbekannt oder der Workspace falsch: **kein** Chat (Exit 3 oder 4).
+     - Kein Netz, „Rate limited“, Key fehlt oder abgelehnt, unlesbare Antwort: Der Chat startet **ohne**
+       Verknüpfung, und die Kommandozeile versucht sie danach nicht mehr. Weiter bei Schritt 5. Ein Ausfall von
+       Linear hält so keine Arbeit auf.
+     - Beides zugleich: kein Chat. Die Prüfung hat insgesamt höchstens 25 Sekunden. Nach dem ersten Ausfall fragt sie
+       Linear nicht weiter und meldet die übrigen Tickets als ungeprüft.
+
+     Ein erledigtes Ticket gibt nur einen Hinweis, wie bei `link`.
   3. `session.new` anlegen. ID, Titel und Projekt kommen aus der Antwort, deshalb muss die Kommandozeile nicht
      warten, bis die App gespeichert hat.
-  4. Verknüpfen und bei Bedarf den Status setzen, je Ticket einzeln. Was gelungen ist, bleibt.
-  5. Ergebnis je Ticket ausgeben, mit `--json` als `tickets: [{key, linked, error}]`. Fehlt eine Verknüpfung,
+  4. Nach einer gelungenen Prüfung verknüpfen und bei Bedarf den Status setzen, je Ticket einzeln. Was gelungen ist, bleibt.
+  5. Ergebnis je Ticket ausgeben, mit `--json` als `tickets: [{key, checked, linked, error}]`. Fehlt eine Verknüpfung,
      endet der Befehl mit einem **eigenen Exit-Code**. Die Meldung sagt, dass der Chat läuft, nennt den fertigen
      `tickets link`-Befehl und warnt davor, `chats new` zu wiederholen.
   6. Bleibt die Antwort auf `session.new` aus (Exit 5), wird nichts verknüpft. Dann gilt die vorhandene Regel: erst
@@ -351,7 +395,8 @@ Der Befehl heißt `--check`, weil `setup --status NAME=BEDEUTUNG` schon die Rege
    und „Abbrechen“. Es gibt höchstens ein solches Fenster. Ein zweiter Aufruf holt es nach vorn.
 3. Gespeichert wird mit derselben Logik wie auf der Einstellungsseite (`TicketsSettingsModel.saveKey`): Linear
    prüft den Key, der Workspace ergibt sich daraus. Ein abgelehnter Key wird nicht gespeichert.
-4. Die Antwort enthält nur: gespeichert (mit Workspace), abgebrochen oder noch offen. Nie den Key, auch nicht
+4. Die Antwort enthält nur: gespeichert (mit Workspace und den sichtbaren Teams, damit der Chat gleich nach dem Team
+   fragen kann), abgebrochen oder noch offen. Nie den Key, auch nicht
    gekürzt. Auch in Log, Audit und Fehlertexten steht er nicht.
 5. Das Warten läuft über kurze Statusabfragen am Socket, nicht über eine lange offene Anfrage. Bei „noch offen“
    bleibt das Fenster stehen, und der Chat bittet den Nutzer, sich zu melden.
@@ -382,7 +427,7 @@ empfiehlt `pbpaste | …` nicht mehr. Eine verdeckte Eingabe im Terminal (`--key
 
 ### B. Der Nutzer startet selbst einen Chat
 
-1. Neuer Chat wie gewohnt. Die Spalte zeigt „Files“, im Reiter „Tickets“ steht „Dieser Chat hängt an keinem Ticket“.
+1. Neuer Chat wie gewohnt. Die Spalte zeigt „Changes“, im Reiter „Tickets“ steht „Dieser Chat hängt an keinem Ticket“.
 2. „Ticket hinzufügen“, dann Nummer oder ein paar Wörter, Ticket wählen, „Hinzufügen“.
 3. Das Ticket erscheint im Reiter und als Marke im Kopf. Weitere Tickets kommen genauso dazu.
 4. Sagt der Nutzer dem Chat „arbeite an ABC-12“, kann auch der Chat `tickets link ABC-12` aufrufen. Das Ergebnis ist
@@ -458,7 +503,7 @@ beachten die gemeinsame Pause (`LinearRateGate`). Verzeichnis und Ansicht zusamm
 
 | Lage | Verhalten |
 |---|---|
-| Schalter aus | Kein Reiter, keine Marke, kein Netz, kein Griff in den Schlüsselbund; die Spalte sieht aus wie heute (E5). Läuft gerade ein Abruf, wird er abgebrochen und sein Ergebnis verworfen. War „Tickets“ offen, zeigt die Spalte „Files“. |
+| Schalter aus | Kein Reiter, keine Marke, kein Netz, kein Griff in den Schlüsselbund; die Spalte sieht aus wie heute (E5). Läuft gerade ein Abruf, wird er abgebrochen und sein Ergebnis verworfen. War „Tickets“ offen, zeigt die Spalte „Changes“. |
 | Projekt ohne Team | „Dieses Projekt ist mit keinem Team verknüpft“, Knopf zu den Einstellungen und der Befehl für einen Chat. |
 | Kein Key | „Für diesen Workspace fehlt der Key“, Knopf „Key eingeben…“ (dasselbe Fenster). |
 | Erster Abruf scheitert | „Tickets konnten nicht geladen werden“ mit Grund und „Erneut versuchen“. Nicht „kein Ticket“: Das weiß die App nicht. |
@@ -486,14 +531,15 @@ Verknüpfung“ in `tickets board`. Zuerst den Filter auf Untertitel prüfen und
 - [ ] Zwei Fenster rufen das Verzeichnis nur einmal ab, und die Pause nach „Rate limited“ gilt auch fürs Board.
 - [ ] Nach `link`, `unlink` und `done` ist das Verzeichnis nach wenigen Sekunden neu. Läuft die App nicht, klappen
       die Befehle trotzdem.
-- [ ] `tickets board` nennt jede Abweichung aus der Tabelle oben, mit `--json` als Feld `titleMismatches`. Dafür
+- [ ] `tickets board` nennt jede Abweichung aus der Tabelle oben, und erledigte Tickets, an denen ein laufender Chat noch
+      hängt; mit `--json` als Feld `linkIssues` (`kind`, Chat, Tickets). Dafür
       gibt es keine weitere Anfrage. Wo das Board die Daten nicht hat (etwa ältere erledigte Tickets), meldet es
       nichts.
 - [ ] Schalter aus: Ein Test belegt, dass weder Netz noch Schlüsselbund angefasst werden.
 
 ### Paket 2: Reiter zum Lesen und Marke im Kopf
 
-Neue Datei `ChatSidePanel.swift` mit den Reitern. `ProjectDetailPanel` wird der Inhalt von „Files“. Welche Ordner
+Neue Datei `ChatSidePanel.swift` mit den Reitern. `ProjectDetailPanel` wird der Inhalt von „Changes“. Welche Ordner
 eingeklappt sind, merkt sich jetzt der Rahmen. Dazu Ticket-Reiter und Marke im Chat-Kopf. Neue Teile kommen in
 eigene Dateien (`SourceSizeGuardTests`).
 
@@ -503,9 +549,13 @@ eigene Dateien (`SourceSizeGuardTests`).
       dunkel (`make snapshots`), bei 260 und 292 pt. Informationstragender Text hat mindestens 11 pt.
 - [ ] Modell und Reiter kennen beide Arten (`ChatTicketRelation`: `working`, `shown`). Ein Bild mit beiden
       Abschnitten belegt das. Bis Paket 7 liefert die App nur `working`, leere Abschnitte sind nicht zu sehen.
+- [ ] Ob die Spalte offen ist, übersteht einen Neustart (vorher Befund 10 mit einem Neustart bestätigen). Andere
+      offene Fenster ändern sich dabei nicht, beim Start springt nichts, und `PreferenceBedienweg` kennt den Schlüssel.
+- [ ] E2 ist so gebaut, wie Giuliano es entscheidet. Bei B hat jede Ausnahme aus Teil 4 einen Test.
+- [ ] Bei 20 Tickets scrollt die Liste für sich, der Ticket-Text bleibt sichtbar.
 - [ ] Automatische Wahl und Wahl des Nutzers sind als pure Regel getestet, auch mit später Antwort und nach einem
       Chatwechsel. Eine überholte Antwort landet nie beim falschen Chat.
-- [ ] Im Reiter „Tickets“ laufen weder Git-Wächter noch Git-Aufruf. Zurück in „Files“ ist der Baum wie vorher.
+- [ ] Im Reiter „Tickets“ laufen weder Git-Wächter noch Git-Aufruf. Zurück in „Changes“ ist der Baum wie vorher.
 - [ ] Ein Statuswechsel eines Chats zeichnet weder Reiter noch Marke neu, eine Änderung im Verzeichnis weder
       Seitenleiste noch Tab-Leiste (`PerformanceCounters`).
 - [ ] Das Fenster lässt sich weiter am Kopf der Spalte verschieben.
@@ -519,7 +569,10 @@ eigene Dateien (`SourceSizeGuardTests`).
 **Fertig, wenn**
 
 - [ ] Die vorhandenen `TicketsCLITests` laufen unverändert.
-- [ ] Ist ein Ticket ungültig oder im falschen Workspace, entsteht kein Chat (Test: `session.new` wird nie gerufen).
+- [ ] Ist ein Ticket ungültig oder im falschen Workspace, entsteht kein Chat (Test: `session.new` wird nie gerufen),
+      auch wenn bei einem anderen Ticket Linear ausfällt.
+- [ ] Fällt Linear aus oder fehlt der Key, startet der Chat genau einmal, spätestens nach 25 Sekunden. Danach gibt es
+      keinen Schreibversuch, und die Meldung nennt den Befehl zum Nachholen.
 - [ ] Scheitert das Verknüpfen nach dem Start, gibt es einen eigenen Exit-Code, der Chat wird genau einmal angelegt,
       und der fertige Befehl zum Nachholen steht in der Meldung.
 - [ ] Bei drei Tickets und einem Fehler bleiben die zwei gelungenen verknüpft, und das Ergebnis nennt alle drei.
@@ -653,8 +706,9 @@ Zeile 96 („noch nie verknüpft“) bekommt den Zusatz:
 Ersetzt in Abschnitt 3 „Start“ und in Abschnitt 11 „Du hängst ihn selbst an …“:
 
 > - **Tickets gehören zum Start:** `whisperm8 chats new … --ticket ABC-12`, bei mehreren `--ticket` je Ticket. Der
->   Befehl prüft alle Tickets, bevor er den Chat anlegt. Meldet er „Chat läuft, Verknüpfung fehlt“, führ den
->   genannten `tickets link`-Befehl aus und wiederhole `chats new` **nicht**. Bekommt ein laufender Chat neue Arbeit,
+>   Befehl prüft alle Tickets, bevor er den Chat anlegt. Ist eines falsch, entsteht kein Chat. Fällt Linear
+>   aus, startet der Chat ohne Verknüpfung. Meldet er „Chat läuft, Verknüpfung fehlt“, führ den
+>   genannten `tickets link`-Befehl aus (nach einem Ausfall, sobald Linear wieder geht) und wiederhole `chats new` **nicht**. Bekommt ein laufender Chat neue Arbeit,
 >   verknüpfst du ihn **vor** dem Auftrag: `tickets link ABC-12 --chat <ID>`, dann Titel, dann Auftrag.
 > - Ein Prüfer, der ein Ticket nur gegenliest, hängt an ihm nur, wenn das Projekt es so will. Sonst trägt er auch
 >   seine Nummer nicht vorn im Titel.
@@ -662,7 +716,8 @@ Ersetzt in Abschnitt 3 „Start“ und in Abschnitt 11 „Du hängst ihn selbst 
 Ergänzt „Jede Runde `whisperm8 tickets board`“:
 
 > - Steht etwas unter **„Titel und Verknüpfung“**, klärst du es in derselben Runde. Maßgeblich ist der Auftrag,
->   nicht der Titel: fehlt die Verknüpfung, `link`; stimmt der Titel nicht, `chats rename`; ist das Ticket
+>   nicht der Titel: fehlt die Verknüpfung, `link`; stimmt der Titel nicht, `chats rename`; hängt ein Chat noch an
+>   einem erledigten Ticket, `tickets done <Ticket> --no-summary --chat <ID>`; ist das Ticket
 >   erledigt, kommt die Nummer aus dem Titel. `unlink` nur bei einer falschen Verknüpfung, nach getaner Arbeit
 >   `done`. Kennst du den Auftrag nicht, frag den Nutzer, statt zu raten. Chats, die der Nutzer selbst führt,
 >   änderst du nicht. Die Abweichung nennst du ihm.
@@ -695,8 +750,8 @@ Allgemein gehalten. Wer den Skill pflegt, setzt ihn dort ein (nach Paket 7):
 
 - Die Verknüpfung sagt, woran ein Chat arbeiten **soll**, nicht woran er gerade arbeitet. Eine falsche, aber in sich
   stimmige Nummer in Titel und Verknüpfung findet kein Abgleich.
-- Der Anhang mit dem Chat-Titel ist für alle im Workspace sichtbar. „Ticket hinzufügen“ weist in einer Zeile darauf
-  hin.
+- Der Anhang mit dem Chat-Titel ist für alle im Workspace sichtbar. „Ticket hinzufügen“ zeigt deshalb, wie der
+  Anhang heißen wird („Chat: …“).
 - Nach einer Umbenennung steht der alte Chat-Titel am Ticket, bis jemand wieder verknüpft. Wie heute, nicht Teil
   dieses Tickets.
 - Verknüpfungen, die jemand direkt in Linear ändert, sieht die App erst nach bis zu fünf Minuten oder mit
@@ -739,14 +794,19 @@ anlegt.
   hinzufügen und lösen“ aus WM8-145 ist dann nur für „Nur ansehen“ erfüllt. Das schreibt nichts nach Linear
   und geht in beiden Fällen.
 
-**E2. Soll sich die rechte Spalte von selbst öffnen, wenn du zu einem Chat mit Ticket wechselst?** Beim Auf- und
-Zuklappen ändert sich jedes Mal die Breite der Terminals, der Text springt.
+**E2. Wie soll „standardmäßig geöffnet“ bei den Tickets in der rechten Spalte funktionieren?** Öffnet sich die Spalte
+beim Chat-Wechsel, werden die Terminals schmaler, und ihr Text bricht neu um. Heute ist die Spalte nach einem Neustart
+der App vermutlich immer zu, auch wenn du sie offen gelassen hast. Das soll in jedem Fall behoben werden. Beide Wege
+lassen sich im Entwurf ausprobieren (Schalter „Spalte beim Chat-Wechsel“).
 
-- **A (Empfehlung):** Nein. Ist die Spalte offen, zeigt sie von selbst „Tickets“. Ist sie zu, steht die
-  Ticket-Nummer im Chat-Kopf, ein Klick öffnet die Spalte.
-- B: Sie öffnet sich bei jedem Chat mit Ticket und bleibt danach offen. Wer sie schließt, bei dem bleibt sie für
-  diesen Chat zu.
-- C: Sie öffnet und schließt sich bei jedem Wechsel passend zum Chat. Die Terminals springen dann oft.
+- **A (Empfehlung):** Die Spalte bleibt so, wie du sie lässt, künftig auch nach einem Neustart. Du öffnest sie einmal,
+  danach bleibt sie offen und zeigt bei jedem Chat mit Ticket von selbst „Tickets“. Beim Chat-Wechsel springt nichts.
+  Hast du sie geschlossen, steht die Ticket-Nummer im Chat-Kopf, ein Klick öffnet die Spalte.
+- B: Die Spalte öffnet sich, wenn du zu einem Chat mit Ticket wechselst, und bleibt danach offen. Schließt du sie,
+  bleibt sie für diesen Chat zu, beim nächsten anderen Chat mit Ticket geht sie wieder auf. Bei jedem Öffnen springt
+  der Text. In geteilten Ansichten (Raster) und engen Fenstern bleibt sie zu.
+- C: Sie öffnet und schließt sich bei jedem Wechsel passend zum Chat. Der Text springt dann oft. Nicht im Entwurf,
+  weil beide Seiten davon abraten.
 
 **E3. Soll ein Ticket auf „in Arbeit“ wechseln, wenn du es in der App zu einem Chat hinzufügst?** Der Befehl
 `tickets link` macht das heute automatisch. Die Frage gilt nur für „Chat arbeitet daran“. Willst du ein Ticket nur
@@ -834,4 +894,54 @@ es diese zweite Art gibt (E9, Möglichkeit A).
 
 ## Zweitmeinung
 
-Die Zweitmeinung liegt noch nicht vor und ist nicht eingearbeitet. Dieser Stand ist ohne sie entstanden.
+Eine unabhängige Zweitmeinung lag erst vor, als dieser Plan schon stand. Unabhängig voneinander kamen beide auf
+dasselbe: `--ticket` beim Start, nie automatisch aus dem Titel verknüpfen, ein gemeinsamer Zwischenspeicher, eine
+Meldung über den Socket nach Änderungen (`tickets.linksChanged`), kein Aufklappen beim Chat-Wechsel, eine Marke im
+Chat-Kopf, die Wahl des Nutzers je Chat und ein eigenes Fenster für den Key.
+
+**Aussagen zum Code, nachgeprüft**
+
+| Aussage | Ergebnis |
+|---|---|
+| Spalte ab Werk zu, kennt nur das Projekt, 292 pt breit, mindestens 260 pt | Stimmt. Es fehlte, dass ihr Zustand einen Neustart vermutlich nicht übersteht (Befund 10). |
+| Höchstens 50 % der Fensterbreite | Unvollständig: Auch die 480 pt für den Inhalt begrenzen sie. Die 260 pt Mindestbreite gehen aber beiden Grenzen vor (Befund 11). |
+| `tickets(linkedTo:)` gibt es schon | Stimmt (`LinearTicketSource.swift:178`). Einziger Aufrufer ist `tickets mine` (`TicketsCLIRunner.swift:172`). |
+| 2.500 Anfragen je Stunde und Key | Passt zur Messung: Nach der ersten Anfrage nannte Linear 2.499 als Rest. |
+| Text abseits des Main Threads (`TicketTextDocument`), Öffnen über `LinearLinkOpener`, Sicherheitsfeld vorhanden | Stimmt. Das Sicherheitsfeld steckt in `FocusableTextField`. |
+| `--enable` kann bei geschlossener App direkt in die Einstellungen schreiben | Technisch möglich (`AppInstance.defaultsDomain`), trotzdem verworfen, siehe unten. |
+
+Was andere Werkzeuge können, stammt aus der Zweitmeinung und ist hier nicht nachgeprüft. Keine Entscheidung in diesem
+Plan hängt davon ab. Linears eigene Agent-Sitzungen hat dieses Repo schon untersucht und vorerst verworfen
+([`linear-agent-sessions.md`](linear-agent-sessions.md)).
+
+**Übernommen**
+
+- **Ein Ausfall von Linear verhindert keinen Start.** Vorher hätte er das getan. Falsche Tickets verhindern ihn
+  weiterhin, denn das lässt sich vor dem Start beheben.
+- **Erledigte Tickets, an denen noch ein Chat hängt,** meldet das Board, aber nur bei laufenden Chats. Sonst stünden
+  dort auch alle alten.
+- **„+ Ticket“ im Chat-Kopf,** damit auch bei geschlossener Spalte zu sehen ist, wie man ein Ticket hinzufügt.
+- **„Changes“** (deutsch „Änderungen“) als Name des ersten Reiters: Er zeigt Änderungen, keinen Dateibaum.
+- **Kleineres:** „Link kopieren“, der Stand der Kästchen, der genaue Name des Anhangs beim Hinzufügen und die
+  sichtbaren Teams in der Antwort des Key-Fensters.
+
+**Verworfen**
+
+| Vorschlag | Warum nicht |
+|---|---|
+| Bei mehreren Tickets eine waagrechte Leiste mit Nummern | Nummern allein sagen nicht, worum es geht, und bei 260 pt passen nur wenige nebeneinander. Die Liste zeigt auch die Titel und scrollt bei vielen Einträgen. |
+| „Lösen“ ruft `unlink` auf | Nach getaner Arbeit fehlte die Spur „abgegeben“ (Befund 3). Deshalb fragt die App, was gemeint ist (E4). |
+| Jede Nummer im Titel ohne laufende Verknüpfung ist eine Abweichung | Ein abgegebenes Ticket, das auf den Merge wartet, wäre dann ein Fehlalarm. Der Abgleich berücksichtigt auch beendete Verknüpfungen. |
+| Mehrere Chats am selben Ticket als Abweichung melden | Bauender Chat und Prüfer arbeiten oft gemeinsam an einem Ticket. |
+| Dieselben Abweichungen auch in `doctor` | `doctor` prüft Einrichtung und Ordnung der Tickets, das Board liest der Supervisor jede Runde. Zwei Listen liefen auseinander. |
+| Den Git-Branch als weiteres Zeichen für eine Abweichung | Viele Chats teilen sich Ordner und Branch, der Branch sagt dann nichts über den einzelnen Chat. |
+| Ein neues Ticket hebt die eigene Wahl des Reiters auf | Das Verknüpfen kommt oft aus einem Befehl. Es soll den Nutzer nicht aus „Changes“ holen. Die Zahl am Reiter steigt. |
+| Den Board-Stand als Zwischenspeicher für die Verknüpfungen | Er gilt je Team und braucht mindestens zwei Anfragen. Das Verzeichnis gilt je Workspace und braucht eine je Seite. Die Suche beim Hinzufügen nutzt den Board-Stand trotzdem. |
+| `chats new --ticket` braucht die Wiederholung aus WM8-119 | ID, Titel und Projekt kommen aus der Antwort der App. Ein atomarer Schritt ist es trotzdem nicht: Anlegen und Verknüpfen bleiben getrennt. |
+| Schalter bei geschlossener App direkt in die Einstellungen schreiben | Dann schriebe neben der App auch die Kommandozeile. Wer einen Chat um die Einrichtung bittet, hat die App ohnehin offen. |
+| `--key-prompt` als Name, 120 s Wartezeit | Der Name klingt nach einer Eingabe im Terminal. 120 s reichen genau bis zur üblichen Grenze eines Bash-Aufrufs, deshalb 100 s. |
+| Gar keine lokale Datei zu Chat und Ticket | Für „arbeitet daran“ gilt das weiter. Der Wunsch nach „Zur Ansicht“ kam erst danach. Die Datei dafür sagt nicht, wer woran arbeitet (E9). |
+
+**Entscheidung daraus:** E2. Beide Seiten raten von B ab. Weil Giuliano sich „standardmäßig geöffnet“ wünscht, stehen
+beide Wege im Entwurf. Mit dem gemerkten Zustand (Befund 10) kommt A seinem Wunsch näher, als beide zuerst dachten:
+einmal öffnen genügt.
