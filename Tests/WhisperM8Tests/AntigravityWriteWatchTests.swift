@@ -26,6 +26,13 @@ final class AntigravityLifeSignTests: XCTestCase {
         let unlinked = AntigravityWriteTrace(walUnlinkedAt: idle.addingTimeInterval(29.7))
         XCTAssertTrue(allows(database: 29.699, wal: nil, trace: unlinked), "Checkpoint nach dem Turn")
         XCTAssertFalse(allows(database: 65, wal: nil, trace: unlinked), "verpasster Zyklus: .db jünger als das Löschen")
+        // Das „ruht“ ist später als das Löschen: Danach zählt nur noch das „ruht“.
+        let old = AntigravityWriteTrace(walUnlinkedAt: idle.addingTimeInterval(-900))
+        XCTAssertTrue(allows(database: -300, wal: nil, trace: old), "späteres Löschen verpasst, „ruht“ danach: frei")
+        XCTAssertTrue(allows(database: 3, wal: nil, trace: old), "Toleranz ab dem „ruht“")
+        XCTAssertFalse(allows(database: 3.1, wal: nil, trace: old))
+        XCTAssertFalse(allows(database: 40, wal: nil, trace: old), "verpasster Zyklus ohne neue Meldung bleibt gesperrt")
+        XCTAssertFalse(allows(database: 32.8, wal: nil, trace: unlinked), "Toleranz ab dem späteren Löschen")
         // Seit dem ruht geschrieben, auch wenn die -wal schon weg ist.
         var written = unlinked
         written.lastWriteAt = idle.addingTimeInterval(10)
@@ -50,6 +57,32 @@ final class AntigravityLifeSignTests: XCTestCase {
                                                  database: nil, wal: nil, trace: sent), .ok)
         XCTAssertEqual(AntigravityLifeSign.check(idleAt: idle, conversationBound: true, database: nil, wal: nil,
                                                  trace: .init()), .unreadable)
+    }
+
+    /// Das Log nennt, welche Regel griff und was sie verglich, sonst nichts.
+    func testEvidenceNamesTheRuleAndTheTimes() throws {
+        func evidence(database: TimeInterval, wal: TimeInterval? = nil, _ trace: AntigravityWriteTrace = .init())
+            -> AntigravityLifeSign.Evidence? {
+            AntigravityLifeSign.writtenEvidence(idleAt: idle, database: idle.addingTimeInterval(database),
+                                                wal: wal.map { idle.addingTimeInterval($0) }, trace: trace)
+        }
+        let write = AntigravityWriteTrace(lastWriteAt: idle.addingTimeInterval(10))
+        XCTAssertEqual(evidence(database: -5, write),
+                       .init(rule: .observedWrite, found: idle.addingTimeInterval(10), reference: idle))
+        XCTAssertEqual(evidence(database: -5, wal: 10),
+                       .init(rule: .walNewer, found: idle.addingTimeInterval(10), reference: idle))
+        let later = AntigravityWriteTrace(walUnlinkedAt: idle.addingTimeInterval(30))
+        XCTAssertEqual(evidence(database: 65, later),
+                       .init(rule: .databaseNewer, found: idle.addingTimeInterval(65), reference: idle.addingTimeInterval(30)))
+        let earlier = AntigravityWriteTrace(walUnlinkedAt: idle.addingTimeInterval(-30))
+        XCTAssertEqual(evidence(database: 65, earlier)?.reference, idle)
+        XCTAssertNil(evidence(database: 29.7, later))
+
+        let found = try XCTUnwrap(evidence(database: 65.25, later))
+        let line = AntigravityLifeSign.refusalLog(found, idleAt: idle, database: found.found, wal: nil, trace: later)
+        XCTAssertTrue(line.hasPrefix("rule=databaseNewer found=1970-01-01T02:47:45.250"), line)
+        XCTAssertTrue(line.contains("lateMs=35250 toleranceMs=3000"), line)
+        XCTAssertTrue(line.contains("wal=none lastWrite=none unlinked=1970-01-01T02:47:10.000"), line)
     }
 
     func testRefusalNamesTheReason() {
@@ -257,6 +290,58 @@ final class AntigravityWriteWatchTests: XCTestCase {
         // 29,7 s nach der neuen Schreibung (im Test in die Zukunft gelegt).
         try setTime(database, Date().addingTimeInterval(30))
         XCTAssertEqual(coordinator.antigravityInputVerdict(id), .writtenSinceReady)
+    }
+
+    /// Mit echten Dateien: Der Beobachter sieht nur das erste Löschen; vom
+    /// zweiten Zyklus bleibt nur die neue Zeit der `.db`. Ohne neue Meldung
+    /// gesperrt (mit Grund im Log), nach einem späteren „ruht“ frei.
+    func testMissedUnlinkIsReleasedByALaterIdle() async throws {
+        let (coordinator, bridge, id) = try make()
+        var logged: [String] = []
+        coordinator.logAntigravityWritten = { _, line in logged.append(line) }
+        let idle = Date(timeIntervalSinceNow: -600)
+        try setTime(database, idle.addingTimeInterval(-60))
+        try setTime(wal, idle.addingTimeInterval(-0.3))
+        feedIdle(bridge, id, at: idle)
+        try FileManager.default.removeItem(at: wal)
+        await settle { coordinator.antigravityWriteWatch.trace(for: id).walUnlinkedAt != nil }
+        let unlinked = try XCTUnwrap(coordinator.antigravityWriteWatch.trace(for: id).walUnlinkedAt)
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+        XCTAssertEqual(logged, [])
+
+        // Zweiter Zyklus, ohne dass der Beobachter etwas davon sieht: übrig
+        // bleibt die neue Zeit der .db (im Test in die Zukunft gelegt).
+        let checkpoint = unlinked.addingTimeInterval(60)
+        try setTime(database, checkpoint)
+        XCTAssertEqual(coordinator.antigravityWriteWatch.trace(for: id).walUnlinkedAt, unlinked)
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .writtenSinceReady)
+        XCTAssertEqual(logged.count, 1)
+        // Merker gesetzt statt gewartet: unabhängig von der Last.
+        coordinator.antigravityLoggedRefusal[id]?.at = .now.advanced(by: .seconds(60))
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .writtenSinceReady)
+        XCTAssertEqual(logged.count, 1, "dieselbe Zeile binnen einer Sekunde nur einmal")
+        coordinator.antigravityLoggedRefusal[id]?.at = .now.advanced(by: .seconds(-2))
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .writtenSinceReady)
+        XCTAssertEqual(logged.count, 2, "danach wieder")
+        XCTAssertTrue(logged[0].hasPrefix("rule=databaseNewer"), logged[0])
+        XCTAssertFalse(logged[0].contains(Self.conversation), "keine Konversations-ID")
+
+        // Anstöße der App ohne Absender schreiben nichts ins Log.
+        coordinator.antigravityLoggedRefusal = [:]
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id, logsRefusal: false), .writtenSinceReady)
+        coordinator.handleAntigravityStatus(sessionID: id, line: idleLine())
+        XCTAssertEqual(logged.count, 2)
+
+        // Ein „ruht“ nach dem Checkpoint gibt frei, obwohl das gesehene
+        // Löschen älter ist. Die Spur und die .db-Zeit sind hier gesetzt, weil
+        // `lastEventAt` nie in der Zukunft liegt.
+        feedIdle(bridge, id, at: Date())
+        try setTime(database, Date(timeIntervalSinceNow: -1))
+        coordinator.antigravityWriteTraceAdopted(
+            sessionID: id, conversationID: Self.conversation,
+            trace: AntigravityWriteTrace(lastWriteAt: idle, walUnlinkedAt: idle.addingTimeInterval(-60)))
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id), "altes Löschen, späteres „ruht“")
+        XCTAssertEqual(logged.count, 2)
     }
 
     /// agy ohne WAL (oder nie ein Löschen gesehen): die .db selbst.

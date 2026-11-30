@@ -31,8 +31,11 @@ extension AgentSessionStatusCoordinator {
         antigravityInputVerdict(sessionID) == .ready
     }
 
-    /// Wie `antigravityAcceptsInput`, mit Grund für die CLI.
-    func antigravityInputVerdict(_ sessionID: UUID) -> AntigravityInputVerdict {
+    /// Wie `antigravityAcceptsInput`, mit Grund für die CLI. Eine Ablehnung
+    /// wegen „geschrieben“ steht mit Regel und Zeiten im Log.
+    /// - Parameter logsRefusal: `false` bei Anstößen der App ohne Absender
+    ///   (Statusmeldung, Minuten-Prüfung); dort stünde sonst jede Minute dasselbe.
+    func antigravityInputVerdict(_ sessionID: UUID, logsRefusal: Bool = true) -> AntigravityInputVerdict {
         guard antigravityBridge.isTracking(sessionID),
               let line = antigravityBridge.lastLine(for: sessionID) else { return .notReady }
         let lifecycle = lifecycleState(for: sessionID)
@@ -48,14 +51,31 @@ extension AgentSessionStatusCoordinator {
         let files = conversation.map {
             AntigravityStatusBridge.conversationFiles(conversationID: $0, home: antigravityHome)
         }
-        switch AntigravityLifeSign.check(
-            idleAt: antigravityBridge.lastEventDate(for: sessionID), conversationBound: conversation != nil,
-            database: files?.database, wal: files?.wal, trace: antigravityWriteWatch.trace(for: sessionID)) {
+        let idleAt = antigravityBridge.lastEventDate(for: sessionID)
+        let trace = antigravityWriteWatch.trace(for: sessionID)
+        switch AntigravityLifeSign.check(idleAt: idleAt, conversationBound: conversation != nil,
+                                         database: files?.database, wal: files?.wal, trace: trace) {
         case .ok: return .ready
-        case .written: return .writtenSinceReady
+        case .written:
+            if logsRefusal, let idleAt, let database = files?.database,
+               let evidence = AntigravityLifeSign.writtenEvidence(idleAt: idleAt, database: database,
+                                                                  wal: files?.wal, trace: trace) {
+                noteAntigravityWrittenRefusal(sessionID, AntigravityLifeSign.refusalLog(
+                    evidence, idleAt: idleAt, database: database, wal: files?.wal, trace: trace))
+            }
+            return .writtenSinceReady
         case .unreadable: return .conversationUnreadable
         case .awaitingStatus: return .awaitingStatus
         }
+    }
+
+    /// Dieselbe Zeile binnen einer Sekunde nur einmal: Ein Senden prüft
+    /// mehrfach, „Eingabe leeren“ vor jedem Stoß.
+    private func noteAntigravityWrittenRefusal(_ sessionID: UUID, _ line: String) {
+        if let last = antigravityLoggedRefusal[sessionID], last.line == line,
+           last.at.duration(to: .now) < .seconds(1) { return }
+        antigravityLoggedRefusal[sessionID] = (line, .now)
+        logAntigravityWritten(sessionID, line)
     }
 
     /// Die App hat ein Enter in diesen agy-Tab geschickt: Bis agy danach eine
@@ -153,6 +173,7 @@ extension AgentSessionStatusCoordinator {
     func antigravityTrackingStopped(sessionID: UUID) {
         antigravityBridge.stopTracking(localSessionID: sessionID, removeFiles: true)
         antigravityWriteWatch.stop(sessionID: sessionID)
+        antigravityLoggedRefusal[sessionID] = nil
     }
 
     /// Übernahme beim Neustart: die Spur der alten App fortsetzen. Ohne Spur
@@ -195,7 +216,7 @@ extension AgentSessionStatusCoordinator {
         // Ruht agy jetzt sicher, Vorgemerktes zustellen. Sonst stieße nur ein
         // Turn-Ende an, und nach einer abgelehnten Freigabe, der Startfrist
         // oder dem Sicherheitsnetz käme keins.
-        if antigravityAcceptsInput(sessionID) { deliverQueued(sessionID) }
+        if antigravityInputVerdict(sessionID, logsRefusal: false) == .ready { deliverQueued(sessionID) }
     }
 
     /// Pur: Zustand → Signal. `nil` = nichts tun (agy startet noch). Eine
@@ -249,7 +270,9 @@ extension AgentSessionStatusCoordinator {
         let tracked = workspace.sessions.filter { $0.provider == .antigravity && bridge.isTracking($0.id) }
         if tracked.isEmpty { AntigravityStaleWorkingCheck.shared.stop() }
         // Zweiter Anstoß für Vorgemerktes, falls ein Übergang verpasst wurde.
-        for session in tracked where antigravityAcceptsInput(session.id) { deliverQueued(session.id) }
+        for session in tracked where antigravityInputVerdict(session.id, logsRefusal: false) == .ready {
+            deliverQueued(session.id)
+        }
         let working = tracked.filter { lifecycleState(for: $0.id) == .working }
             .map { (id: $0.id, conversationID: $0.externalSessionID, lastEvent: bridge.lastEventDate(for: $0.id)) }
         guard !working.isEmpty else { return }

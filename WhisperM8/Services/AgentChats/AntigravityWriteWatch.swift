@@ -59,18 +59,59 @@ enum AntigravityLifeSign {
         guard conversationBound else { return .ok }
         // Gebunden ohne `.db`: nicht lesbar, nie bereit.
         guard let database else { return .unreadable }
-        let limit = idleAt.addingTimeInterval(tolerance)
-        // Seit dem „ruht“ geschrieben (auch wenn die `-wal` schon wieder weg ist).
-        if let written = trace.lastWriteAt, written > limit { return .written }
-        // Steht eine `-wal`, zählt nur sie; die `.db` ändert sich dann nicht.
-        if let wal { return wal <= limit ? .ok : .written }
-        // Keine `-wal`: Seit ihrem beobachteten Löschen darf sich die `.db`
-        // nicht mehr geändert haben (sonst lief ein ganzer Zyklus unbemerkt).
-        if let unlinked = trace.walUnlinkedAt {
-            return database <= unlinked.addingTimeInterval(tolerance) ? .ok : .written
+        return writtenEvidence(idleAt: idleAt, database: database, wal: wal, trace: trace) == nil ? .ok : .written
+    }
+
+    /// Welche Regel „geschrieben“ ergab und welche zwei Zeiten sie verglich.
+    struct Evidence: Equatable {
+        enum Rule: String {
+            /// Beobachtete Schreibung in die `-wal` nach dem „ruht“.
+            case observedWrite
+            /// Die `-wal` steht und ist jünger als das „ruht“.
+            case walNewer
+            /// Keine `-wal`, und die `.db` ist jünger als „ruht“ und Löschen.
+            case databaseNewer
         }
-        // Nie ein Löschen gesehen (oder agy ohne WAL): die `.db` selbst.
-        return database <= limit ? .ok : .written
+
+        var rule: Rule
+        var found: Date
+        /// Ohne die Toleranz.
+        var reference: Date
+    }
+
+    /// Was dagegen spricht, dass agy seit dem „ruht“ nichts geschrieben hat;
+    /// `nil` = nichts.
+    static func writtenEvidence(idleAt: Date, database: Date, wal: Date?, trace: AntigravityWriteTrace) -> Evidence? {
+        func newer(_ rule: Evidence.Rule, _ found: Date, than reference: Date) -> Evidence? {
+            found > reference.addingTimeInterval(tolerance) ? Evidence(rule: rule, found: found, reference: reference) : nil
+        }
+        // Seit dem „ruht“ geschrieben (auch wenn die `-wal` schon wieder weg ist).
+        if let written = trace.lastWriteAt, let evidence = newer(.observedWrite, written, than: idleAt) { return evidence }
+        // Steht eine `-wal`, zählt nur sie; die `.db` ändert sich dann nicht.
+        if let wal { return newer(.walNewer, wal, than: idleAt) }
+        // Keine `-wal`: Nach dem beobachteten Löschen darf sich die `.db` nicht
+        // geändert haben, sonst lief ein ganzer Zyklus unbemerkt. Liegt das
+        // „ruht“ später, zählt es: Ohne `-wal` steht jede Schreibung in der
+        // `.db`. Ist die höchstens 3 s jünger als das „ruht“, kam danach keine
+        // mehr, auch wenn die App ein späteres Löschen verpasst hat. Nie ein
+        // Löschen gesehen (oder agy ohne WAL): nur das „ruht“.
+        return newer(.databaseNewer, database, than: max(idleAt, trace.walUnlinkedAt ?? idleAt))
+    }
+
+    /// Log-Zeile einer Ablehnung wegen „geschrieben“: nur Regel und Zeiten,
+    /// keine Inhalte und keine Konversations-ID.
+    static func refusalLog(_ evidence: Evidence, idleAt: Date, database: Date?, wal: Date?,
+                           trace: AntigravityWriteTrace) -> String {
+        func text(_ date: Date?) -> String {
+            guard let date else { return "none" }
+            return date.formatted(.iso8601.year().month().day().timeZone(separator: .omitted)
+                .time(includingFractionalSeconds: true))
+        }
+        let late = Int((evidence.found.timeIntervalSince(evidence.reference) * 1000).rounded())
+        return "rule=\(evidence.rule.rawValue) found=\(text(evidence.found)) reference=\(text(evidence.reference))"
+            + " lateMs=\(late) toleranceMs=\(Int(tolerance * 1000))"
+            + " idle=\(text(idleAt)) db=\(text(database)) wal=\(text(wal))"
+            + " lastWrite=\(text(trace.lastWriteAt)) unlinked=\(text(trace.walUnlinkedAt))"
     }
 }
 

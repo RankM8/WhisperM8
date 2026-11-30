@@ -1,8 +1,10 @@
+import Combine
 import SwiftUI
 import XCTest
 @testable import WhisperM8
 
-/// WM8-142, Befunde M2 und M3: Abläufe mit echtem Controller und echtem
+/// WM8-142: Text, Enter, Tasten und Klicks der App in einem Antigravity-Tab,
+/// als Abläufe mit echtem Controller und echtem
 /// Prozess. Der Prozess schreibt jedes Byte, das im PTY ankommt, in eine Datei;
 /// den Bildschirm zeichnet der Test.
 @MainActor
@@ -105,7 +107,7 @@ final class AntigravityInsertGateTests: XCTestCase {
         await C.antigravityEnterOutcome(C.currentAntigravityPaste(tab.controller.sessionID))
     }
 
-    // MARK: M2
+    // MARK: Zwei Texte im Feld
 
     /// Gegenprobe: Ein einzelner Text im abgeschnittenen Feld bekommt sein Enter.
     /// Ohne sie wären die Tests darunter auch grün, wenn nie eins ginge.
@@ -121,7 +123,7 @@ final class AntigravityInsertGateTests: XCTestCase {
         XCTAssertEqual(bytes.filter { $0 == 0x0D }.count, 1)
     }
 
-    /// Der Ablauf aus dem Befund: A ist eingefügt, aber noch nicht gezeichnet.
+    /// A ist eingefügt, aber noch nicht gezeichnet.
     /// Das Feld sieht leer aus, trotzdem darf B nicht hinein.
     func testSecondTextIsRefusedWhileTheFirstIsNotVisibleYet() async throws {
         for submit in [false, true] {
@@ -277,30 +279,48 @@ final class AntigravityInsertGateTests: XCTestCase {
 
     // MARK: Klicks
 
-    /// Terminal mit der echten Pille und der echten Notizkarte darüber, in
-    /// einem echten Fenster (nie eingeblendet).
-    private func makeWindow(for tab: Tab) -> NSWindow {
-        let notices = QueueHoldNotices()
-        notices.set(.init(count: 1, reason: .insertUnseen), for: tab.controller.sessionID)
-        let root = AgentTerminalView(controller: tab.controller)
-            .overlay {
-                QueueHoldStrip(sessionID: tab.controller.sessionID, notices: notices,
-                               noteCards: JarvisNoteCardFootprints())
-            }
-            .overlay(alignment: .bottomTrailing) {
-                let task = AgentChatTask(id: "1", subject: "Aufgabe", activeForm: nil, status: .pending,
-                                         owner: nil, blockedBy: [], links: [])
-                JarvisNoteCard(entry: nil, tasks: [task], width: 300, maxHeight: 200)
-                    .padding(40)
-            }
-            .frame(width: 800, height: 500)
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 500),
+    /// Raster-Kachel wie in `AgentChatsView+Grid`: Kopf, eingerücktes Terminal
+    /// mit der echten Pille, darüber die echte Notizkarten-Ebene. In einem
+    /// echten Fenster (nie eingeblendet). Die Ebenen lesen geteilte Speicher,
+    /// der Teardown leert sie wieder.
+    private func makeWindow(for tab: Tab, width: CGFloat) -> NSWindow {
+        let id = tab.controller.sessionID, windowID = UUID(), owner = UUID()
+        var entry = JarvisBoardEntry(sessionID: id, light: .running, updatedAt: Date())
+        entry.work = "Aufgabe läuft"
+        let file = JarvisBoardFile(boards: [JarvisBoard(owner: owner, isActive: true, updatedAt: Date(), entries: [entry])])
+        JarvisNotesStore.shared.start(ownerStatus: { _ in Just(.idle).eraseToAnyPublisher() },
+                                      loadFile: { file }, isEnabled: { true })
+        JarvisNotesStore.shared.setOverride(true, windowID: windowID, sessionID: id)
+        QueueHoldNotices.shared.set(.init(count: 1, reason: .insertUnseen), for: id)
+        addTeardownBlock { @MainActor in
+            JarvisNotesStore.shared.setOverride(nil, windowID: windowID, sessionID: id)
+            JarvisNotesStore.shared.start(ownerStatus: { _ in Just(nil).eraseToAnyPublisher() },
+                                          loadFile: { JarvisBoardFile() }, isEnabled: { false })
+            QueueHoldNotices.shared.clear(id)
+            JarvisNoteCardFootprints.shared.set(nil, for: id)
+        }
+        let inset = AgentChatsView.gridPaneContentInset
+        let root = VStack(spacing: 0) {
+            Color.gray.frame(height: Self.headerHeight)
+            AgentTerminalView(controller: tab.controller)
+                .overlay { QueueHoldStrip(sessionID: id) }
+                .padding(.top, inset).padding(.horizontal, inset).padding(.bottom, 8)
+        }
+        .overlay(alignment: .topLeading) {
+            JarvisNoteCardOverlay(sessionID: id, windowID: windowID, isFocused: false,
+                                  headerHeight: Self.headerHeight, headerOpacity: 1, onHoverChanged: { _ in })
+        }
+        .frame(width: width, height: Self.paneHeight)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: width, height: Self.paneHeight),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: root)
         window.contentView?.layoutSubtreeIfNeeded()
         return window
     }
+
+    private static let headerHeight = AgentChatsView.gridPaneHeaderHeight
+    private static let paneHeight: CGFloat = 500
 
     private func click(_ tab: Tab, at point: CGPoint, in window: NSWindow) throws {
         let event = try XCTUnwrap(NSEvent.mouseEvent(
@@ -310,46 +330,69 @@ final class AntigravityInsertGateTests: XCTestCase {
         tab.controller.noteAntigravityClick(event)
     }
 
-    /// Befund R1: agy hängt, A erscheint nicht. Ein Klick auf die Pille (sie
-    /// stößt die Warteschlange an) oder die Notizkarte gibt B nicht frei;
-    /// sonst schickte ein Enter A und B zusammen ab.
+    /// agy hängt, A erscheint nicht. Ein Klick auf die Pille (sie stößt die
+    /// Warteschlange an), die Notizkarte oder die Scrollleiste gibt B nicht
+    /// frei; sonst schickte ein Enter A und B zusammen ab. Breit sitzt die Pille
+    /// neben der Karte, schmal in ihr.
     func testClickOnAnOverlayDoesNotReleaseUnseenText() async throws {
+        for width: CGFloat in [900, 380] { try await checkOverlayClicks(width: width) }
+    }
+
+    private func checkOverlayClicks(width: CGFloat) async throws {
         let tab = try await makeTab()
-        let window = makeWindow(for: tab)
+        let id = tab.controller.sessionID
+        let window = makeWindow(for: tab, width: width)
         defer { window.close() }
-        await wait { tab.controller.terminal.window === window && tab.controller.terminal.bounds.width > 700 }
         let terminal = tab.controller.terminal
+        // Die Karte wächst beim Öffnen auf; gültig ist erst eine ruhige Fläche.
+        var footprint: JarvisNoteCardFootprint?
+        await wait {
+            let now = JarvisNoteCardFootprints.shared.footprints[id]
+            defer { footprint = now }
+            return terminal.window === window && terminal.bounds.width > width / 2
+                && (now?.bottomEdge ?? 0) > 20 && now == footprint
+        }
+        let card = try XCTUnwrap(footprint, "Karte offen")
+        // Aufdeck-Animation der Karte (0,25 s) abwarten.
+        await pause(0.4)
         let area = terminal.convert(terminal.bounds, to: nil)
         let content = try XCTUnwrap(window.contentView)
         func reachesTerminal(_ point: CGPoint) -> Bool {
             C.antigravityClickCounts(hit: content.hitTest(content.superview?.convert(point, from: nil) ?? point),
                                      terminal: terminal)
         }
-        // Die Pille sitzt oben rechts; gesucht, weil ihre Breite am Text hängt.
-        var pill: CGPoint?
-        await wait {
-            pill = stride(from: CGFloat(4), to: 60, by: 4).lazy
-                .map { CGPoint(x: area.maxX - 60, y: area.maxY - $0) }
-                .first { !reachesTerminal($0) }
-            return pill != nil
-        }
-        // Die Karte ist so hoch wie ihr Inhalt; gemessen wird in ihrer Mitte.
-        var card: CGPoint?
-        await wait {
-            card = stride(from: CGFloat(42), to: 120, by: 4).lazy
-                .map { CGPoint(x: area.maxX - 200, y: area.minY + $0) }
-                .first { !reachesTerminal($0) }
-            return card != nil
+        // Punkt ab der linken oberen Ecke der Kachel, in Fensterkoordinaten.
+        func pane(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: Self.paneHeight - y) }
+        let cardBottom = Self.headerHeight + card.bottomEdge
+        var overlays = [
+            ("Karte, Mitte", pane((JarvisNoteCardOverlay.leadingInset + card.trailingEdge) / 2,
+                                  (Self.headerHeight + AgentChatsView.gridPaneContentInset + cardBottom) / 2)),
+            ("Karte, Rand", pane(AgentChatsView.gridPaneContentInset + 2, cardBottom - 3)),
+        ]
+        let onCard = QueueHoldPlacement.sitsOnCard(terminalWidth: width - 2 * JarvisNoteCardFootprint.terminalInset, card: card)
+        XCTAssertEqual(onCard, width < 500)
+        if onCard {
+            // Nur die Stelle: Die Karte liegt auch ohne Pille darunter.
+            overlays.append(("Stelle der Pille in der Karte", pane(card.trailingEdge - QueueHoldPlacement.insideCardInset - 30,
+                                                        cardBottom - QueueHoldPlacement.insideCardInset - 10)))
+        } else {
+            // Oben rechts; gesucht, weil ihre Höhe an der Schrift hängt.
+            var pill: CGPoint?
+            await wait {
+                pill = stride(from: CGFloat(4), to: 40, by: 2).lazy
+                    .map { CGPoint(x: area.maxX - QueueHoldPlacement.trailingInset - 30, y: area.maxY - $0) }
+                    .first { !reachesTerminal($0) }
+                return pill != nil
+            }
+            overlays.append(("Pille neben der Karte", try XCTUnwrap(pill)))
         }
         // Die Scrollleiste liegt im Terminal selbst.
         let scroller = try XCTUnwrap(terminal.subviews.first { $0 is NSScroller })
-        let bar = scroller.convert(CGPoint(x: scroller.bounds.midX, y: scroller.bounds.midY), to: nil)
-        let overlays = [try XCTUnwrap(pill, "Pille liegt über dem Terminal"),
-                        try XCTUnwrap(card, "Karte liegt über dem Terminal"), bar]
-        let free = CGPoint(x: area.minX + 100, y: area.midY)
-        for point in overlays {
-            XCTAssertTrue(area.contains(point), "in der Fläche des Terminals")
-            XCTAssertFalse(reachesTerminal(point))
+        overlays.append(("Scrollleiste", scroller.convert(CGPoint(x: scroller.bounds.midX, y: scroller.bounds.midY), to: nil)))
+        let free = CGPoint(x: area.midX, y: area.minY + 60)
+        for (name, point) in overlays {
+            XCTAssertTrue(area.contains(point), "\(name): in der Fläche des Terminals, Breite \(width)")
+            XCTAssertFalse(reachesTerminal(point), "\(name), Breite \(width)")
         }
         XCTAssertTrue(reachesTerminal(free))
 
@@ -357,12 +400,12 @@ final class AntigravityInsertGateTests: XCTestCase {
         XCTAssertNil(tab.controller.antigravityTextBlock())
         tab.controller.sendPrompt("Text A", submit: false)
         await settle(tab)
-        for point in overlays {
+        for (name, point) in overlays {
             try click(tab, at: point, in: window)
             await settle(tab)
             // Das Fenster kann die Größe zurückgesetzt haben.
             draw(Fixture.mediumEmpty, in: tab)
-            XCTAssertEqual(tab.controller.antigravityTextBlock(), .fieldNotFree(.insertUnseen))
+            XCTAssertEqual(tab.controller.antigravityTextBlock(), .fieldNotFree(.insertUnseen), "\(name), Breite \(width)")
             // Wie die Warteschlange: B nur, wenn nichts sperrt. Dann erscheint
             // A doch noch, das abgeschnittene Feld zeigt nur das Ende von B.
             if tab.controller.antigravityTextBlock() == nil {
@@ -396,7 +439,7 @@ final class AntigravityInsertGateTests: XCTestCase {
         XCTAssertFalse(C.antigravityClickCounts(hit: nil, terminal: terminal))
     }
 
-    // MARK: M3
+    // MARK: Tasten und Eingabe leeren
 
     func testClearingNeedsAFreeField() async throws {
         let tab = try await makeTab()

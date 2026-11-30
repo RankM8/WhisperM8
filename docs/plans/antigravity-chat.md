@@ -459,9 +459,11 @@ Schreibung und beim Löschen `st_ctime`. Die Sende-Prüfung (`AntigravityLifeSig
 wenn
 - eine Schreibung jünger ist als das letzte „ruht“ plus 3 s (auch wenn die `-wal` schon weg ist),
 - die `-wal` jetzt steht und jünger ist als das „ruht“ plus 3 s,
-- keine `-wal` steht und die `.db` jünger ist als das beobachtete Löschen plus 3 s (ein ganzer
-  Zyklus lief unbemerkt),
-- noch nie ein Löschen beobachtet wurde und die `.db` jünger ist als das „ruht“ plus 3 s,
+- keine `-wal` steht und die `.db` jünger ist als der spätere Zeitpunkt aus „ruht“ und beobachtetem
+  Löschen plus 3 s (ein ganzer Zyklus lief unbemerkt). Ohne `-wal` steht jede Schreibung in
+  der `.db`; ist sie höchstens 3 s jünger als das „ruht“, kam danach keine mehr, auch wenn die App ein
+  späteres Löschen verpasst hat (Uhrsprünge ausgenommen). Bis zum 30.11.2026 zählte
+  nur das Löschen, sobald die App je eins gesehen hatte. Ohne beobachtetes Löschen zählt das „ruht“,
 - eine Konversation gebunden ist und ihre `.db` fehlt,
 - die App selbst ein Enter geschickt hat und agy seitdem keine Statusmeldung geschrieben hat
   (Review: agys Schritt nach unserem Enter fiele sonst ins 3-s-Fenster; ohne gebundene
@@ -469,7 +471,51 @@ wenn
 Die nächste Bereit-Meldung hebt eine Schreibung davor auf. Die Übergabe beim Neustart gibt
 letzte Schreibung und Löschzeit im Manifest mit (optional); ohne diese Felder ist der Chat bis zur
 nächsten Statusmeldung gesperrt. `chats send` und die Warteschlange nennen den Grund („agy hat seit
-der letzten Bereit-Meldung in seine Sitzung geschrieben“).
+der letzten Bereit-Meldung in seine Sitzung geschrieben“). Jede solche Ablehnung steht als
+`agy_written_refused` im Log: Regel (`observedWrite`, `walNewer` oder `databaseNewer`), die zwei
+verglichenen Zeiten, ihr Abstand und alle übrigen Zeiten der Prüfung, ohne Inhalte und ohne
+Konversations-ID. Dieselbe Zeile kommt binnen einer Sekunde nur einmal; die Vorprüfungen bei einer Statusmeldung und
+einmal je Minute schreiben nichts.
+
+**Warum ein ruhender Chat gesperrt blieb (30.11.2026, agy 1.5.20).** Zwei Ablehnungen in einem
+ruhenden Chat, jeweils Minuten nach dem letzten „ruht“ (beim zweiten laut Meldung mit freiem Feld
+und ohne Dialog). Gemessen an
+eigenen Sitzungen, beobachtet nur per kqueue und `stat`:
+- **Der Checkpoint allein sperrt nicht.** In zwei sauber beendeten Turns änderte sich die Schreibzeit
+  der `-wal` beim Löschen nicht (sie lag vor dem „ruht“), und die `.db`-Zeit lag höchstens 1 ms neben
+  der Löschzeit. Ein weiterer Turn passt dazu (rund 30 s nach der letzten Schreibung). Mit gesehenem
+  Löschen gibt die Regel frei.
+- **In Ruhe schrieb agy nichts:** In rund 15 Minuten nach einem Checkpoint gab es keine Änderung an der
+  `.db`, keine beobachtete neue `-wal` und keine Statusmeldung (eine Sitzung, also keine Häufigkeit).
+- **Ein anderes agy legt eine leere `-wal` an.** Beim Start eines zweiten agy (ohne Turn) stand an der
+  ruhenden Sitzung zweimal kurz nacheinander eine `-wal` mit 0 Byte und neuer Zeit (je wenige ms);
+  Zeit und Größe der `.db` blieben gleich. Welcher Prozess sie anlegt, ist nicht erfasst, die
+  Zuordnung ist zeitlich. Eine zweite mitbeobachtete ruhende Sitzung zeigte keine. Gegen Ende gab es 49
+  weitere Ereignisse ohne eigenen Start; die Messung war also nicht sicher isoliert. Jeder von vier Starts löste in unter 50 ms 43 bis 49
+  Ordner-Ereignisse aus (45 Sitzungen im Ordner, nach der Messung gezählt). Gesehen wurde die leere
+  `-wal` nur bei einem von drei Starts; sie ist so kurzlebig, dass das Fehlen nichts beweist. Beim
+  Beenden der eigenen Sitzung erschien ebenfalls eine leere.
+- **Folgerung (aus dem Code, nicht an der App nachgestellt):** Erwischt die App die leere `-wal`,
+  verbucht `noteOpened` ihre Zeit als Schreibung, und der Chat ist bis zur nächsten Statusmeldung
+  gesperrt. Das könnte beide Ablehnungen erklären, ohne dass eine Meldung verloren ging: In beiden
+  Zeiträumen startete ein anderes agy (Anlagezeiten neuer Sitzungen bzw. eigene Messläufe). Belegt ist
+  es für diese Fälle nicht, denn es gab noch kein Log. Ein Indiz wäre künftig `observedWrite` mit
+  `lastWrite` und `unlinked` fast gleichzeitig und einer älteren `.db`. Die Regel oben ändert daran
+  nichts, denn `observedWrite` greift vorher.
+- **Nicht gebaut: eine leere `-wal` ignorieren.** Nur auf 0 Byte zu prüfen, ist nicht sicher: Kürzt
+  ein TRUNCATE-Checkpoint eine beschriebene `-wal` auf 0, bevor die App sie ansieht, bliebe eine
+  Schreibung (etwa eine offene Freigabe) unbemerkt. Ob agy so kürzt, ist nicht gemessen. Eine engere
+  Fassung müsste „nie beschrieben“ belegen (0 Byte **und** Änderungszeit gleich Erstellungszeit aus
+  demselben `fstat`) und dürfte die Löschzeit nicht versetzen. Vorher zu messen: Erstellungs- und
+  Änderungszeit beim Anlegen, Schreiben und Kürzen auf APFS, TRUNCATE-Checkpoints bei agy und leere
+  `-wal` bei `/resume`, Ctrl+R, `/clear` und beim Beenden. Dann Entscheidung.
+- **Nebenbefund, nicht geändert:** In vier von vier Turns kam rund 0,3 s vor „working“ noch ein „idle“.
+  In den zwei Turns mit genauer Reihenfolge lag es nach dem Enter. Es hebt die Sperre nach dem eigenen
+  Enter auf; fällt die Statuszeile genau dann aus, bleiben nur Feldprüfung und 3-s-Toleranz.
+- **Brücke:** Im gelesenen Code hängt die Übernahme einer neuen Statusdatei nicht davon ab, ob Tab
+  oder Fenster sichtbar sind. Sie bleibt aus, wenn der Ordner nicht beobachtet werden kann
+  (`agy_status_watch_failed` im Log), oder bis zum nächsten Ereignis, wenn das Lesen scheitert; ein
+  hängender Main Thread verzögert sie. Ob eine Meldung je ausblieb, ist nicht belegt.
 
 Bekannte Grenzen (sicher, aber lästig): Ein Enter der App, das in agy keinen Turn auslöst
 (Controller-Enter auf ein leeres Feld), sperrt bis zur nächsten Statusmeldung; ein Ablauf nach
@@ -633,7 +679,7 @@ Cursor am Anfang (Ctrl+A), wieder leer, zwei Zeilen, nach einem Turn (nur 120×4
   sonst gilt „zeichnet gerade neu“. „Arbeitet“ bleibt auch mit verstecktem Cursor ablesbar, sonst
   ließe sich der Start nach dem Enter nicht bestätigen.
 
-**Nachbesserung nach zwei Durchsichten (30.11.2026).**
+**Nachbesserung: zwei Texte im Feld, Tasten, Klicks (30.11.2026).**
 - **Zwei Texte im Feld:** agy zeichnet eingefügten Text erst nach rund 20 ms. Bis dahin sah das Feld
   leer aus, und ein zweiter Text der App kam dazu. War es danach oben abgeschnitten, passte das
   sichtbare Ende auf den zweiten Text, und ein Enter hätte beide abgeschickt. Jetzt sperrt die
@@ -650,7 +696,8 @@ Cursor am Anfang (Ctrl+A), wieder leer, zwei Zeilen, nach einem Turn (nur 120×4
   Sperre nicht auf.
   Klicks zählen nur im Text des Terminals, nicht auf Pille, Notizkarte, Scroll- und Suchleiste. Pille
   und Scrollen ans Ende stoßen die Warteschlange an; ein Klick darauf gab sonst einen zweiten Text frei.
-  Nicht geprüft: ob ein Klick zählt, der nur das Fenster nach vorn holt.
+  Ein Klick, der nur das Fenster nach vorn holt, zählt: Der Monitor prüft weder Key-Fenster noch
+  Aktivierung (am Code entschieden, nicht gemessen).
 - **Cmd+V der App** markiert die betroffenen agy-Tabs schon vor dem Auslösen, die Ansicht meldet jedes
   `paste:` (auch Bearbeiten > Einfügen). Nach dem Esc aus `chats interrupt` gelten ebenso 0,5 s Ruhe.
 - **Dauerhaft versteckter Cursor:** Ergeben die Ablesungen 5 s lang nur „zeichnet gerade neu“ (mit

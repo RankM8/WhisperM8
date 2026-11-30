@@ -204,7 +204,9 @@ extension AgentTerminalController {
     static func antigravityClickCounts(hit: NSView?, terminal: NSView) -> Bool {
         var view = hit
         while let current = view, current !== terminal {
-            // SwiftTerms Suchleiste ist eine `NSVisualEffectView`.
+            // SwiftTerms Suchleiste ist eine `NSVisualEffectView` und intern, also
+            // nicht am Typ zu erkennen. Das gilt nur, solange unter dem Terminal
+            // keine andere liegt: Klicks darauf zählten sonst nicht mehr.
             if current is NSScroller || current is NSVisualEffectView { return false }
             view = current.superview
         }
