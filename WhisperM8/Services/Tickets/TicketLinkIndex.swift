@@ -35,6 +35,8 @@ final class TicketLinkIndex {
         var gate: @MainActor (_ workspace: String) -> LinearRateGate
         var sleep: @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
         var now: @MainActor () -> Date = Date.init
+        /// Nur für die Bremse: läuft weiter, auch wenn jemand die Uhr verstellt.
+        var uptime: @MainActor () -> TimeInterval = { TicketLoadBrake.uptime() }
     }
 
     /// Takt nach der Messung vom 30.11.2026: eine Seite je Workspace, also 12
@@ -42,8 +44,11 @@ final class TicketLinkIndex {
     static let interval: TimeInterval = 5 * 60
     /// So lange sammelt das Verzeichnis Meldungen, bevor es neu lädt.
     static let settle: TimeInterval = 2
-    /// Mindestabstand zweier Abrufe nach Änderungen.
+    /// Mindestabstand zum letzten Abruf, nach Änderungen und bei Klicks.
     static let minimumGap: TimeInterval = 10
+    /// Abstand bei Klicks, wenn die Bremse greift (`TicketLoadBrake`). Für
+    /// alles andere gilt dann `interval`.
+    static let brakedRefreshGap: TimeInterval = 60
     /// Spätestens dann lädt das Verzeichnis selbst, auch wenn das Board alle
     /// eingerichteten Teams frisch hält.
     static let fullLifetime: TimeInterval = 30 * 60
@@ -68,8 +73,14 @@ final class TicketLinkIndex {
 
     /// Alles zu einem Workspace.
     struct Partition {
-        /// Letzter eigener Abruf über den ganzen Workspace.
+        /// Letzter vollständiger eigener Abruf über den ganzen Workspace. Nur
+        /// solange es keinen gibt, der letzte unvollständige.
         var full: Stand?
+        /// Beginn des letzten beantworteten eigenen Abrufs, auch wenn `full`
+        /// dabei stehen blieb. Sonst wäre ein behaltener Stand dauernd fällig.
+        var answeredAt: Date?
+        /// Die letzte Antwort war unvollständig.
+        var isIncomplete = false
         /// Letzter vollständiger Board-Abruf je Team.
         var boards: [String: Stand] = [:]
         /// Nummer des laufenden eigenen Abrufs. Antwortet ein anderer (der
@@ -111,7 +122,10 @@ final class TicketLinkIndex {
         /// Uhr. Jeder wird einzeln geprüft, damit die Frist nach einem Fehler
         /// auch dann gilt: Ein solcher Stand ist fällig, ein solcher letzter
         /// Abruf hält nichts auf.
-        func dueDate(teams: Set<String>, pausedUntil: Date?, now: Date) -> Date {
+        ///
+        /// `brakedUntil` gilt für jeden Grund, auch für den ersten Abruf: Sonst
+        /// umginge ihn, wer Fenster oder Schalter hin und her wechselt.
+        func dueDate(teams: Set<String>, pausedUntil: Date?, brakedUntil: Date?, now: Date) -> Date {
             func expiry(_ start: Date, _ lifetime: TimeInterval) -> Date {
                 start > now ? .distantPast : start.addingTimeInterval(lifetime)
             }
@@ -123,7 +137,7 @@ final class TicketLinkIndex {
                 if let full {
                     let hasOutside = full.tickets.keys.contains { !teams.contains(TicketConfig.team(ofKey: $0)) }
                     let lifetime = teams.isEmpty || hasOutside ? TicketLinkIndex.interval : TicketLinkIndex.fullLifetime
-                    due = expiry(full.startedAt, lifetime)
+                    due = expiry(answeredAt ?? full.startedAt, lifetime)
                     for team in teams {
                         due = min(due, expiry((stand(forTeam: team) ?? full).startedAt, TicketLinkIndex.interval))
                     }
@@ -134,6 +148,7 @@ final class TicketLinkIndex {
             }
             if let retryAt, retryAt.timeIntervalSince(now) <= TicketLinkIndex.interval { due = max(due, retryAt) }
             if let pausedUntil { due = max(due, pausedUntil) }
+            if let brakedUntil { due = max(due, brakedUntil) }
             return due
         }
     }
@@ -146,6 +161,9 @@ final class TicketLinkIndex {
     private let environment: Environment
     private var scopes: [Scope] = []
     private var partitions: [String: Partition] = [:]
+    /// Getrennt von `partitions`: Weder Aus- und Einschalten noch ein kurz
+    /// fehlender Workspace setzt den Zähler zurück, denn er schützt den Key.
+    private var brakes: [String: TicketLoadBrake] = [:]
     private var visibleWindows = Set<UUID>()
     private var loop: Task<Void, Never>?
     private var settleTasks: [String: Task<Void, Never>] = [:]
@@ -234,8 +252,14 @@ final class TicketLinkIndex {
     private func dueDate(_ scope: Scope) -> Date {
         let now = environment.now()
         let gate = environment.gate(scope.workspace)
+        let wait = brakeWait(scope.workspace, gap: Self.interval)
         return (partitions[scope.workspace] ?? Partition())
-            .dueDate(teams: scope.teams, pausedUntil: gate.isPaused(at: now) ? gate.pausedUntil : nil, now: now)
+            .dueDate(teams: scope.teams, pausedUntil: gate.isPaused(at: now) ? gate.pausedUntil : nil,
+                     brakedUntil: wait > 0 ? now.addingTimeInterval(wait) : nil, now: now)
+    }
+
+    private func brakeWait(_ workspace: String, gap: TimeInterval) -> TimeInterval {
+        brakes[workspace]?.wait(gap: gap, at: environment.uptime()) ?? 0
     }
 
     private func nextOrder() -> Int {
@@ -258,10 +282,16 @@ final class TicketLinkIndex {
 
     // MARK: Abruf
 
-    /// Der Nutzer will den neuesten Stand. Fragt auch während der Pause nach
-    /// „Rate limited“, einmal je Klick. Läuft schon ein Abruf, genügt der.
+    /// Der Nutzer will den neuesten Stand. Läuft schon ein Abruf, genügt der.
+    /// Begann der letzte vor weniger als `minimumGap` (greift die Bremse:
+    /// `brakedRefreshGap`), verfällt der Klick, auch nach einem Fehler. Auf die Frist nach einem Fehler wartet ein
+    /// Klick nicht, auf die Pause nach „Rate limited“ schon: Lehnt Linear
+    /// wieder ab, beginnt sie von vorn, und das Budget gehört auch den Chats.
+    /// Die Pause nennt `error(workspace:)`.
     func refresh(workspace: String) {
-        guard environment.isEnabled(), scopes.contains(where: { $0.workspace == workspace }) else { return }
+        guard environment.isEnabled(), scopes.contains(where: { $0.workspace == workspace }),
+              !environment.gate(workspace).isPaused(at: environment.now()),
+              remainingGap(workspace, whenBraked: Self.brakedRefreshGap) <= 0 else { return }
         startLoad(workspace)
     }
 
@@ -274,6 +304,7 @@ final class TicketLinkIndex {
         partition.lastLoadStarted = startedAt
         partition.waitsForBoard = false
         partitions[workspace] = partition
+        brakes[workspace, default: TicketLoadBrake()].started(at: environment.uptime())
         let gateToken = environment.gate(workspace).begin()
         let source = environment.source(workspace)
         Task { [weak self] in
@@ -307,9 +338,17 @@ final class TicketLinkIndex {
         let isOvertaken = partition.changeOrder > order
         switch result {
         case .success(let linked):
-            partition.full = Stand(tickets: linked.tickets, order: order, startedAt: startedAt, isComplete: linked.isComplete)
+            // Ein unvollständiger Stand ersetzt keinen vollständigen. Der
+            // behält seine Nummer: Nach einer Änderung bleibt er überholt.
+            if linked.isComplete || partition.full?.isComplete != true {
+                partition.full = Stand(tickets: linked.tickets, order: order, startedAt: startedAt, isComplete: linked.isComplete)
+            }
+            partition.answeredAt = startedAt
+            partition.isIncomplete = !linked.isComplete
             partition.error = nil
             partition.retryAt = nil
+            // Auch nach einer unvollständigen Antwort: Sofort noch einmal zu
+            // fragen brächte dasselbe.
             if !isOvertaken { partition.needsReload = false }
         case .failure(let error):
             if !(error is CancellationError) {
@@ -337,10 +376,11 @@ final class TicketLinkIndex {
         if !isLoading { loadSoon(workspace) }
     }
 
-    /// Sammelt weitere Meldungen und hält den Mindestabstand ein. Ist kein
-    /// Fenster sichtbar, lädt erst der nächste Takt.
+    /// Sammelt weitere Meldungen und hält Mindestabstand und Bremse ein. Ist
+    /// kein Fenster sichtbar, lädt erst der nächste Takt. Ist seit der letzten
+    /// Änderung ein Abruf gescheitert, gilt dessen Frist, und der Takt holt nach.
     private func loadSoon(_ workspace: String) {
-        guard isRunning, settleTasks[workspace] == nil else { return }
+        guard isRunning, settleTasks[workspace] == nil, partitions[workspace]?.retryAt == nil else { return }
         let sleep = environment.sleep
         let delay = max(Self.settle, remainingGap(workspace))
         settleTasks[workspace] = Task { [weak self] in
@@ -349,7 +389,7 @@ final class TicketLinkIndex {
             self.settleTasks[workspace] = nil
             // Hat der Takt seit der Änderung geladen, ist nichts mehr zu tun.
             guard self.isRunning, self.environment.isEnabled(), let partition = self.partitions[workspace],
-                  partition.needsReload, !partition.isLoading,
+                  partition.needsReload, !partition.isLoading, partition.retryAt == nil,
                   !self.environment.gate(workspace).isPaused(at: self.environment.now()) else { return }
             if self.remainingGap(workspace) > 0 {
                 // Inzwischen lief ein anderer Abruf: den Abstand zu ihm einhalten.
@@ -360,12 +400,14 @@ final class TicketLinkIndex {
         }
     }
 
-    /// Was vom Mindestabstand zum letzten Abruf noch übrig ist. Liegt der nach
-    /// der Uhr in der Zukunft, wurde sie zurückgestellt: kein Warten.
-    private func remainingGap(_ workspace: String) -> TimeInterval {
-        guard let last = partitions[workspace]?.lastLoadStarted else { return 0 }
+    /// Was vom Abstand zum letzten Abruf noch übrig ist: der Mindestabstand
+    /// oder, wenn die Bremse greift, `whenBraked`. Liegt der letzte Abruf nach
+    /// der Uhr in der Zukunft, wurde sie zurückgestellt: Dann zählt nur die Bremse.
+    private func remainingGap(_ workspace: String, whenBraked: TimeInterval = TicketLinkIndex.interval) -> TimeInterval {
+        let braked = brakeWait(workspace, gap: whenBraked)
+        guard let last = partitions[workspace]?.lastLoadStarted else { return braked }
         let since = environment.now().timeIntervalSince(last)
-        return since >= 0 && since < Self.minimumGap ? Self.minimumGap - since : 0
+        return max(braked, since >= 0 && since < Self.minimumGap ? Self.minimumGap - since : 0)
     }
 
     // MARK: Board
@@ -437,7 +479,18 @@ final class TicketLinkIndex {
     func isLoading(workspace: String) -> Bool { partitions[workspace]?.isLoading ?? false }
 
     /// Fehler des letzten Abrufs eines Workspaces; `nil` nach einem gelungenen.
-    func error(workspace: String) -> TicketSourceError? { partitions[workspace]?.error }
+    /// Während der gemeinsamen Pause immer „Rate limited“, auch wenn sie von
+    /// einem Board kommt: Sonst bliebe ein Klick ohne Erklärung.
+    func error(workspace: String) -> TicketSourceError? {
+        guard scopes.contains(where: { $0.workspace == workspace }) else { return nil }
+        if environment.gate(workspace).isPaused(at: environment.now()) { return .rateLimited }
+        return partitions[workspace]?.error
+    }
+
+    /// Die letzte eigene Antwort für den Workspace war unvollständig. Für Teams
+    /// mit Board-Stand gilt das Board oder ein neuerer vollständiger eigener
+    /// Stand, für die übrigen der letzte vollständige, sonst der unvollständige.
+    func isIncomplete(workspace: String) -> Bool { partitions[workspace]?.isIncomplete ?? false }
 
     // MARK: Aufbau
 
@@ -471,9 +524,10 @@ final class TicketLinkIndex {
         onChange?(changed)
     }
 
-    /// Je Team nur der maßgebliche Stand, sonst bliebe ein gelöstes Ticket aus
-    /// dem älteren stehen. Steht dasselbe Ticket in mehreren Ständen (nach
-    /// einem Teamwechsel unter zwei Nummern), zählt der neuere.
+    /// Je Team nur der maßgebliche Stand (`stand(forTeam:)`), sonst bliebe ein
+    /// gelöstes Ticket aus dem älteren stehen. Ein unvollständiger eigener
+    /// Abruf füllt nur Teams ohne Board-Stand. Steht dasselbe Ticket in
+    /// mehreren Ständen (nach einem Teamwechsel unter zwei Nummern), zählt der neuere.
     private static func currentTickets(of partition: Partition) -> [Ticket] {
         var newest: [String: (ticket: Ticket, order: Int)] = [:]
         func add(_ stand: Stand, where isWanted: (String) -> Bool = { _ in true }) {
@@ -488,7 +542,7 @@ final class TicketLinkIndex {
         if let full = partition.full {
             add(full) { key in
                 guard let board = partition.boards[TicketConfig.team(ofKey: key)] else { return true }
-                return board.order < full.order
+                return full.isComplete && board.order < full.order
             }
         }
         return newest.values.map(\.ticket)

@@ -58,6 +58,17 @@ final class TicketBoardPresentationTests: XCTestCase {
         XCTAssertEqual(viewModel.presentation, .empty)
     }
 
+    /// Sonst hieße die Ansicht des nächsten Teams „gelöscht“, obwohl nur ihr Abruf scheiterte.
+    func testResetForgetsThatAViewWasMissing() {
+        let viewModel = TicketBoardViewModel(model: model())
+        viewModel.setViews(TicketViewCatalog(views: [TicketFixtures.view("n")], defaultID: "n"), active: "n",
+                           isLoading: false, isUnavailable: true, isMissing: true)
+        XCTAssertTrue(viewModel.isViewMissing)
+        viewModel.reset()
+        XCTAssertFalse(viewModel.isViewMissing)
+        XCTAssertFalse(viewModel.isViewUnavailable)
+    }
+
     func testCardHelpers() {
         XCTAssertEqual(TicketBoardText.cardLabels(["Feature", "Improvement", "Handtest"]), ["Handtest", "Feature", "Improvement"],
                        "die Art des Tickets zuletzt, damit ein Hinweis wie Handtest nicht hinter „+1“ verschwindet")
