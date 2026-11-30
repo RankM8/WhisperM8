@@ -650,6 +650,17 @@ extension QuickActionRunnerTests {
         XCTAssertEqual(notPastedPresenter.hints, [String(localized: "Not inserted. The result is on the clipboard.")])
     }
 
+    /// Vorn steht ein Antigravity-Chat, der nicht sicher ruht (WM8-142).
+    func testBlockedChatKeepsTheResultOnTheClipboardWithANotice() async {
+        let log = Log()
+        let presenter = SpyPresenter()
+        _ = await makeRunner(log: log, presenter: presenter, pasteResult: .chatBlocked(.inputUncertain)).run(modeID: OutputMode.correctID)
+        XCTAssertEqual(log.copied, ["Das ist ein Fehler."])
+        XCTAssertEqual(log.notices, [String(localized: "Selection not replaced")])
+        XCTAssertEqual(presenter.hints, [AntigravityPasteGuard.pillHint])
+        XCTAssertFalse(AntigravityPasteGuard.pillHint.contains("⌘V"))
+    }
+
     func testCancelReleasesTheLockAtOnceAndTheLateRunStaysOutOfTheWay() async {
         let log = Log()
         let presenter = SpyPresenter()

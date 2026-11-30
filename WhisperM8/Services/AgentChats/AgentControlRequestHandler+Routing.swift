@@ -31,7 +31,8 @@ extension AgentControlRequestHandler {
             case .order: return [AgentControlRequestHandler.sessionOrderMethod, AgentControlRequestHandler.tabOrderMethod]
             case .submit: return [AgentControlRequestHandler.sessionSubmitMethod]
             case .schedule: return AgentControlRequestHandler.scheduleMethods
-            case .tickets: return [AgentControlRequestHandler.ticketsOpenMethod]
+            case .tickets: return [AgentControlRequestHandler.ticketsOpenMethod,
+                                  AgentControlRequestHandler.ticketsLinksChangedMethod]
             }
         }
     }
@@ -54,7 +55,8 @@ extension AgentControlRequestHandler {
             return request.method == Self.tabOrderMethod ? await tabOrder(request) : await sessionOrder(request)
         case .submit: return await sessionSubmit(request)
         case .schedule: return await scheduleRequest(request)
-        case .tickets: return await ticketsOpen(request)
+        case .tickets:
+            return request.method == Self.ticketsLinksChangedMethod ? await ticketsLinksChanged(request) : await ticketsOpen(request)
         }
     }
 }

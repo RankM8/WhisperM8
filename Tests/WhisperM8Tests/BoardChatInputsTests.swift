@@ -126,6 +126,17 @@ final class BoardChatInputsTests: XCTestCase {
         XCTAssertEqual(inserted.count, 1)
     }
 
+    /// agy arbeitet noch (WM8-142): nichts einfügen, eigener Hinweis.
+    func testHandOffIntoAStillWorkingChatIsRefusedWithItsOwnNotice() {
+        inputs.register(windowID: window, sessionID: jarvis, name: "Jarvis")
+        state = .stillWorking
+        XCTAssertFalse(inputs.handOff(in: window))
+        XCTAssertTrue(inserted.isEmpty)
+        XCTAssertEqual(inputs.notices[window]?.text, BoardChatInputRules.message(.stillWorking, chatName: "Jarvis"))
+        XCTAssertNotEqual(BoardChatInputRules.message(.stillWorking, chatName: "Jarvis"),
+                          BoardChatInputRules.message(.awaitingInput, chatName: "Jarvis"))
+    }
+
     func testRefusalMessageNamesTheChat() {
         XCTAssertEqual(BoardChatInputRules.message(.awaitingInput, chatName: "Jarvis"),
                        String(localized: "Jarvis is waiting for your answer. Nothing was added."))

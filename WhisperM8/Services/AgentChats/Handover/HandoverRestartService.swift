@@ -236,6 +236,7 @@ enum HandoverManifestFactory {
         // Eine unklare Spur (selbst übernommen ohne Spur) gibt es nicht weiter:
         // dann sperrt auch die neue App bis zur nächsten Statusmeldung.
         if session.provider == .antigravity {
+            if controller.antigravityMarks.insertUnseen { manifest.antigravityInsertUnseen = true }
             let watch = AgentSessionStatusCoordinator.shared.antigravityWriteWatch
             let trace = watch.trace(for: session.id)
             if trace.blockedUntilStatusAfter == nil {

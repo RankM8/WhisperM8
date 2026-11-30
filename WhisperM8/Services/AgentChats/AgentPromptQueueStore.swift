@@ -116,6 +116,17 @@ final class AgentPromptQueueStore: @unchecked Sendable {
         }
     }
 
+    /// Ausgang unklar (Antigravity, WM8-142): weder zugestellt noch offen, nie
+    /// erneut zustellen. Jemand muss im Chat nachsehen.
+    func markUnknown(id: UUID, error: String, enterSent: Bool? = nil) {
+        mutate { prompts in
+            guard let index = prompts.firstIndex(where: { $0.id == id }) else { return }
+            prompts[index].state = .unknown
+            prompts[index].lastError = error
+            prompts[index].enterSent = enterSent
+        }
+    }
+
     /// Das Enter wurde zurückgehalten (WM8-75): Auftrag bleibt vorgemerkt und
     /// trägt den Vermerk für den Blick ins Transcript vor der nächsten
     /// Zustellung (WM8-123).
@@ -131,15 +142,24 @@ final class AgentPromptQueueStore: @unchecked Sendable {
     }
 
     /// Storniert offene Aufträge. `ids == nil` storniert alle offenen der
-    /// Session. Bereits zugestellte bleiben unberührt — Historie wird nicht
+    /// Session, ungeklärte (`unknown`) gehen nur mit ihrer ID. Bereits zugestellte bleiben unberührt — Historie wird nicht
     /// umgeschrieben.
     @discardableResult
     func cancel(sessionID: UUID, ids: Set<UUID>? = nil, now: Date = Date()) -> [QueuedPrompt] {
         var cancelled: [QueuedPrompt] = []
         mutate { prompts in
             for index in prompts.indices
-            where prompts[index].sessionID == sessionID && prompts[index].isOpen {
+            where prompts[index].sessionID == sessionID && (prompts[index].isOpen || prompts[index].needsReview) {
                 if let ids, !ids.contains(prompts[index].id) { continue }
+                // Ungeklärte nur einzeln per ID: Jemand hat im Chat nachgesehen.
+                if prompts[index].needsReview {
+                    guard ids != nil else { continue }
+                    prompts[index].state = .cancelled
+                    prompts[index].reviewed = true
+                    prompts[index].deliveredAt = now
+                    cancelled.append(prompts[index])
+                    continue
+                }
                 // Eine laufende Zustellung lässt sich nicht mehr zurückholen —
                 // der Text ist bereits unterwegs in die PTY.
                 guard prompts[index].state == .pending else { continue }

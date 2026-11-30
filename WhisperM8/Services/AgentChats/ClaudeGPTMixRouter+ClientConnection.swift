@@ -61,8 +61,11 @@ extension ClaudeGPTMixRouter {
         }
 
         func cancel() {
-            queue.async { [weak self] in
-                guard let self, !self.didFinish else { return }
+            // Bewusst stark: `stop()` gibt die Verbindung gleich danach frei. Mit
+            // `weak` entfiele der Abbruch, und der Transport würde mit
+            // womöglich angehaltener Lesequelle freigegeben (Abbruch durch libdispatch).
+            queue.async {
+                guard !self.didFinish else { return }
                 self.connection.cancel()
                 self.finish()
             }

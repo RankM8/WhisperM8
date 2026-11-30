@@ -30,4 +30,19 @@ extension AgentControlRequestHandler {
             return .failure(requestID: request.requestID, code: code, message: message)
         }
     }
+
+    // MARK: tickets.linksChanged (WM8-145)
+
+    static let ticketsLinksChangedMethod = "tickets.linksChanged"
+
+    /// Ein `tickets`-Befehl hat eine Verknüpfung geändert. Die Meldung nennt nur
+    /// den Workspace; was sich geändert hat, fragt die App selbst bei Linear.
+    /// Sie ändert nichts und steht deshalb nicht im Audit.
+    func ticketsLinksChanged(_ request: ChatsControlRequest) async -> ChatsControlResponse {
+        guard let workspace = request.params["workspace"]?.stringValue, TicketConfig.isWorkspaceName(workspace) else {
+            return .failure(requestID: request.requestID, code: .invalid, message: "workspace fehlt/ungültig")
+        }
+        await MainActor.run { TicketLinkIndex.shared.linksChanged(workspace: workspace) }
+        return .success(requestID: request.requestID, result: .object(["ok": true]))
+    }
 }

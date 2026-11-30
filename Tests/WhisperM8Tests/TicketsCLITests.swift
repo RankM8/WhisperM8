@@ -40,6 +40,8 @@ final class TicketsCLITests: XCTestCase {
         /// Gewartete Sekunden (`tickets link` nach `chats new`); `onSleep` läuft danach.
         var slept: [TimeInterval] = []
         var onSleep: (() -> Void)?
+        /// Workspaces, für die der App geänderte Verknüpfungen gemeldet wurden.
+        var linksChanged: [String] = []
     }
 
     private func makeWorld() -> World {
@@ -85,7 +87,8 @@ final class TicketsCLITests: XCTestCase {
             readData: { path, limit in world.data[path].flatMap { $0.count <= limit ? $0 : nil } },
             fileExists: { world.existing.contains($0) },
             now: { Date(timeIntervalSince1970: 1_794_000_000) },
-            sleep: { world.slept.append($0); world.onSleep?() }
+            sleep: { world.slept.append($0); world.onSleep?() },
+            linksChanged: { world.linksChanged.append($0) }
         )
     }
 
@@ -1556,5 +1559,80 @@ final class TicketsCLITests: XCTestCase {
         XCTAssertTrue(CLIModeDetector.recognizedCommands.contains("tickets"))
         XCTAssertTrue(CLIHelp.text.contains("whisperm8 tickets"))
         XCTAssertTrue(TicketsCLICommand.help.contains("tickets doctor"))
+    }
+
+    // MARK: Verzeichnis und Abweichungen (WM8-145)
+
+    private func prepareTicket(_ world: World, _ ticket: Ticket) {
+        world.source.onTicket = { _ in TicketContext(ticket: ticket, team: "WM8", statuses: TicketFixtures.statuses) }
+    }
+
+    func testLinkUnlinkAndDoneTellTheApp() async throws {
+        let world = makeWorld()
+        prepareTicket(world, TicketFixtures.ticket(12, links: [TicketFixtures.link(jon)]))
+        _ = try await run(["link", "WM8-12"], world)
+        XCTAssertEqual(world.linksChanged, ["whisperm8"])
+        _ = try await run(["unlink", "WM8-12"], world)
+        XCTAssertEqual(world.linksChanged.count, 2)
+        _ = try await run(["done", "WM8-12", "--no-summary"], world)
+        XCTAssertEqual(world.linksChanged.count, 3)
+    }
+
+    func testOnlyRealLinkChangesAreReported() async throws {
+        let world = makeWorld()
+        prepareTicket(world, TicketFixtures.ticket(12))
+        _ = try await run(["unlink", "WM8-12"], world)
+        _ = try await run(["done", "WM8-12", "--no-summary"], world)
+        _ = try await run(["show", "WM8-12"], world)
+        _ = try await run(["comment", "WM8-12", "Text"], world)
+        XCTAssertEqual(world.linksChanged, [], "es war nichts verknüpft")
+
+        world.source.writeError = .rejected("nein")
+        let failed = try await run(["link", "WM8-12"], world)
+        XCTAssertNotEqual(failed.exitCode, 0)
+        XCTAssertEqual(world.linksChanged, [], "Linear hat abgelehnt, nichts ist geändert")
+        world.source.writeError = nil
+
+        // Die Antwort ging verloren: Linear kann schon geschrieben haben.
+        world.source.failWritesStartingWith = "saveLink"
+        let unclear = try await run(["link", "WM8-12"], world)
+        XCTAssertNotEqual(unclear.exitCode, 0)
+        XCTAssertEqual(world.linksChanged, ["whisperm8"])
+        world.linksChanged = []
+
+        // Die Verknüpfung steht schon, nur der Statuswechsel scheitert.
+        world.source.failWritesStartingWith = "setStatus"
+        let half = try await run(["link", "WM8-12"], world)
+        XCTAssertNotEqual(half.exitCode, 0)
+        XCTAssertEqual(world.linksChanged, ["whisperm8"])
+    }
+
+    func testBoardShowsLinkIssuesWithoutAnotherRequest() async throws {
+        let world = makeWorld()
+        world.chats = [chat(jon, "WM8-1 Jon · Linear", state: .working), chat(dex, "Dex · Abnahme", state: .idle)]
+        world.source.onBoard = { [dex] _ in
+            TicketFixtures.snapshot([TicketFixtures.ticket(1), TicketFixtures.ticket(2, status: "Done", links: [TicketFixtures.link(dex)])])
+        }
+        let text = try await run(["board"], world)
+        XCTAssertTrue(text.stdout.contains("== Titel und Verknüpfung (2, bitte klären)"), text.stdout)
+        XCTAssertTrue(text.stdout.contains("WM8-1 steht im Titel, ist aber nicht verknüpft"))
+        XCTAssertTrue(text.stdout.contains("hängt noch an WM8-2, das ist erledigt (Done)"))
+        XCTAssertEqual(world.source.calls, ["board WM8"])
+
+        let json = try await run(["board", "--json"], world)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.stdout.utf8)) as? [String: Any])
+        let issues = try XCTUnwrap(object["linkIssues"] as? [[String: Any]])
+        XCTAssertEqual(Set(issues.compactMap { $0["kind"] as? String }), ["titleNotLinked", "closedStillLinked"])
+        XCTAssertEqual(Set(issues.compactMap { $0["key"] as? String }), ["WM8-1", "WM8-2"])
+    }
+
+    func testBoardWithoutIssuesHasNoSectionButAnEmptyField() async throws {
+        let world = makeWorld()
+        world.source.onBoard = { _ in TicketFixtures.snapshot([]) }
+        let text = try await run(["board"], world)
+        XCTAssertFalse(text.stdout.contains("Titel und Verknüpfung"))
+        let json = try await run(["board", "--json"], world)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.stdout.utf8)) as? [String: Any])
+        XCTAssertEqual((object["linkIssues"] as? [Any])?.count, 0)
     }
 }

@@ -46,10 +46,13 @@ extension AgentControlRequestHandler {
 
         let sentAt = Date()
         // ATOMARER MainActor-Block: Guards + Paste ohne await dazwischen.
-        let (outcome, clearedInput, usageWarning, verify) = await MainActor.run { () -> (SendOutcome, Bool, String?, Bool) in
+        let (outcome, clearedInput, usageWarning, verify, pasted, paste) = await MainActor.run {
+            () -> (SendOutcome, Bool, String?, Bool, String, AgentTerminalController.AntigravityPaste?) in
             var clearedInput = false
             var usageWarning: String?
             var verify = false
+            var pasted = ""
+            var paste: AgentTerminalController.AntigravityPaste?
             let outcome: SendOutcome = {
                 // Unmittelbar vor der Wirkung: Hat der Client inzwischen aufgegeben
                 // (MainActor hing), nicht mehr einfügen (WM8-85).
@@ -113,6 +116,11 @@ extension AgentControlRequestHandler {
                 if let refusal = Self.antigravitySendRefusal(for: session) {
                     return .failure(refusal.code, refusal.message)
                 }
+                // „idle“ schließt einen offenen Dialog nicht aus: agys Feld muss
+                // am Bildschirm frei und leer sein, auch mit --force.
+                if let problem = controller.antigravityFieldProblem() {
+                    return .failure(.notReady, problem.message)
+                }
                 // Ein sichtbar leeres Feld schlägt die Tasten-Schätzung (WM8-64),
                 // aber nur, wenn die Ansicht unten steht. Sichtbarer Text sperrt
                 // auch hochgescrollt (WM8-123).
@@ -122,7 +130,8 @@ extension AgentControlRequestHandler {
                 // continue“), auch mit --force nicht (WM8-123).
                 if reading.openView != nil { return .failure(.conflict, PromptDeliveryGate.viewOpenMessage) }
                 if PromptDeliveryGate.sendBlockedByDraft(
-                    mayHaveUnsentInput: controller.composerDraft.mayHaveUnsentInput, force: force,
+                    // agy: Dass das Feld leer ist, hat der Bildschirm oben gezeigt.
+                    mayHaveUnsentInput: profile != .antigravityChat && controller.composerDraft.mayHaveUnsentInput, force: force,
                     fieldVisiblyEmpty: PromptSubmitCheck.fieldVisiblyEmpty(field: reading.fieldForRelease, profile: profile)) {
                     return .failure(.conflict, PromptDeliveryGate.draftMessage(
                         insertedText: controller.composerDraft.mayHoldInsertedText))
@@ -137,7 +146,9 @@ extension AgentControlRequestHandler {
                 verify = PromptSubmitCheck.applies(submit: submit, profile: profile, statusAtSend: runtime)
                 // Marker-Zeile voranstellen (Kennzeichnung + Ein-Hop) — nur bei Agent-Chats, nie in eine Shell.
                 let marked = Self.deliveredPrompt(prompt, actor: markerActor, toShell: controller.command.keyboardProfile == .plainShell)
+                pasted = marked
                 clearedInput = controller.sendPrompt(marked, submit: submit)
+                paste = AgentTerminalController.currentAntigravityPaste(targetID)
                 if submit {
                     // Wer wen anstößt, für das Turn-Ende im Journal (WM8-119).
                     TurnContactLedger.shared.noteDelivered(to: targetID, from: verifiedActor, at: sentAt)
@@ -145,7 +156,7 @@ extension AgentControlRequestHandler {
                 }
                 return .success(session)
             }()
-            return (outcome, clearedInput, usageWarning, verify)
+            return (outcome, clearedInput, usageWarning, verify, pasted, paste)
         }
 
         switch outcome {
@@ -159,8 +170,25 @@ extension AgentControlRequestHandler {
             return .failure(requestID: request.requestID, code: code, message: message,
                             detail: nil)
         case .success(let session):
+            // Antigravity: „zugestellt“ heißt bestätigter Start, ohne Enter ein
+            // sichtbarer Text im Feld.
+            if session.provider == .antigravity {
+                var reason: AntigravityUnconfirmed?
+                if submit {
+                    reason = await Self.antigravityDelivery(paste)
+                } else if await !Self.antigravityTextLanded(targetID, text: pasted) {
+                    reason = .notVisible
+                }
+                if let reason {
+                    // Verbraucht: Eine Wiederholung könnte denselben Text doppelt schicken.
+                    completeIdempotency(request.requestID)
+                    await audit(request.actor, method: "send", target: await sessionLabel(targetID),
+                                outcome: "unconfirmed", prompt: prompt)
+                    return Self.antigravityUnconfirmedResponse(requestID: request.requestID, reason: reason)
+                }
+            }
             // Zurückgehaltenes Enter (WM8-75) nie als Erfolg, Idempotenz erst danach.
-            if submit, await AgentTerminalController.enterWasWithheld(sessionID: targetID, clearedInput: clearedInput, since: sentAt) {
+            if submit, session.provider != .antigravity, await AgentTerminalController.enterWasWithheld(sessionID: targetID, clearedInput: clearedInput, since: sentAt) {
                 // Der Text im Feld ist dieser Auftrag: `chats submit` darf ihn
                 // nach der Freigabe abschicken (WM8-123).
                 await MainActor.run {

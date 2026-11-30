@@ -71,14 +71,18 @@ final class AntigravityLifeSignTests: XCTestCase {
         var manifest = HandoverManifest(chatID: "x", kind: "antigravity", pid: 1, cols: 80, rows: 24,
                                         sendsInterruptOnStop: true)
         manifest.antigravityWriteTrace = HandoverAntigravityWriteTrace(trace, conversationID: "c")
+        manifest.antigravityInsertUnseen = true
         let decoded = try JSONDecoder().decode(HandoverManifest.self, from: JSONEncoder().encode(manifest))
+        XCTAssertEqual(decoded.antigravityInsertUnseen, true)
         XCTAssertEqual(decoded.antigravityWriteTrace?.trace, trace)
         XCTAssertEqual(decoded.antigravityWriteTrace?.conversationID, "c")
         // Älteres Manifest ohne Feld.
         var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(manifest)) as? [String: Any])
         old.removeValue(forKey: "antigravityWriteTrace")
+        old.removeValue(forKey: "antigravityInsertUnseen")
         let legacy = try JSONDecoder().decode(HandoverManifest.self, from: JSONSerialization.data(withJSONObject: old))
         XCTAssertNil(legacy.antigravityWriteTrace)
+        XCTAssertNil(legacy.antigravityInsertUnseen)
     }
 }
 
@@ -432,14 +436,18 @@ final class AntigravityWriteWatchTests: XCTestCase {
         XCTAssertEqual(coordinator.lifecycleState(for: id), .working)
         coordinator.antigravityWriteWatch.noteWrite(sessionID: id, conversationID: Self.conversation,
                                                     modified: statusAt.addingTimeInterval(1))
-        XCTAssertNil(coordinator.antigravityDictationBlock(id), "Schreibung im Fenster der Meldung: arbeitet")
+        XCTAssertEqual(coordinator.antigravityDictationBlock(id), .stillWorking, "arbeitet: nie Text, auch ohne Enter")
         coordinator.antigravityWriteWatch.noteWrite(sessionID: id, conversationID: Self.conversation,
                                                     modified: statusAt.addingTimeInterval(10))
-        XCTAssertEqual(coordinator.antigravityDictationBlock(id), .awaitingInput, "Schreibung ohne folgende Meldung")
+        XCTAssertEqual(coordinator.antigravityDictationBlock(id), .stillWorking, "Schreibung ohne folgende Meldung")
         let decision = DictationDeliveryRouter.decide(
             delivery: DictationDelivery(target: .agentChat(sessionID: id)), text: "hallo",
             chatState: { coordinator.antigravityDictationBlock($0) ?? .ready })
-        XCTAssertEqual(decision, .clipboardOnly(.decisionPending), "Zwischenablage mit Hinweis")
+        XCTAssertEqual(decision, .clipboardOnly(.chatStillWorking), "Zwischenablage, Hinweis „arbeitet noch“")
+        let board = DictationDeliveryRouter.decide(
+            delivery: DictationDelivery(target: .boardChat(sessionID: id)), text: "hallo",
+            chatState: { coordinator.antigravityDictationBlock($0) ?? .ready })
+        XCTAssertEqual(board, .clipboardOnly(.chatStillWorking))
     }
 
     /// Die Warteschlange nennt den Grund im Auftrag.

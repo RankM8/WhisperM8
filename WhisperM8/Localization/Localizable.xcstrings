@@ -12804,6 +12804,16 @@
         }
       }
     },
+    "On the clipboard · chat still working": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In der Zwischenablage · Chat arbeitet noch"
+          }
+        }
+      }
+    },
     "On the clipboard · Claude view open": {
       "localizations": {
         "de": {
@@ -19294,6 +19304,466 @@
         }
       }
     },
+    "The chat is still working, so the dictation wasn't added. Your text is on the clipboard.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat arbeitet noch, deshalb wurde das Diktat nicht eingefügt. Dein Text liegt in der Zwischenablage."
+          }
+        }
+      }
+    },
+    "The chat in front can't safely take input right now, so nothing was inserted. The content is on the clipboard.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat vorn kann gerade nicht sicher Eingaben annehmen, deshalb wurde nichts eingefügt. Der Inhalt liegt in der Zwischenablage."
+          }
+        }
+      }
+    },
+    "Not all attachments were inserted, because the target changed or can't safely take input right now. The text is on the clipboard.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht alle Anhänge wurden eingefügt, weil sich das Ziel geändert hat oder gerade nicht sicher Eingaben annehmen kann. Der Text liegt in der Zwischenablage."
+          }
+        }
+      }
+    },
+    "The chat can't safely take input right now, so the files weren't added. Drop them again when it's idle.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat kann gerade nicht sicher Eingaben annehmen, deshalb wurden die Dateien nicht eingefügt. Leg sie noch einmal ab, wenn er ruht."
+          }
+        }
+      }
+    },
+    "On the clipboard · chat not ready": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In der Zwischenablage · Chat nicht bereit"
+          }
+        }
+      }
+    },
+    "The chat can't safely take input right now (it may be starting or showing a dialog), so the dictation wasn't added. Your text is on the clipboard.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat kann gerade nicht sicher Eingaben annehmen (er startet vielleicht noch oder zeigt einen Dialog), deshalb wurde das Diktat nicht eingefügt. Dein Text liegt in der Zwischenablage."
+          }
+        }
+      }
+    },
+    "%@ can't safely take input right now. Nothing was added.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kann gerade nicht sicher Eingaben annehmen. Nichts eingefügt."
+          }
+        }
+      }
+    },
+    "Attachments not inserted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anhänge nicht eingefügt"
+          }
+        }
+      }
+    },
+    "Files not added": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien nicht eingefügt"
+          }
+        }
+      }
+    },
+    "A dialog or view is open in the chat. Close it first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Chat ist ein Dialog oder eine Ansicht offen. Schließ das zuerst."
+          }
+        }
+      }
+    },
+    "A list of suggestions is open in the chat. Close it or clear the input field first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Chat ist eine Vorschlagsliste offen. Schließ sie oder leere zuerst das Eingabefeld."
+          }
+        }
+      }
+    },
+    "There is already text in the chat's input field. Send or delete it first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Eingabefeld des Chats steht schon Text. Schick ihn zuerst ab oder lösch ihn."
+          }
+        }
+      }
+    },
+    "The chat is scrolled up. Scroll to the bottom first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat ist hochgescrollt. Scroll zuerst ganz nach unten."
+          }
+        }
+      }
+    },
+    "The chat is still working.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat arbeitet noch."
+          }
+        }
+      }
+    },
+    "The layout of the input field wasn't recognized (agy %@).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufbau des Eingabefelds nicht erkannt (agy %@)."
+          }
+        }
+      }
+    },
+    "The layout of the input field wasn't recognized (agy version unknown).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufbau des Eingabefelds nicht erkannt (agy-Version unbekannt)."
+          }
+        }
+      }
+    },
+    "The text didn't show up in the input field as expected. Check the chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Text stand nicht wie erwartet im Eingabefeld. Sieh im Chat nach."
+          }
+        }
+      }
+    },
+    "The chat was used while the text was being inserted. Check the chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat wurde während des Einfügens benutzt. Sieh im Chat nach."
+          }
+        }
+      }
+    },
+    "The chat stopped being idle. Check the chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat ruht nicht mehr. Sieh im Chat nach."
+          }
+        }
+      }
+    },
+    "Enter not sent · check the chat": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter nicht gesendet · im Chat nachsehen"
+          }
+        }
+      }
+    },
+    "%@ Nothing was inserted, the content is on the clipboard.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Es wurde nichts eingefügt, der Inhalt liegt in der Zwischenablage."
+          }
+        }
+      }
+    },
+    "%@ The dictation wasn't added. Your text is on the clipboard.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Das Diktat wurde nicht eingefügt. Dein Text liegt in der Zwischenablage."
+          }
+        }
+      }
+    },
+    "Outcome unclear: the app tried to insert the text, but Enter wasn't sent. %@ Check the chat. Don't send it again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgang unklar: Die App hat versucht, den Text einzufügen, aber Enter nicht gesendet. %@ Sieh im Chat nach. Nicht noch einmal senden."
+          }
+        }
+      }
+    },
+    "Outcome unclear: Enter was sent, but the chat didn't confirm that it started. Check the chat. Don't send it again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgang unklar: Enter wurde gesendet, aber der Chat hat den Start nicht bestätigt. Sieh im Chat nach. Nicht noch einmal senden."
+          }
+        }
+      }
+    },
+    "1 message waiting: input field not free": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Meldung wartet: Eingabefeld nicht frei"
+          }
+        }
+      }
+    },
+    "%lld messages waiting: input field not free": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Meldungen warten: Eingabefeld nicht frei"
+          }
+        }
+      }
+    },
+    "1 message waiting: inserted text never showed up": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Meldung wartet: eingefügter Text nie sichtbar"
+          }
+        }
+      }
+    },
+    "%lld messages waiting: inserted text never showed up": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Meldungen warten: eingefügter Text nie sichtbar"
+          }
+        }
+      }
+    },
+    "1 waiting · check chat": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 wartet · im Chat nachsehen"
+          }
+        }
+      }
+    },
+    "%lld waiting · check chat": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld warten · im Chat nachsehen"
+          }
+        }
+      }
+    },
+    "Check whether the text is missing or still on its way. Then click or type in the terminal; messages are sent after that.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sieh nach, ob der Text fehlt oder noch kommt. Klick oder tippe dann ins Terminal; danach gehen die Meldungen raus."
+          }
+        }
+      }
+    },
+    "1 waiting · field not free": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 wartet · Feld nicht frei"
+          }
+        }
+      }
+    },
+    "%lld waiting · field not free": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld warten · Feld nicht frei"
+          }
+        }
+      }
+    },
+    "Sent once the chat's input field is empty and free: close dialogs, send or delete your draft, and scroll to the bottom.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird zugestellt, sobald das Eingabefeld leer und frei ist: Dialoge schließen, Entwurf abschicken oder löschen und ganz nach unten scrollen."
+          }
+        }
+      }
+    },
+    "%@: %@ Nothing was added.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@ Nichts eingefügt."
+          }
+        }
+      }
+    },
+    "The chat was used a moment ago.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat wurde gerade erst benutzt."
+          }
+        }
+      }
+    },
+    "The app is still inserting text into the chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die App fügt gerade noch Text in den Chat ein."
+          }
+        }
+      }
+    },
+    "The target app couldn't be activated. The text is on the clipboard – paste it yourself with Cmd+V.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Ziel-App ließ sich nicht aktivieren. Der Text liegt in der Zwischenablage – mit Cmd+V selbst einfügen."
+          }
+        }
+      }
+    },
+    "The target app is no longer in front. The text is on the clipboard – paste it yourself with Cmd+V.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Ziel-App ist nicht mehr vorn. Der Text liegt in der Zwischenablage – mit Cmd+V selbst einfügen."
+          }
+        }
+      }
+    },
+    "Text the app inserted never showed up in the chat. Click into the chat and check it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein von der App eingefügter Text war im Chat nie zu sehen. Klick in den Chat und sieh nach."
+          }
+        }
+      }
+    },
+    "The chat is redrawing its screen.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat baut seinen Bildschirm gerade neu auf."
+          }
+        }
+      }
+    },
+    "The chat ended first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat endete vorher."
+          }
+        }
+      }
+    },
+    "%@ The files weren't added.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Die Dateien wurden nicht eingefügt."
+          }
+        }
+      }
+    },
+    "Outcome unclear: the app tried to insert the text, but it isn't visible in the input field. Check the chat. Don't send it again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgang unklar: Die App hat versucht, den Text einzufügen, aber er ist nicht im Eingabefeld zu sehen. Sieh im Chat nach. Nicht noch einmal senden."
+          }
+        }
+      }
+    },
+    "Outcome unclear: the delivery hasn't been confirmed yet. Check the chat. Don't send it again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgang unklar: Die Zustellung ist noch nicht bestätigt. Sieh im Chat nach. Nicht noch einmal senden."
+          }
+        }
+      }
+    },
+    "The app couldn't confirm the text in time.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die App konnte den Text nicht rechtzeitig bestätigen."
+          }
+        }
+      }
+    },
     "The chat is still starting, so the dictation wasn't added. Your text is on the clipboard.": {
       "localizations": {
         "de": {
@@ -25084,6 +25554,16 @@
         }
       }
     },
+    "%@ is still working. Nothing was added.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ arbeitet noch. Nichts eingefügt."
+          }
+        }
+      }
+    },
     "%@ is still starting. Nothing was added.": {
       "localizations": {
         "de": {
@@ -26000,6 +26480,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Als Board-Chat zeigen"
+          }
+        }
+      }
+    },
+    "View could not be loaded.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansicht konnte nicht geladen werden."
           }
         }
       }

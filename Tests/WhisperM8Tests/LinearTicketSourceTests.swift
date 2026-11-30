@@ -55,6 +55,95 @@ final class LinearTicketSourceTests: XCTestCase {
         """
     }
 
+    // MARK: Verzeichnis der Verknüpfungen (WM8-145)
+
+    func testLinkedTicketsAsksOncePerPageWithTheAttachmentFilter() async throws {
+        let stub = Stub()
+        stub.replies = [("attachments: { some: { url: { startsWith: $prefix } } }", 200, """
+        {"data":{"issues":{"nodes":[\(issueJSON("WM8-1", state: "In Progress", type: "started", extra: ourAttachment))],
+         "pageInfo":{"hasNextPage":false,"endCursor":null}}}}
+        """)]
+        let result = try await LinearTicketSource(client: stub.client()).linkedTickets()
+        XCTAssertTrue(result.isComplete)
+        XCTAssertEqual(result.tickets.map(\.key), ["WM8-1"])
+        XCTAssertEqual(result.tickets.first?.activeLinks.map(\.chatID), [chatID], "fremde Anhänge zählen nicht")
+        XCTAssertEqual(stub.requests.count, 1)
+        let request = try XCTUnwrap(stub.requests.first)
+        XCTAssertEqual(request.variables["prefix"] as? String, "whisperm8://chat/")
+        XCTAssertEqual(request.variables["closed"] as? [String], ["completed", "canceled", "duplicate"])
+        XCTAssertFalse(request.query.contains("mutation"))
+    }
+
+    func testLinkedTicketsSaysWhenItCutsOff() async throws {
+        let stub = Stub()
+        stub.replies = [("issues(first: 100", 200, """
+        {"data":{"issues":{"nodes":[],"pageInfo":{"hasNextPage":true,"endCursor":"c1"}}}}
+        """)]
+        let source = LinearTicketSource(client: stub.client())
+        let result = try await source.linkedTickets()
+        XCTAssertFalse(result.isComplete)
+        XCTAssertEqual(stub.requests.count, source.maxPages)
+        XCTAssertEqual(stub.requests.last?.variables["after"] as? String, "c1")
+    }
+
+    func testLinkedTicketsCollectsSeveralPages() async throws {
+        let pages = Counter()
+        let first = issueJSON("WM8-1", state: "Todo", type: "unstarted")
+        let second = issueJSON("WM8-2", state: "Todo", type: "unstarted")
+        let client = LinearGraphQLClient(apiKey: { "lin_api_test" }, transport: { _ in
+            let body = pages.next() == 1
+                ? #"{"data":{"issues":{"nodes":[\#(first)],"pageInfo":{"hasNextPage":true,"endCursor":"c1"}}}}"#
+                : #"{"data":{"issues":{"nodes":[\#(second)],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}"#
+            return (Data(body.utf8), 200)
+        })
+        let result = try await LinearTicketSource(client: client).linkedTickets()
+        XCTAssertEqual(result.tickets.map(\.key), ["WM8-1", "WM8-2"])
+        XCTAssertTrue(result.isComplete)
+        XCTAssertEqual(pages.count, 2)
+    }
+
+    func testBoardSaysWhetherItIsComplete() async throws {
+        for (page, isComplete) in [(#""pageInfo":{"hasNextPage":false}"#, true), (#""pageInfo":{"hasNextPage":true,"endCursor":"c"}"#, false),
+                                   (#""other":1"#, false)] {
+            let stub = Stub()
+            stub.replies = [
+                ("closed: issues", 200, #"{"data":{"teams":{"nodes":[{"id":"t","key":"WM8","states":{"nodes":[]}}]},"closed":{"nodes":[]}}}"#),
+                ("issues(first: 100, after: $after", 200, #"{"data":{"issues":{"nodes":[],\#(page)}}}"#),
+            ]
+            let snapshot = try await LinearTicketSource(client: stub.client()).board(team: "WM8")
+            XCTAssertEqual(snapshot.isComplete, isComplete, page)
+        }
+    }
+
+    func testForeignAttachmentsCountForTheLinkLimit() throws {
+        let foreign = (0..<8).map { #"{"id":"a\#($0)","title":"x","subtitle":"","url":"whisperm8://chat/x","metadata":{}}"# }
+        func ticket(_ count: Int) throws -> Ticket {
+            let json = issueJSON("WM8-1", state: "Todo", type: "unstarted",
+                                 extra: ",\"attachments\":{\"nodes\":[\(foreign.prefix(count).joined(separator: ","))]}")
+            let node = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+            return try XCTUnwrap(LinearTicketSource.ticket(node))
+        }
+        XCTAssertTrue(try ticket(8).mayMissLinks)
+        XCTAssertFalse(try ticket(7).mayMissLinks)
+        XCTAssertEqual(try ticket(8).links, [])
+    }
+
+    private final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = 0
+        var count: Int { lock.lock(); defer { lock.unlock() }; return value }
+        func next() -> Int { lock.lock(); defer { lock.unlock() }; value += 1; return value }
+    }
+
+    func testLinkedTicketsWithoutIssuesIsAnErrorNotAnEmptyList() async throws {
+        do {
+            _ = try await LinearTicketSource(client: Stub().client()).linkedTickets()
+            XCTFail("eine leere Antwort hieße sonst: nichts ist verknüpft")
+        } catch {
+            XCTAssertEqual(error as? TicketSourceError, .invalidResponse("issues"))
+        }
+    }
+
     // MARK: Lesen
 
     func testBoardMapsOpenAndClosedTickets() async throws {

@@ -1,6 +1,6 @@
 ---
 status: aktiv (Kern, Kommandozeile, Skill, Einstellungen und die lesende Ansicht in der App, Stufe 1)
-updated: 2026-11-17
+updated: 2026-11-30
 ---
 
 # Tickets: Linear und die Chats, die daran arbeiten
@@ -283,7 +283,77 @@ Eine Verknüpfung ist ein Anhang am Ticket. Das Format hält `TicketChatLinkForm
 - Anhänge mit der Adresse, aber ohne die Marke `source: whisperm8`, zählen nicht.
 - Eine beendete Verknüpfung bleibt am Ticket stehen. So ist auch später zu sehen, welcher Chat ein Ticket
   umgesetzt hat.
-- Quelle der Wahrheit ist der Anhang in Linear. Die App führt keine eigene Zuordnung.
+- Quelle der Wahrheit ist der Anhang in Linear. Die App führt keine eigene Zuordnung. Das Verzeichnis unten ist
+  nur ein Zwischenspeicher.
+
+### Verzeichnis der Verknüpfungen (WM8-145)
+
+`TicketLinkIndex` weiß für die ganze App, an welchen offenen Tickets ein Chat arbeitet, samt Text der Tickets. Es
+liegt nur im Speicher. Plan: [`../plans/tickets-am-chat.md`](../plans/tickets-am-chat.md). **Stand Paket 1:** Das
+Verzeichnis ist gebaut und getestet, aber noch fragt in der App nichts danach. Der Takt läuft erst, wenn Reiter und
+Marken ihn brauchen (Paket 2, `setVisible`). In der App wirken schon die gemeinsame Pause, das Füllen durchs Board
+und die Meldung nach Änderungen; `tickets board` zeigt die Abweichungen.
+
+- **Ein Wechsel kostet nichts:** Chat, Kachel oder Reiter zu wechseln liest nur aus dem Speicher.
+- **Abfrage** (`LinearTicketSource.linkedTickets`): offene Tickets des Workspaces mit WhisperM8-Anhang, mit den
+  Feldern des Boards. Dabei sind auch beendete Verknüpfungen: An ihnen ist zu erkennen, dass ein Chat abgegeben hat.
+  Höchstens fünf Seiten; ist danach noch etwas übrig, gilt der Stand als unvollständig.
+- **Unvollständige Antwort:** Sie ersetzt weder einen Board-Stand noch einen vollständigen eigenen Stand, und kein
+  einzelnes Ticket daraus ergänzt ein Team mit Board-Stand. Gezeigt wird sie nur, solange es keinen vollständigen
+  eigenen Stand gibt, und nur für Teams ohne Board-Stand. `isIncomplete(workspace:)` sagt, dass die letzte Antwort
+  unvollständig war. Ein behaltener Stand behält seine Nummer und sein Alter, aus ihm folgt nach einer Änderung also
+  nichts mehr. Öfter gefragt wird deswegen nicht. Grenze: Bleibt jede eigene Antwort unvollständig, bleibt ein
+  älterer Board- oder vollständiger eigener Stand stehen, bis ein vollständiger Abruf (auch des Boards) ihn ersetzt
+  oder das Verzeichnis geleert wird (Schalter aus, Workspace entfernt, Neustart der App).
+- **Takt:** fünf Minuten, solange ein Agent-Chats-Fenster sichtbar ist, einmal für alle Fenster. Fällig ist ein
+  Workspace, wenn der älteste Stand seiner Teams so alt ist. Nach einem Fehler wartet er ebenfalls fünf Minuten.
+- **Board:** Jeder vollständige Board-Abruf ersetzt den Stand seines Teams. Hält das Board alle Teams frisch, lädt
+  das Verzeichnis nur noch alle 30 Minuten selbst: Tickets aus nicht eingerichteten Teams sieht kein Board. Gibt es
+  solche Tickets, bleibt es bei fünf Minuten. Läuft gerade ein Board-Abruf, wartet der Takt auf ihn und prüft neu.
+- **Was neuer ist, entscheidet eine laufende Nummer,** nicht die Uhr: Jeder Abruf bekommt sie bei seinem Beginn, jede
+  gemeldete Änderung auch. Eine alte, langsame Antwort überschreibt keinen neueren Stand, und ein
+  Stand von vor der letzten Änderung begründet keinen Hinweis. Zieht ein Ticket in ein anderes Team um, steht es nur
+  noch unter der neuen Nummer da, sobald ein neuerer Stand es enthält.
+- **Nach Änderungen:** `link`, `unlink` und `done` melden der App über den Socket `tickets.linksChanged`, in welchem
+  Workspace sich eine Verknüpfung geändert hat, auch wenn danach der Statuswechsel scheitert. Was sich geändert hat,
+  fragt die App bei Linear. Sie sammelt zwei Sekunden und lädt höchstens alle zehn Sekunden, mit der
+  Obergrenze unten. Scheitert ein Abruf nach der Änderung, wartet sie fünf Minuten; eine neue Änderung wartet darauf
+  nicht. Ist kein Fenster sichtbar, lädt sie beim nächsten Zeigen. Die Meldung ändert nichts. Deshalb gilt sie als
+  lesend und wird auch verspätet noch angenommen. Auch wenn nach dem Schreiben die Antwort von Linear ausbleibt,
+  kommt die Meldung, denn Linear kann schon geschrieben haben. Der Befehl wartet höchstens rund fünf Sekunden auf die App, sein Ergebnis hängt nicht davon ab.
+- **Obergrenze je Stunde** (`TicketLoadBrake`): Die Meldung darf jeder Prozess des Nutzers schicken. Deshalb zählt die
+  App je Workspace jeden Abruf des Verzeichnisses. Nach 24 in einer Stunde gilt ein größerer Abstand: fünf Minuten,
+  für Klicks eine Minute. Mehr als 35 Abrufe je Stunde werden es so nicht, mit ständigen Klicks nicht mehr als 83.
+  Aus- und Einschalten, Verdecken und ein kurz fehlender Workspace setzen den Zähler nicht zurück, ein Neustart der
+  App schon. Die Bremse läuft auf einer eigenen Uhr, die auch im Ruhezustand weiterzählt. Eine verstellte Uhrzeit
+  ändert deshalb nichts an ihr. Fallen genug ältere Abrufe aus der Stunde, endet sie sofort.
+- **Klick auf „Aktualisieren“** (`refresh`): höchstens alle zehn Sekunden, und nicht während der Pause. Auf die Frist
+  nach einem Fehler wartet er nicht.
+- **Gemeinsame Pause:** Nach „Rate limited“ ruhen 15 Minuten lang das Verzeichnis und alle Boards desselben
+  Workspaces (`LinearRateGate`). Ein Board, das deshalb nicht fragt, nennt den Grund, das Verzeichnis ebenso
+  (`error(workspace:)`). Der Knopf im Board fragt trotzdem, `refresh` nicht: Ein weiteres Limit finge die Pause von
+  vorn an, und das Budget gehört auch den Chats. Ein Erfolg beendet die Pause nur, wenn
+  Linear seit dem Beginn seiner Anfrage nicht erneut begrenzt hat.
+- **Schalter aus:** kein Netz, kein Schlüsselbund, kein Lesen von `tickets.json`. Antworten von vorher tragen
+  nichts mehr ein.
+
+### Titel und Verknüpfung
+
+`TicketTitleCheck` vergleicht die Ticket-Nummer am **Anfang** des Chat-Titels mit den Verknüpfungen. Sie zählt nur,
+wenn ihr Team eingerichtet ist („UTF-8“ ist kein Ticket). Eine beendete Verknüpfung an einem offenen Ticket passt
+auch: Der Chat hat abgegeben. Im Zweifel gibt es keinen Hinweis: wenn das Ticket im Stand fehlt, der Stand
+unvollständig, überholt oder älter als zehn Minuten ist oder mindestens acht Anhänge geladen sind (dann kann der
+gesuchte fehlen). Aus einem abgeschnittenen Board folgt nur, was erledigt ist. Gefragt wird dafür nie.
+
+`tickets board` zeigt die Abweichungen laufender Chats unter **„Titel und Verknüpfung“**, ohne weitere Anfrage.
+Mit `--json` stehen sie unter `linkIssues` (`kind`, `key`, `chat`, `message`, je nach Art auch `linked` oder `status`):
+
+| `kind` | Bedeutung |
+|---|---|
+| `titleNotLinked` | Das Ticket im Titel ist nicht verknüpft |
+| `titleOtherLinked` | Verknüpft ist ein anderes (`linked`) |
+| `titleClosed` | Das Ticket im Titel ist erledigt |
+| `closedStillLinked` | Der Chat läuft und steht noch als Bearbeiter an einem erledigten Ticket |
 
 ## Aufbau
 
@@ -293,6 +363,10 @@ Services/Tickets/TicketChatLinkFormat.swift  Format der Verknüpfung
 Services/Tickets/TicketBoardModel.swift      wer sitzt woran, Chats ohne offenes Ticket, Supervisor; Filter, Zählungen, Gruppen der CLI
 Services/Tickets/TicketBoardLanes.swift      Spalten des Boards nach echtem Status
 Services/Tickets/TicketTeamRule.swift        Regel je Team: was ein Status bedeutet, wann ein Ticket auf mich wartet
+Services/Tickets/TicketLinkIndex.swift       Verzeichnis: welcher Chat an welchen Tickets arbeitet (Takt, Board, Änderungen)
+Services/Tickets/TicketLoadBrake.swift       Obergrenze der Abrufe des Verzeichnisses je Stunde und Workspace
+Services/Tickets/TicketTitleCheck.swift      Titel gegen Verknüpfung, pur; Abweichungen für `tickets board`
+Services/Tickets/LinearRateGate.swift        gemeinsame Pause nach „Rate limited“, je Workspace
 Services/Tickets/TicketSource.swift          Grenze zum Ticket-Werkzeug, Fehler, Stand-Zeile
 Services/Tickets/LinearGraphQLClient.swift   ein Aufruf, Fehlerübersetzung; Key im Schlüsselbund
 Services/Tickets/LinearTicketSource.swift    die einzige Stelle, die Linear kennt
@@ -565,12 +639,13 @@ Idee 3.
   Zwischenspeicher älter als ein Takt ist. Scheitert das Holen der Ansichten, bleibt das Board stehen und die Zeile
   unter den Reitern nennt den Grund. Fehler der Reiter und Fehler je Ansicht führt der Store getrennt
   (`catalogError`, `viewErrors`); ein gelungener Abruf des einen löscht den Fehler des anderen nicht. Kommt eine
-  Ansicht ohne gespeicherten Stand nicht, steht „Ansicht nicht verfügbar“ statt „Ansicht lädt“. Meldet Linear sie
+  Ansicht ohne gespeicherten Stand nicht, steht „Ansicht konnte nicht geladen werden“ statt „Ansicht lädt“ (kennt Linear sie
+  nicht mehr: „Ansicht nicht verfügbar“). Meldet Linear sie
   als nicht gefunden (in Linear gelöscht), holt der nächste Takt die Reiter neu, und das Board springt von selbst auf
   den Standard. Ist das Fenster verdeckt,
   minimiert oder geschlossen, zeigt es Chats, oder ist der Schalter aus, gibt es keinen Abruf.
-- Meldet Linear „Rate limited“, ruht der Takt 15 Minuten (`TicketBoardStore.rateLimitPause`), auch über
-  Verdecken und Zeigen hinweg. Der Knopf fragt trotzdem, einmal je Druck.
+- Meldet Linear „Rate limited“, ruht der Takt 15 Minuten (`LinearRateGate.pause`), in allen Fenstern desselben
+  Workspaces und auch über Verdecken und Zeigen hinweg. Der Knopf fragt trotzdem, einmal je Druck.
 - Wird das Fenster wieder aktiv, liest die Ansicht Zuordnung und Schlüssel neu. Wer in den Einstellungen etwas
   einrichtet und zurückkommt, sieht das Board ohne weiteren Klick.
 - Ändert sich etwas an den Chats der App (neuer Chat, neuer Titel, Chat beendet), gleicht die Ansicht nach
@@ -609,6 +684,21 @@ die Anfragen, nicht die Punkte. Der Takt von 120 Sekunden ist ein Startwert.
 Die Zahlen lassen sich jederzeit nachmessen: `whisperm8 tickets doctor` nennt je Team die Kosten eines Abrufs
 und den Rest des Budgets („Budget WM8“). Jede Anfrage schreibt außerdem `linear_cost complexity=…
 remaining_complexity=… remaining_requests=…` ins Debug-Log; der Schlüssel steht nicht darin.
+
+**Verzeichnis der Verknüpfungen (gemessen am 30.11.2026, nur lesend, in zwei Workspaces):** Linear nimmt die
+Abfrage über den ganzen Workspace an. Beide Male reichte eine Seite:
+
+| Filter am Anhang | Seiten | Punkte | Takt fünf Minuten, je Key |
+|---|---|---|---|
+| Adresse beginnt mit `whisperm8://chat/` (**gewählt**) | 1 | 36 | 12 Anfragen je Stunde (0,48 %), 432 Punkte (0,014 %) |
+| dazu Untertitel beginnt mit „arbeitet“ | 1 | 36 | dasselbe |
+
+Der zweite Filter kostet genauso viel, lässt aber die beendeten Verknüpfungen weg. Wo es sich prüfen ließ (in einem
+der beiden Workspaces), gelten beide Bedingungen für denselben Anhang. Braucht ein Workspace einmal drei oder mehr Seiten, gehört der Takt auf zehn Minuten.
+
+Im schlechtesten Fall, also bei Dauerfeuer an Meldungen, braucht das Verzeichnis je Stunde und Key 35 Anfragen
+(1,4 %), bei fünf Seiten 175 (7 %). Mit ständigen Klicks sind es 83 (3,3 %) und 415 (16,6 %). Board und Befehle kommen
+dazu. Rechnung: [`../plans/tickets-am-chat.md`](../plans/tickets-am-chat.md), Teil 5.
 
 ### Regel je Team
 
@@ -828,6 +918,10 @@ So bleibt die Triage schnell:
 `TicketBoardModelTests`, `LinearTicketSourceTests`, `TicketBoardStoreTests`, `TicketConfigTests`, `TicketToolTests`,
 `TicketsCLITests`: pure Typen, Quelle gegen feste Antworten, Speicher mit eingespeister Wartefunktion,
 Kommandozeile gegen eine Quelle aus Closures. Kein Test braucht Netz, Schlüsselbund oder die App.
+
+Für das Verzeichnis: `TicketLinkIndexTests` (Takt, zwei Fenster, null Anfragen beim Lesen, Board, überholte und
+unvollständige Antworten, Änderungen, Klicks, Obergrenze je Stunde, gemeinsame Pause, Schalter) und `TicketTitleCheckTests` (Nummer im Titel,
+Abweichungen).
 
 Für die Ansicht: `TicketViewTests` (Reiter aus Linear, Standard, Abruf), `TicketListGroupingTests` (Gruppen,
 Unteraufgaben, Aufklappen, Ansicht im Abgleich), `TicketBoardPresentationTests` (Spalten, Zählungen, Detail), `TicketTriageTests`
