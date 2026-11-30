@@ -29,8 +29,13 @@ final class AgentControlRequestHandler: AgentControlRequestHandling, @unchecked 
     private var recentRequests: [String: IdempotencyState] = [:]
     private let idempotencyWindow: TimeInterval = 60
 
-    /// Reine Lese-Methoden: brauchen keine verifizierte Identität.
-    static let readOnlyMethods: Set<String> = ["ping", "sessions.live", "window.list", "gridWorkspace.list"]
+    /// Reine Lese-Methoden: brauchen keine verifizierte Identität und laufen
+    /// auch verspätet. `tickets.linksChanged` ändert nichts, es löst nur ein
+    /// Lesen aus. Verworfen bliebe das Verzeichnis bis zum nächsten Takt alt,
+    /// obwohl die Verknüpfung in Linear längst geändert ist (WM8-145).
+    static let readOnlyMethods: Set<String> = [
+        "ping", "sessions.live", "window.list", "gridWorkspace.list", ticketsLinksChangedMethod,
+    ]
 
     /// Behauptet ein mutierender Aufruf eine Session-Identität (`sessionID`),
     /// beweist aber kein gültiges Token (falsch, nie ausgegeben oder mit dem

@@ -81,6 +81,10 @@ struct Ticket: Equatable, Identifiable {
     var updatedAt: Date?
     /// Nummer des Eltern-Tickets, wenn es eine Unteraufgabe ist (WM8-125).
     var parentKey: String? = nil
+    /// Es kann mehr Verknüpfungen geben, als geladen sind (WM8-145). Gedacht
+    /// für Board und Verzeichnis; ein einzeln geladenes Ticket holt mehr
+    /// Anhänge und kann hier `true` sein, obwohl nichts fehlt.
+    var mayMissLinks = false
 
     var activeLinks: [TicketChatLink] { links.filter(\.isActive) }
 
@@ -96,6 +100,17 @@ struct TicketBoardSnapshot: Equatable {
     var fetchedAt: Date
     /// Wer den Zugang benutzt (für „wartet auf mich“). Kommt im selben Abruf mit.
     var viewerID: String? = nil
+    /// `false`, wenn es mehr offene Tickets gibt, als ein Abruf holt. Dann sagt
+    /// ein fehlendes Ticket nichts, und der Abzug ersetzt keinen anderen Stand.
+    var isComplete: Bool = true
+}
+
+/// Offene Tickets eines Workspaces, an denen ein Chat hängt oder hing
+/// (Grundlage für `TicketLinkIndex`, WM8-145).
+struct TicketLinkedTickets: Equatable {
+    var tickets: [Ticket]
+    /// `false`, wenn nach der letzten geholten Seite noch Tickets übrig sind.
+    var isComplete: Bool
 }
 
 /// Neues Ticket (für `tickets new`).

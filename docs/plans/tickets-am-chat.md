@@ -1,5 +1,5 @@
 ---
-status: Endfassung Phase 1, vier Entscheidungen offen (E1, E2, E9, E12); Bau nicht freigegeben
+status: Bau freigegeben (30.11.2026), alle sechs Pakete nacheinander; Schritt 0 gemessen, Paket 1 gebaut
 stand: 2026-11-30
 feature: Tickets am Chat — Reiter in der rechten Spalte, verlässliches Verknüpfen, Einrichtung per Befehl
 branch: feat/WM8-145-tickets-am-chat
@@ -150,7 +150,8 @@ Linear aus. Text und Verknüpfungen kommen aus dem Verzeichnis. Nur der gemeinsa
   Ticket-Ansicht an ist. Nie ausgelöst durch einen Wechsel.
 - **Teilt sich die Abfragen mit dem Board:** Jeder vollständige Board-Abruf ersetzt im Verzeichnis den Stand seines
   Teams. Haben alle eingerichteten Teams des Workspaces einen Stand, der jünger als fünf Minuten ist, entfällt der
-  Takt. Wartet für denselben Workspace schon ein Board-Abruf, beginnt der Takt erst danach und prüft dann neu. Je
+  Takt. Ein eigener Abruf bleibt nötig, solange noch keiner gelungen ist, im Takt bei Tickets aus nicht
+  eingerichteten Teams und sonst alle 30 Minuten: Solche Tickets sieht kein Board (Befund aus der Prüfung von Paket 1). Wartet für denselben Workspace schon ein Board-Abruf, beginnt der Takt erst danach und prüft dann neu. Je
   Workspace läuft höchstens ein Abruf des Verzeichnisses. Es zählt der **Beginn** eines Abrufs: Eine alte Antwort
   überschreibt keine neuere. Ein unvollständiger Board-Abruf (500-Ticket-Grenze) ersetzt nichts.
 - **Nach einer Änderung:** `link`, `unlink` und `done` melden sich über den Socket (`tickets.linksChanged`, nur mit dem
@@ -173,8 +174,8 @@ deren Team eingerichtet ist („UTF-8“ zählt also nicht). Tickets „zur Ansi
 
 - **Im Zweifel kein Hinweis:** bei einem Stand älter als 10 Minuten oder einem unvollständigen Stand, oder wenn das
   Ticket im Verzeichnis fehlt (es kann erledigt sein oder keinen WhisperM8-Anhang haben) und kein vollständiger
-  Board-Stand des Teams das klärt. Bei genau acht geladenen Verknüpfungen kann die gesuchte fehlen, dann gibt es auch
-  keinen Hinweis. Nachgefragt wird dafür nie.
+  Board-Stand des Teams das klärt. Bei mindestens acht geladenen Anhängen (auch fremden) kann der gesuchte fehlen, dann
+  gibt es auch keinen Hinweis. Nachgefragt wird dafür nie.
 - **Reiter:** „So lassen“ blendet den Hinweis für diesen Titel bis zum Neustart aus, „Verknüpfen…“ kommt mit Paket 6.
 - **Board:** Der Abschnitt „Titel und Verknüpfung“ (`--json`: `linkIssues`) nennt zusätzlich laufende Chats, die noch an
   einem erledigten Ticket hängen. Er nutzt nur den ohnehin geladenen Board-Stand. Mehrere Chats am selben Ticket sind
@@ -307,7 +308,7 @@ ein Board-Abruf laut `doctor` 2 Anfragen und 142 Punkte (mehr offene Tickets kos
 | Auslöser | Anfragen |
 |---|---|
 | Chat-, Kachel- oder Reiterwechsel, Blättern, Spalte öffnen, Suchwörter tippen | **0** |
-| Verzeichnis | höchstens 12 je Stunde, Key und Seite; 0, wenn das Board alle Teams frisch hält |
+| Verzeichnis | höchstens 12 je Stunde, Key und Seite; 2, wenn das Board alle Teams frisch hält und es keine Tickets aus nicht eingerichteten Teams gibt |
 | Nach Änderungen | 1 je Seite und Bündel |
 | „Aktualisieren“ | Verzeichnis (1 je Seite), dazu nur der geladene Verlauf und Tickets zur Ansicht, die sonst fehlen |
 | „Verlauf laden“ | 1 |
@@ -335,6 +336,12 @@ eine lange Historie allein macht sie also nicht teurer. Viele **offene** Tickets
 4. **Passt nichts davon, beginnt Paket 1 nicht,** und der Plan geht zurück in die Beratung. Das gilt auch, wenn der Takt
    mehr als 1 % der Punkte kostet.
 
+**Ergebnis (30.11.2026, zwei Workspaces): Regel 1 erfüllt, es gilt Variante 1 mit Takt fünf Minuten.** Linear nimmt
+beide Filter an. Beide brauchen je Workspace eine Seite und 36 Punkte. Der Takt kostet je Key 12 Anfragen je Stunde
+(0,48 %) und 432 Punkte (0,014 %). Variante 2 fand genau die laufenden Verknüpfungen aus Variante 1 und wäre nicht
+billiger. Ob Linear beide Bedingungen am selben Anhang prüft, ließ sich nur in einem der beiden Workspaces testen,
+dort ja. An der Grenze von acht geladenen Anhängen lag kein Ticket.
+
 Änderungen und Klicks kommen zum Takt dazu. Gemessen wird im Alltag zusätzlich, wie oft sie neu laden.
 
 | Lage | Verhalten |
@@ -358,15 +365,16 @@ Einstellungen und Doku.
 
 **Fertig, wenn**
 
-- [ ] **Schritt 0 ist erledigt:** Beide Filter sind live gemessen, die Variante ist nach den Regeln oben gewählt und
+- [x] **Schritt 0 ist erledigt:** Beide Filter sind live gemessen, die Variante ist nach den Regeln oben gewählt und
       festgehalten. Erst danach entsteht Code.
-- [ ] `TicketLinkIndex`, `LinearRateGate`, `TicketTitleCheck` und `tickets.linksChanged` stehen. Getestet sind Takt,
+- [x] `TicketLinkIndex`, `LinearRateGate`, `TicketTitleCheck` und `tickets.linksChanged` stehen. Getestet sind Takt,
       Bündeln, mehrere Seiten, unvollständiger Stand, überholte Antworten, Schalter aus und mehrere Workspaces.
-- [ ] Ein Board-Abruf füllt das Verzeichnis. Sind alle Teams frisch, entfällt der Takt. Alte und unvollständige
+- [x] Ein Board-Abruf füllt das Verzeichnis. Sind alle Teams frisch, lädt das Verzeichnis
+      nur alle 30 Minuten selbst. Alte und unvollständige
       Antworten überschreiben nichts. Zwei Fenster lösen nur einen Abruf des Verzeichnisses aus.
-- [ ] Eine Pause nach „Rate limited“ gilt fürs Verzeichnis und alle Boards desselben Keys.
-- [ ] Wechsel zwischen Chats lösen null Anfragen aus (Test mit zählender Quelle).
-- [ ] `tickets board` meldet `linkIssues` ohne zusätzliche Anfrage. „Abgegeben“, genau acht Verknüpfungen und alte
+- [x] Eine Pause nach „Rate limited“ gilt fürs Verzeichnis und alle Boards desselben Keys.
+- [x] Wechsel zwischen Chats lösen null Anfragen aus (Test mit zählender Quelle).
+- [x] `tickets board` meldet `linkIssues` ohne zusätzliche Anfrage. „Abgegeben“, mindestens acht Anhänge und alte
       Stände sind getestet. Der Jarvis-Skill erklärt den Abschnitt.
 
 ### Paket 2: Reiter und Marken (nur lesen)
@@ -550,7 +558,11 @@ Abschnitt 11, nach „Lücken schließt du sofort“ (Paket 5):
       dort.
 - [ ] Der Nutzer trägt seinen echten Key ein und prüft danach den Zwischenablage-Verlauf.
 
-## Teil 9: Offene Entscheidungen
+## Teil 9: Entscheidungen
+
+**Entschieden von Giuliano am 30.11.2026, nachdem er den Klick-Entwurf angesehen hatte: bei E1, E2, E9 und E12
+jeweils A.** Für E1 gilt: nur der Eintrag „Chat arbeitet am Ticket“ und das Lösen, nur nach einem Klick, „in Arbeit“
+nur mit gesetztem Häkchen. Die Punkte unter „Erledigt durch Einigkeit“ gelten wie beschrieben.
 
 **E1. Darf WhisperM8 auf deinen Klick hin in Linear eintragen, dass ein Chat an einem Ticket arbeitet, und das wieder
 lösen?** Bisher liest die App in Linear nur. Einträge machen nur die Befehle, die Chats ausführen. Am 15.11.2026 hast

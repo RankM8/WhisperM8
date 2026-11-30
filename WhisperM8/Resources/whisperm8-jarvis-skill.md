@@ -668,6 +668,19 @@ die Tickets zeigen die Arbeit. Du hältst beides deckungsgleich.
   welchem Ticket sitzt, welche Tickets in Arbeit niemanden haben und welche
   laufenden Chats kein offenes Ticket haben. Lücken schließt du sofort:
   anhängen, Ticket anlegen oder den Chat stoppen.
+- **Was im Board unter „Titel und Verknüpfung“ steht, klärst du in derselben
+  Runde.** Maßgeblich ist der Auftrag, nicht der Titel:
+  - Die Verknüpfung fehlt: `whisperm8 tickets link <Ticket> --chat <ID>`.
+  - Der Titel stimmt nicht, oder das Ticket darin ist erledigt:
+    `whisperm8 chats rename` (Schema in Abschnitt 1).
+  - Ein Chat hängt noch an einem erledigten Ticket:
+    `whisperm8 tickets done <Ticket> --no-summary --chat <ID>`. Das beendet nur
+    die Verknüpfung, der Status bleibt.
+  - `tickets unlink` nur, wenn die Verknüpfung nie richtig war.
+  Kennst du den Auftrag nicht, frag, statt zu raten. Chats, die der User
+  selbst führt, änderst du nicht, du nennst ihm die Abweichung. Fehlt der
+  Abschnitt, heißt das nur, dass das Board nichts gefunden hat: Im Zweifel
+  meldet es nichts. Chats ohne Ticket stehen weiter unten.
 - **Mehrere Ticket-Bereiche** (mehrere Firmen oder Mandanten): Jedes Projekt
   schreibt nur in seinen eigenen, lesen darf es überall. Gehört eine Arbeit
   ins andere Projekt, geht sie an den Chat oder Supervisor dort; ein Ticket
