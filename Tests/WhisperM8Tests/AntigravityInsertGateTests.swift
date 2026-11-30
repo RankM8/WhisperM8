@@ -444,8 +444,13 @@ final class AntigravityInsertGateTests: XCTestCase {
     func testClearingNeedsAFreeField() async throws {
         let tab = try await makeTab()
         for screen in [Fixture.model, Fixture.skills, Fixture.question, Fixture.permission, Fixture.suggestions,
-                       Fixture.working] {
+                       Fixture.working, Fixture.exitHint] {
             draw(screen, in: tab)
+            XCTAssertNotNil(tab.controller.antigravityTextBlock())
+            XCTAssertFalse(tab.controller.antigravityAcceptsKeys(for: .enter))
+            if screen.cols == Fixture.exitHint.cols {
+                XCTAssertEqual(tab.controller.antigravityTextBlock(), .fieldNotFree(.exitHint))
+            }
             XCTAssertFalse(tab.controller.clearInputFromController())
         }
         draw(Fixture.draft, in: tab)

@@ -86,6 +86,16 @@ enum AntigravityScreenFixture {
                       plan x xxxxxx x xxxx x xxx
         """#)
 
+    /// Nach einem Ctrl+C im leeren Feld, bei 89×40 (`auto`). Mit dem
+    /// blassen Hinweis nach dem Start, wie aufgenommen.
+    static let exitHint = Screen(cols: 89, cursor: (row: 2, col: 2), alternate: false, text: #"""
+         x xxx xx xxxxxxx
+        =RULE=
+        > Auto mode: edits & safe commands auto-approved (shift+tab to cycle)
+        =RULE=
+        press ctrl+c again to exit                                    auto x xxxxxx x xxxx x xxxx
+        """#)
+
     static let emptyWithSuggestion = Screen(cols: 120, cursor: (row: 2, col: 2), alternate: false, text: #"""
          x xxx xx xxxxxxx
         =RULE=

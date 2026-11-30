@@ -544,6 +544,10 @@ nach dem Enter). Fällt ein Checkpoint in die Sekunden einer Übergabe beim Neus
 Chat bis zur nächsten Statusmeldung gesperrt (den Deskriptor durch die Übergabe zu reichen, wäre
 die Abhilfe; nicht gebaut). Wechselt der Nutzer bei ausgefallener Statuszeile mit `/clear` die
 Konversation, beobachtet die App weiter die alte (Vermutung aus dem Review, nicht gemessen).
+Schon Tippen ohne Turn löst bei agy ein neues „ruht“ aus (gemessen: ein Buchstabe und die Rücktaste im
+leeren Feld, je rund 0,1 s danach). Passen die Zeiten, kann es die Sperren wegen Schreibung, eigenem
+Enter oder Uhrsprung aufheben; die Feldprüfung für Text der App bleibt. Ob Tippen in einem offenen
+Dialog dasselbe tut, ist nicht gemessen; es ist deshalb kein allgemeiner Ausweg.
 Die Sperre nach eigenem Enter kann ohne folgende Statusmeldung dauerhaft halten, auch bei einem
 Slash-Befehl per `send`/`enqueue`, der keinen Zustandswechsel auslöst, und falls die Drosselung ein
 „arbeitet“ verschluckt und agy das folgende „ruht“ als unverändert nicht meldet (nicht gemessen).
@@ -627,6 +631,7 @@ Freigabe, Frage, laufender und beendeter Turn nur bei 120×40; zuerst nur im Mod
 | frei und leer | Cursor in Spalte 2 hinter „> “ zwischen zwei Linien über die ganze Breite, darunter genau eine Fußzeile, links „? for shortcuts“ (auch mit blassem Vorschlag im Feld) |
 | Text im Feld | Cursor im Feld, Fußzeile links leer; Folgezeilen um zwei Zeichen eingerückt |
 | arbeitet | wie leer, aber Fußzeile „esc to cancel“ |
+| Beenden-Hinweis | wie leer, aber Fußzeile links „press ctrl+c again to exit“ (89×40 in `auto`) |
 | Vorschlagsliste | Cursor im Feld, darunter Liste und „esc to cancel“ |
 | `/model`, `/skills`, „?“, Freigabe, Frage | Cursor nie in einem solchen Feld; bei `/model` und `/skills` kann oben trotzdem ein leeres „>“ zwischen Linien stehen |
 
@@ -757,6 +762,18 @@ Bekannte Grenzen (nicht gebaut):
   `@wort` endet, und schmale Raster-Kacheln mit umbrochener Fußzeile (Aufbau nicht erkannt).
 - Die Tastatur-Brücke des Controllers und der Stummschalter für Codex schicken Tasten des Nutzers
   ohne diese Prüfung.
+
+**Beenden-Hinweis nach Ctrl+C (30.11.2026, agy 1.5.20).** Ein ruhender Chat mit leerem Feld war mit „Aufbau
+nicht erkannt“ gesperrt; links in der Fußzeile stand „press ctrl+c again to exit“. Gemessen an einer eigenen Sitzung
+(ein Start ohne Turn, `auto`, 89×40): Nach einem Ctrl+C im leeren Feld erscheint der Hinweis und
+bleibt mindestens rund 30 s ohne weitere Ausgabe und ohne Statusmeldung stehen. Der Cursor ist dabei
+sichtbar. Ein Buchstabe und danach die Rücktaste stellen „? for shortcuts“ wieder her; beide lösen eine
+neue „ruht“-Meldung aus. Nicht gemessen: andere Modi und Breiten, der Hinweis bei einem Entwurf, ein
+zweites Ctrl+C in diesem Zustand (laut Hinweistext beendet es agy), Einfügen und Enter und wie lange
+agy intern auf das zweite Ctrl+C wartet. Deshalb bleibt der Zustand gesperrt, auch mit `--force`.
+Im leeren Feld hat er nur einen eigenen Grund (`exitHint`) mit Ausweg; die Pille an der
+Warteschlange nennt den Grund, den Ausweg zeigt sie im Tooltip. Mit Text im Feld bleibt es bei
+„Aufbau nicht erkannt“. Die App schickt keine Taste.
 
 **Dieselbe Klasse bei Claude und Codex? (nur notiert, aus dem Code gelesen, nicht gemessen)**
 - **Claude:** Vor dem Senden liest die App den unteren Bildschirm. Sie erkennt ihr bekannte Ansichten (Transkript,

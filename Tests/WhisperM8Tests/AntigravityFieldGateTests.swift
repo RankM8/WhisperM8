@@ -295,13 +295,23 @@ final class AntigravityFieldGateTests: XCTestCase {
     /// Das Feld sieht leer aus: Der Rat, es zu leeren, hülfe nicht.
     func testQueueNoticeForUnseenTextNamesTheWayOut() {
         XCTAssertEqual(AgentPromptQueueDelivery.antigravityHoldReason(.insertUnseen), .insertUnseen)
+        XCTAssertEqual(AgentPromptQueueDelivery.antigravityHoldReason(.exitHint), .exitHint)
         XCTAssertEqual(AgentPromptQueueDelivery.antigravityHoldReason(.draft), .fieldNotFree)
+        XCTAssertEqual(AgentPromptQueueDelivery.antigravityWait(.exitHint), .hold)
+        typealias Q = AgentPromptQueueDelivery
+        for reason in [QueueHoldNotices.Reason.insertUnseen, .exitHint, .fieldNotFree] {
+            XCTAssertEqual(Q.shownReason(reason, profile: .antigravityChat), reason, "\(reason)")
+        }
+        for reason in [QueueHoldNotices.Reason.textInField, .viewOpen] {
+            XCTAssertEqual(Q.shownReason(reason, profile: .antigravityChat), .fieldNotFree, "\(reason)")
+            XCTAssertEqual(Q.shownReason(reason, profile: .claudeCodeChat), reason, "\(reason)")
+        }
         for count in [1, 3] {
-            let unseen = QueueHoldNotices.Notice(count: count, reason: .insertUnseen)
-            let notFree = QueueHoldNotices.Notice(count: count, reason: .fieldNotFree)
-            XCTAssertNotEqual(QueueHoldNotices.text(for: unseen), QueueHoldNotices.text(for: notFree))
-            XCTAssertNotEqual(QueueHoldNotices.shortText(for: unseen), QueueHoldNotices.shortText(for: notFree))
-            XCTAssertNotEqual(QueueHoldNotices.hint(for: unseen), QueueHoldNotices.hint(for: notFree))
+            let notices = [QueueHoldNotices.Reason.insertUnseen, .exitHint, .fieldNotFree]
+                .map { QueueHoldNotices.Notice(count: count, reason: $0) }
+            XCTAssertEqual(Set(notices.map { QueueHoldNotices.text(for: $0) }).count, 3)
+            XCTAssertEqual(Set(notices.map { QueueHoldNotices.shortText(for: $0) }).count, 3)
+            XCTAssertEqual(Set(notices.map { QueueHoldNotices.hint(for: $0) }).count, 3)
         }
     }
 

@@ -10,7 +10,8 @@ import Foundation
 /// `accept-edits`, `auto` und `plan` (nachgerendert mit SwiftTerm): Der Cursor steht zwischen zwei Linien über die ganze
 /// Breite, das Feld beginnt mit „> “, Folgezeilen sind um zwei Zeichen
 /// eingerückt. Darunter steht genau eine Fußzeile: „? for shortcuts“ (leer),
-/// links nichts (Text im Feld) oder „esc to cancel“ (arbeitet). Bei offener
+/// links nichts (Text im Feld), „esc to cancel“ (arbeitet) oder nach einem
+/// Ctrl+C „press ctrl+c again to exit“ (leer, gesperrt). Bei offener
 /// Vorschlagsliste folgen weitere Zeilen. In Dialogen kann oben ebenfalls ein
 /// leeres „>“ zwischen zwei Linien stehen, aber ohne Cursor: Nie nur nach „>“
 /// suchen. Alles Unbekannte gilt als „nicht frei“.
@@ -28,6 +29,9 @@ enum AntigravityInputScreen: Equatable {
     /// agy zeichnet gerade neu (synchronisierte Ausgabe oder versteckter
     /// Cursor): Bild ist vielleicht halb fertig.
     case redrawing
+    /// Nach einem Ctrl+C im leeren Feld: Ein zweites beendet agy. Gesperrt wie
+    /// ein unbekannter Aufbau, nur mit eigenem Ausweg.
+    case exitHint
     case unknownLayout
 
     struct Field: Equatable {
@@ -42,7 +46,7 @@ enum AntigravityInputScreen: Equatable {
     var fieldHasFocus: Bool {
         switch self {
         case .empty, .text: return true
-        case .suggestions, .busy, .dialog, .scrolledBack, .redrawing, .unknownLayout: return false
+        case .suggestions, .busy, .dialog, .scrolledBack, .redrawing, .exitHint, .unknownLayout: return false
         }
     }
 
@@ -81,6 +85,8 @@ enum AntigravityInputScreen: Equatable {
         // der Cursor bleibt davor. Bei einem Entwurf ist die Fußzeile links
         // leer, auch mit dem Cursor am Anfang (Ctrl+A).
         if footer.hasPrefix("? for shortcuts") { return single ? .empty : .unknownLayout }
+        // Nur im leeren Feld gemessen; dort blieb der Hinweis mindestens rund 30 s.
+        if footer.hasPrefix("press ctrl+c again to exit") { return single ? .exitHint : .unknownLayout }
         // Links leer, rechts nur Modus und Modell. Bedienhinweise gehören zu
         // einem Dialog mit eigenem Textfeld.
         guard footer.hasPrefix(" ") else { return .unknownLayout }
@@ -173,6 +179,8 @@ enum AntigravityFieldProblem: Equatable {
     /// Der Nutzer hat den Tab gerade benutzt; der Bildschirm zeigt die Folge
     /// vielleicht noch nicht.
     case recentInput
+    /// agy zeigt „press ctrl+c again to exit“.
+    case exitHint
     /// Die App hat gerade etwas eingefügt: Ein Enter steht noch aus, oder der
     /// Bildschirm zeigt den Text vielleicht noch nicht.
     case insertPending
@@ -195,6 +203,7 @@ enum AntigravityFieldProblem: Equatable {
         case .dialog: self = .dialog
         case .scrolledBack: self = .scrolledBack
         case .redrawing: self = .redrawing
+        case .exitHint: self = .exitHint
         case .unknownLayout: self = .layoutUnknown(version: version)
         }
     }
@@ -223,6 +232,8 @@ enum AntigravityFieldProblem: Equatable {
             return String(localized: "The chat stopped being idle. Check the chat.")
         case .recentInput:
             return String(localized: "The chat was used a moment ago.")
+        case .exitHint:
+            return String(localized: "agy would quit at the next Ctrl+C. In the chat, type a letter and delete it with Backspace. Don't press Ctrl+C or Enter.")
         case .insertPending:
             return String(localized: "The app is still inserting text into the chat.")
         case .insertUnseen:

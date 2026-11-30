@@ -157,7 +157,8 @@ jeweils ohne ⌘V-Tipp. Abgelegte Dateien lehnt die App mit Ton und Mitteilung a
 frei. Weil `idle` einen offenen Dialog (`/model`, `/skills`) nicht ausschließt,
 muss agys Eingabefeld außerdem am Bildschirm frei und leer sein
 (`AntigravityInputScreen`, vermessen mit agy 1.5.20 in `accept-edits`, `auto` und `plan`;
-unbekannter Aufbau heißt gesperrt, der Hinweis nennt dann die Version) und der
+unbekannter Aufbau heißt gesperrt, der Hinweis nennt dann die Version; zeigt agy im
+leeren Feld „press ctrl+c again to exit“, nennt er stattdessen den Ausweg) und der
 Cursor sichtbar. Text und Enter der App verlangen,
 dass der Nutzer den Tab 0,5 s nicht benutzt hat. Solange ein Enter der App
 aussteht, 0,5 s nach jeder ihrer Einfügungen und solange eine davon nie im Feld zu
