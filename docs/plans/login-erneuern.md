@@ -1,5 +1,5 @@
 ---
-status: Klick-Entwurf abgenommen (30.11.2026), Entscheidungen E1 bis E5 offen; Bau nicht freigegeben
+status: Klick-Entwurf abgenommen, E1 bis E5 entschieden (30.11.2026); Paket 1 freigegeben, Pakete 0, 2 und 3 je mit eigenem Go
 stand: 2026-11-30
 feature: Claude-Logins erneuern, Anmeldung im passenden Browser-Profil
 branch: docs/WM8-149-login-erneuern
@@ -11,7 +11,8 @@ Ticket `WM8-149`, Meldung aus dem Betrieb vom 30.11.2026: Das Erneuern der Claud
 „Erneuern…“ klappt nicht verlässlich. Ein sechsstelliger Code aus der Anmeldung verschwand nach der Eingabe, und
 nichts geschah. Wunsch: je Konto ein Browser-Profil hinterlegen, in dem die Anmeldung aufgeht.
 
-Freigegeben ist nur Analyse und Beratung, kein App-Code. Klick-Entwurf, abgenommen am 30.11.2026:
+Freigegeben ist seit dem 30.11.2026 Paket 1 (Dialog reparieren). Die übrigen Pakete brauchen je ein eigenes Go.
+Klick-Entwurf, abgenommen am 30.11.2026:
 [`../design/login-erneuern.html`](../design/login-erneuern.html). Ist-Zustand:
 [`../features/agent-chats/claude-konten.md`](../features/agent-chats/claude-konten.md).
 
@@ -384,6 +385,18 @@ fremder Browser (nur lesen, nur die Liste).
   hilft Paket 2 trotzdem, weil der Mail-Link im zuletzt benutzten Fenster aufgeht, und das ist dann das richtige.
 
 ## Entscheidungen für Giuliano
+
+Entschieden am 30.11.2026, in allen fünf Punkten die Empfehlung:
+
+| | Gewählt |
+|---|---|
+| E1 | A: Dialog reparieren und Browser-Profil je Konto |
+| E2 | A: Profilliste mit Namen und Google-Adresse lesen, nur zum Vorschlagen |
+| E3 | A: Sammel-Lauf macht beim nächsten Konto weiter und bietet das hakende am Ende noch einmal an |
+| E4 | A: Fehlt das hinterlegte Profil, startet die Anmeldung nicht, der Dialog bittet um eine neue Wahl |
+| E5 | A: Erst Paket 1 bauen und ausliefern, danach Vorversuch und Profile |
+
+Die Möglichkeiten im Wortlaut:
 
 **E1. Welcher Weg?**
 - A: Dialog reparieren und Browser-Profil je Konto (empfohlen). Im Alltag: „Erneuern“ klicken, je Konto einmal
