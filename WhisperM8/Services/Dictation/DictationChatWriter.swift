@@ -24,7 +24,7 @@ final class LiveDictationChatWriter: DictationChatWriting {
         let statusCoordinator = AgentSessionStatusCoordinator.shared
         // agy (WM8-142): Der allgemeine Status steht nach dem Sicherheitsnetz
         // oder einem unbekannten Zustand auf „ruht“, auch wenn agy einen
-        // Dialog zeigt. Text nur bei sicherem „ruht“ oder nachweislicher Arbeit.
+        // Dialog zeigt. Text nur bei sicherem „ruht“, auch ohne Enter.
         if controller.command.keyboardProfile == .antigravityChat,
            let blocked = statusCoordinator.antigravityDictationBlock(sessionID) {
             return blocked

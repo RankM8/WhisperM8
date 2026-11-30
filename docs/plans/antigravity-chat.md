@@ -382,7 +382,7 @@ agy kein Esc vorweg (nur `close --stop` und Tab schließen); ein arbeitender agy
 Signal. Das Schließen eines agy-Tabs hält den Main Thread rund 410 statt 260 ms.
 
 **Auflagen nach dem Gegenlesen (29.11.2026):** Diktat und Board-Diktat gehen in einen agy-Tab nur
-bei sicher „ruht“ oder solange die Statuszeile nachweislich „arbeitet“ meldet (dann ohne Enter);
+bei sicher „ruht“ (bis zum 30.11.2026 auch bei nachweislich „arbeitet“, ohne Enter);
 sonst Zwischenablage mit Hinweis „wartet“, „arbeitet noch“ bzw. „startet“. Das Lebenszeichen vergleicht
 Dateizeiten (Statusdatei gegen Sitzungsdatei), nicht die Lesezeit der App. Ist eine Konversation
 gebunden und ihre Datei fehlt, gilt der Chat als nicht bereit. Der Bericht eines Subagent-Jobs
@@ -483,11 +483,9 @@ Slash-Befehl per `send`/`enqueue`, der keinen Zustandswechsel auslöst, und fall
 „arbeitet“ verschluckt und agy das folgende „ruht“ als unverändert nicht meldet (nicht gemessen).
 Handtest: `send` mit einem Slash-Befehl an einen ruhenden agy, danach noch einmal `send`.
 
-Diktat in einen arbeitenden agy (Nachzug nach der Nachprüfung): Text ohne Enter geht nur hinein,
-solange agy nach seiner letzten Statusmeldung nicht weitergeschrieben hat (Toleranz 3 s). agy
-schreibt im Turn laufend (rund 50 Schreibungen je Turn), ohne den Zustand neu zu melden; ein Diktat
-in einen agy, der schon länger arbeitet, landet deshalb meist in der Zwischenablage. Der Hinweis
-sagt dann „Der Chat arbeitet noch“ (ohne ⌘V-Tipp, ein Dialog ist nicht sicher auszuschließen). Der Bericht
+Diktat in einen arbeitenden agy: seit dem 30.11.2026 gar nicht mehr, auch ohne Enter (siehe
+„Sicherheits-Fix: offene Frage“ unten; die frühere Regel ließ Text zu, solange agy nach seiner
+letzten Statusmeldung nicht weitergeschrieben hatte). Der Bericht
 eines Subagent-Jobs nennt zwei Gründe: Ziel nimmt gerade nichts an (agy) oder Chat kam in der
 Wartezeit nicht hoch (jeder Chat-Typ, eigener Text).
 
@@ -514,6 +512,41 @@ Dialog. Der CLI-Status zählt bei einem Chat ohne gebundene Konversation eine li
 Statusdatei; die `flock`-Probe läuft bei jedem `list`/`wait` aus dem CLI-Prozess. In den ersten
 3 s nach „idle“ schützt nur die Statuszeile. Handtest: wie agys Freigabe-Dialog eingefügten Text
 behandelt.
+
+**Sicherheits-Fix: offene Frage (30.11.2026, gemessen mit agy 1.5.20).** agy hat ein Fragetool
+(`ask_question`) mit Auswahl-Dialog. Eine offene Frage meldet die Statuszeile als `tool_use`
+**ohne** `tool_confirmation_pending`, genau wie ein laufendes Werkzeug; rund 80 s lang kam keine
+weitere Meldung, und die 17 Feldnamen der Statuszeile deuten auf keine Frage hin. Eine Freigabe
+kommt weiter als `tool_use` mit `tool_confirmation_pending: true`; `authenticating`, `idle` und
+`working` sind ebenfalls unverändert.
+
+- **Regel:** Die App bringt von sich aus nur bei sicher „ruht“ Text in einen agy-Tab, auch ohne
+  Enter. „Arbeitet“ reicht nie: Auch einem gedrosselten `working` kann schon eine Frage folgen.
+- **Abgedeckt:** Diktat in den Chat und Board-Chat; Cmd+V der App (Diktat ins vordere Programm,
+  Schnellaktion, Zwischenablage-Verlauf). `PasteService` prüft direkt vor jedem Tastendruck, ob
+  die Ziel-App noch vorn ist und wer das Einfügen bekäme (`AntigravityPasteGuard` fragt AppKit
+  nach dem Ziel von `paste:`; ein Panel ohne Textfeld reicht es ans Hauptfenster weiter).
+  Zwischen Tastendruck und Zustellung bleibt ein kurzes Restfenster; Controller-Befehle ohne Senden und die Einfügen-Taste; abgelegte
+  Dateien (jetzt als ein Einfüge-Block, getippt könnte eine Ziffer im Pfad etwas auswählen);
+  `chats send --no-submit` und der Bericht eines Subagent-Jobs waren es schon. Was der Nutzer
+  selbst tippt oder mit eigenem Cmd+V einfügt, bleibt frei.
+- **Hinweise beim Diktat:** Freigabe oder Plan „wartet auf deine Antwort“, gemeldete Arbeit
+  „arbeitet noch“, alles andere neutral „kann gerade nicht sicher Eingaben annehmen“ (Start,
+  fehlende oder unbekannte Meldung, nach dem Sicherheitsnetz, „ruht“, aber nicht sicher). Beim
+  Start kann agys Vertrauens-Dialog offen sein. Der Sperrhinweis rät deshalb in keinem dieser
+  Fälle zu ⌘V. Wird agy erst zwischen Prüfung und Schreiben unsicher, kommt noch der allgemeine
+  Hinweis „konnte nicht geschrieben werden“ mit ⌘V.
+- **Übrige Hinweise:** Die Schnellaktion sagt es in Pille und Mitteilung, der Verlauf in einer
+  Mitteilung mit Ton. Abgelegte Dateien lehnt die App mit Ton und Mitteilung ab, sie kommen
+  nicht in die Zwischenablage. Zurückgehaltene Anhänge eines Diktats meldet eine Mitteilung;
+  danach liegt wieder der Text in der Zwischenablage, nicht die Bilder.
+- **Grenze der Anzeige:** Eine offene Frage sieht aus wie ein laufendes Werkzeug. Der Punkt zeigt
+  „arbeitet“ statt „wartet auf dich“, und es kommt kein Hinweis. Die Skills bitten agy deshalb,
+  Fragen als Text zu stellen (Paket 4). Im Verlauf (`transcript.jsonl`, nach dem Schließen
+  gelesen) steht der Aufruf `ask_question`; wie er bei offener Frage aussieht, ist nicht gemessen.
+- **Grenze der Sperre:** Auch `idle` schließt keinen Dialog aus. Bei offenem `/model` und
+  `/skills` blieb die Meldung `idle`, und eingefügter Text ging verloren. Ein Enter dort
+  kann etwas auswählen. Das löst dieser Fix nicht; eine Prüfung am Bildschirm ist vorgeschlagen.
 
 **Fertig, wenn:** Jarvis startet einen Antigravity-Chat mit Auftrag, sieht „arbeitet“ und „bereit“,
 reiht einen zweiten Auftrag ein, unterbricht und stoppt ihn; eine offene Freigabe meldet die CLI als

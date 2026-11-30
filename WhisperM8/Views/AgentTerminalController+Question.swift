@@ -8,6 +8,8 @@ extension AgentTerminalController {
     /// unteren Bildschirmrand, also nur im Ereignis-Pfad aufrufen (Diktat,
     /// Controller-Eingabe), nie in einem Body.
     func questionAcceptsText(screen: ControllerScreenSnapshot? = nil) -> Bool {
+        // Nur Claudes Dialog; in einen von agy geht nie Text (WM8-142).
+        guard command.keyboardProfile != .antigravityChat else { return false }
         let coordinator = AgentSessionStatusCoordinator.shared
         let status = coordinator.statusStore.status(for: sessionID)
         guard status == .awaitingInput else { return false }

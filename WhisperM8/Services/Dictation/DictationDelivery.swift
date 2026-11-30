@@ -49,10 +49,13 @@ enum DictationChatState: Equatable {
     /// Claudes Frage-Dialog mit freiem Textfeld ist offen, doppelt erkannt
     /// (`ClaudeQuestionTextGate`): Text darf als Einfüge-Block hinein.
     case questionAcceptsText
-    /// agy meldet „arbeitet“, hat danach aber weitergeschrieben oder schweigt
-    /// (WM8-142): Es arbeitet wohl noch, ein offener Dialog ist nicht sicher
-    /// auszuschließen. Deshalb kein Text, aber auch nicht „wartet auf dich“.
+    /// agy meldet „arbeitet“ (WM8-142). Eine offene Frage sieht in der
+    /// Statuszeile genauso aus. Deshalb kein Text, aber auch nicht „wartet
+    /// auf dich“.
     case stillWorking
+    /// agy ruht nicht sicher, und der Grund ist unklar: Es startet, zeigt
+    /// vielleicht seinen Vertrauens-Dialog oder meldet nichts Verwertbares.
+    case inputUncertain
     /// Die TUI fährt noch hoch.
     case starting
     /// Konto am Nutzungslimit (WM8-69): Text würde verbraucht, ohne dass der
@@ -67,10 +70,27 @@ enum DictationChatState: Equatable {
     case viewOpen
 }
 
+extension DictationChatState {
+    /// Grund für den Hinweis, wenn dieser Zustand Text abweist.
+    var clipboardReason: DictationClipboardReason {
+        switch self {
+        case .ready, .questionAcceptsText: return .writeFailed
+        case .awaitingInput: return .decisionPending
+        case .stillWorking: return .chatStillWorking
+        case .inputUncertain: return .chatInputUncertain
+        case .starting: return .chatStarting
+        case .usageLimited: return .chatUsageLimited
+        case .notRunning: return .chatNotRunning
+        case .viewOpen: return .viewOpen
+        }
+    }
+}
+
 /// Warum der Text nur in der Zwischenablage gelandet ist.
 enum DictationClipboardReason: Equatable {
     case decisionPending
     case chatStillWorking
+    case chatInputUncertain
     case chatStarting
     case chatUsageLimited
     case chatNotRunning
@@ -115,6 +135,7 @@ enum DictationDeliveryRouter {
             case nil: return .writeToChat(sessionID: sessionID, submit: false)
             case .awaitingInput: return .clipboardOnly(.decisionPending)
             case .stillWorking: return .clipboardOnly(.chatStillWorking)
+            case .inputUncertain: return .clipboardOnly(.chatInputUncertain)
             case .starting: return .clipboardOnly(.chatStarting)
             case .usageLimited: return .clipboardOnly(.chatUsageLimited)
             case .viewOpen: return .clipboardOnly(.viewOpen)
@@ -141,6 +162,8 @@ enum DictationDeliveryRouter {
                 return .clipboardOnly(.decisionPending)
             case .stillWorking:
                 return .clipboardOnly(.chatStillWorking)
+            case .inputUncertain:
+                return .clipboardOnly(.chatInputUncertain)
             case .starting:
                 return .clipboardOnly(.chatStarting)
             case .usageLimited:

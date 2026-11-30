@@ -19354,6 +19354,86 @@
         }
       }
     },
+    "The chat in front can't safely take input right now, so nothing was inserted. The content is on the clipboard.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat vorn kann gerade nicht sicher Eingaben annehmen, deshalb wurde nichts eingefügt. Der Inhalt liegt in der Zwischenablage."
+          }
+        }
+      }
+    },
+    "Not all attachments were inserted, because the target changed or can't safely take input right now. The text is on the clipboard.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht alle Anhänge wurden eingefügt, weil sich das Ziel geändert hat oder gerade nicht sicher Eingaben annehmen kann. Der Text liegt in der Zwischenablage."
+          }
+        }
+      }
+    },
+    "The chat can't safely take input right now, so the files weren't added. Drop them again when it's idle.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat kann gerade nicht sicher Eingaben annehmen, deshalb wurden die Dateien nicht eingefügt. Leg sie noch einmal ab, wenn er ruht."
+          }
+        }
+      }
+    },
+    "On the clipboard · chat not ready": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In der Zwischenablage · Chat nicht bereit"
+          }
+        }
+      }
+    },
+    "The chat can't safely take input right now (it may be starting or showing a dialog), so the dictation wasn't added. Your text is on the clipboard.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat kann gerade nicht sicher Eingaben annehmen (er startet vielleicht noch oder zeigt einen Dialog), deshalb wurde das Diktat nicht eingefügt. Dein Text liegt in der Zwischenablage."
+          }
+        }
+      }
+    },
+    "%@ can't safely take input right now. Nothing was added.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kann gerade nicht sicher Eingaben annehmen. Nichts eingefügt."
+          }
+        }
+      }
+    },
+    "Attachments not inserted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anhänge nicht eingefügt"
+          }
+        }
+      }
+    },
+    "Files not added": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien nicht eingefügt"
+          }
+        }
+      }
+    },
     "The chat is still starting, so the dictation wasn't added. Your text is on the clipboard.": {
       "localizations": {
         "de": {

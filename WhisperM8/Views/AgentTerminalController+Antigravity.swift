@@ -23,13 +23,22 @@ extension AgentTerminalController {
         _ key: TerminalControlKey, profile: TerminalKeyboardProfile, acceptsInput: () -> Bool
     ) -> Bool {
         guard profile == .antigravityChat,
-              [.enter, .sendNow, .backTab, .newline, .space].contains(key) else { return true }
+              [.enter, .sendNow, .backTab, .newline, .space, .imagePaste].contains(key) else { return true }
         return acceptsInput()
     }
 
-    /// Bericht eines Subagent-Jobs in einen agy-Tab: Einzeln getippte Zeichen
-    /// (`1`, `y`, ein `\r` im Text) träfen eine offene Freigabe. Deshalb nur bei
-    /// sicher „ruht“ und als ein Einfüge-Block, ohne Enter.
+    enum DropDelivery: Equatable { case typed, pasteBlock, refused }
+
+    /// Pur: Wie abgelegte Dateien ins Terminal kommen. agy nur bei sicher
+    /// „ruht“ und als ein Block: Getippt träfe eine Ziffer im Pfad einen
+    /// offenen Dialog.
+    nonisolated static func dropDelivery(
+        profile: TerminalKeyboardProfile?, antigravityAcceptsInput: () -> Bool
+    ) -> DropDelivery {
+        guard profile == .antigravityChat else { return .typed }
+        return antigravityAcceptsInput() ? .pasteBlock : .refused
+    }
+
     /// Ein Enter der App geht in diesen Tab: Bei agy gilt der Chat bis zu agys
     /// nächster Statusmeldung nicht als bereit (Auflage D, Review).
     func noteAntigravityEnterSent() {
@@ -37,6 +46,9 @@ extension AgentTerminalController {
         AgentSessionStatusCoordinator.shared.antigravityInputSent(sessionID)
     }
 
+    /// Bericht eines Subagent-Jobs oder abgelegte Dateien in einen agy-Tab:
+    /// Einzeln getippte Zeichen (`1`, `y`, ein `\r` im Text) träfen eine offene
+    /// Freigabe. Deshalb nur bei sicher „ruht“ und als ein Einfüge-Block, ohne Enter.
     /// - Returns: `true`, wenn der Text eingefügt wurde.
     func sendUserTextToAntigravity(_ text: String) -> Bool {
         guard AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(sessionID) else {

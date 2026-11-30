@@ -142,11 +142,18 @@ Konversation gebunden und ihre `.db` fehlt, gilt der Chat als nicht bereit;
 eine nur im Workspace gemerkte ID ohne Datei (agy startete frisch) bindet
 nicht. Gelesen wird im echten Heimatordner, auch aus der Test-Instanz. Ein
 Freigabe-Feld, das kein Wahrheitswert ist, und eine Konversations-ID in
-fremdem Format gelten als unbekannt. Diktat und Board-Diktat gehen nur bei
-sicher „ruht“ hinein oder solange die Statuszeile „arbeitet“ meldet und sich
-in der letzten Minute etwas gerührt hat (dann ohne Enter); sonst landen sie
-mit Hinweis in der Zwischenablage (arbeitet agy schon länger: „Der Chat
-arbeitet noch“, ohne ⌘V-Tipp). Der Bericht eines Subagent-Jobs an einen
+fremdem Format gelten als unbekannt. Auch Text ohne Enter bringt die App nur bei
+sicher „ruht“ hinein: Eine offene Frage (agys `ask_question`) meldet die
+Statuszeile genau wie ein laufendes Werkzeug, der Punkt zeigt dabei
+„arbeitet“. Das gilt für Diktat und Board-Diktat, Cmd+V der App (Diktat ins
+vordere Programm, Schnellaktion, Zwischenablage-Verlauf:
+`AntigravityPasteGuard`, direkt vor jedem Tastendruck), Controller-Befehle und
+abgelegte Dateien. Text aus Diktat, Schnellaktion und Verlauf bleibt sonst mit
+Hinweis in der Zwischenablage. Beim Diktat heißt er „arbeitet noch“, „wartet auf
+deine Antwort“ oder neutral „kann gerade nicht sicher Eingaben annehmen“,
+jeweils ohne ⌘V-Tipp. Abgelegte Dateien lehnt die App mit Ton und Mitteilung ab. Eigenes Tippen und eigenes Cmd+V bleiben
+frei. `idle` schließt einen offenen Befehls-Dialog (`/model`, `/skills`) nicht
+aus (Grenze im Plan, Paket 3). Der Bericht eines Subagent-Jobs an einen
 agy-Tab geht nur bei sicher „ruht“ und als ein Einfüge-Block, sonst bleibt
 die Job-Ansicht stehen und der Bericht liegt mit Hinweis in der Zwischenablage. Ein Auftrag, dessen Enter zurückgehalten wurde, wird bei agy
 nie ein zweites Mal zugestellt. Ruht agy wieder sicher, stößt die App die

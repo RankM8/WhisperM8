@@ -1200,6 +1200,13 @@ final class AgentTerminalContainerView: NSView {
         }
     }
 
+    /// agy nimmt gerade nichts an: Ton und Grund, die Dateien bleiben, wo sie sind.
+    private func refuseDrop() -> Bool {
+        NSSound.beep()
+        DictationNotice.post(title: String(localized: "Files not added"), body: AntigravityPasteGuard.dropMessage)
+        return false
+    }
+
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         return hasAnyFileURL(in: sender) ? .copy : []
     }
@@ -1215,10 +1222,21 @@ final class AgentTerminalContainerView: NSView {
         guard !urls.isEmpty else { return false }
 
         let payload = TerminalDropPayload.build(from: urls.map(\.path))
-        // PTY frisst UTF-8 Bytes — keine `txt:`-API-Annahme, das ist sicherer.
-        terminal.send(txt: payload)
-        if let sessionID {
-            AgentTerminalRegistry.shared.controller(for: sessionID)?.noteComposerTextInserted()
+        let controller = sessionID.flatMap { AgentTerminalRegistry.shared.controller(for: $0) }
+        switch AgentTerminalController.dropDelivery(
+            profile: controller?.command.keyboardProfile,
+            antigravityAcceptsInput: { controller.map {
+                AgentSessionStatusCoordinator.shared.antigravityAcceptsInput($0.sessionID)
+            } ?? false }
+        ) {
+        case .refused:
+            return refuseDrop()
+        case .pasteBlock:
+            guard controller?.sendUserText(payload) == true else { return refuseDrop() }
+        case .typed:
+            // PTY frisst UTF-8 Bytes — keine `txt:`-API-Annahme, das ist sicherer.
+            terminal.send(txt: payload)
+            controller?.noteComposerTextInserted()
         }
         // Terminal aktivieren, damit der Cursor blinkt und der nächste
         // Tastendruck dort landet.

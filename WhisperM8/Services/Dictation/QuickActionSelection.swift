@@ -248,6 +248,8 @@ enum QuickActionPasteResult: Equatable {
     case pastedResultKept
     /// Nicht eingefügt (kein Recht, Ziel-App nicht nach vorn).
     case notPasted
+    /// Vorn steht ein Antigravity-Chat, der nicht sicher ruht (WM8-142).
+    case chatBlocked
 }
 
 /// Ersetzt die Markierung per Cmd+V und legt danach die alte Zwischenablage
@@ -288,6 +290,7 @@ struct QuickActionReplacer {
             onMissingPermission: {},
             onMissingTarget: {}
         )
+        guard result.blockedBy == nil else { return .chatBlocked }
         guard result.textPasted else { return .notPasted }
 
         let ourChangeCount = pasteboard.changeCount

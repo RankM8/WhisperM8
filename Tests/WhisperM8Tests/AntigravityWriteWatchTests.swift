@@ -432,7 +432,7 @@ final class AntigravityWriteWatchTests: XCTestCase {
         XCTAssertEqual(coordinator.lifecycleState(for: id), .working)
         coordinator.antigravityWriteWatch.noteWrite(sessionID: id, conversationID: Self.conversation,
                                                     modified: statusAt.addingTimeInterval(1))
-        XCTAssertNil(coordinator.antigravityDictationBlock(id), "Schreibung im Fenster der Meldung: arbeitet")
+        XCTAssertEqual(coordinator.antigravityDictationBlock(id), .stillWorking, "arbeitet: nie Text, auch ohne Enter")
         coordinator.antigravityWriteWatch.noteWrite(sessionID: id, conversationID: Self.conversation,
                                                     modified: statusAt.addingTimeInterval(10))
         XCTAssertEqual(coordinator.antigravityDictationBlock(id), .stillWorking, "Schreibung ohne folgende Meldung")

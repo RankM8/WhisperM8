@@ -914,7 +914,9 @@ final class ControllerActionDispatcher: ControllerActionPerforming {
               !state.draftSuspected, !openViewBlocksSending(to: sessionID) else {
             return playHaptic(.rejected)
         }
-        terminals.sendText(command.text, submit: command.submits, to: sessionID)
+        guard terminals.sendText(command.text, submit: command.submits, to: sessionID) else {
+            return playHaptic(.rejected)
+        }
         // Öffnet der Befehl eine Liste (`/model`, „/“ …), gehen Steuerkreuz und
         // Kreuz hinein, bis Enter, Escape, eine andere Taste oder zwei Minuten
         // sie schließen. Bei Claude nur aus dem Ruhezustand: An einen
