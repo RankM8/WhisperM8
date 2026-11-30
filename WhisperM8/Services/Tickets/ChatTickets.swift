@@ -106,7 +106,12 @@ final class ChatTickets {
     private var keptTitles: [UUID: String] = [:]
     private var subscription: AnyCancellable?
 
-    init(index: TicketLinkIndex) {
+    private var switchSubscription: AnyCancellable?
+
+    /// - Parameter switchChanges: meldet, dass sich Einstellungen geändert
+    ///   haben können. Hier wird der Schalter der Ticket-Ansicht app-weit
+    ///   beobachtet, auch ohne offenes Agent-Chats-Fenster.
+    init(index: TicketLinkIndex, switchChanges: AnyPublisher<Void, Never> = ChatTickets.defaultsChanges) {
         self.index = index
         subscription = index.changes.sink { [weak self] in
             guard let self else { return }
@@ -114,6 +119,25 @@ final class ChatTickets {
             if !self.index.isEnabled { self.loaded.clear() }
             self.changes.send()
         }
+        var wasEnabled = index.isEnabled
+        switchSubscription = switchChanges.sink { [weak self] in
+            guard let self, self.index.isEnabled != wasEnabled else { return }
+            wasEnabled = self.index.isEnabled
+            // Das Verzeichnis leert sich beim Ausschalten und meldet das; der
+            // Empfänger oben leert dann auch, was per Klick geladen wurde.
+            self.index.enabledChanged()
+            if !wasEnabled { self.loaded.clear() }
+            self.changes.send()
+        }
+    }
+
+    /// Jede Änderung der Einstellungen, auf dem Main Thread. Kostet je Meldung
+    /// einen Vergleich.
+    nonisolated static var defaultsChanges: AnyPublisher<Void, Never> {
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .map { _ in () }
+            .receive(on: DispatchQueue.main)
+            .eraseToAnyPublisher()
     }
 
     func tickets(of chatID: UUID) -> [ChatTicket] {
@@ -156,6 +180,41 @@ final class ChatTickets {
         pickedTickets[chatID] = ticketID
         changes.send()
     }
+
+    // MARK: Übergabe beim Neustart
+
+    /// Was der Nutzer an diesem Chat gewählt hat; `nil`, wenn nichts.
+    func handoverState(chatID: UUID) -> HandoverChatTicketsView? {
+        let state = HandoverChatTicketsView(tab: chosenTabs[chatID].map(\.handoverName), ticketID: pickedTickets[chatID],
+                                            keptTitle: keptTitles[chatID])
+        return state.isEmpty ? nil : state
+    }
+
+    /// Nach der Übernahme durch die neue App.
+    func restore(_ state: HandoverChatTicketsView?, chatID: UUID) {
+        guard let state, !state.isEmpty else { return }
+        if let tab = state.tab.flatMap(ChatSideTab.init(handoverName:)) { chosenTabs[chatID] = tab }
+        if let ticketID = state.ticketID { pickedTickets[chatID] = ticketID }
+        if let title = state.keptTitle { keptTitles[chatID] = title }
+        changes.send()
+    }
+}
+
+extension ChatSideTab {
+    var handoverName: String {
+        switch self {
+        case .changes: return "changes"
+        case .tickets: return "tickets"
+        }
+    }
+
+    init?(handoverName: String) {
+        switch handoverName {
+        case "changes": self = .changes
+        case "tickets": self = .tickets
+        default: return nil
+        }
+    }
 }
 
 /// Was per Klick geladen wurde. Es liegt nicht in der Ansicht, sonst ginge es
@@ -163,10 +222,16 @@ final class ChatTickets {
 /// Ticket und je Chat abgelegt: Eine späte Antwort trifft nie einen anderen.
 @MainActor
 final class ChatTicketsLoaded {
+    /// So lange nach einer Anfrage bewirkt derselbe Klick nichts, sonst
+    /// könnte schnelles Klicken die gemeinsame Pause auslösen.
+    static let minimumGap: TimeInterval = 10
+
     struct Activity {
         /// `nil`, solange noch nie etwas kam.
         var load: TicketCommentsLoad?
         var loadedAt: Date?
+        /// Wann zuletzt gefragt wurde.
+        var askedAt: Date?
         /// Das letzte Neuladen ist gescheitert; `load` ist dann noch das vorige.
         var problem: TicketSourceError?
         var isLoading = false
@@ -175,8 +240,12 @@ final class ChatTicketsLoaded {
     struct Earlier {
         /// Je Workspace: Antwortet einer nicht, bleibt sein voriges Ergebnis.
         var tickets: [String: [Ticket]] = [:]
-        var loadedAt: Date?
-        var problem: TicketSourceError?
+        /// Je Workspace, wann seine Antwort kam.
+        var loadedAt: [String: Date] = [:]
+        /// Workspaces, deren letzte Anfrage scheiterte, mit dem Grund.
+        var failed: [String: TicketSourceError] = [:]
+        /// Je Workspace, wann zuletzt gefragt wurde.
+        var askedAt: [String: Date] = [:]
         var isLoading = false
     }
 

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import XCTest
 @testable import WhisperM8
@@ -16,6 +17,8 @@ final class ChatTicketsTests: XCTestCase {
     private var now = Date(timeIntervalSince1970: 100_000)
     private var uptime: TimeInterval = 0
     private var linked: [Ticket] = []
+    /// Meldungen „Einstellungen geändert“, vom Test ausgelöst.
+    private let switches = PassthroughSubject<Void, Never>()
 
     private final class Counter { var value = 0 }
 
@@ -61,7 +64,7 @@ final class ChatTicketsTests: XCTestCase {
             uptime: { [unowned self] in uptime }))
         index.setVisible(true, window: window)
         await settle { index.state(workspace: "one")?.standAt != nil }
-        return ChatTickets(index: index)
+        return ChatTickets(index: index, switchChanges: switches.eraseToAnyPublisher())
     }
 
     /// Lädt das Verzeichnis neu, wie nach einer Änderung in Linear.
@@ -80,7 +83,8 @@ final class ChatTicketsTests: XCTestCase {
         .ready(team: "WM8", workspace: "one", projectPath: path)
     }) -> ChatTicketsEnvironment {
         ChatTicketsEnvironment(resolve: resolve, source: { [unowned self] _ in source },
-                               gate: { [unowned self] _ in gate }, now: { [unowned self] in now }, documents: .immediate)
+                               gate: { [unowned self] _ in gate }, now: { [unowned self] in now },
+                               sleep: { _ in try? await Task.sleep(for: .seconds(3600)) }, documents: .immediate)
     }
 
     private static func kind(_ load: TicketCommentsLoad?) -> String {
@@ -221,7 +225,7 @@ final class ChatTicketsTests: XCTestCase {
         XCTAssertFalse(source.calls.contains("linked"))
         model.loadEarlier()
         await settle { model.earlier != nil && model.earlier != .loading }
-        guard case .loaded(let found, _, nil) = model.earlier else { return XCTFail("nicht geladen") }
+        guard case .loaded(let found, _, nil, _) = model.earlier else { return XCTFail("nicht geladen") }
         XCTAssertEqual(found.map(\.key), ["WM8-9", "WM8-10"])
         XCTAssertEqual(source.calls.filter { $0 == "linked" }.count, 1)
     }
@@ -243,7 +247,7 @@ final class ChatTicketsTests: XCTestCase {
         await settle { model.earlier != .loading && model.comments != .loading }
         await drain()
         XCTAssertEqual(source.calls, before, "während der Pause keine Anfrage")
-        guard case .loaded([], nil, .rateLimited) = model.earlier else { return XCTFail("der Grund fehlt") }
+        guard case .loaded([], nil, .rateLimited, _) = model.earlier else { return XCTFail("der Grund fehlt") }
     }
 
     func testRefreshReloadsOnlyTheShownActivity() async {
@@ -300,14 +304,17 @@ final class ChatTicketsTests: XCTestCase {
         await settle { Self.kind(model.comments) == "failed" }
         XCTAssertNil(model.commentsLoadedAt)
         source.onComments = { _ in TicketComments(items: [], hasMore: true) }
+        now += ChatTicketsLoaded.minimumGap
         model.loadComments()
         await settle { model.comments == .loaded(TicketComments(items: [], hasMore: true)) }
         source.onComments = { _ in throw TicketSourceError.network("-1009") }
+        now += ChatTicketsLoaded.minimumGap
         model.loadComments()
         await settle { tickets.loaded.activities["id-1"]?.isLoading == false }
         XCTAssertEqual(model.comments, .loaded(TicketComments(items: [], hasMore: true)))
         XCTAssertEqual(model.commentsProblem, .network("-1009"), "der Grund steht trotzdem da")
         source.onComments = { _ in TicketComments(items: [], hasMore: false) }
+        now += ChatTicketsLoaded.minimumGap
         model.loadComments()
         await settle { model.comments == .loaded(TicketComments(items: [], hasMore: false)) }
         XCTAssertNil(model.commentsProblem)
@@ -393,7 +400,7 @@ final class ChatTicketsTests: XCTestCase {
         source.onLinked = { [unowned self] _ in await MainActor.run { [self.working(9, active: false)] } }
         let model = ChatTicketsPanelModel(tickets: tickets, environment: environment())
         func keys() -> [String]? {
-            if case .loaded(let found, _, _) = model.earlier { return found.map(\.key) }
+            if case .loaded(let found, _, _, _) = model.earlier { return found.map(\.key) }
             return nil
         }
         model.show(info(chat))
@@ -405,17 +412,30 @@ final class ChatTicketsTests: XCTestCase {
         await reload(tickets, [working(1), working(9)])
         XCTAssertEqual(keys(), [])
 
-        // Ein gescheiterter neuer Versuch nimmt nichts weg.
+        // Ein Workspace, der schon geliefert hat, wird nicht noch einmal gefragt.
         await reload(tickets, [working(1)])
-        source.onLinked = { _ in throw TicketSourceError.network("-1009") }
+        let asked = source.calls.filter { $0 == "linked" }.count
         model.loadEarlier()
-        await settle { tickets.loaded.earlier[self.chat]?.problem != nil }
+        await drain()
+        XCTAssertEqual(source.calls.filter { $0 == "linked" }.count, asked)
         XCTAssertEqual(keys(), ["WM8-9"])
 
         now += 60
         uptime += 60
         model.refresh()
         XCTAssertNil(model.earlier, "nach „Aktualisieren“ lädt sie erst wieder ein Klick")
+
+        // Scheitert es, steht der Grund da, und „Erneut versuchen“ wartet den Abstand ab.
+        source.onLinked = { _ in throw TicketSourceError.network("-1009") }
+        model.loadEarlier()
+        await settle { tickets.loaded.earlier[self.chat]?.failed.isEmpty == false }
+        guard case .loaded([], _, .network, false) = model.earlier else { return XCTFail("Grund oder Sperre fehlt") }
+        source.onLinked = { [unowned self] _ in await MainActor.run { [self.working(9, active: false)] } }
+        now += ChatTicketsLoaded.minimumGap
+        tickets.changes.send()
+        guard case .loaded(_, _, _, true) = model.earlier else { return XCTFail("wieder möglich") }
+        model.loadEarlier()
+        await settle { keys() == ["WM8-9"] }
     }
 
     /// Ausgeschaltet liest auch der Reiter weder Datei noch Schlüsselbund.
@@ -701,5 +721,123 @@ final class ChatTicketsTests: XCTestCase {
         // Der Wert von ganz früher darf einen Wechsel dorthin nicht verschlucken.
         await reload(tickets, [])
         await shows(.changes, 0)
+    }
+
+    // MARK: Nachprüfung Paket 2
+
+    /// S1: Schnelles Klicken auf „Verlauf neu laden“ fragt nicht jedes Mal.
+    func testReloadingActivityKeepsAGap() async {
+        let tickets = await makeTickets([working(1)])
+        source.onComments = { _ in TicketComments(items: [], hasMore: false) }
+        let model = ChatTicketsPanelModel(tickets: tickets, environment: environment())
+        model.show(info(chat))
+        model.loadComments()
+        await settle { model.commentsLoadedAt != nil }
+        XCTAssertTrue(model.commentsWait, "der Knopf zeigt es")
+        for _ in 0..<5 { model.loadComments() }
+        await drain()
+        XCTAssertEqual(source.calls.filter { $0.hasPrefix("comments") }.count, 1)
+        now += ChatTicketsLoaded.minimumGap
+        tickets.changes.send()
+        XCTAssertFalse(model.commentsWait)
+        model.loadComments()
+        await settle { self.source.calls.filter { $0.hasPrefix("comments") }.count == 2 }
+    }
+
+    /// S1: „Erneut versuchen“ fragt nur, wo es gescheitert ist, und nicht gleich wieder.
+    func testRetryingEarlierTicketsAsksOnlyTheFailedWorkspaces() {
+        var earlier = ChatTicketsLoaded.Earlier()
+        let all = ["one", "two", "three"]
+        XCTAssertEqual(ChatTicketsPanelModel.earlierToAsk(earlier, workspaces: all, now: now), all)
+        earlier.loadedAt = ["one": now, "two": now]
+        earlier.failed = ["two": .network("-1009")]
+        earlier.askedAt = ["one": now, "two": now, "three": now]
+        XCTAssertEqual(ChatTicketsPanelModel.earlierToAsk(earlier, workspaces: all, now: now + 1), [])
+        XCTAssertEqual(ChatTicketsPanelModel.earlierToAsk(earlier, workspaces: all, now: now + ChatTicketsLoaded.minimumGap),
+                       ["two", "three"])
+        XCTAssertEqual(ChatTicketsPanelModel.earlierToAsk(earlier, workspaces: all, now: now - 3600), ["two", "three"],
+                       "eine zurückgestellte Uhr sperrt nicht")
+    }
+
+    /// S3: Die Uhrzeit ist die der ältesten gezeigten Antwort.
+    func testEarlierTicketsShowTheOldestAnswer() async {
+        let tickets = await makeTickets([working(1)])
+        var earlier = ChatTicketsLoaded.Earlier()
+        earlier.loadedAt = ["one": now - 7200, "gone": now - 99_999]
+        tickets.loaded.earlier[chat] = earlier
+        let model = ChatTicketsPanelModel(tickets: tickets, environment: environment())
+        model.show(info(chat))
+        guard case .loaded(_, let at, _, _) = model.earlier else { return XCTFail("nicht geladen") }
+        XCTAssertEqual(at, now - 7200, "ein entfernter Workspace zählt nicht")
+    }
+
+    /// S2: Der Schalter wirkt app-weit, auch ohne offenes Fenster.
+    func testSwitchingOffWithoutAWindowForgetsEverything() async {
+        let tickets = await makeTickets([working(1)])
+        tickets.index.setVisible(false, window: window)
+        tickets.loaded.set(.init(load: .loaded(TicketComments(items: [], hasMore: false)), loadedAt: now), ticketID: "id-1")
+        enabled = false
+        switches.send()
+        XCTAssertTrue(tickets.loaded.activities.isEmpty)
+        XCTAssertTrue(tickets.tickets(of: chat).isEmpty)
+        XCTAssertTrue(tickets.index.workspaces.isEmpty)
+    }
+
+    /// S2: Kommt eine Antwort, wenn schon aus ist, aber noch niemand geleert hat: verwerfen.
+    func testAnAnswerAfterSwitchingOffIsNotStored() async {
+        let tickets = await makeTickets([working(1)])
+        let hold = Hold()
+        source.onComments = { _ in await hold.wait(); return TicketComments(items: [], hasMore: false) }
+        let model = ChatTicketsPanelModel(tickets: tickets, environment: environment())
+        model.show(info(chat))
+        model.loadComments()
+        await settle { hold.count == 1 }
+        enabled = false
+        hold.releaseAll()
+        await settle { tickets.loaded.activities.isEmpty }
+    }
+
+    /// S4: Was der Nutzer gewählt hat, geht beim Neustart mit.
+    func testChoicesSurviveAHandover() throws {
+        let index = TicketLinkIndex(environment: .init(
+            isEnabled: { true }, scopes: { [] }, source: { _ in TicketSourceStub() }, gate: { _ in LinearRateGate() }))
+        let before = ChatTickets(index: index, switchChanges: Empty().eraseToAnyPublisher())
+        XCTAssertNil(before.handoverState(chatID: chat))
+        before.choose(.changes, chatID: chat)
+        before.pick("id-7", chatID: chat)
+        before.keepIssue(chatID: chat, title: "WM8-1 Ole")
+        var manifest = HandoverManifest(chatID: chat.uuidString, kind: "claude", pid: 1, cols: 80, rows: 24,
+                                        sendsInterruptOnStop: true)
+        manifest.chatTicketsView = before.handoverState(chatID: chat)
+        let decoded = try JSONDecoder().decode(HandoverManifest.self, from: JSONEncoder().encode(manifest))
+
+        let after = ChatTickets(index: index, switchChanges: Empty().eraseToAnyPublisher())
+        after.restore(decoded.chatTicketsView, chatID: chat)
+        XCTAssertEqual(after.handoverState(chatID: chat), before.handoverState(chatID: chat))
+        XCTAssertEqual(after.tab(of: chat), .changes)
+
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(manifest)) as? [String: Any])
+        old.removeValue(forKey: "chatTicketsView")
+        let legacy = try JSONDecoder().decode(HandoverManifest.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertNil(legacy.chatTicketsView, "ein älteres Manifest geht weiter")
+    }
+
+    /// B1: Unter 300 pt steht keine Marke im Kachelkopf, er ist dann wie ohne Tickets.
+    func testTheMarkLeavesNarrowTiles() {
+        XCTAssertEqual(TicketTileWidth.of(width: 240), .hidden)
+        XCTAssertEqual(TicketTileWidth.of(width: 299), .hidden)
+        XCTAssertEqual(TicketTileWidth.of(width: 300), .narrow)
+        XCTAssertEqual(TicketTileWidth.of(width: 319), .narrow)
+        XCTAssertEqual(TicketTileWidth.of(width: 320), .wide)
+        func width(_ tile: TicketTileWidth) -> CGFloat {
+            let mark = ChatTicketMark(working: ["ABC-12", "ABC-31"], viewing: 3,
+                                      issue: .otherLinked(key: "ABC-12", linked: ["ABC-31"]))
+            return NSHostingView(rootView: ChatTicketMarkButton(mark: mark, show: {}).environment(\.ticketTileWidth, tile))
+                .fittingSize.width
+        }
+        XCTAssertEqual(width(.hidden), 0)
+        // Ohne Marke braucht der Kachelkopf laut Rechnung der Durchsicht rund 221 pt; die schmale Marke samt
+        // Abstand muss bis zur Schwelle passen.
+        XCTAssertLessThanOrEqual(221 + width(.narrow) + 8, TicketTileWidth.hiddenBelow)
     }
 }

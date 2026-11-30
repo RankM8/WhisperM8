@@ -117,14 +117,14 @@ extension UISnapshotGallery {
             .padding(.horizontal, 10)
             .frame(height: height)
         }
-        return Fixture(name: "chat-ticket-marken", size: CGSize(width: 720, height: 620)) {
+        return Fixture(name: "chat-ticket-marken", size: CGSize(width: 720, height: 920)) {
             AnyView(
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in
                         head(mark, height: 30).background(AgentTheme.header)
                     }
                     Divider()
-                    ForEach([CGFloat(400), 300], id: \.self) { width in
+                    ForEach([CGFloat(400), 300, 260], id: \.self) { width in
                         ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in
                             head(mark, height: AgentChatsView.gridPaneHeaderHeight)
                                 .modifier(TicketTileWidthReader())

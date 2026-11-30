@@ -44,9 +44,15 @@ struct ChatTicketMarkView: View, Equatable {
 struct ChatTicketMarkButton: View {
     let mark: ChatTicketMark
     let show: () -> Void
-    @Environment(\.isNarrowTicketTile) private var isNarrow
+    @Environment(\.ticketTileWidth) private var tileWidth
 
     var body: some View {
+        if tileWidth != .hidden { button }
+    }
+
+    private var isNarrow: Bool { tileWidth == .narrow }
+
+    private var button: some View {
         Button(action: show) {
             HStack(spacing: 5) {
                 if mark.issue != nil {
@@ -87,33 +93,50 @@ struct ChatTicketMarkButton: View {
 
 // MARK: - Schmale Kacheln
 
-private struct NarrowTicketTileKey: EnvironmentKey {
-    static let defaultValue = false
+/// Wie viel Platz die Marke in einer Kachel hat.
+enum TicketTileWidth: Equatable {
+    case wide
+    /// Nur Symbol und Gesamtzahl.
+    case narrow
+    /// Keine Marke: Der Kopf war schon vorher so voll, dass sonst Status-Punkt
+    /// und Knöpfe abgeschnitten würden. Er sieht dann aus wie ohne Tickets.
+    case hidden
+
+    static let narrowBelow: CGFloat = 320
+    static let hiddenBelow: CGFloat = 300
+
+    static func of(width: CGFloat) -> TicketTileWidth {
+        if width < hiddenBelow { return .hidden }
+        return width < narrowBelow ? .narrow : .wide
+    }
+}
+
+private struct TicketTileWidthKey: EnvironmentKey {
+    static let defaultValue = TicketTileWidth.wide
 }
 
 extension EnvironmentValues {
-    /// Die Kachel ist zu schmal für Nummern; nur die Marke liest das.
-    var isNarrowTicketTile: Bool {
-        get { self[NarrowTicketTileKey.self] }
-        set { self[NarrowTicketTileKey.self] = newValue }
+    /// Nur die Marke liest das.
+    var ticketTileWidth: TicketTileWidth {
+        get { self[TicketTileWidthKey.self] }
+        set { self[TicketTileWidthKey.self] = newValue }
     }
 }
 
 /// Am Kopf einer Kachel: misst seine Breite. Nur das Über- oder Unterschreiten
-/// der Grenze ändert etwas, nicht jedes Ziehen am Rand.
+/// einer Grenze ändert etwas, nicht jedes Ziehen am Rand.
 struct TicketTileWidthReader: ViewModifier {
-    static let narrowBelow: CGFloat = 320
-    @State private var isNarrow = false
+    @State private var width = TicketTileWidth.wide
 
     func body(content: Content) -> some View {
         content
-            .environment(\.isNarrowTicketTile, isNarrow)
+            .environment(\.ticketTileWidth, width)
             .background {
                 GeometryReader { geometry in
-                    let narrow = geometry.size.width < Self.narrowBelow
+                    let fresh = TicketTileWidth.of(width: geometry.size.width)
                     Color.clear
-                        .onAppear { isNarrow = narrow }
-                        .onChange(of: narrow) { _, narrow in isNarrow = narrow }
+                        .onAppear { width = fresh }
+                        .onChange(of: fresh) { _, fresh in width = fresh }
                 }
             }
     }

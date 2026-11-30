@@ -2621,6 +2621,16 @@
         }
       }
     },
+    "Asks again only where it failed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragt nur dort erneut, wo es gescheitert ist"
+          }
+        }
+      }
+    },
     "Asks macOS to keep the strip out of screenshots and screen sharing. Some recording and meeting apps may still show it.": {
       "localizations": {
         "de": {
@@ -6951,12 +6961,12 @@
         }
       }
     },
-    "Earlier tickets (from %@)": {
+    "Earlier tickets (updated %@)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Frühere Tickets (Stand %@)"
+            "value": "Frühere Tickets (aktualisiert %@)"
           }
         }
       }
@@ -8361,12 +8371,12 @@
         }
       }
     },
-    "Hide project context": {
+    "Hide right column": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Projekt-Kontext ausblenden"
+            "value": "Rechte Spalte ausblenden"
           }
         }
       }
@@ -9401,12 +9411,32 @@
         }
       }
     },
+    "Just asked. Possible again in a few seconds.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eben gefragt. In ein paar Sekunden wieder möglich."
+          }
+        }
+      }
+    },
     "Just finished": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Frisch fertig"
+          }
+        }
+      }
+    },
+    "Just loaded. Possible again in a few seconds.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eben geladen. In ein paar Sekunden wieder möglich."
           }
         }
       }
@@ -15184,12 +15214,22 @@
         }
       }
     },
-    "Reload activity (from %@)": {
+    "Reload activity": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verlauf neu laden (Stand %@)"
+            "value": "Verlauf neu laden"
+          }
+        }
+      }
+    },
+    "Reload activity (updated %@)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlauf neu laden (aktualisiert %@)"
           }
         }
       }
@@ -17444,22 +17484,22 @@
         }
       }
     },
-    "Show project context": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Projekt-Kontext anzeigen"
-          }
-        }
-      }
-    },
     "Show project grid again": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Projekt-Grid wieder anzeigen"
+          }
+        }
+      }
+    },
+    "Show right column": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechte Spalte einblenden"
           }
         }
       }

@@ -360,6 +360,10 @@ Nur mit eingeschalteter Ticket-Ansicht. Reiter und Marken ändern nichts in Line
   „Tickets“, sonst „Changes“. Was der Nutzer wählt, gilt je Chat bis zum Neustart. Keine Reiter gibt es bei
   Terminal-Tabs, im Ticket-Modus und beim Detail einer geplanten Aufgabe. Die Spalte sieht dann aus wie früher. Im
   Ticket-Reiter läuft kein Git. Eingeklappte Ordner merkt sich die Spalte je Projekt, solange sie offen ist.
+- **Schalter aus:** `ChatTickets` beobachtet den Schalter app-weit, auch ohne offenes Fenster, und vergisst dann alles,
+  auch Geladenes. Eine Antwort, die danach eintrifft, wird verworfen.
+- **Neustart ohne Chatverlust:** Reiterwahl, gewähltes Ticket und „So lassen“ gehen je laufendem Chat ins Manifest
+  (`chatTicketsView`). Ohne Übergabe gelten sie bis zum Neustart.
 - **Offen oder zu:** Jedes Fenster führt seinen eigenen Zustand. Der zuletzt vom Nutzer gesetzte ist der Startwert für
   neue Fenster, auch nach einem Neustart (`chatSidePanelOpen`). Beim Chat-Wechsel öffnet sich nichts von selbst.
 - **Inhalt:** ab zwei Tickets eine Liste und „1 von 3“, darunter Eckdaten und Text (`TicketTextDocument`, ein
@@ -368,13 +372,16 @@ Nur mit eingeschalteter Ticket-Ansicht. Reiter und Marken ändern nichts in Line
   Speicher, höchstens 40 fertig geladene Verläufe). Bei Verlauf und früheren Tickets steht, von wann sie sind, wenn nicht von heute, mit Datum. Scheitert ein Neuladen
   des Verlaufs, bleibt er mit dem Grund stehen. „Aktualisieren“ lädt den gezeigten
   Verlauf neu, wenn er schon geladen war. Frühere Tickets lädt danach wieder erst ein Klick. Diese Klicks beachten
-  die gemeinsame Pause und melden ein Limit an sie. „In Linear öffnen“ springt nie ins Board. Frühere Tickets: Linear
+  die gemeinsame Pause und melden ein Limit an sie. Derselbe Klick wirkt frühestens nach zehn Sekunden wieder (je
+  Ticket, bei früheren Tickets je Chat und Workspace), der Knopf ist so lange ausgegraut. „Erneut versuchen“ fragt nur
+  die Workspaces, die gescheitert sind. Bei früheren Tickets steht die Uhrzeit der ältesten gezeigten Antwort. „In Linear öffnen“ springt nie ins Board. Frühere Tickets: Linear
   liefert je Workspace höchstens 50 Tickets und je Ticket bis zu 20 Anhänge. Was darüber liegt, fehlt ohne Hinweis.
 - **Vollständig oder nicht:** Der Reiter nennt, wenn der Stand nicht aktuell ist oder Tickets fehlen können. Dazu
   gehören auch andere eingerichtete Workspaces ohne oder mit unvollständigem Stand. Vor der ersten Antwort steht nie
   „kein Ticket“, sondern „Tickets werden geladen“ oder, wenn gerade nichts lädt, „noch nicht geladen“ mit einem Knopf.
 - **Marke** (`ChatTicketMarkView`): `ABC-12` oder `ABC-12 +2`, im Chat-Kopf und in jeder Kachel. In Kacheln unter 320 pt
-  steht nur ein Symbol mit der Gesamtzahl. Ein Ausrufezeichen heißt: Titel und Verknüpfung passen nicht zusammen. „So
+  steht nur ein Symbol mit der Gesamtzahl, unter 300 pt gar keine Marke: Der Kopf ist dann wie ohne Tickets, sonst
+  würden Status-Punkt und Knöpfe abgeschnitten. Die Spalte erreicht man dort über den Knopf in der Titelzone. Ein Ausrufezeichen heißt: Titel und Verknüpfung passen nicht zusammen. „So
   lassen“ blendet den Hinweis für diesen Titel bis zum Neustart aus, auch an der Marke. Ein Klick wählt den Chat,
   öffnet die Spalte in diesem Fenster und zeigt „Tickets“. Das Auge mit Zahl (Tickets „zur Ansicht“) kommt mit
   Paket 5. Modell und Bilder kennen es schon.
@@ -626,7 +633,7 @@ Idee 3.
 - **Unter dem Chat:** nur die Bezug-Marke in einer Zeile, dazu kurz ein Hinweis, wenn nichts eingefügt wurde.
   Beim allerersten Öffnen steht einmal eine Erklärung darunter (wer hier steht und wie man wechselt, was die Marke
   tut) mit OK; danach nicht mehr, gemerkt als `introSeen` in `ticket-board-chat.json` (WM8-124).
-- **Breite und Zuklappen:** Ab Werk 40 % des Bereichs aus Board und Spalte (WM8-124, Giuliano 16.11.2026),
+- **Breite und Zuklappen:** Ab Werk 40 % des Bereichs aus Board und Spalte (WM8-124, Entscheidung des Nutzers 16.11.2026),
   mindestens 280 pt. Gezogen wird am Griff auf der linken Kante (ein senkrechter Strich, immer sichtbar); die
   Breite ändert sich beim Loslassen, vorher zeigt eine Linie die neue Kante (sonst bekäme die TUI bei jedem
   Mausschritt eine neue Größe). Eine Obergrenze gibt es nicht, nur das Board behält mindestens 420 pt; die gezogene
@@ -654,7 +661,7 @@ Idee 3.
   dagegen erst beim Ausliefern, mit oder ohne Bezug (`leadForDictation`): Steht dann Text im Feld, kommt ein
   Umbruch davor.
 - **„→ Jarvis“** in der Triage legt `WM8-81 „Titel“ <Adresse>` ins Eingabefeld des Board-Chats; abgeschickt
-  wird mit Giulianos Return nach einem Klick ins Terminal (den Fokus gibt nur dieser Klick). Bei offener Frage oder Freigabe (Status, Codex-Dialog,
+  wird mit dem Return des Nutzers nach einem Klick ins Terminal (den Fokus gibt nur dieser Klick). Bei offener Frage oder Freigabe (Status, Codex-Dialog,
   `DelayedEnterGuard.approvalPending` wie bei `chats send`), beim Hochfahren, am Limit oder bei offener Ansicht von
   Claude (Transkript, `/tasks`, Agent-Liste, `/config`, Verlaufssuche; WM8-123) kommt nichts hinein: Warnton und ein
   Satz unter dem Terminal. Dasselbe gilt für die Triage-Knöpfe und das Dreieck am Controller. Aufträge nennen nur Nummer, Titel und Adresse (`BoardChatText`, Titel ohne
@@ -674,7 +681,7 @@ Idee 3.
   das nächste, ungesehene Ticket). Bezug und „→ Jarvis“ beginnen auf einer neuen Zeile, wenn im Feld schon Text
   steht. Bei offener Frage oder Freigabe: Warnton,
   Hinweis, keine Zeile, keine Markierung. Das Board schreibt nichts nach Linear; das tut der Board-Chat nach
-  Giulianos Enter (Entscheidung E1).
+  das Enter des Nutzers (Entscheidung E1).
 - **Kosten:** Öffnen der Tickets hängt das Terminal einmal um (`pane.attach`, gemessen rund 70 ms auf ruhigem
   Rechner), Schließen einmal zurück; im Raster hängt das Schließen wie bisher alle Kacheln wieder ein. Je
   Auswertung des Fensters: Nachschlagen weniger Dutzend Chats über den Index des Workspace (WM8-101). Die Triage beobachtet allein der Breiten-Modifier
@@ -708,7 +715,7 @@ Idee 3.
 
 ### Was ein Abruf bei Linear kostet
 
-Mit den Ansichten (WM8-125, gemessen am 16.11.2026 an der Ansicht „Als Nächstes: Giuliano“, 14 Tickets): die Tickets
+Mit den Ansichten (WM8-125, gemessen am 16.11.2026 an einer persönlichen Ansicht „Als Nächstes“, 14 Tickets): die Tickets
 einer Ansicht eine Anfrage und rund 3.460 Punkte je Takt (die Beschreibung ist dabei); die Reiter eine Anfrage und
 rund 790 Punkte, höchstens alle zehn Minuten. Ein sichtbares Board braucht damit je Stunde rund 96 Anfragen (3,8 %
 des Budgets) statt 60, und rund 112.000 Punkte (3,7 %).
@@ -798,14 +805,14 @@ gezeigten Stands.
   des Status, die genau die Engpässe versteckten). Reihenfolge: zuerst Status, die nach der Regel des Teams auf
   mich warten, dann Eingang, Begonnenes (darin „fertig“ hinter „in Arbeit“), als Nächstes, Backlog; sonst der
   weiteste Stand links. Leert ein Filter eine Spalte, klappt sie an ihrem Platz schmal ein (150 pt, nur Statusname
-  und 0), und die gefüllten rücken zusammen (Giuliano, 15.11.2026); ohne Filter bleibt eine leere Spalte breit. Die
+  und 0), und die gefüllten rücken zusammen (Entscheidung des Nutzers, 15.11.2026); ohne Filter bleibt eine leere Spalte breit. Die
   Regel steht pur in `TicketBoardLanes.isFolded`. Eine Spalte zeigt die ersten acht Karten, darunter „N weitere · in
   der Liste“ (öffnet die Triage mit der ganzen Spalte). Im Kopf der Spalte steht „Wartet auf dich“ (Status bedeutet das,
   Rahmen in Bernstein) oder „N für dich“. Jede Karte zeigt Nummer, Priorität, Fortschritt der Kästchen, Person,
   Titel, Projekt und Meilenstein, Status und Labels; Labels, mit denen ein Ticket auf mich wartet, in Bernstein.
   Die Chat-Zeile steht nur da, wo ein Chat sitzt oder abgegeben hat („Abgegeben von …“). „Kein Agent“ gibt es
   nicht mehr: In Teams, deren Entwickler ohne WhisperM8-Chats arbeiten, stand es auf fast jeder Karte.
-- **Ansichten aus Linear als Reiter (WM8-125, Entscheidungen Giuliano 16.11.2026):** Oben im Board stehen die
+- **Ansichten aus Linear als Reiter (WM8-125, Entscheidungen des Nutzers 16.11.2026):** Oben im Board stehen die
   gespeicherten Ansichten aus Linear (`customView`), die der Nutzer im Workspace des Projekts als Favoriten hat, in
   deren Reihenfolge. Standard ist die Ansicht „Als Nächstes: <Vorname>“, auch wenn sie kein Favorit ist; ohne sie
   der erste Favorit (`TicketViewCatalog.make`, pur). Ansichten über Vorhaben (etwa „Laufende Vorhaben“) werden kein
@@ -826,7 +833,7 @@ gezeigten Stands.
   plus „+N“ (660 pt), dann gehen Labels und Person (560 pt); Titel und Chat bleiben immer
   (`TicketListRowLayout`, pur).
 - **Filter:** Die früheren Filterknöpfe („Wartet auf mich“, Agent, Person, Bereich) gibt es nicht mehr; ihre Fragen
-  beantworten Ansichten in Linear (Entscheidung Giuliano, 16.11.2026). Die Linear-Ansicht „Wartet auf mich“ zeigt,
+  beantworten Ansichten in Linear (Entscheidung des Nutzers, 16.11.2026). Die Linear-Ansicht „Wartet auf mich“ zeigt,
   was ihr Filter sagt; die Regel des Teams (unten) färbt weiter Gruppen und Labels.
 - **Triage:** Ein Klick auf eine Karte (oder eine Zeile der Liste) öffnet das Ticket groß, wie die Triage in
   Linear, aber mit der Liste daneben (WM8-125). Links dieselbe Liste schmal: aus der Liste mit den Gruppen der
@@ -838,8 +845,8 @@ gezeigten Stands.
   voriges/nächstes, „3 von 5“, „In Linear öffnen“ (bricht nicht um) und Aktualisieren. Die Tasten stehen nicht im Kopf, sondern in der Leiste unten, wenn
   sie die Tastatur zeigt: „J K Ticket · ⌘C Link kopieren · esc Board“ (`KeyboardLegend.ticketItems`, WM8-124). Beim Blättern steht in der Mitte nur der Text des gezeigten Tickets. J/K oder ↑↓ wechseln das
   Ticket, Esc führt zurück zum Board auf dieselbe Karte; das wirkt nur, wenn der Fokus nicht in einem Textfeld oder
-  Terminal liegt. Die Eigenschaften stehen als eine Zeile über dem Titel (Entscheidung Giuliano, 16.11.2026; seit
-  WM8-125 immer): „In Progress · Hoch · Giuliano · 1/4 · Feature · Tickets · Unteraufgabe von WM8-111 · ● Jon [Zum
+  Terminal liegt. Die Eigenschaften stehen als eine Zeile über dem Titel (Entscheidung des Nutzers, 16.11.2026; seit
+  WM8-125 immer): „In Progress · Hoch · Alex Beispiel · 1/4 · Feature · Tickets · Unteraufgabe von WM8-111 · ● Jon [Zum
   Chat]“, dazu „Abgegeben von …“ oder „Früher: …“. Reicht die Breite nicht, bricht die Zeile um; nichts wird
   abgeschnitten. Behält das Ticket keine 400 pt neben der Liste, fällt die Liste weg (`TicketTriageLayout`, pur und
   getestet). J/K und die Liste der Triage gehen nur durch aufgeklappte Gruppen. Knöpfe, die in Linear etwas ändern, gibt es nicht
@@ -852,7 +859,7 @@ gezeigten Stands.
 - **Link und Liste kopieren:** „Link kopieren“ in der Triage und ⌘C am gewählten Ticket (Karte auf dem Board oder
   Ticket in der Triage) legen zwei Zeilen in die Zwischenablage: `WM8-104 Titel` und darunter die Adresse.
   Markierter Text geht vor: Ist in der Beschreibung etwas markiert oder liegt der Fokus in einem Textfeld oder
-  Terminal, kopiert ⌘C wie gewohnt. ⌘⇧C bleibt der Zwischenablage-Verlauf (Entscheidung Giuliano, 15.11.2026).
+  Terminal, kopiert ⌘C wie gewohnt. ⌘⇧C bleibt der Zwischenablage-Verlauf (Entscheidung des Nutzers, 15.11.2026).
   „Liste kopieren“ (Knopf im Kopf, in der Triage über der Liste) kopiert die gezeigten Tickets in ihrer
   Reihenfolge, je Ticket eine Zeile mit Adresse: auf dem Board Spalte für Spalte samt dem, was unter „N weitere“
   steht, in der Liste nach ihren Gruppen (Überschrift: Board und Ansicht), in der Triage ihre Liste. Nur Nummer, Titel und Adresse, nie Ticket-Text.

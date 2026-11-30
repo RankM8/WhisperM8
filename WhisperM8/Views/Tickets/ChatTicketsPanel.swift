@@ -193,9 +193,11 @@ struct ChatTicketsPanelContent: View {
                 Text("Activity could not be reloaded: \(problem.userText)").chatTicketsNote()
             }
             if let loadedAt = model.commentsLoadedAt {
-                linkButton(Text("Reload activity (from \(ChatTicketsTime.text(loadedAt)))")) {
+                linkButton(Text("Reload activity (updated \(ChatTicketsTime.text(loadedAt)))")) {
                     model.loadComments()
                 }
+                .disabled(model.commentsWait)
+                .help(model.commentsWait ? Text("Just loaded. Possible again in a few seconds.") : Text("Reload activity"))
             } else {
                 linkButton(Text("Load activity")) { model.loadComments() }
             }
@@ -239,7 +241,7 @@ struct ChatTicketsPanelContent: View {
             linkButton(Text("Show earlier tickets")) { model.loadEarlier() }
         case .loading:
             Text("Loading earlier tickets…").chatTicketsNote()
-        case .loaded(let tickets, let loadedAt, let problem):
+        case .loaded(let tickets, let loadedAt, let problem, let canAsk):
             VStack(alignment: .leading, spacing: 4) {
                 earlierTitle(loadedAt)
                     .font(.system(size: 11, weight: .semibold))
@@ -256,7 +258,10 @@ struct ChatTicketsPanelContent: View {
                 }
                 .frame(maxHeight: CGFloat(min(tickets.count, 4)) * 20)
                 if problem != nil {
-                    Button("Try Again") { model.loadEarlier() }.buttonStyle(.link).font(.system(size: 11))
+                    Button("Try Again") { model.loadEarlier() }
+                        .buttonStyle(.link).font(.system(size: 11))
+                        .disabled(!canAsk)
+                        .help(canAsk ? Text("Asks again only where it failed") : Text("Just asked. Possible again in a few seconds."))
                 }
             }
             .chatTicketsNote()
@@ -265,7 +270,7 @@ struct ChatTicketsPanelContent: View {
 
     private func earlierTitle(_ loadedAt: Date?) -> Text {
         guard let loadedAt else { return Text("Earlier tickets") }
-        return Text("Earlier tickets (from \(ChatTicketsTime.text(loadedAt)))")
+        return Text("Earlier tickets (updated \(ChatTicketsTime.text(loadedAt)))")
     }
 
     private func earlierRow(_ ticket: Ticket) -> some View {
@@ -296,8 +301,9 @@ struct ChatTicketsPanelContent: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 7) {
+            // Nur Adressen von Linear: Die Ticket-Daten stammen auch von anderen.
             if let current = content.current?.ticket, let address = TicketCopyText.safeURL(current),
-               let url = URL(string: address) {
+               let url = URL(string: address), LinearLink(url: url) != nil {
                 HStack(spacing: 6) {
                     Button("Open in Linear") { openURL(url) }
                     Button {

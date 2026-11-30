@@ -443,7 +443,7 @@ extension AgentChatsView {
                 // visueller Clutter im Titlebar-Bereich kostet mehr als er
                 // hier liefert.
 
-                TitlebarIconButton(systemImage: "sidebar.right", help: isInspectorVisible ? String(localized: "Hide project context") : String(localized: "Show project context"), isActive: isInspectorVisible) {
+                TitlebarIconButton(systemImage: "sidebar.right", help: isInspectorVisible ? String(localized: "Hide right column") : String(localized: "Show right column"), isActive: isInspectorVisible) {
                     setInspectorVisible(!isInspectorVisible)
                 }
             }
