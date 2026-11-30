@@ -184,11 +184,31 @@ extension AgentTerminalController {
         guard command.keyboardProfile == .antigravityChat, antigravityClickMonitor == nil else { return }
         antigravityClickMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-            guard let self, event.window === self.terminal.window else { return event }
-            let point = self.terminal.convert(event.locationInWindow, from: nil)
-            if self.terminal.bounds.contains(point) { self.noteAntigravityUserInput() }
+            self?.noteAntigravityClick(event)
             return event
         }
+    }
+
+    /// Zählt nur Klicks in den Text des Terminals. Pille und Notizkarte liegen
+    /// in seiner Fläche darüber, Scroll- und Suchleiste sind Kinder von ihm:
+    /// Wer sie anklickt, hat nicht nachgesehen. Pille und Scrollen ans Ende
+    /// stoßen gleich danach die Warteschlange an.
+    func noteAntigravityClick(_ event: NSEvent) {
+        guard let window = terminal.window, event.window === window, let content = window.contentView else { return }
+        let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+        guard Self.antigravityClickCounts(hit: content.hitTest(point), terminal: terminal) else { return }
+        noteAntigravityUserInput()
+    }
+
+    /// Nicht nur das Terminal selbst: Mit Metal liegt eine Zeichenfläche darin.
+    static func antigravityClickCounts(hit: NSView?, terminal: NSView) -> Bool {
+        var view = hit
+        while let current = view, current !== terminal {
+            // SwiftTerms Suchleiste ist eine `NSVisualEffectView`.
+            if current is NSScroller || current is NSVisualEffectView { return false }
+            view = current.superview
+        }
+        return view === terminal
     }
 
     // MARK: Enter nach dem Einfügen

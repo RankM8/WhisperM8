@@ -19714,6 +19714,16 @@
         }
       }
     },
+    "The target app couldn't be activated. The text is on the clipboard – paste it yourself with Cmd+V.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Ziel-App ließ sich nicht aktivieren. Der Text liegt in der Zwischenablage – mit Cmd+V selbst einfügen."
+          }
+        }
+      }
+    },
     "The target app is no longer in front. The text is on the clipboard – paste it yourself with Cmd+V.": {
       "localizations": {
         "de": {

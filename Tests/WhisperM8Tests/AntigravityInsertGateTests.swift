@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import WhisperM8
 
@@ -272,6 +273,127 @@ final class AntigravityInsertGateTests: XCTestCase {
             XCTAssertTrue(text.contains("Text A") && text.contains("wort0"), "beide Texte kamen an")
             XCTAssertFalse(bytes.contains(0x0D))
         }
+    }
+
+    // MARK: Klicks
+
+    /// Terminal mit der echten Pille und der echten Notizkarte darüber, in
+    /// einem echten Fenster (nie eingeblendet).
+    private func makeWindow(for tab: Tab) -> NSWindow {
+        let notices = QueueHoldNotices()
+        notices.set(.init(count: 1, reason: .insertUnseen), for: tab.controller.sessionID)
+        let root = AgentTerminalView(controller: tab.controller)
+            .overlay {
+                QueueHoldStrip(sessionID: tab.controller.sessionID, notices: notices,
+                               noteCards: JarvisNoteCardFootprints())
+            }
+            .overlay(alignment: .bottomTrailing) {
+                let task = AgentChatTask(id: "1", subject: "Aufgabe", activeForm: nil, status: .pending,
+                                         owner: nil, blockedBy: [], links: [])
+                JarvisNoteCard(entry: nil, tasks: [task], width: 300, maxHeight: 200)
+                    .padding(40)
+            }
+            .frame(width: 800, height: 500)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 500),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: root)
+        window.contentView?.layoutSubtreeIfNeeded()
+        return window
+    }
+
+    private func click(_ tab: Tab, at point: CGPoint, in window: NSWindow) throws {
+        let event = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        XCTAssertTrue(event.window === window)
+        tab.controller.noteAntigravityClick(event)
+    }
+
+    /// Befund R1: agy hängt, A erscheint nicht. Ein Klick auf die Pille (sie
+    /// stößt die Warteschlange an) oder die Notizkarte gibt B nicht frei;
+    /// sonst schickte ein Enter A und B zusammen ab.
+    func testClickOnAnOverlayDoesNotReleaseUnseenText() async throws {
+        let tab = try await makeTab()
+        let window = makeWindow(for: tab)
+        defer { window.close() }
+        await wait { tab.controller.terminal.window === window && tab.controller.terminal.bounds.width > 700 }
+        let terminal = tab.controller.terminal
+        let area = terminal.convert(terminal.bounds, to: nil)
+        let content = try XCTUnwrap(window.contentView)
+        func reachesTerminal(_ point: CGPoint) -> Bool {
+            C.antigravityClickCounts(hit: content.hitTest(content.superview?.convert(point, from: nil) ?? point),
+                                     terminal: terminal)
+        }
+        // Die Pille sitzt oben rechts; gesucht, weil ihre Breite am Text hängt.
+        var pill: CGPoint?
+        await wait {
+            pill = stride(from: CGFloat(4), to: 60, by: 4).lazy
+                .map { CGPoint(x: area.maxX - 60, y: area.maxY - $0) }
+                .first { !reachesTerminal($0) }
+            return pill != nil
+        }
+        // Die Karte ist so hoch wie ihr Inhalt; gemessen wird in ihrer Mitte.
+        var card: CGPoint?
+        await wait {
+            card = stride(from: CGFloat(42), to: 120, by: 4).lazy
+                .map { CGPoint(x: area.maxX - 200, y: area.minY + $0) }
+                .first { !reachesTerminal($0) }
+            return card != nil
+        }
+        // Die Scrollleiste liegt im Terminal selbst.
+        let scroller = try XCTUnwrap(terminal.subviews.first { $0 is NSScroller })
+        let bar = scroller.convert(CGPoint(x: scroller.bounds.midX, y: scroller.bounds.midY), to: nil)
+        let overlays = [try XCTUnwrap(pill, "Pille liegt über dem Terminal"),
+                        try XCTUnwrap(card, "Karte liegt über dem Terminal"), bar]
+        let free = CGPoint(x: area.minX + 100, y: area.midY)
+        for point in overlays {
+            XCTAssertTrue(area.contains(point), "in der Fläche des Terminals")
+            XCTAssertFalse(reachesTerminal(point))
+        }
+        XCTAssertTrue(reachesTerminal(free))
+
+        draw(Fixture.mediumEmpty, in: tab)
+        XCTAssertNil(tab.controller.antigravityTextBlock())
+        tab.controller.sendPrompt("Text A", submit: false)
+        await settle(tab)
+        for point in overlays {
+            try click(tab, at: point, in: window)
+            await settle(tab)
+            // Das Fenster kann die Größe zurückgesetzt haben.
+            draw(Fixture.mediumEmpty, in: tab)
+            XCTAssertEqual(tab.controller.antigravityTextBlock(), .fieldNotFree(.insertUnseen))
+            // Wie die Warteschlange: B nur, wenn nichts sperrt. Dann erscheint
+            // A doch noch, das abgeschnittene Feld zeigt nur das Ende von B.
+            if tab.controller.antigravityTextBlock() == nil {
+                tab.controller.sendPrompt(longText, submit: true)
+                draw(Fixture.mediumCutOff, in: tab)
+                _ = await outcome(tab)
+            }
+        }
+        let bytes = await flushed(tab)
+        XCTAssertTrue(String(decoding: bytes, as: UTF8.self).contains("Text A"))
+        XCTAssertFalse(String(decoding: bytes, as: UTF8.self).contains("wort0"), "B ging nicht hinein")
+        XCTAssertFalse(bytes.contains(0x0D), "kein Enter")
+
+        // Ein Klick ins Terminal zählt: erst Ruhe, dann frei.
+        try click(tab, at: free, in: window)
+        XCTAssertEqual(tab.controller.antigravityTextBlock(), .fieldNotFree(.recentInput))
+        await settle(tab)
+        draw(Fixture.mediumEmpty, in: tab)
+        XCTAssertNil(tab.controller.antigravityTextBlock())
+    }
+
+    func testWhichClicksCount() {
+        let terminal = NSView(), drawing = NSView(), scroller = NSScroller(), bar = NSVisualEffectView(), field = NSView()
+        [drawing, scroller, bar].forEach(terminal.addSubview)
+        bar.addSubview(field)
+        XCTAssertTrue(C.antigravityClickCounts(hit: terminal, terminal: terminal))
+        XCTAssertTrue(C.antigravityClickCounts(hit: drawing, terminal: terminal), "Zeichenfläche mit Metal")
+        for other in [scroller, bar, field, NSView()] {
+            XCTAssertFalse(C.antigravityClickCounts(hit: other, terminal: terminal), "\(type(of: other))")
+        }
+        XCTAssertFalse(C.antigravityClickCounts(hit: nil, terminal: terminal))
     }
 
     // MARK: M3

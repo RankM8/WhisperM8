@@ -131,7 +131,7 @@ final class PasteService {
             return PasteDeliveryResult(
                 textPasted: false,
                 pastedAttachments: [],
-                errors: ["Die Ziel-App ließ sich nicht aktivieren. Der Text liegt in der Zwischenablage – mit Cmd+V selbst einfügen."]
+                errors: [String(localized: "The target app couldn't be activated. The text is on the clipboard – paste it yourself with Cmd+V.")]
             )
         }
         await sleep(seconds: 0.1)

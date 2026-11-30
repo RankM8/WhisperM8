@@ -648,6 +648,9 @@ Cursor am Anfang (Ctrl+A), wieder leer, zwei Zeilen, nach einem Turn (nur 120×4
   einen Neustart mit Übergabe), bis sie zu sehen ist oder der Nutzer im Tab tippt oder klickt.
   Cmd+V mit Text zählt beim Ankommen als Einfügung, auch das des Nutzers; `chats interrupt` hebt die
   Sperre nicht auf.
+  Klicks zählen nur im Text des Terminals, nicht auf Pille, Notizkarte, Scroll- und Suchleiste. Pille
+  und Scrollen ans Ende stoßen die Warteschlange an; ein Klick darauf gab sonst einen zweiten Text frei.
+  Nicht geprüft: ob ein Klick zählt, der nur das Fenster nach vorn holt.
 - **Cmd+V der App** markiert die betroffenen agy-Tabs schon vor dem Auslösen, die Ansicht meldet jedes
   `paste:` (auch Bearbeiten > Einfügen). Nach dem Esc aus `chats interrupt` gelten ebenso 0,5 s Ruhe.
 - **Dauerhaft versteckter Cursor:** Ergeben die Ablesungen 5 s lang nur „zeichnet gerade neu“ (mit
