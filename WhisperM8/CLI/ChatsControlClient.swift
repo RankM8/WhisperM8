@@ -20,9 +20,9 @@ enum ChatsControlClient {
         + "`whisperm8 chats queue <ref>` bzw. `chats tail <ref>` prüfen."
 
     static let connectTimeoutSeconds = 2
-    /// Muss GRÖSSER sein als das Server-Handler-Fenster (10 s in
-    /// `AgentControlServer.serveConnection`), sonst gibt der Client auf, während
-    /// der Server noch antwortet (GPT-Review F: Timeout-Konsistenz).
+    /// Nur der Startwert; nach dem Senden gilt die Frist der Methode
+    /// (`clientReadTimeoutSeconds`). Muss GRÖSSER sein als das Server-Handler-
+    /// Fenster, sonst gibt der Client auf, während der Server noch antwortet.
     static let readTimeoutSeconds = 12
 
     /// Führt einen Request aus. Wirft `appUnreachable`, wenn der Socket fehlt
@@ -164,7 +164,7 @@ enum ChatsControlClient {
                 if n > 0 {
                     offset += n
                 } else if n == -1 && errno == EINTR {
-                    continue    // Signal unterbrach den Write — wiederholen (GPT-Review)
+                    continue    // Signal unterbrach den Write — wiederholen
                 } else {
                     throw ClientError.appUnreachable("Schreiben zum Socket fehlgeschlagen.")
                 }

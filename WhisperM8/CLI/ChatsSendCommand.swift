@@ -94,6 +94,7 @@ enum ChatsSendCommand {
         case .ok(let response):
             let title = response.result?["target"]?["title"]?.stringValue ?? ref
             guard response.ok else {
+                if let code = ChatsLiveSupport.reportUnconfirmed(response, json: json) { return code }
                 // Beschäftigt (oder Entwurf im Eingabefeld): auf Wunsch vormerken
                 // statt mit einem Fehler zu enden, der einen zweiten Befehl verlangt.
                 // Nicht bei einem bewusst gesetzten --if-status: dessen Konflikt
@@ -136,7 +137,9 @@ enum ChatsSendCommand {
         ]) {
         case .failed(let code): return code
         case .ok(let response):
-            guard response.ok, let result = response.result else { return ChatsLiveSupport.mapError(response) }
+            guard response.ok, let result = response.result else {
+                return ChatsLiveSupport.reportUnconfirmed(response, json: json) ?? ChatsLiveSupport.mapError(response)
+            }
             let title = result["target"]?["title"]?.stringValue ?? ref
             if result["deliveredImmediately"]?.boolValue == true {
                 // Inzwischen frei geworden: direkt zugestellt.

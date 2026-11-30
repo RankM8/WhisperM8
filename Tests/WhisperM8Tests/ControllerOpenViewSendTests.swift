@@ -94,6 +94,17 @@ final class ControllerOpenViewSendTests: XCTestCase {
         XCTAssertEqual(terminals.texts.map(\.text), ["/model"])
     }
 
+    /// Nimmt der Chat den Text nicht an (agy ruht nicht sicher, WM8-142), gilt
+    /// auch keine Liste als offen: Pfeile und Kreuz gingen sonst in den Dialog.
+    func testRefusedCommandOpensNoChoiceList() {
+        show(Self.ordinary)
+        terminals.refusesText = true
+        dispatcher.sendCommand(ControllerSlashCommand(text: "/model"), setup: setup)
+        XCTAssertTrue(terminals.texts.isEmpty)
+        XCTAssertTrue(terminals.choiceListsOpened.isEmpty)
+        XCTAssertEqual(haptics.last, .rejected)
+    }
+
     func testPasteNewestStaysOutOfAnOpenView() {
         dispatcher.clipboard = ControllerClipboardAccess(
             newest: { ControllerClipPreview(id: "t", kind: .text, preview: "hallo") },

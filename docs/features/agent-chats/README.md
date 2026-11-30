@@ -142,10 +142,31 @@ Konversation gebunden und ihre `.db` fehlt, gilt der Chat als nicht bereit;
 eine nur im Workspace gemerkte ID ohne Datei (agy startete frisch) bindet
 nicht. Gelesen wird im echten Heimatordner, auch aus der Test-Instanz. Ein
 Freigabe-Feld, das kein Wahrheitswert ist, und eine Konversations-ID in
-fremdem Format gelten als unbekannt. Diktat und Board-Diktat gehen nur bei
-sicher „ruht“ hinein oder solange die Statuszeile „arbeitet“ meldet und sich
-in der letzten Minute etwas gerührt hat (dann ohne Enter); sonst landen sie
-mit Hinweis in der Zwischenablage. Der Bericht eines Subagent-Jobs an einen
+fremdem Format gelten als unbekannt. Auch Text ohne Enter bringt die App nur bei
+sicher „ruht“ hinein: Eine offene Frage (agys `ask_question`) meldet die
+Statuszeile genau wie ein laufendes Werkzeug, der Punkt zeigt dabei
+„arbeitet“. Das gilt für Diktat und Board-Diktat, Cmd+V der App (Diktat ins
+vordere Programm, Schnellaktion, Zwischenablage-Verlauf:
+`AntigravityPasteGuard`, direkt vor jedem Tastendruck), Controller-Befehle und
+abgelegte Dateien. Text aus Diktat, Schnellaktion und Verlauf bleibt sonst mit
+Hinweis in der Zwischenablage. Beim Diktat heißt er „arbeitet noch“, „wartet auf
+deine Antwort“ oder neutral „kann gerade nicht sicher Eingaben annehmen“,
+jeweils ohne ⌘V-Tipp. Abgelegte Dateien lehnt die App mit Ton und Mitteilung ab. Eigenes Tippen und eigenes Cmd+V bleiben
+frei. Weil `idle` einen offenen Dialog (`/model`, `/skills`) nicht ausschließt,
+muss agys Eingabefeld außerdem am Bildschirm frei und leer sein
+(`AntigravityInputScreen`, vermessen mit agy 1.5.20 in `accept-edits`, `auto` und `plan`;
+unbekannter Aufbau heißt gesperrt, der Hinweis nennt dann die Version) und der
+Cursor sichtbar. Text und Enter der App verlangen,
+dass der Nutzer den Tab 0,5 s nicht benutzt hat. Solange ein Enter der App
+aussteht, 0,5 s nach jeder ihrer Einfügungen und solange eine davon nie im Feld zu
+sehen war, kommt kein weiterer Text hinein (`AntigravityInputMarks`; die Ruhe
+endet über die Main Queue, nicht per Uhr). Das Enter folgt nur innerhalb von
+3 s nach dem Einfügen und erst, wenn der Text sichtbar im Feld steht.
+„Zugestellt“ gilt erst, wenn das Feld danach leer war und agy Arbeit gemeldet
+hat, sonst „Ausgang unklar“ (Exit 6, nie wiederholt). Enter am Controller geht
+auch mit Entwurf, solange der Cursor im Feld steht und darunter nur die Fußzeile;
+dieselbe Prüfung gilt für die Editier-Tasten (etwa die Rücktaste).
+Regeln, Messungen und Grenzen: Plan, Paket 3. Der Bericht eines Subagent-Jobs an einen
 agy-Tab geht nur bei sicher „ruht“ und als ein Einfüge-Block, sonst bleibt
 die Job-Ansicht stehen und der Bericht liegt mit Hinweis in der Zwischenablage. Ein Auftrag, dessen Enter zurückgehalten wurde, wird bei agy
 nie ein zweites Mal zugestellt. Ruht agy wieder sicher, stößt die App die

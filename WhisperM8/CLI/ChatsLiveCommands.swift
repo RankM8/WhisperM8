@@ -79,6 +79,24 @@ enum ChatsLiveSupport {
         return code.exitCode
     }
 
+    /// Exit 6 nach dem Einfügen in agy: mit `--json` auch auf stdout
+    /// auswertbar. `nil`, wenn es ein anderer Fehler ist.
+    static func reportUnconfirmed(_ response: ChatsControlResponse, json: Bool) -> Int32? {
+        guard let payload = unconfirmedPayload(response) else { return nil }
+        if json { CLIIO.out(ChatsOutput.encodeJSON(payload)) }
+        return mapError(response)
+    }
+
+    static func unconfirmedPayload(_ response: ChatsControlResponse) -> [String: Any]? {
+        guard let error = response.error, error.code == ChatsControlErrorCode.unconfirmed.rawValue else { return nil }
+        var payload = jsonObject(from: response)
+        payload["outcome"] = "unconfirmed"
+        if let detail = error.detail, let values = anyValue(detail) as? [String: Any] {
+            payload.merge(values) { current, _ in current }
+        }
+        return payload
+    }
+
     static func printResult(_ response: ChatsControlResponse, json: Bool, humanLine: (ChatsControlJSON) -> String) {
         if json {
             let payload = jsonObject(from: response)

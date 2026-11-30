@@ -77,67 +77,33 @@ extension AgentSessionStatusCoordinator {
         return stored
     }
 
-    /// Wie lange eine Meldung „arbeitet“ fürs Diktat gilt, ohne dass sich
-    /// Statusdatei oder agys Sitzungsdatei rühren.
-    nonisolated static let antigravityBusyEvidenceSeconds: TimeInterval = 60
-
-    /// Hat sich Statuszeile oder Sitzungsdatei in der letzten Minute gerührt?
-    func antigravityRecentlyActive(_ sessionID: UUID, now: Date = Date()) -> Bool {
-        let activity = antigravityBridge.lastLine(for: sessionID)
-            .flatMap { antigravityBoundConversation(sessionID, line: $0) }
-            .flatMap { antigravityConversationActivity($0) }
-        let newest = [antigravityBridge.lastEventDate(for: sessionID), activity].compactMap { $0 }.max()
-        guard let newest else { return false }
-        return now.timeIntervalSince(newest) <= Self.antigravityBusyEvidenceSeconds
-    }
-
-    /// Diktat in einen agy-Tab (Auflage A): `nil` = darf hinein (das Enter
-    /// regelt `LiveDictationChatWriter.submits`), sonst der Zustand, unter dem
-    /// es in der Zwischenablage landet.
+    /// Text in einen agy-Tab (Diktat, Board-Chat, Cmd+V der App): `nil` = darf
+    /// hinein (nur bei sicher „ruht“), sonst der Zustand, unter dem er in der
+    /// Zwischenablage landet.
     func antigravityDictationBlock(_ sessionID: UUID) -> DictationChatState? {
         Self.antigravityDictationBlock(
             acceptsInput: antigravityAcceptsInput(sessionID),
             observation: antigravityBridge.isTracking(sessionID)
                 ? antigravityBridge.lastLine(for: sessionID)?.observation : nil,
-            lifecycle: lifecycleState(for: sessionID),
-            recentlyActive: antigravityRecentlyActive(sessionID),
-            writtenSinceStatus: antigravityWrittenSinceStatus(sessionID))
+            lifecycle: lifecycleState(for: sessionID))
     }
 
-    /// Hat agy nach seiner letzten Statusmeldung noch geschrieben? Die
-    /// Schreibung, mit der agy einen Freigabe-Dialog öffnet, liegt 0,2 s vor
-    /// „Dialog offen“ (D2); fällt die Statuszeile mitten im Turn aus, bleibt
-    /// davon nur diese Spur.
-    func antigravityWrittenSinceStatus(_ sessionID: UUID) -> Bool {
-        guard let statusAt = antigravityBridge.lastEventDate(for: sessionID) else { return true }
-        let limit = statusAt.addingTimeInterval(AntigravityLifeSign.tolerance)
-        if let written = antigravityWriteWatch.trace(for: sessionID).lastWriteAt, written > limit { return true }
-        if let line = antigravityBridge.lastLine(for: sessionID),
-           let conversation = antigravityBoundConversation(sessionID, line: line),
-           let wal = AntigravityStatusBridge.conversationFiles(conversationID: conversation, home: antigravityHome).wal,
-           wal > limit {
-            return true
-        }
-        return false
-    }
-
-    /// Pur: Text geht nur hinein, wenn agy sicher ruht oder die Statuszeile
-    /// nachweislich „arbeitet“ meldet und der Chat noch als arbeitend gilt (nach
-    /// dem Sicherheitsnetz nicht mehr; dann nur Text, nie Enter). Alles andere —
-    /// offene Freigabe, Plan, unbekannt, ausgefallene Statuszeile — gilt als
-    /// „wartet“; ohne jede Meldung oder beim Hochfahren als „startet“.
-    /// „Arbeitet“ zählt nur mit frischem Lebenszeichen (letzte Minute): Fällt
-    /// die Statuszeile aus, könnte agy längst einen Dialog zeigen.
+    /// Pur: Text geht nur bei sicher „ruht“ hinein, auch ohne Enter. Eine
+    /// offene Frage (agys `ask_question`) meldet die Statuszeile genau wie ein
+    /// laufendes Werkzeug (`tool_use` ohne `tool_confirmation_pending`, gemessen
+    /// mit 1.5.20), und `working` kann ihr gedrosselt vorausgehen. „Arbeitet“
+    /// schließt einen Dialog also nie aus. Der Rest bestimmt nur den Hinweis.
     nonisolated static func antigravityDictationBlock(
-        acceptsInput: Bool, observation: AntigravityStatusObservation?, lifecycle: AgentSessionLifecycleState?,
-        recentlyActive: Bool, writtenSinceStatus: Bool = false
+        acceptsInput: Bool, observation: AntigravityStatusObservation?, lifecycle: AgentSessionLifecycleState?
     ) -> DictationChatState? {
         if acceptsInput { return nil }
-        // „Arbeitet“ nur, solange agy nach seiner letzten Statusmeldung nicht
-        // weitergeschrieben hat (sonst könnte ein Dialog offen sein).
-        if observation == .busy, lifecycle == .working, recentlyActive, !writtenSinceStatus { return nil }
-        if observation == nil || observation == .starting { return .starting }
-        return .awaitingInput
+        switch observation {
+        case .waitingForPermission, .waitingForPlanReview: return .awaitingInput
+        // Nach dem Sicherheitsnetz zeigt der Punkt kein „arbeitet“ mehr.
+        case .busy where lifecycle == .working: return .stillWorking
+        // Auch beim Start: agys Vertrauens-Dialog meldet `initializing`.
+        case nil, .starting, .busy, .idle, .unknown: return .inputUncertain
+        }
     }
 
     /// Pur: Statuszeile und Zustand → darf getippt werden. Nicht, solange agy
@@ -215,6 +181,10 @@ extension AgentSessionStatusCoordinator {
         }
         if let statusAt = antigravityBridge.lastEventDate(for: sessionID) {
             antigravityWriteWatch.noteStatus(sessionID: sessionID, at: statusAt)
+            if let observation = line?.observation,
+               [.busy, .waitingForPermission, .waitingForPlanReview].contains(observation) {
+                antigravityLastWorkAt[sessionID] = statusAt
+            }
         }
         // Ein beobachtetes Escape kurz vorher macht aus „ruht“ ein „abgebrochen“
         // (kein „fertig“); der Merker wird nur beim Wechsel nach „ruht“ verbraucht.

@@ -65,6 +65,10 @@ struct QueuedPrompt: Codable, Equatable, Identifiable {
     /// gleiche Meldung nicht.
     var withheldText: String?
     var withheldAt: Date?
+    /// Ungeklärt (Antigravity, WM8-142): Ging das Enter hinaus? `nil` = offen.
+    var enterSent: Bool?
+    /// Ungeklärt, im Chat nachgesehen und per ID entfernt; nicht „storniert“.
+    var reviewed: Bool?
 
     /// Wartet noch auf Zustellung. `unknown` gehört bewusst NICHT dazu — es
     /// wird nie zugestellt und dürfte sonst als „wartet" gezählt werden.
@@ -95,6 +99,8 @@ struct QueuedPrompt: Codable, Equatable, Identifiable {
         enterWithheld = try container.decodeIfPresent(Bool.self, forKey: .enterWithheld) ?? false
         withheldText = try container.decodeIfPresent(String.self, forKey: .withheldText)
         withheldAt = try container.decodeIfPresent(Date.self, forKey: .withheldAt)
+        enterSent = try container.decodeIfPresent(Bool.self, forKey: .enterSent)
+        reviewed = try container.decodeIfPresent(Bool.self, forKey: .reviewed)
     }
 
     init(id: UUID = UUID(), sequence: Int = 0, sessionID: UUID, prompt: String,

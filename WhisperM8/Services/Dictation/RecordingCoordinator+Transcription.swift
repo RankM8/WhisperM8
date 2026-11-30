@@ -185,6 +185,15 @@ extension RecordingCoordinator {
         }
 
         deliveryErrors.append(contentsOf: pasteResult.errors)
+        // Vorn steht ein Antigravity-Chat, der nicht sicher ruht (WM8-142).
+        if let blocked = pasteResult.blockedBy {
+            deliveryErrors.append(showClipboardOnly(blocked.clipboardReason))
+        }
+        if pasteResult.attachmentsWithheld {
+            let body = AntigravityPasteGuard.attachmentsMessage
+            deliveryErrors.append(body)
+            dictationNoticePoster(String(localized: "Attachments not inserted"), body)
+        }
         if appState.lastError == nil, let firstError = deliveryErrors.first {
             appState.lastError = firstError
         }

@@ -71,7 +71,12 @@ WhisperM8 kopiert das finale Transkript immer in die Zwischenablage. Wenn
 Auto-Paste aktiviert ist, aktiviert `PasteService` die vor dem Overlay erfasste
 Ziel-App und sendet Cmd+V per CGEvent; dafür ist die macOS-Accessibility-
 Berechtigung erforderlich. Visuelle Anhänge werden vor dem Paste-Vorgang als
-Pasteboard-Payload vorbereitet und nacheinander eingefügt.
+Pasteboard-Payload vorbereitet und nacheinander eingefügt. Direkt vor jedem
+Cmd+V prüft `PasteService` noch einmal, ob die Ziel-App vorn ist, und
+`AntigravityPasteGuard`, ob ein Antigravity-Chat das Einfügen bekäme, der nicht
+sicher ruht. Dann entfällt Cmd+V, und der Text bleibt in der Zwischenablage.
+Beim Diktat nennen Pille und Mitteilung den Grund, bei der Schnellaktion
+ebenso; der Zwischenablage-Verlauf meldet ihn nur per Mitteilung, dazu ein Ton.
 
 Output-Modi ohne Post-Processing liefern die normalisierte Rohtranskription.
 Output-Modi mit Post-Processing rufen Codex als externes CLI-Werkzeug auf; der

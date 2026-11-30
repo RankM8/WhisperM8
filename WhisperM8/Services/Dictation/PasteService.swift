@@ -22,6 +22,11 @@ struct PasteDeliveryResult: Equatable {
     var textPasted: Bool
     var pastedAttachments: [PasteAttachment]
     var errors: [String]
+    /// Gesetzt, wenn vorn ein Antigravity-Chat steht, der gerade keinen Text
+    /// annimmt: kein Cmd+V, der Text bleibt in der Zwischenablage.
+    var blockedBy: DictationChatState?
+    /// Der Text ist drin, aber nicht alle Anhänge.
+    var attachmentsWithheld = false
 
     static let notRequested = PasteDeliveryResult(textPasted: false, pastedAttachments: [], errors: [])
 }
@@ -36,6 +41,15 @@ struct PasteServiceEnvironment {
     /// Cmd+V mit dem Tastencode des aktiven Layouts (LR-DIK-025).
     var postPasteKeyEvent: () -> Bool = {
         KeyCodeResolver.postCommandKey(character: "v", fallback: kVK_ANSI_V)
+    }
+    /// Nähme ein Antigravity-Chat das Cmd+V entgegen, ohne sicher zu ruhen?
+    /// Geprüft unmittelbar vor jedem Tastendruck (WM8-142).
+    var antigravityBlock: @MainActor (NSRunningApplication) -> DictationChatState? = {
+        AntigravityPasteGuard.block(target: $0)
+    }
+    /// Läuft unmittelbar vor jedem Cmd+V der App.
+    var willPostPaste: @MainActor (NSRunningApplication) -> Void = {
+        AntigravityPasteGuard.noteInsert(target: $0)
     }
     var pasteboard: NSPasteboard = .general
     var activationTimeout: TimeInterval = 1.0
@@ -117,17 +131,30 @@ final class PasteService {
             return PasteDeliveryResult(
                 textPasted: false,
                 pastedAttachments: [],
-                errors: ["Die Ziel-App ließ sich nicht aktivieren. Der Text liegt in der Zwischenablage – mit Cmd+V selbst einfügen."]
+                errors: [String(localized: "The target app couldn't be activated. The text is on the clipboard – paste it yourself with Cmd+V.")]
             )
         }
         await sleep(seconds: 0.1)
 
         var errors: [String] = []
         var pastedAttachments: [PasteAttachment] = []
+        var attachmentsWithheld = false
 
         copyToClipboard(payload.text)
+        // Seit der Bestätigung oben sind 100 ms vergangen: Cmd+V geht an die
+        // App, die jetzt vorn ist.
+        guard environment.isFrontmost(targetApp) else {
+            Logger.paste.warning("Target app no longer active - skipping paste, text stays on clipboard")
+            onMissingTarget()
+            return PasteDeliveryResult(
+                textPasted: false, pastedAttachments: [],
+                errors: [String(localized: "The target app is no longer in front. The text is on the clipboard – paste it yourself with Cmd+V.")])
+        }
+        if let blocked = antigravityBlock(targetApp) {
+            return PasteDeliveryResult(textPasted: false, pastedAttachments: [], errors: [], blockedBy: blocked)
+        }
         Logger.paste.info("Posting text Cmd+V CGEvent")
-        let textPasted = postPasteEvent()
+        let textPasted = postPasteEvent(to: targetApp)
         if !textPasted {
             errors.append("Could not create paste event for text.")
         }
@@ -136,8 +163,12 @@ final class PasteService {
             await sleep(seconds: 0.35)
             do {
                 try copyAttachmentToClipboard(attachment)
+                guard environment.isFrontmost(targetApp), antigravityBlock(targetApp) == nil else {
+                    attachmentsWithheld = true
+                    break
+                }
                 Logger.paste.info("Posting attachment Cmd+V CGEvent for \(attachment.label, privacy: .public)")
-                if postPasteEvent() {
+                if postPasteEvent(to: targetApp) {
                     pastedAttachments.append(attachment)
                 } else {
                     errors.append("Could not create paste event for \(attachment.label).")
@@ -149,7 +180,7 @@ final class PasteService {
             }
         }
 
-        if payload.restoreTextToClipboardAfterPaste {
+        if payload.restoreTextToClipboardAfterPaste || attachmentsWithheld {
             await sleep(seconds: 0.2)
             copyToClipboard(payload.text)
         }
@@ -157,7 +188,8 @@ final class PasteService {
         return PasteDeliveryResult(
             textPasted: textPasted,
             pastedAttachments: pastedAttachments,
-            errors: errors
+            errors: errors,
+            attachmentsWithheld: attachmentsWithheld
         )
     }
 
@@ -168,7 +200,8 @@ final class PasteService {
     func pasteClipboardContents(
         to previousApp: NSRunningApplication?,
         onMissingPermission: () -> Void,
-        onMissingTarget: () -> Void
+        onMissingTarget: () -> Void,
+        onBlocked: (DictationChatState) -> Void = { _ in }
     ) async -> Bool {
         guard environment.hasAccessibilityPermission() else {
             environment.requestAccessibilityPermission()
@@ -186,7 +219,23 @@ final class PasteService {
             return false
         }
         await sleep(seconds: 0.08)
-        return postPasteEvent()
+        guard environment.isFrontmost(targetApp) else {
+            onMissingTarget()
+            return false
+        }
+        if let blocked = antigravityBlock(targetApp) {
+            onBlocked(blocked)
+            return false
+        }
+        return postPasteEvent(to: targetApp)
+    }
+
+    private func antigravityBlock(_ app: NSRunningApplication) -> DictationChatState? {
+        let blocked = environment.antigravityBlock(app)
+        if let blocked {
+            Logger.paste.notice("agy_paste_withheld state=\(String(describing: blocked), privacy: .public)")
+        }
+        return blocked
     }
 
     /// `true`, sobald die Ziel-App frontmost ist; `false` nach dem Timeout.
@@ -236,7 +285,8 @@ final class PasteService {
         ClipboardInternalWrites.claim(pasteboard)
     }
 
-    private func postPasteEvent() -> Bool {
+    private func postPasteEvent(to target: NSRunningApplication) -> Bool {
+        environment.willPostPaste(target)
         let posted = environment.postPasteKeyEvent()
         if posted {
             Logger.paste.info("Paste event posted successfully")

@@ -39,7 +39,10 @@ final class ControllerTerminalSpy: ControllerTerminalControlling {
         clearedSessions.append(sessionID)
         return clearResult
     }
+    /// Lehnt Text ab wie der Live-Weg bei einem nicht ruhenden agy.
+    var refusesText = false
     func sendText(_ text: String, submit: Bool, to sessionID: UUID) -> Bool {
+        guard !refusesText else { return false }
         texts.append((text, submit))
         return true
     }

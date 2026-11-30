@@ -79,10 +79,13 @@ private final class PasteEnvironmentSpy {
                 keyEvents += 1
                 return true
             },
+            antigravityBlock: { [unowned self] _ in antigravityBlock },
             pasteboard: pasteboard,
             activationTimeout: 0
         )
     }
+    /// Vorn steht ein agy-Chat in diesem Zustand (`nil` = keiner, der sperrt).
+    var antigravityBlock: DictationChatState?
 
     var clipboardText: String? { pasteboard.string(forType: .string) }
 }
@@ -247,6 +250,35 @@ final class RecordingCoordinatorDeliveryTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: audio.path), "Audio wird nach Erfolg gelöscht")
     }
 
+    /// Normales Diktat, während vorn ein Antigravity-Chat steht, der nicht
+    /// sicher ruht (WM8-142): kein Cmd+V, Text in der Zwischenablage, Hinweis.
+    func testAutoPasteIntoAnAntigravityChatThatDoesNotRest() async throws {
+        preferences.isAutoPasteEnabled = true
+        pasteSpy.hasPermission = true
+        for state in [DictationChatState.stillWorking, .inputUncertain, .awaitingInput] {
+            pasteSpy.antigravityBlock = state
+            notices = []
+            let coordinator = makeCoordinator(text: "Hallo agy")
+            coordinator.overlayController.previousApp = .current
+            try await coordinator.transcribeAndDeliver(
+                audioURL: try makeAudio(), audioDuration: 2, outputMode: rawMode, contextBundle: .empty)
+
+            XCTAssertEqual(pasteSpy.keyEvents, 0)
+            XCTAssertEqual(pasteSpy.clipboardText, "Hallo agy")
+            let body = RecordingCoordinator.clipboardOnlyMessage(for: state.clipboardReason)
+            XCTAssertEqual(notices.map(\.body), [body])
+            XCTAssertEqual(AppState.shared.lastError, body)
+            XCTAssertEqual(coordinator.overlayController.quickActionLabel,
+                           RecordingCoordinator.clipboardOnlyPillHint(for: state.clipboardReason))
+        }
+        pasteSpy.antigravityBlock = nil
+        let coordinator = makeCoordinator(text: "Jetzt")
+        coordinator.overlayController.previousApp = .current
+        try await coordinator.transcribeAndDeliver(
+            audioURL: try makeAudio(), audioDuration: 2, outputMode: rawMode, contextBundle: .empty)
+        XCTAssertEqual(pasteSpy.keyEvents, 1, "ruht: wie bisher")
+    }
+
     func testAutoPasteOffOnlyCopies() async throws {
         preferences.isAutoPasteEnabled = false
         let audio = try makeAudio()
@@ -381,6 +413,19 @@ final class RecordingCoordinatorDeliveryTests: XCTestCase {
                           RecordingCoordinator.clipboardOnlyPillHint(for: .chatStarting))
     }
 
+    /// agy arbeitet länger (WM8-142): „arbeitet noch“ statt „wartet auf deine
+    /// Antwort“, und kein ⌘V-Tipp (ein Dialog ist nicht sicher auszuschließen).
+    func testStillWorkingChatSaysSoInsteadOfWaiting() async throws {
+        chatWriter.chatState = .stillWorking
+        let (coordinator, _) = try await deliverToChat("Weiter so", submit: true)
+
+        XCTAssertTrue(chatWriter.writes.isEmpty)
+        assertClipboardOnly(text: "Weiter so", reason: .chatStillWorking)
+        let hint = RecordingCoordinator.clipboardOnlyPillHint(for: .chatStillWorking)
+        XCTAssertEqual(coordinator.overlayController.quickActionLabel, hint)
+        XCTAssertFalse(hint.contains("⌘V"))
+    }
+
     func testStartingChatKeepsTextOnClipboardWithNotice() async throws {
         chatWriter.chatState = .starting
         _ = try await deliverToChat("Noch zu früh")
@@ -440,7 +485,7 @@ final class RecordingCoordinatorDeliveryTests: XCTestCase {
     }
 
     func testEveryClipboardReasonHasItsOwnMessage() {
-        let reasons: [DictationClipboardReason] = [.decisionPending, .chatStarting, .chatUsageLimited, .chatNotRunning,
+        let reasons: [DictationClipboardReason] = [.decisionPending, .chatStillWorking, .chatInputUncertain, .chatStarting, .chatUsageLimited, .chatNotRunning,
                                                    .viewOpen, .writeFailed, .boardChatHidden]
         let messages = Set(reasons.map(RecordingCoordinator.clipboardOnlyMessage(for:)))
         XCTAssertEqual(messages.count, reasons.count)
