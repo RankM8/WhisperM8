@@ -40,7 +40,7 @@ final class TicketBoardStore {
     /// vom 14.11.2026 (2 Anfragen, 140 Punkte je Abruf); siehe Feature-Doku.
     static let defaultInterval: Duration = .seconds(120)
     /// So lange ruht der Takt, nachdem Linear „Rate limited“ gemeldet hat.
-    static let rateLimitPause: TimeInterval = 15 * 60
+    static let rateLimitPause: TimeInterval = LinearRateGate.pause
     /// So lange gelten die Reiter. Sie ändern sich selten; der Knopf holt sie sofort.
     static let catalogLifetime: TimeInterval = 10 * 60
 
@@ -49,8 +49,12 @@ final class TicketBoardStore {
     @ObservationIgnored private let sleep: (Duration) async throws -> Void
     @ObservationIgnored private let now: () -> Date
     /// Bis dahin fragt der Takt nicht: Das Budget des Keys ist erschöpft, und
-    /// weiterzufragen nähme es auch den Chats. Der Knopf fragt trotzdem.
-    @ObservationIgnored private(set) var pausedUntil: Date?
+    /// weiterzufragen nähme es auch den Chats. Der Knopf fragt trotzdem. Die
+    /// Pause teilen sich alle Fenster und das Verzeichnis (WM8-145).
+    var pausedUntil: Date? { gate.pausedUntil }
+    @ObservationIgnored private let gate: LinearRateGate
+    /// Gibt jeden Board-Abruf an das Verzeichnis der Verknüpfungen weiter.
+    @ObservationIgnored private let feed: TicketBoardFeed?
     @ObservationIgnored private var loop: Task<Void, Never>?
     /// Für welches Team gerade ein Abruf läuft. Je Team, nicht ein Schalter:
     /// Nach einem Teamwechsel darf das neue Team sofort laden.
@@ -71,8 +75,12 @@ final class TicketBoardStore {
         source: TicketSource,
         interval: Duration = TicketBoardStore.defaultInterval,
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-        now: @escaping () -> Date = Date.init
+        now: @escaping () -> Date = Date.init,
+        gate: LinearRateGate? = nil,
+        feed: TicketBoardFeed? = nil
     ) {
+        self.gate = gate ?? LinearRateGate()
+        self.feed = feed
         self.source = source
         self.interval = interval
         self.sleep = sleep
@@ -118,7 +126,15 @@ final class TicketBoardStore {
     /// nach „Rate limited“ entfällt das. Der Knopf im Kopf fragt immer.
     func refresh(byTimer: Bool = false) async {
         guard let team else { return }
-        if byTimer, let pausedUntil, now() < pausedUntil { return }
+        if byTimer, gate.isPaused(at: now()) {
+            // Die Pause kann aus einem anderen Fenster kommen. Ohne Grund
+            // stünde hier sonst nur „lädt“, und der Knopf fehlte.
+            if lastError != .rateLimited {
+                lastError = .rateLimited
+                onChange?()
+            }
+            return
+        }
         guard loadingTeam != team else {
             refreshWanted = true
             return
@@ -142,12 +158,28 @@ final class TicketBoardStore {
         }
         do {
             let source = source
-            let fresh = try await PerfBudgets.ticketsFetch.withInterval { try await source.board(team: team) }
+            let gateToken = gate.begin()
+            let ended = feed?.began()
+            let result: Result<TicketBoardSnapshot, Error>
+            do {
+                result = .success(try await PerfBudgets.ticketsFetch.withInterval { try await source.board(team: team) })
+            } catch {
+                result = .failure(error)
+            }
+            // Erst die Pause, dann das Verzeichnis: Es lädt sonst womöglich
+            // selbst, obwohl Linear gerade begrenzt hat.
+            switch result {
+            case .success: gate.succeeded(begunAt: gateToken)
+            case .failure(let error):
+                if (error as? TicketSourceError) == .rateLimited { gate.limited(at: now()) }
+            }
+            // Auch nach einem Teamwechsel: Für das Verzeichnis gilt der Stand trotzdem.
+            ended?(try? result.get())
+            let fresh = try result.get()
             // Zwischendurch das Team gewechselt: Antwort gehört nicht mehr hierher.
             guard self.team == team else { return }
             snapshot = fresh
             lastError = nil
-            pausedUntil = nil
             // Reiter und Ansicht nach dem Board: Ein Fehler dort lässt das Board stehen.
             await refreshCatalog(force: !byTimer)
             if let id = effectiveViewID { await refreshView(id) }
@@ -155,7 +187,6 @@ final class TicketBoardStore {
             // Ansicht geschlossen: kein Fehler, der letzte Stand bleibt.
             wasCancelled = true
         } catch let error as TicketSourceError {
-            if error == .rateLimited { pausedUntil = now().addingTimeInterval(Self.rateLimitPause) }
             guard self.team == team else { return }
             lastError = error
         } catch {
@@ -182,6 +213,12 @@ final class TicketBoardStore {
 
     /// Eine Anfrage, höchstens alle zehn Minuten (der Knopf: sofort).
     private func refreshCatalog(force: Bool) async {
+        // Ein anderes Fenster kann inzwischen „Rate limited“ bekommen haben.
+        if !force, gate.isPaused(at: now()) {
+            if catalog == nil { catalogError = .rateLimited }
+            onChange?()
+            return
+        }
         if !force, catalog != nil, let catalogFetchedAt, now().timeIntervalSince(catalogFetchedAt) < Self.catalogLifetime { return }
         let team = team
         let source = source
@@ -194,7 +231,7 @@ final class TicketBoardStore {
         } catch is CancellationError {
             return
         } catch let error as TicketSourceError {
-            if error == .rateLimited { pausedUntil = now().addingTimeInterval(Self.rateLimitPause) }
+            if error == .rateLimited { gate.limited(at: now()) }
             catalogError = error
         } catch {
             catalogError = .network("Netzfehler")
@@ -205,7 +242,14 @@ final class TicketBoardStore {
     /// Tickets einer Ansicht. Während der Pause nach „Rate limited“ nicht.
     func refreshView(_ viewID: String) async {
         guard !loadingViews.contains(viewID) else { return }
-        if let pausedUntil, now() < pausedUntil { return }
+        if gate.isPaused(at: now()) {
+            // Sonst lüde ein noch nie geholter Reiter ohne Ende.
+            if viewErrors[viewID] != .rateLimited {
+                viewErrors[viewID] = .rateLimited
+                onChange?()
+            }
+            return
+        }
         loadingViews.insert(viewID)
         defer { loadingViews.remove(viewID) }
         let source = source
@@ -216,7 +260,7 @@ final class TicketBoardStore {
         } catch is CancellationError {
             return
         } catch let error as TicketSourceError {
-            if error == .rateLimited { pausedUntil = now().addingTimeInterval(Self.rateLimitPause) }
+            if error == .rateLimited { gate.limited(at: now()) }
             // In Linear gelöscht (oder nicht mehr sichtbar): Beim nächsten Takt
             // die Reiter neu holen; fehlt sie dort, springt das Board von selbst
             // auf den Standard (`effectiveViewID`).
@@ -237,6 +281,12 @@ final class TicketBoardStore {
     /// „Ansicht nicht verfügbar“ statt „Ansicht lädt …“.
     func isUnavailable(_ viewID: String) -> Bool {
         viewTickets[viewID] == nil && viewErrors[viewID] != nil
+    }
+
+    /// Linear kennt die Ansicht nicht (mehr).
+    func isMissing(_ viewID: String) -> Bool {
+        if case .notFound = viewErrors[viewID] { return true }
+        return false
     }
 
     // MARK: Kommentare
@@ -266,17 +316,26 @@ final class TicketBoardStore {
     /// den Chats.
     func comments(for ticket: Ticket) async throws -> TicketComments {
         if let cached = cachedComments(for: ticket) { return cached }
-        if let pausedUntil, now() < pausedUntil { throw TicketSourceError.rateLimited }
+        if gate.isPaused(at: now()) { throw TicketSourceError.rateLimited }
         let source = source
         do {
             let fresh = try await PerfBudgets.ticketsComments.withInterval { try await source.comments(ticketID: ticket.id) }
             commentCache[ticket.id] = (ticket.updatedAt, now(), fresh)
             return fresh
         } catch let error as TicketSourceError {
-            if error == .rateLimited { pausedUntil = now().addingTimeInterval(Self.rateLimitPause) }
+            if error == .rateLimited { gate.limited(at: now()) }
             throw error
         }
     }
+}
+
+/// Verbindet einen Board-Speicher mit dem Verzeichnis der Verknüpfungen
+/// (WM8-145), ohne dass der Speicher es kennt.
+struct TicketBoardFeed {
+    /// Ein Abruf beginnt. Der Rückgabewert wird genau einmal gerufen, sobald er
+    /// endet: mit dem Abzug oder `nil` (Fehler, Abbruch). Die Pause nach „Rate
+    /// limited“ ist dann schon auf dem neuesten Stand.
+    var began: @MainActor () -> (@MainActor (_ snapshot: TicketBoardSnapshot?) -> Void)
 }
 
 /// Tickets einer Ansicht mit dem Zeitpunkt des Abrufs.

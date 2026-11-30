@@ -45,7 +45,12 @@ struct TicketBoardEnvironment {
                     : .noKey(workspace: workspace)
             }
         },
-        makeStore: { workspace in TicketBoardStore(source: LinearTicketSource(client: .live(workspace: workspace))) },
+        makeStore: { workspace in
+            // Pause und Verzeichnis gehören dem Workspace, nicht dem Fenster (WM8-145).
+            TicketBoardStore(source: LinearTicketSource(client: .live(workspace: workspace)),
+                             gate: LinearRateGates.shared.gate(for: workspace),
+                             feed: TicketLinkIndex.shared.boardFeed(workspace: workspace))
+        },
         chats: {
             let workspace = AgentWorkspaceUIModel.shared.workspace
             // Name und Pfad je Projekt einmal, nicht je Sitzung.
@@ -299,7 +304,7 @@ final class TicketBoardController {
         let unavailable = viewID.map(store.isUnavailable) ?? false
         viewModel.setViews(store.catalog ?? .empty, active: viewID,
                            isLoading: !unavailable && viewID != nil && viewID.flatMap { store.viewTickets[$0] } == nil,
-                           isUnavailable: unavailable)
+                           isUnavailable: unavailable, isMissing: viewID.map(store.isMissing) ?? false)
         match(snapshot, projectPath: active.projectPath, rule: active.rule)
         applyPendingOpen()
     }

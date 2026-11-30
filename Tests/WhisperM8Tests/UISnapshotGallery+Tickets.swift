@@ -229,8 +229,17 @@ extension UISnapshotGallery {
                     var gone = board
                     gone.entries = []
                     model.update(gone)
-                    model.setViews(catalog, active: "next", isLoading: false, isUnavailable: true)
+                    model.setViews(catalog, active: "next", isLoading: false, isUnavailable: true, isMissing: true)
                 }, problem: nil)
+            },
+            // WM8-145: Pause nach „Rate limited“, der Reiter war noch nie geladen.
+            Fixture(name: "tickets-liste-nicht-geladen", size: CGSize(width: 1100, height: 420)) {
+                view({ model in
+                    var empty = board
+                    empty.entries = []
+                    model.update(empty)
+                    model.setViews(catalog, active: "next", isLoading: false, isUnavailable: true)
+                }, problem: TicketSourceError.rateLimited.userText)
             },
             Fixture(name: "tickets-board", size: size) { view { $0.mode = .board } },
             Fixture(name: "tickets-chats-ohne-ticket-offen", size: CGSize(width: 900, height: 120)) {

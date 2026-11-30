@@ -101,6 +101,9 @@ final class TicketBoardViewModel {
     /// Die gezeigte Ansicht kam nicht und es gibt keinen gespeicherten Stand
     /// (etwa in Linear gelöscht): „Ansicht nicht verfügbar“ statt „lädt“.
     var isViewUnavailable = false
+    /// Linear kennt die Ansicht nicht mehr. Sonst (kein Netz, Pause) wäre
+    /// „vielleicht gelöscht“ falsch.
+    var isViewMissing = false
     /// Zugeklappte Gruppen, je Ansicht (`<Ansicht>|<Gruppe>`). Gilt je Fenster, nicht gespeichert.
     var collapsedGroups: Set<String> = []
     /// Ein anderer Reiter wurde gewählt; der Controller holt seine Tickets.

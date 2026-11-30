@@ -23,6 +23,8 @@ final class TicketSourceStub: TicketSource, @unchecked Sendable {
     /// Reiter (WM8-125); ab Werk keine, wie eine Quelle ohne Ansichten.
     var onViews: () async throws -> TicketViewCatalog = { .empty }
     var onViewTickets: (String) async throws -> [Ticket] = { _ in [] }
+    /// Verzeichnis der Verknüpfungen (WM8-145).
+    var onLinkedTickets: () async throws -> TicketLinkedTickets = { TicketLinkedTickets(tickets: [], isComplete: true) }
     /// Fehler für alle schreibenden Operationen (`nil` = gelingt).
     var writeError: TicketSourceError?
     /// Nur Schreibaufrufe, die so beginnen, scheitern (z. B. `saveLink`).
@@ -48,6 +50,7 @@ final class TicketSourceStub: TicketSource, @unchecked Sendable {
     func comments(ticketID: String) async throws -> TicketComments { note("comments \(ticketID)"); return try await onComments(ticketID) }
     func ticket(key: String) async throws -> TicketContext { note("ticket \(key)"); return try await onTicket(key) }
     func tickets(linkedTo chatID: UUID) async throws -> [Ticket] { note("linked"); return try await onLinked(chatID) }
+    func linkedTickets() async throws -> TicketLinkedTickets { note("linkedTickets"); return try await onLinkedTickets() }
     func setStatus(ticketID: String, statusID: String) async throws { try write("setStatus \(ticketID) \(statusID)") }
     func saveLink(ticketID: String, chat: TicketChat, active: Bool, at date: Date) async throws {
         try write("saveLink \(ticketID) \(chat.shortName) \(active ? "aktiv" : "beendet")")
