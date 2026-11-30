@@ -29,7 +29,8 @@ extension UISnapshotGallery {
         }
         func column(_ name: String, _ content: ChatTicketsContent, width: CGFloat = 292, height: CGFloat = 640,
                     title: String = "ABC-12 Ole · Export", comments: TicketCommentsLoad? = nil,
-                    commentsProblem: TicketSourceError? = nil, earlier: ChatEarlierTickets? = nil) -> Fixture {
+                    commentsProblem: TicketSourceError? = nil, commentsWait: Bool = false,
+                    earlier: ChatEarlierTickets? = nil) -> Fixture {
             Fixture(name: "chat-tickets-\(name)", size: CGSize(width: width, height: height)) {
                 let index = TicketLinkIndex(environment: .init(
                     isEnabled: { false }, scopes: { [] }, source: { _ in TicketSourceStub() }, gate: { _ in LinearRateGate() }))
@@ -39,7 +40,7 @@ extension UISnapshotGallery {
                 let model = ChatTicketsPanelModel.fixed(
                     chat: ChatTicketsChat(id: chatID, title: title, projectPath: "/Users/demo/beispiel", projectName: "beispiel"),
                     content: content, comments: comments, commentsLoadedAt: comments == nil ? nil : stand,
-                    commentsProblem: commentsProblem, earlier: earlier, environment: environment,
+                    commentsProblem: commentsProblem, commentsWait: commentsWait, earlier: earlier, environment: environment,
                     tickets: ChatTickets(index: index))
                 return AnyView(
                     VStack(spacing: 0) {
@@ -77,6 +78,8 @@ extension UISnapshotGallery {
                    earlier: .loaded([ticket(7, "Export-Menü aufräumen", done)], at: stand, problem: nil)),
             column("verlauf-fehler", ready([export]), width: 260, comments: comment, commentsProblem: .network("-1009")),
             column("noch-nicht-geladen", notLoaded, width: 260, height: 420),
+            column("gesperrt", ready([export]), width: 260, comments: comment, commentsWait: true,
+                   earlier: .loaded([], at: stand, problem: .network("-1009"), canAsk: false)),
             column("beide-arten", ready([export, folder, contacts]), width: 400),
             column("abweichung", mismatch),
             column("ohne-netz", offline, width: 260),
@@ -124,7 +127,7 @@ extension UISnapshotGallery {
                         head(mark, height: 30).background(AgentTheme.header)
                     }
                     Divider()
-                    ForEach([CGFloat(400), 300, 260], id: \.self) { width in
+                    ForEach([CGFloat(400), 320, 260], id: \.self) { width in
                         ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in
                             head(mark, height: AgentChatsView.gridPaneHeaderHeight)
                                 .modifier(TicketTileWidthReader())

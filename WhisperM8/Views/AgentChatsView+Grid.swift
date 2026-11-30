@@ -1020,7 +1020,9 @@ extension AgentChatsView {
         }
         .padding(.horizontal, 10)
         .frame(height: Self.gridPaneHeaderHeight)
-        .modifier(TicketTileWidthReader())
+        .modifier(TicketTileWidthReader(reserved: TicketTileWidth.reserved(
+            workingCopy: session.workingCopy != nil, noteChevron: Self.showsNoteCards,
+            usageLimit: session.activeUsageLimit() != nil)))
         .background(AgentTheme.header.opacity(Self.gridPaneHeaderOpacity(isFocused: isFocused)))
         .controllerMenuAnchor(.tile, sessionID: session.id)
         .contentShape(Rectangle())

@@ -16,7 +16,10 @@ struct ChatTicketMarkView: View, Equatable {
     var onBody: () -> Void = {}
 
     @AppStorage(PreferenceKeys.ticketBoardEnabled) private var ticketsEnabled = false
+    @Environment(\.ticketTileWidth) private var tileWidth
     @State private var shown = ShownValue<ChatTicketMark>()
+    /// Abstand der Stapel, in denen die Marke steht (Chat-Kopf und Kachelkopf).
+    static let stackSpacing: CGFloat = 8
     /// Zählt hoch, wenn sich der gezeigte Wert geändert hat.
     @State private var redraws = 0
 
@@ -29,10 +32,13 @@ struct ChatTicketMarkView: View, Equatable {
         if ticketsEnabled {
             let mark = tickets.mark(chatID: chatID, title: title)
             let _ = shown.value = mark
-            // Auch ohne Marke im Baum: Sonst käme die erste Meldung nie an.
+            // Auch ohne Marke im Baum: Sonst käme die erste Meldung nie an. Ohne
+            // sichtbare Marke nimmt sie den Abstand des Stapels zurück, damit der
+            // Kopf aussieht wie ohne Tickets.
             ZStack {
                 if let mark { ChatTicketMarkButton(mark: mark, show: show) }
             }
+            .padding(.leading, mark == nil || tileWidth == .hidden ? -Self.stackSpacing : 0)
             .onReceive(tickets.changes) {
                 if tickets.mark(chatID: chatID, title: title) != shown.value { redraws += 1 }
             }
@@ -102,12 +108,23 @@ enum TicketTileWidth: Equatable {
     /// und Knöpfe abgeschnitten würden. Er sieht dann aus wie ohne Tickets.
     case hidden
 
-    static let narrowBelow: CGFloat = 320
+    /// Grenzen für einen Kachelkopf ohne Zusätze. Nach der Rechnung der
+    /// Durchsicht braucht er ohne Marke rund 202 pt; die schmale Marke samt
+    /// Abstand bis 52, die breite bis 91.
+    static let narrowBelow: CGFloat = 340
     static let hiddenBelow: CGFloat = 300
 
-    static func of(width: CGFloat) -> TicketTileWidth {
-        if width < hiddenBelow { return .hidden }
-        return width < narrowBelow ? .narrow : .wide
+    /// `reserved`: was Zusätze im Kopf mindestens brauchen (`reserved(…)`).
+    static func of(width: CGFloat, reserved: CGFloat = 0) -> TicketTileWidth {
+        let room = width - reserved
+        if room < hiddenBelow { return .hidden }
+        return room < narrowBelow ? .narrow : .wide
+    }
+
+    /// Mindestbreite der Zusätze im Kachelkopf samt Abstand, großzügig
+    /// geschätzt: Arbeitsordner, Notiz-Pfeil, Nutzungsgrenze.
+    static func reserved(workingCopy: Bool, noteChevron: Bool, usageLimit: Bool) -> CGFloat {
+        (workingCopy ? 32 : 0) + (noteChevron ? 24 : 0) + (usageLimit ? 110 : 0)
     }
 }
 
@@ -123,17 +140,21 @@ extension EnvironmentValues {
     }
 }
 
-/// Am Kopf einer Kachel: misst seine Breite. Nur das Über- oder Unterschreiten
-/// einer Grenze ändert etwas, nicht jedes Ziehen am Rand.
+/// Am Kopf einer Kachel: misst die Breite, die die Kachel ihm anbietet, nicht
+/// die eigene (läuft der Kopf über, wäre die größer und hielte die Marke breit).
+/// Nur das Über- oder Unterschreiten einer Grenze ändert etwas. Bis zur ersten
+/// Messung steht keine Marke da.
 struct TicketTileWidthReader: ViewModifier {
-    @State private var width = TicketTileWidth.wide
+    var reserved: CGFloat = 0
+    @State private var width = TicketTileWidth.hidden
 
     func body(content: Content) -> some View {
         content
+            .frame(minWidth: 0, maxWidth: .infinity)
             .environment(\.ticketTileWidth, width)
             .background {
                 GeometryReader { geometry in
-                    let fresh = TicketTileWidth.of(width: geometry.size.width)
+                    let fresh = TicketTileWidth.of(width: geometry.size.width, reserved: reserved)
                     Color.clear
                         .onAppear { width = fresh }
                         .onChange(of: fresh) { _, fresh in width = fresh }

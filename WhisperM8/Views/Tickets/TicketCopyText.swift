@@ -36,7 +36,7 @@ enum TicketCopyText {
         return lines.joined(separator: "\n")
     }
 
-    /// Nur `https`-Adressen, wie „In Linear öffnen“.
+    /// Nur `https`-Adressen. „In Linear öffnen“ im Reiter verlangt dazu eine Adresse von Linear.
     static func safeURL(_ ticket: Ticket) -> String? {
         guard let raw = ticket.url, let url = URL(string: raw), url.scheme?.lowercased() == "https", url.host != nil else { return nil }
         return raw

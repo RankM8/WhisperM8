@@ -113,7 +113,7 @@ Alle Zeilenangaben beziehen sich auf `92de20d4`. Beispiele verwenden erfundene T
   nicht. Bedienungshilfe und Hinweistext nennen alles ausgeschrieben, im Reiter steht es in Worten.
 - **Ein Klick** wählt den Chat (im Raster zuerst die Kachel), öffnet die Spalte in **diesem** Fenster und zeigt
   „Tickets“. Nötig ist dafür kein Überfahren.
-- **Enge Kacheln (unter 320 pt)** zeigen nur ein Ticket-Symbol mit der Gesamtzahl, unter 300 pt gar keine Marke
+- **Enge Kacheln (unter 320 pt)** zeigen nur ein Ticket-Symbol mit der Gesamtzahl, bei weniger Platz gar keine Marke
   (Prüfung von Paket 2: Sonst würde der Kopf abgeschnitten). Status-Punkt und Start-Knopf
   bleiben. Gekürzt wird zuerst der Titel.
 - Weichen Titel und Verknüpfung ab, bekommt die Marke ein Ausrufezeichen, auch im Raster.
@@ -416,8 +416,8 @@ Neuer Rahmen `ChatSidePanel` in eigener Datei. Er merkt sich auch die eingeklapp
 - [x] Befund 10 wird nicht an einer Test-Instanz geprüft (Entscheidung des Supervisors, 30.11.2026): Die alte
       Speicherung ist ersetzt, das Ergebnis änderte am Code nichts. Den neuen Zustand prüft ein Handtest nach dem
       Neustart.
-- [ ] Der Zustand der Spalte übersteht den Neustart ohne Sprung, andere Fenster ändern sich nicht (Handtest). Der
-      Schlüssel steht in `PreferenceBedienweg`.
+- [ ] Der Zustand der Spalte übersteht den Neustart ohne Sprung, andere Fenster ändern sich nicht (Handtest).
+- [x] Der Schlüssel steht in `PreferenceBedienweg`.
 - [x] E2 ist wie entschieden gebaut (A). Bei B hat jede Ausnahme einen Test.
 - [ ] Die Marke steht in der Einzelansicht und in jeder Kachel. Ein Klick in der Kachel zeigt den richtigen Chat. Bilder
       von Einzelansicht, breiter und schmaler Kachel (unter 320 pt), hell und dunkel. *(Gebaut, Bilder angesehen; die

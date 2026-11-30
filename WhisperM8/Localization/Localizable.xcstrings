@@ -9411,32 +9411,12 @@
         }
       }
     },
-    "Just asked. Possible again in a few seconds.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eben gefragt. In ein paar Sekunden wieder möglich."
-          }
-        }
-      }
-    },
     "Just finished": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Frisch fertig"
-          }
-        }
-      }
-    },
-    "Just loaded. Possible again in a few seconds.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eben geladen. In ein paar Sekunden wieder möglich."
           }
         }
       }
@@ -14284,6 +14264,16 @@
         }
       }
     },
+    "Possible again in a few seconds.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In ein paar Sekunden wieder möglich."
+          }
+        }
+      }
+    },
     "Post-processing Defaults": {
       "localizations": {
         "de": {
@@ -15210,16 +15200,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neu laden"
-          }
-        }
-      }
-    },
-    "Reload activity": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verlauf neu laden"
           }
         }
       }

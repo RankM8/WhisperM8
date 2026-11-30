@@ -197,10 +197,11 @@ struct ChatTicketsPanelContent: View {
                     model.loadComments()
                 }
                 .disabled(model.commentsWait)
-                .help(model.commentsWait ? Text("Just loaded. Possible again in a few seconds.") : Text("Reload activity"))
             } else {
                 linkButton(Text("Load activity")) { model.loadComments() }
+                    .disabled(model.commentsWait)
             }
+            if model.commentsWait { Text("Possible again in a few seconds.").chatTicketsNote() }
         }
     }
 
@@ -258,10 +259,14 @@ struct ChatTicketsPanelContent: View {
                 }
                 .frame(maxHeight: CGFloat(min(tickets.count, 4)) * 20)
                 if problem != nil {
-                    Button("Try Again") { model.loadEarlier() }
-                        .buttonStyle(.link).font(.system(size: 11))
-                        .disabled(!canAsk)
-                        .help(canAsk ? Text("Asks again only where it failed") : Text("Just asked. Possible again in a few seconds."))
+                    HStack(spacing: 6) {
+                        Button("Try Again") { model.loadEarlier() }
+                            .buttonStyle(.link).font(.system(size: 11))
+                            .disabled(!canAsk)
+                            .opacity(canAsk ? 1 : 0.4)
+                            .help(Text("Asks again only where it failed"))
+                        if !canAsk { Text("Possible again in a few seconds.") }
+                    }
                 }
             }
             .chatTicketsNote()
@@ -292,6 +297,7 @@ struct ChatTicketsPanelContent: View {
     private func linkButton(_ title: Text, action: @escaping () -> Void) -> some View {
         Button(action: action) { title }
             .buttonStyle(.link)
+            .modifier(DimmedWhenDisabled())
             .font(.system(size: 12))
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
@@ -370,6 +376,12 @@ enum ChatTicketsTime {
         }
         return date.formatted(date: .omitted, time: .shortened)
     }
+}
+
+/// `.link` zeigt einen gesperrten Knopf kaum anders: deutlich ausgrauen.
+private struct DimmedWhenDisabled: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+    func body(content: Content) -> some View { content.opacity(isEnabled ? 1 : 0.4) }
 }
 
 private extension View {

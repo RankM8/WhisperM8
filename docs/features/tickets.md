@@ -373,15 +373,18 @@ Nur mit eingeschalteter Ticket-Ansicht. Reiter und Marken ändern nichts in Line
   des Verlaufs, bleibt er mit dem Grund stehen. „Aktualisieren“ lädt den gezeigten
   Verlauf neu, wenn er schon geladen war. Frühere Tickets lädt danach wieder erst ein Klick. Diese Klicks beachten
   die gemeinsame Pause und melden ein Limit an sie. Derselbe Klick wirkt frühestens nach zehn Sekunden wieder (je
-  Ticket, bei früheren Tickets je Chat und Workspace), der Knopf ist so lange ausgegraut. „Erneut versuchen“ fragt nur
+  Ticket, bei früheren Tickets je Chat und Workspace), der Knopf ist so lange ausgegraut, und daneben steht
+  „In ein paar Sekunden wieder möglich“. „Erneut versuchen“ fragt nur
   die Workspaces, die gescheitert sind. Bei früheren Tickets steht die Uhrzeit der ältesten gezeigten Antwort. „In Linear öffnen“ springt nie ins Board. Frühere Tickets: Linear
   liefert je Workspace höchstens 50 Tickets und je Ticket bis zu 20 Anhänge. Was darüber liegt, fehlt ohne Hinweis.
 - **Vollständig oder nicht:** Der Reiter nennt, wenn der Stand nicht aktuell ist oder Tickets fehlen können. Dazu
   gehören auch andere eingerichtete Workspaces ohne oder mit unvollständigem Stand. Vor der ersten Antwort steht nie
   „kein Ticket“, sondern „Tickets werden geladen“ oder, wenn gerade nichts lädt, „noch nicht geladen“ mit einem Knopf.
-- **Marke** (`ChatTicketMarkView`): `ABC-12` oder `ABC-12 +2`, im Chat-Kopf und in jeder Kachel. In Kacheln unter 320 pt
-  steht nur ein Symbol mit der Gesamtzahl, unter 300 pt gar keine Marke: Der Kopf ist dann wie ohne Tickets, sonst
-  würden Status-Punkt und Knöpfe abgeschnitten. Die Spalte erreicht man dort über den Knopf in der Titelzone. Ein Ausrufezeichen heißt: Titel und Verknüpfung passen nicht zusammen. „So
+- **Marke** (`ChatTicketMarkView`): `ABC-12` oder `ABC-12 +2`, im Chat-Kopf und in jeder Kachel. In schmalen Kacheln
+  steht nur ein Symbol mit der Gesamtzahl, in sehr schmalen gar keine Marke: Der Kopf ist dann wie ohne Tickets, sonst
+  würden Status-Punkt und Knöpfe abgeschnitten. Maßgeblich ist die Breite der Kachel abzüglich der Zusätze im Kopf
+  (Arbeitsordner, Notiz-Pfeil, Nutzungsgrenze): unter 300 pt keine Marke, unter 340 pt die schmale
+  (`TicketTileWidth`). Die Spalte erreicht man dort über den Knopf in der Titelzone. Ein Ausrufezeichen heißt: Titel und Verknüpfung passen nicht zusammen. „So
   lassen“ blendet den Hinweis für diesen Titel bis zum Neustart aus, auch an der Marke. Ein Klick wählt den Chat,
   öffnet die Spalte in diesem Fenster und zeigt „Tickets“. Das Auge mit Zahl (Tickets „zur Ansicht“) kommt mit
   Paket 5. Modell und Bilder kennen es schon.

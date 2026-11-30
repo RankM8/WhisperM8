@@ -822,22 +822,52 @@ final class ChatTicketsTests: XCTestCase {
         XCTAssertNil(legacy.chatTicketsView, "ein älteres Manifest geht weiter")
     }
 
-    /// B1: Unter 300 pt steht keine Marke im Kachelkopf, er ist dann wie ohne Tickets.
+    /// B1: Wie viel Platz die Marke bekommt, hängt an der Kachel abzüglich der Zusätze im Kopf.
     func testTheMarkLeavesNarrowTiles() {
-        XCTAssertEqual(TicketTileWidth.of(width: 240), .hidden)
         XCTAssertEqual(TicketTileWidth.of(width: 299), .hidden)
         XCTAssertEqual(TicketTileWidth.of(width: 300), .narrow)
-        XCTAssertEqual(TicketTileWidth.of(width: 319), .narrow)
-        XCTAssertEqual(TicketTileWidth.of(width: 320), .wide)
+        XCTAssertEqual(TicketTileWidth.of(width: 339), .narrow)
+        XCTAssertEqual(TicketTileWidth.of(width: 340), .wide)
+        let all = TicketTileWidth.reserved(workingCopy: true, noteChevron: true, usageLimit: true)
+        XCTAssertEqual(TicketTileWidth.of(width: 400, reserved: all), .hidden, "Arbeitsordner, Pfeil und Limit brauchen Platz")
         func width(_ tile: TicketTileWidth) -> CGFloat {
-            let mark = ChatTicketMark(working: ["ABC-12", "ABC-31"], viewing: 3,
+            let mark = ChatTicketMark(working: ["ABC-12", "ABC-31", "ABC-40"], viewing: 3,
                                       issue: .otherLinked(key: "ABC-12", linked: ["ABC-31"]))
             return NSHostingView(rootView: ChatTicketMarkButton(mark: mark, show: {}).environment(\.ticketTileWidth, tile))
                 .fittingSize.width
         }
         XCTAssertEqual(width(.hidden), 0)
-        // Ohne Marke braucht der Kachelkopf laut Rechnung der Durchsicht rund 221 pt; die schmale Marke samt
-        // Abstand muss bis zur Schwelle passen.
-        XCTAssertLessThanOrEqual(221 + width(.narrow) + 8, TicketTileWidth.hiddenBelow)
+        // Ohne Marke braucht ein Kachelkopf ohne Zusätze laut Rechnung der Durchsicht rund 202 pt.
+        XCTAssertLessThanOrEqual(202 + width(.narrow) + ChatTicketMarkView.stackSpacing, TicketTileWidth.hiddenBelow)
+        XCTAssertLessThanOrEqual(202 + width(.wide) + ChatTicketMarkView.stackSpacing, TicketTileWidth.narrowBelow)
+    }
+
+    private struct TileProbe: View {
+        @Environment(\.ticketTileWidth) private var tile
+        let report: (TicketTileWidth) -> Void
+        var body: some View {
+            Color.clear.frame(width: 1, height: 1).onAppear { report(tile) }.onChange(of: tile) { _, tile in report(tile) }
+        }
+    }
+
+    /// Der Messweg selbst: Auch wenn der Kopf überläuft, zählt die Breite der Kachel.
+    func testTheReaderMeasuresTheTileNotTheOverflowingHead() async {
+        final class Seen { var tile: TicketTileWidth? }
+        for (tileWidth, expected) in [(CGFloat(240), TicketTileWidth.hidden), (320, .narrow), (420, .wide)] {
+            let seen = Seen()
+            let root = HStack(spacing: 8) {
+                Color.clear.frame(width: 360, height: 10)
+                TileProbe { seen.tile = $0 }
+            }
+            .modifier(TicketTileWidthReader())
+            .frame(width: tileWidth, height: 28)
+            let host = NSHostingView(rootView: root)
+            host.frame = CGRect(x: 0, y: 0, width: tileWidth, height: 28)
+            for _ in 0..<40 where seen.tile != expected {
+                host.layoutSubtreeIfNeeded()
+                await drain()
+            }
+            XCTAssertEqual(seen.tile, expected, "Kachel \(tileWidth) pt")
+        }
     }
 }

@@ -179,7 +179,7 @@ final class ChatTicketsPanelModel {
             }
             tickets.loaded.set(activity, ticketID: ticket.id)
             tickets.changes.send()
-            Self.wakeAfterGap(tickets, environment)
+            Self.wakeAfterGap(activity.askedAt, tickets, environment)
         }
     }
 
@@ -218,7 +218,7 @@ final class ChatTicketsPanelModel {
             }
             tickets.loaded.earlier[chat.id] = earlier
             tickets.changes.send()
-            Self.wakeAfterGap(tickets, environment)
+            Self.wakeAfterGap(workspaces.compactMap { earlier.askedAt[$0] }.max(), tickets, environment)
         }
     }
 
@@ -236,10 +236,14 @@ final class ChatTicketsPanelModel {
         return (0..<ChatTicketsLoaded.minimumGap).contains(now.timeIntervalSince(askedAt))
     }
 
-    /// Nach dem Abstand neu zeichnen, damit der Knopf wieder geht.
-    private static func wakeAfterGap(_ tickets: ChatTickets, _ environment: ChatTicketsEnvironment) {
+    /// Zum Ende des Abstands (ab dem Klick) neu zeichnen, damit der Knopf
+    /// wieder geht. Nie länger als der Abstand, auch nach zurückgestellter Uhr.
+    private static func wakeAfterGap(_ askedAt: Date?, _ tickets: ChatTickets, _ environment: ChatTicketsEnvironment) {
+        guard let askedAt else { return }
+        let rest = askedAt.addingTimeInterval(ChatTicketsLoaded.minimumGap).timeIntervalSince(environment.now())
+        guard rest > 0 else { return }
         Task {
-            await environment.sleep(ChatTicketsLoaded.minimumGap)
+            await environment.sleep(min(rest, ChatTicketsLoaded.minimumGap) + 0.05)
             tickets.changes.send()
         }
     }
