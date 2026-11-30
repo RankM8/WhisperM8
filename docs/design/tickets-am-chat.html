@@ -70,6 +70,7 @@
   .chead b { overflow:hidden; text-overflow:ellipsis; }
   .chead .path { color:var(--t3); font-size:11px; }
   .mark { flex:none; border:1px solid var(--border2); background:var(--panel); border-radius:5px; padding:1px 7px; font-size:11px; font-weight:600; color:var(--accent-t); }
+  .mark.view { color:var(--t2); font-weight:500; display:inline-flex; align-items:center; gap:5px; }
   .mark.warn { color:var(--warn); border-color:var(--warn-line); background:var(--warn-bg); }
   .chead .restart { margin-left:auto; font-size:11px; background:var(--control); border-radius:5px; padding:3px 8px; }
   .term { flex:1; min-height:0; overflow:hidden; padding:14px 16px; font-size:12px; line-height:1.6; display:flex; flex-direction:column; }
@@ -89,6 +90,9 @@
   .stamp { font-size:11px; color:var(--t3); }
 
   .list { border-bottom:1px solid var(--border); padding:5px; }
+  .sect { display:flex; align-items:center; gap:6px; padding:5px 7px 3px; font-size:11px; font-weight:600; color:var(--t2); }
+  .sect .link { margin-left:auto; font-size:11px; font-weight:400; padding:0; }
+  .numrow { display:flex; justify-content:space-between; padding:3px 7px; font-size:12px; }
   .trow { width:100%; border:0; background:none; border-radius:6px; text-align:left; padding:5px 7px; display:grid; grid-template-columns:auto auto 1fr; gap:7px; align-items:center; font-size:12px; }
   .trow:hover { background:var(--hover); } .trow[aria-current="true"] { background:var(--tint); }
   .trow .k { color:var(--t2); font-size:11px; font-variant-numeric:tabular-nums; }
@@ -140,7 +144,7 @@
 <body>
 <div class="page">
   <h1>Tickets am Chat</h1>
-  <p class="lead">Klick-Entwurf zu WM8-145. Im Fenster ist fast alles klickbar: Chats links, Reiter rechts, Ticket-Marke im Chat-Kopf, Hinzufügen, Lösen und das Eingabefeld für den Key. Alle Inhalte sind erfunden, nichts wird gespeichert.</p>
+  <p class="lead">Klick-Entwurf zu WM8-145. Im Fenster ist fast alles klickbar: Chats links, Reiter rechts, Ticket-Marke im Chat-Kopf, Hinzufügen, Lösen, Tickets zur Ansicht und das Eingabefeld für den Key. Alle Inhalte sind erfunden, nichts wird gespeichert.</p>
   <div class="ctls" id="ctls"></div>
   <p class="note" id="note" aria-live="polite"></p>
   <div class="win" id="win"></div>
@@ -169,6 +173,8 @@ const CHATS = {
   three: { title:['ABC-12 Ida · Export: all parts','ABC-12 Ida · Export: alle Teile'], start:['ABC-12','ABC-31','ABC-40'], work:true },
   none:  { title:['Question about the import','Frage zum Import'], start:[], work:false },
   diff:  { title:['ABC-12 Kai · Export: folder','ABC-12 Kai · Export: Ordner'], start:['ABC-40'], work:false },
+  talk:  { title:['Product: plan the next version','Produkt: nächste Version planen'], start:[], shown:['ABC-12','ABC-40','ABC-52'], work:false },
+  both:  { title:['ABC-12 Uma · Export: review','ABC-12 Uma · Export: Abstimmung'], start:['ABC-12'], shown:['ABC-40','ABC-52'], work:true },
   boss:  { title:['Jarvis: Supervisor','Jarvis: Supervisor'], start:[], work:false }
 };
 const NOTES = {
@@ -183,9 +189,9 @@ const NOTES = {
 
 // ── Zustand ─────────────────────────────────────────────────────────────────
 const S = { theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', lang:'de', scene:'normal', width:292, open:true,
-  chat:'one', links:{}, picked:{}, manual:{}, earlier:{}, kept:{}, mode:'read', query:'', choice:null, progress:true, dialog:null, keyMsg:'', toast:'', statuses:{} };
+  chat:'one', links:{}, shown:{}, picked:{}, manual:{}, earlier:{}, kept:{}, mode:'read', query:'', choice:null, progress:true, dialog:null, keyMsg:'', toast:'', hint:'', statuses:{} };
 function resetData() {
-  for (const id in CHATS) S.links[id] = [...CHATS[id].start];
+  for (const id in CHATS) { S.links[id] = [...CHATS[id].start]; S.shown[id] = [...(CHATS[id].shown || [])]; }
   Object.assign(S, { picked:{}, manual:{}, earlier:{}, kept:{}, mode:'read', query:'', choice:null, dialog:null, keyMsg:'', toast:'', statuses:{} });
 }
 resetData();
@@ -197,17 +203,20 @@ const off = () => S.scene === 'offA' || S.scene === 'offB';
 const readOnly = () => S.scene === 'offline';
 const known = () => S.scene === 'normal' || S.scene === 'offline';
 const links = () => S.links[S.chat];
+/** Nur in der App, nie in Linear. Ein verknüpftes Ticket steht nicht doppelt da. */
+const shown = () => S.shown[S.chat].filter(k => !links().includes(k));
+const all = () => [...links(), ...shown()];
 const statusOf = k => S.statuses[k] || { st:TICKETS[k].st, status:TICKETS[k].status };
 const titleKey = () => (CHATS[S.chat].title[0].match(/^([A-Z][A-Z0-9]*-[0-9]+)\b/) || [])[1];
 const mismatch = () => S.scene === 'normal' && titleKey() && !links().includes(titleKey()) && !S.kept[S.chat];
 const hasTab = () => S.scene !== 'offA';
-/** Automatische Wahl: „Tickets“ mit Verknüpfung, sonst „Dateien“; die Wahl des Nutzers gilt je Chat. */
+/** Automatische Wahl: „Tickets“ mit mindestens einem Ticket (beide Arten), sonst „Dateien“; die Wahl des Nutzers gilt je Chat. */
 function activeTab() {
   if (!hasTab()) return 'files';
   if (S.manual[S.chat]) return S.manual[S.chat];
-  return known() && links().length ? 'tickets' : 'files';
+  return known() && all().length ? 'tickets' : 'files';
 }
-const current = () => links().includes(S.picked[S.chat]) ? S.picked[S.chat] : links()[0];
+const current = () => all().includes(S.picked[S.chat]) ? S.picked[S.chat] : all()[0];
 
 // ── Bausteine ───────────────────────────────────────────────────────────────
 const btn = (act, text, cls = '', arg = '', dis = false) =>
@@ -215,6 +224,22 @@ const btn = (act, text, cls = '', arg = '', dis = false) =>
 const colIcon = '<svg width="16" height="13" viewBox="0 0 16 13" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x=".7" y=".7" width="14.6" height="11.6" rx="2"/><path d="M10.5 1v11"/></svg>';
 const row = (k, act, cur) => `<button class="trow" data-act="${act}" data-arg="${k}" aria-current="${cur}">
   <span class="st ${statusOf(k).st}" role="img" aria-label="${esc(P(statusOf(k).status))}"></span><span class="k">${k}</span><span class="tt">${esc(P(TICKETS[k].title))}</span></button>`;
+
+const eye = '<svg width="13" height="9" viewBox="0 0 13 9" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M.7 4.5C2 2.1 4 .8 6.5.8s4.5 1.3 5.8 3.7C11 6.900 9 8.200 6.500 8.200S2 6.900.700 4.500Z"/><circle cx="6.5" cy="4.5" r="1.5"/></svg>';
+const tool = '<svg width="11" height="11" viewBox="0 0 11 11" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="m3.500 2.500-3 3 3 3M7.500 2.500l3 3-3 3"/></svg>';
+/** Beide Arten mit Überschrift und Symbol, nicht nur mit Farbe. */
+function sectionsHTML(k) {
+  const rows = list => list.map(x => row(x, 'pick', x === k)).join('');
+  return `<div class="list">
+    ${links().length ? `<div class="sect">${tool}<span>${L('Working on','Arbeitet daran')} · ${links().length}</span></div>${rows(links())}` : ''}
+    ${shown().length ? `<div class="sect">${eye}<span>${L('For viewing','Zur Ansicht')} · ${shown().length}</span><button class="link" data-act="clearShown">${L('Clear all','Alle wegnehmen')}</button></div>${rows(shown())}` : ''}</div>`;
+}
+/** Ohne Verbindung oder Key kennt die App nur die Nummern; wegnehmen geht trotzdem. */
+function numbersOnly() {
+  if (!shown().length) return '';
+  return `<div class="list"><div class="sect">${eye}<span>${L('For viewing','Zur Ansicht')} · ${shown().length}</span><button class="link" data-act="clearShown">${L('Clear all','Alle wegnehmen')}</button></div>
+    ${shown().map(x => `<div class="numrow"><span>${x}</span><button class="link" data-act="unshow" data-arg="${x}" aria-label="${L(`Take ${x} away`, `${x} wegnehmen`)}">${L('Take Away','Wegnehmen')}</button></div>`).join('')}</div>`;
+}
 
 function ticketView(k) {
   const t = TICKETS[k], s = statusOf(k);
@@ -251,17 +276,19 @@ function ticketsView() {
     <code>${L('“Set up Linear tickets for this project.”','„Richte die Linear-Tickets für dieses Projekt ein.“')}</code>
     <div class="btns">${btn('settings', L('Open Ticket Settings','Ticket-Einstellungen öffnen'))}</div></div>` };
   if (S.scene === 'loading') return { body:`<div class="empty" role="status"><b>${L('Loading tickets…','Tickets werden geladen…')}</b></div>` };
-  if (S.scene === 'failed') return { body:`<div class="empty"><b>${L('Tickets could not be loaded','Tickets konnten nicht geladen werden')}</b>
+  if (S.scene === 'failed') return { body: numbersOnly() + `<div class="empty"><b>${L('Tickets could not be loaded','Tickets konnten nicht geladen werden')}</b>
     <p>${L('Linear is not reachable. This does not mean the chat has no tickets.','Linear ist nicht erreichbar. Das heißt nicht, dass der Chat kein Ticket hat.')}</p>
     <div class="btns">${btn('retry', L('Try Again','Erneut versuchen'))}</div></div>` };
-  if (S.scene === 'nokey') return { body:`<div class="empty"><b>${L('No Linear key for this workspace','Für diesen Workspace fehlt der Linear-Key')}</b>
+  if (S.scene === 'nokey') return { body: numbersOnly() + `<div class="empty"><b>${L('No Linear key for this workspace','Für diesen Workspace fehlt der Linear-Key')}</b>
     <p>${L('The key is checked with Linear and kept in the macOS Keychain. It never goes through a chat.','Der Key wird bei Linear geprüft und liegt im macOS-Schlüsselbund. Er läuft nie durch einen Chat.')}</p>
     <div class="btns">${btn('askkey', L('Enter Key…','Key eingeben…'), 'pri')}</div></div>` };
   if (S.mode === 'add') return { body: addView() };
 
-  const list = links(), k = current();
+  const list = all(), k = current(), isShown = shown().includes(k);
   const offline = readOnly() ? `<div class="info err" role="status"><b>${L('No connection','Keine Verbindung')}</b><br>${L('Showing the state from 10:42. Tickets can’t be added or removed right now.','Stand von 10:42. Hinzufügen und Lösen gehen gerade nicht.')}</div>` : '';
-  const foot = `<div class="cfoot">${k ? `<div class="btns">${btn('linear', L('Open in Linear','In Linear öffnen'))}${btn('remove', L('Remove…','Lösen…'), '', k, readOnly())}</div>` : ''}
+  const foot = `<div class="cfoot">${k ? `<div class="btns">${btn('linear', L('Open in Linear','In Linear öffnen'))}${isShown
+      ? btn('unshow', L('Take Away','Wegnehmen'), '', k) + btn('suggest', L('Work on It…','Daran arbeiten…'), '', k, readOnly())
+      : btn('remove', L('Remove…','Lösen…'), '', k, readOnly())}</div>` : ''}
     <div class="btns">${btn('add', L('Add Ticket…','Ticket hinzufügen…'), '', '', readOnly())}</div>
     <span class="stamp" role="status">${esc(S.toast || L('Updated 10:42','Stand 10:42'))}</span></div>`;
   if (!list.length) {
@@ -270,10 +297,10 @@ function ticketsView() {
       <p>${boss ? L('You can still add one.','Du kannst trotzdem eines hinzufügen.') : L('Add one to read it here while you work.','Füge eines hinzu, dann kannst du es hier neben dem Chat lesen.')}</p></div>` + earlierView(), foot };
   }
   const i = list.indexOf(k);
-  const multi = list.length > 1 ? `<div class="list">${list.map(x => row(x, 'pick', x === k)).join('')}</div>
-    <div class="step"><span>${L(`${i + 1} of ${list.length}`, `${i + 1} von ${list.length}`)}</span><div>
+  const sections = list.length > 1 || shown().length ? sectionsHTML(k) : '';
+  const multi = sections + (list.length > 1 ? `<div class="step"><span>${L(`${i + 1} of ${list.length}`, `${i + 1} von ${list.length}`)}</span><div>
     <button class="mini" data-act="step" data-arg="-1" aria-label="${L('Previous ticket','Voriges Ticket')}"${i === 0 ? ' disabled' : ''}>‹</button>
-    <button class="mini" data-act="step" data-arg="1" aria-label="${L('Next ticket','Nächstes Ticket')}"${i === list.length - 1 ? ' disabled' : ''}>›</button></div></div>` : '';
+    <button class="mini" data-act="step" data-arg="1" aria-label="${L('Next ticket','Nächstes Ticket')}"${i === list.length - 1 ? ' disabled' : ''}>›</button></div></div>` : '');
   return { body: offline + mismatchView() + multi + ticketView(k) + earlierView(), foot };
 }
 
@@ -288,9 +315,11 @@ function resultsHTML() {
 }
 function addOptionsHTML() {
   const notStarted = S.choice && statusOf(S.choice).st === 'todo';
-  return `${notStarted ? `<label class="check"><input type="checkbox" id="prog"${S.progress ? ' checked' : ''}> <span>${L('Move to In Progress','Auf „in Arbeit“ setzen')}</span></label>` : ''}
-    <p class="sub">${L('The ticket will show this chat’s title. Everyone in the workspace can see it.','Am Ticket steht dann der Titel dieses Chats. Jeder im Workspace kann ihn sehen.')}</p>
-    <div class="btns">${btn('link', L('Add','Hinzufügen'), 'pri', '', !S.choice)}${btn('cancelAdd', L('Cancel','Abbrechen'))}</div>`;
+  return `${notStarted ? `<label class="check"><input type="checkbox" id="prog"${S.progress ? ' checked' : ''}> <span>${L('If the chat works on it: move to In Progress','Wenn der Chat daran arbeitet: auf „in Arbeit“ setzen')}</span></label>` : ''}
+    <div class="btns">${btn('showOnly', L('Just View','Nur ansehen'), '', '', !S.choice || shown().includes(S.choice))}${btn('link', L('Chat Works on It','Chat arbeitet daran'), '', '', !S.choice)}</div>
+    <p class="sub"><b>${L('Just View','Nur ansehen')}:</b> ${L('only in WhisperM8, changes nothing in Linear.','nur in WhisperM8, ändert nichts in Linear.')}<br>
+    <b>${L('Chat Works on It','Chat arbeitet daran')}:</b> ${L('links the chat in Linear. Everyone in the workspace can see its title.','verknüpft den Chat in Linear. Jeder im Workspace sieht seinen Titel.')}</p>
+    <div class="btns">${btn('cancelAdd', L('Cancel','Abbrechen'))}</div>`;
 }
 function addView() {
   return `<div class="add"><h3>${L('Add ticket','Ticket hinzufügen')}</h3>
@@ -306,7 +335,7 @@ const filesView = () => `<div class="files"><div class="fh">Unstaged <span>${L('
 
 function columnHTML() {
   if (!S.open) return '';
-  const tab = activeTab(), n = known() ? links().length : 0;
+  const tab = activeTab(), n = known() ? all().length : 0;
   const view = tab === 'tickets' ? ticketsView() : { body: filesView() };
   const head = hasTab()
     ? `<div role="tablist" aria-label="${L('Right column','Rechte Spalte')}">
@@ -344,11 +373,13 @@ function windowHTML() {
   const c = CHATS[S.chat], list = known() ? links() : [], warn = mismatch();
   const k = list[0] || (warn ? titleKey() : null);
   const mark = k ? `<button class="mark ${warn ? 'warn' : ''}" data-act="mark" aria-label="${esc(warn ? L('Title and link differ, show tickets','Titel und Verknüpfung passen nicht, Tickets zeigen') : L('Show tickets: ','Tickets zeigen: ') + list.join(', '))}">${warn ? '! ' : ''}${k}${list.length > 1 ? ' +' + (list.length - 1) : ''}</button>` : '';
+  const ns = known() ? shown().length : 0;
+  const viewMark = ns ? `<button class="mark view" data-act="mark">${eye}${L(`${ns} for viewing`, `${ns} zur Ansicht`)}</button>` : '';
   return `<nav class="side" aria-label="Chats"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><h2>${L('sample-project','beispiel-projekt')}</h2>
     ${Object.entries(CHATS).map(([id, x]) => `<button class="chat" data-act="chat" data-arg="${id}" aria-current="${id === S.chat}"><i class="dot ${x.work ? 'work' : ''}" aria-hidden="true"></i><span>${esc(P(x.title))}</span></button>`).join('')}</nav>
   <section class="main"><div class="tabbar"><div class="wtab">${esc(P(c.title))}</div>
       <button class="colbtn" data-act="column" aria-pressed="${S.open}" aria-label="${L('Show or hide right column','Rechte Spalte ein- oder ausblenden')}">${colIcon}</button></div>
-    <div class="chead"><i class="dot ${c.work ? 'work' : ''}" aria-hidden="true"></i><b>${esc(P(c.title))}</b>${mark}<span class="path">main · ~/beispiel-projekt</span><span class="restart">Restart</span></div>
+    <div class="chead"><i class="dot ${c.work ? 'work' : ''}" aria-hidden="true"></i><b>${esc(P(c.title))}</b>${mark}${viewMark}<span class="path">main · ~/beispiel-projekt</span><span class="restart">Restart</span></div>
     <div class="term mono"><p class="me">› ${esc(S.chat === 'none' ? L('How does the import work?','Wie funktioniert der Import?') : L('Where do we stand?','Wie ist der Stand?'))}</p>
       <p>● ${L('I’m reading the relevant files.','Ich lese die passenden Dateien.')}</p>
       <p class="dim">⎿ Sources/Export/ExportWriter.swift</p><div class="prompt">›</div></div></section>${columnHTML()}${dialogHTML()}`;
@@ -365,7 +396,7 @@ function controlsHTML() {
   return CONTROLS.map(([label, key, opts]) => `<div class="ctl"><span id="l-${key}">${label}</span><div class="seg" role="group" aria-labelledby="l-${key}">
     ${opts.map(([v, t]) => `<button data-set="${key}" data-val="${v}" aria-pressed="${String(S[key]) === String(v)}">${t}</button>`).join('')}</div></div>`).join('')
     + `<div class="ctl"><span>Direkt zu</span><div class="seg">
-      <button data-go="one">Ein Ticket</button><button data-go="three">Drei Tickets</button><button data-go="none">Kein Ticket</button><button data-go="diff">Abweichung</button>
+      <button data-go="one">Ein Ticket</button><button data-go="three">Drei Tickets</button><button data-go="none">Kein Ticket</button><button data-go="diff">Abweichung</button><button data-go="talk">Nur zur Ansicht</button><button data-go="both">Beide Arten</button><button data-go="present">Chat zeigt Tickets</button>
       <button data-go="add">Hinzufügen</button><button data-go="remove">Lösen</button><button data-go="key">Key-Fenster</button><button data-go="reset">Zurücksetzen</button></div></div>`;
 }
 
@@ -373,7 +404,8 @@ const $ = id => document.getElementById(id);
 function render(focus) {
   document.documentElement.dataset.theme = S.theme;
   $('ctls').innerHTML = controlsHTML();
-  $('note').innerHTML = NOTES[S.scene];
+  $('note').innerHTML = S.hint || NOTES[S.scene];
+  S.hint = '';
   $('win').lang = S.lang;
   $('win').innerHTML = windowHTML();
   if (focus) { const el = document.querySelector(focus); if (el) el.focus(); }
@@ -394,7 +426,7 @@ const ACT = {
   column() { S.open = !S.open; render('[data-act="column"]'); },
   mark() { S.open = true; S.manual[S.chat] = 'tickets'; leaveAdd(); render('[data-act="tab"][data-arg="tickets"]'); },
   pick(k) { S.picked[S.chat] = k; render(`[data-act="pick"][data-arg="${k}"]`); },
-  step(d) { const l = links(); S.picked[S.chat] = l[l.indexOf(current()) + Number(d)]; render(`[data-act="step"][data-arg="${d}"]:not(:disabled), [data-act="step"]:not(:disabled)`); },
+  step(d) { const l = all(); S.picked[S.chat] = l[l.indexOf(current()) + Number(d)]; render(`[data-act="step"][data-arg="${d}"]:not(:disabled), [data-act="step"]:not(:disabled)`); },
   earlier() { S.earlier[S.chat] = true; render(); },
   keep() { S.kept[S.chat] = true; render('[data-act="add"]'); },
   add() { leaveAdd(); S.mode = 'add'; S.manual[S.chat] = 'tickets'; render('#q'); },
@@ -406,10 +438,25 @@ const ACT = {
     const k = S.choice;
     if (!k || links().includes(k)) return;
     if (statusOf(k).st === 'todo' && S.progress) S.statuses[k] = { st:'started', status:['In Progress','In Arbeit'] };
-    links().push(k); S.picked[S.chat] = k; S.manual[S.chat] = 'tickets'; leaveAdd();
+    links().push(k); S.shown[S.chat] = S.shown[S.chat].filter(x => x !== k); S.picked[S.chat] = k; S.manual[S.chat] = 'tickets'; leaveAdd();
     S.toast = L(`${k} added`, `${k} hinzugefügt`);
     render('[data-act="add"]');
   },
+  showOnly() {
+    const k = S.choice;
+    if (!k || all().includes(k)) return;
+    S.shown[S.chat].push(k); S.picked[S.chat] = k; S.manual[S.chat] = 'tickets'; leaveAdd();
+    S.toast = L(`${k} added for viewing`, `${k} liegt zur Ansicht`);
+    render('[data-act="add"]');
+  },
+  unshow(k) {
+    S.shown[S.chat] = S.shown[S.chat].filter(x => x !== k);
+    // Eigene Aktion des Nutzers: Der Reiter bleibt, auch wenn er dadurch leer ist.
+    S.manual[S.chat] = 'tickets';
+    S.toast = L(`${k} taken away`, `${k} weggenommen`);
+    render('[data-act="add"]');
+  },
+  clearShown() { S.shown[S.chat] = []; S.manual[S.chat] = 'tickets'; S.toast = L('Nothing for viewing anymore', 'Nichts mehr zur Ansicht'); render('[data-act="add"]'); },
   remove(k) { S.dialog = { kind:'remove', key:k }; render('.choice'); },
   finish(k) { S.earlier[S.chat] = false; drop(k, L(`${k}: link ended, history kept`, `${k}: beendet, Spur bleibt am Ticket`)); },
   unlink(k) { drop(k, L(`${k}: link deleted`, `${k}: Verknüpfung gelöscht`)); },
@@ -430,12 +477,24 @@ const ACT = {
 };
 
 const GO = {
+  /** Wie „whisperm8 tickets present --replace ABC-40 ABC-52“: Chat, Spalte und eigene Wahl bleiben, wie sie sind. */
+  present() {
+    if (S.scene !== 'normal') {
+      S.hint = '<b>tickets present abgelehnt.</b> Ohne eingeschaltete Ticket-Ansicht, Key und Verbindung ändert der Befehl nichts. Wähle hier „Normal“, um ihn auszuprobieren.';
+      return;
+    }
+    const keep = all().includes(S.picked[S.chat]) ? S.picked[S.chat] : null;
+    S.shown[S.chat] = ['ABC-40', 'ABC-52'];
+    S.picked[S.chat] = keep && all().includes(keep) ? keep : shown()[0];
+    S.toast = '';
+    S.hint = '<b>Der Chat zeigt Tickets.</b> Er hat <span class="mono">whisperm8 tickets present --replace ABC-40 ABC-52</span> aufgerufen. In Linear ändert sich nichts. Eine geschlossene Spalte bleibt zu, ein selbst gewählter Reiter auch.';
+  },
   reset() { resetData(); Object.assign(S, { scene:'normal', chat:'one', open:true, width:292 }); },
   add() { GO.reset(); S.chat = 'none'; S.manual.none = 'tickets'; S.mode = 'add'; },
   remove() { GO.reset(); S.chat = 'three'; S.dialog = { kind:'remove', key:'ABC-12' }; },
   key() { GO.reset(); S.scene = 'nokey'; S.manual.one = 'tickets'; S.dialog = { kind:'key' }; }
 };
-for (const id of ['one', 'three', 'none', 'diff']) {
+for (const id of ['one', 'three', 'none', 'diff', 'talk', 'both']) {
   // „Kein Ticket“ zeigt den leeren Reiter; von selbst stünde dort „Dateien“.
   GO[id] = () => { GO.reset(); S.chat = id; if (id === 'none') S.manual.none = 'tickets'; };
 }

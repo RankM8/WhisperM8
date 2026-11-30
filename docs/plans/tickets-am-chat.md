@@ -1,5 +1,5 @@
 ---
-status: Vorschlag, Entscheidungen offen; Bau nicht freigegeben
+status: Vorschlag, E1–E11 offen; Bau nicht freigegeben
 stand: 2026-11-30
 feature: Tickets am Chat — Reiter in der rechten Spalte, verlässliches Verknüpfen, Einrichtung per Befehl
 branch: feat/WM8-145-tickets-am-chat
@@ -26,6 +26,11 @@ Alle Zeilenangaben beziehen sich auf `92de20d4`. Beispiele verwenden erfundene T
    Verknüpfung und Wechsel auf „in Arbeit“.
 5. **Der Key geht nur in ein Eingabefeld der App.** Der Chat öffnet es per Befehl und erfährt nur das Ergebnis.
    Der heutige Weg `pbpaste | …` lässt den Key im Zwischenablage-Verlauf zurück (Befund 6).
+
+6. **Zwei Arten, klar getrennt (Wunsch vom 30.11.2026):** „Arbeitet daran“ ist die heutige Verknüpfung in Linear.
+   „Zur Ansicht“ legt ein Chat mit `tickets present` in den Reiter, wenn er Tickets bespricht oder zeigt. Das steht
+   nur in der App. Es ändert keinen Status und macht niemanden zum Bearbeiter. Gebaut wird es als eigenes Paket (7),
+   Reiter und Datenmodell kennen beide Arten von Anfang an.
 
 ## Teil 1: Ist-Stand
 
@@ -98,6 +103,13 @@ bleiben.
 7. **Zwei Wege, dieselbe Regel.** Die Logik von `link` steckt als privater Fall im Kommandozeilen-Code. Baut die
    App sie nach, laufen Schreibschutz und Statuswechsel auseinander. Sie muss vorher in einen gemeinsamen Dienst.
 
+8. **Für „bespricht nur“ gibt es heute nichts.** `link` schreibt immer „arbeitet seit …“ und setzt ein noch nicht
+   begonnenes Ticket auf „in Arbeit“. Mit `--no-status` bleibt der Status, der Chat steht trotzdem als Bearbeiter da.
+9. **Ein Chat, der nur bespricht, gilt als Lücke.** `tickets board` führt ihn unter „Laufende Chats ohne offenes
+   Ticket“. Der Ticket-Skill sagt dazu „verknüpfen, oder stoppen“ (`whisperm8-tickets-skill.md:96`), der
+   Jarvis-Skill „Lücken schließt du sofort“ (`whisperm8-jarvis-skill.md:667-670`). Ein Supervisor, der sich daran
+   hält, verknüpft einen Produkt-Chat falsch oder stoppt ihn mitten im Gespräch.
+
 ## Teil 3: Geprüfte Vermutungen
 
 | Vermutung | Ergebnis |
@@ -108,30 +120,43 @@ bleiben.
 | Ein Knopf „Ticket hinzufügen“ im Reiter | **Ja.** Das ist der einzige Weg, der für Claude, Codex und Antigravity gleich geht. |
 | Regeln gehören in Skills und App, nicht in eine globale CLAUDE.md | **Ja.** Was verlässlich sein muss, erledigt die App oder die Kommandozeile. Der Skill erklärt, wie man es nutzt. |
 | Der Key geht in ein Eingabefeld der App, der Chat löst nur aus | **Ja.** Zusätzlich räumt die App nach dem Speichern den kopierten Key auf (Befund 6). |
+| Es braucht zwei Arten: „arbeitet daran“ und „zur Ansicht“ | **Ja.** Geprüft an Befund 8 und 9 und an den drei verworfenen Wegen für „zur Ansicht“ unten. |
 
 **Verworfen:**
 
 - **Ein Ticket aus dem Titel automatisch verknüpfen.** Ein Titel ist keine Zusage. Ein Prüfer nennt ein Ticket
   auch, ohne daran zu bauen, und „in Arbeit“ wäre dann falsch. Die App schlägt die Verknüpfung nur vor.
-- **Eine eigene Zuordnung in der App.** Dann gäbe es zwei Wahrheiten. Das Verzeichnis unten ist nur ein
+- **Eine eigene Zuordnung in der App, wer woran arbeitet.** Dann gäbe es zwei Wahrheiten. Das Verzeichnis unten ist nur ein
   Zwischenspeicher, der jederzeit neu geladen werden kann.
 - **Die App ruft zum Schreiben ihre eigene Kommandozeile auf.** Das hielte die Regel dem Wortlaut nach ein,
   bringt aber einen Kindprozess und deutsche Fehlertexte, die die Oberfläche auseinandernehmen müsste.
 - **Verknüpfen in der App, bevor der Chat startet** (im Handler von `session.new`). Der Start hinge dann am Netz,
   und der Handler hat nur 10 Sekunden.
 
+- **„Zur Ansicht“ als Anhang in Linear mit anderem Text (etwa „bespricht“).** Der Anhang wäre für alle im Workspace
+  sichtbar. Außerdem gilt nur „arbeitet …“ als laufend und jeder andere Text als beendet
+  (`TicketChatLinkFormat.isActive`). Board und ältere Versionen zeigten ein bloß besprochenes Ticket als „abgegeben“.
+- **„Zur Ansicht“ als Feld am Chat im Workspace.** Jede Änderung am Workspace löst in jedem Fenster Folgearbeit über
+  alle Chats aus (`AgentChatsView`, `onChange(of: workspace)`).
+- **„Zur Ansicht“ nur im Speicher.** Nach jedem Neustart der App wäre die Liste leer, obwohl das Gespräch weitergeht.
+  Für den Neustart ohne Chatverlust müsste sie zusätzlich ins Übergabe-Manifest.
+
 ## Teil 4: Zielbild
 
 ### Reiter
 
 - Oben in der Spalte stehen zwei Reiter: **Files** und **Tickets**, mit der Zahl der offenen Verknüpfungen.
-- **Automatische Wahl:** Hängt der gewählte Chat an mindestens einem Ticket, zeigt die Spalte „Tickets“, sonst
+- **Zwei Abschnitte**, sobald es beide Arten gibt: „Arbeitet daran“ und darunter „Zur Ansicht“, je mit Anzahl. Sie
+  unterscheiden sich durch Überschrift und Symbol, nicht nur durch Farbe. Die Zahl am Reiter zählt beide. Ein Ticket
+  steht nie doppelt da: „Arbeitet daran“ geht vor.
+- **Automatische Wahl:** Hat der gewählte Chat mindestens ein Ticket, gleich welcher Art, zeigt die Spalte „Tickets“, sonst
   „Files“. Wählt der Nutzer selbst einen Reiter, gilt das für diesen Chat bis zum Neustart der App. Trifft die
   Antwort von Linear erst später ein, wechselt der Reiter nur, solange der Nutzer in diesem Chat noch nichts
   gewählt hat.
 - **Die Spalte öffnet sich nicht selbst** (E2). Beim Auf- und Zuklappen ändert sich die Breite jedes sichtbaren
   Terminals. Wer zwischen Chats mit und ohne Ticket wechselt, sähe bei jedem Wechsel einen Sprung, und jede CLI
-  zeichnete neu. Stattdessen steht im Chat-Kopf eine Marke (`ABC-12`, bei mehreren `ABC-12 +2`). Ein Klick
+  zeichnete neu. Stattdessen steht im Chat-Kopf eine Marke (`ABC-12`, bei mehreren `ABC-12 +2`). Sie
+  nennt nur Tickets, an denen der Chat arbeitet. Für Tickets zur Ansicht steht daneben „3 zur Ansicht“. Ein Klick
   öffnet die Spalte mit den Tickets. Sie ist ohne Überfahren sichtbar.
 - **Ein Ticket:** Nummer, Titel, Status und Text direkt. **Mehrere:** oben eine kurze Liste, darunter das gewählte
   Ticket, dazu „‹ 1 von 3 ›“. Den Text setzt `TicketTextDocument` wie in der Triage: ein `NSTextView`, nur
@@ -144,6 +169,81 @@ bleiben.
 - **Raster:** Es gilt die Kachel mit dem Fokus. **Terminal-Tabs** haben keinen Ticket-Reiter.
 - **Supervisor-Chats** (Titel beginnt mit „Jarvis“) brauchen kein Ticket. Der Reiter sagt das, statt eine Lücke
   zu melden.
+
+### Zwei Arten: „arbeitet daran“ und „zur Ansicht“
+
+| | Arbeitet daran | Zur Ansicht |
+|---|---|---|
+| Bedeutet | Der Chat bearbeitet das Ticket. | Der Chat bespricht oder zeigt es. |
+| Befehl | `tickets link`, `chats new --ticket` | `tickets present` |
+| Steht in | Linear, als Anhang für alle sichtbar | nur auf diesem Mac, eigene Datei der App |
+| Status | geht auf „in Arbeit“, wenn noch nicht begonnen | bleibt immer gleich |
+| In Board, `mine`, Ansichten „Mit Agent“ | ja | nein, nie als Bearbeiter; das Board nennt nur die Anzahl am Chat |
+| Abgleich mit dem Titel | zählt | zählt nicht |
+| Endet | mit `done` oder `unlink`, in der App über „Lösen…“ | von selbst (E10) oder mit einem Klick, ohne Rückfrage |
+| Anderer Workspace | nur mit `--other-workspace` | erlaubt, weil es nur liest; die Zeile nennt den Workspace |
+
+**Befehl:** Der Name `present` ist frei. `show` gibt ein Ticket als Text aus, `open` holt die App nach vorn und
+schaltet aufs Board.
+
+| Befehl | Was er tut |
+|---|---|
+| `tickets present ABC-12 ABC-40` | Legt die Tickets in dieser Reihenfolge dazu. Schon vorhandene bleiben an ihrem Platz. |
+| `tickets present --replace ABC-12 …` | Ersetzt die Liste in einem Schritt, etwa beim Wechsel des Themas. |
+| `tickets present --remove ABC-12 …` / `--clear` | Nimmt einzelne oder alle weg. |
+| `tickets present --list [--json]` | Zeigt die eigene Liste, Nummern mit Ablauf, ohne Linear zu fragen. |
+
+- **Nur für den eigenen Chat.** Wie beim Jarvis-Board zählt nur der Aufrufer mit gültigem Sitzungs-Token
+  (`AgentControlRequestHandler+Board.swift`, `verifiedOwner`). Jeder Chat, den die App in einem Terminal startet,
+  bekommt ein Token, gleich bei welchem Anbieter (`AgentTerminalView.swift`). Ein `--chat` gibt es nicht: Kein Chat
+  legt einem anderen etwas in die Spalte. Auch der Supervisor zeigt Tickets in seinem eigenen Chat. Ohne gültiges
+  Token lehnt die App ab.
+- **Alles oder nichts.** Die App prüft erst Schalter, Anzahl, Teams und ob Linear alle Tickets kennt. Fehlt eines,
+  bleibt die Liste unverändert, und die Meldung nennt es. `--remove`, `--clear` und `--list` brauchen kein Netz.
+- **Wiederholen ist harmlos.** Derselbe Befehl führt zum selben Ergebnis, auch nach „keine Antwort von der App“.
+  Eine abgelaufene Anfrage verwirft die App vor dem Schreiben (`isExpired`). Der Handler bekommt wie `tickets.open`
+  30 Sekunden.
+- **Stört nicht.** Der Befehl holt die App nicht nach vorn, wechselt weder Chat noch Fokus oder Diktat-Ziel und
+  öffnet die Spalte nicht (E2). Hat der Nutzer schon ein Ticket gewählt, bleibt es offen. Sonst zeigt der Reiter
+  das erste neue. Hat er in diesem Chat „Files“ gewählt, steigt nur die Zahl.
+- **Schreibt nichts nach Linear.** Der Dienst dahinter (`TicketPresentService`, neu) bekommt eine schmale
+  Schnittstelle, die nur Tickets lesen kann. Ein versehentlicher Schreibaufruf ist dort nicht möglich.
+- **Obergrenze:** 20 Tickets je Chat (E11). Was darüber liegt, wird ganz abgelehnt, nicht still gekürzt. Die Meldung
+  rät, die Liste zu ersetzen oder eine Linear-Ansicht zu nehmen.
+- **Lebensdauer (E10):** Ein Eintrag verschwindet, wenn Chat oder Nutzer ihn entfernt, wenn der Chat archiviert oder
+  gelöscht wird, oder sieben Tage, nachdem der Chat ihn zuletzt gezeigt hat. Lesen verlängert nicht. Stoppen,
+  Fortsetzen und ein Neustart der App ändern nichts. Das „Ende des Gesprächs“ taugt nicht als Grenze: Ein Chat wird
+  oft gestoppt und später fortgesetzt, und bei `/clear` beginnt das Gespräch im selben Chat neu.
+- **Vom Zeigen zum Arbeiten:** Am Ticket steht „Daran arbeiten…“. Dahinter liegt der normale Weg mit Schreibschutz,
+  Statuswechsel und Hinweis (braucht E1 und Paket 5). Per Befehl bleibt es `tickets link`. Zeigt ein frischer Stand
+  aus Linear die laufende Verknüpfung, entfernt die App den Eintrag „zur Ansicht“. So taucht das Ticket nach `done`
+  nicht plötzlich wieder dort auf. Eine Verknüpfung entsteht nie von selbst.
+
+**Speicherort:** `chat-shown-tickets.json` in den eigenen Daten der App, nach dem Vorbild von
+`agent-task-lists.json`. Sie enthält je Chat-ID die Ticket-Nummern mit dem Zeitpunkt des letzten Zeigens. Titel,
+Status und Text stehen nie darin, sie kommen aus Linear und bleiben im Speicher.
+
+- Die App ist der einzige Schreiber, abseits des Main Threads und atomar. Die Kommandozeile geht über den Socket
+  (`tickets.present`). Weil die Liste in einer Datei steht, braucht sie kein Feld im Übergabe-Manifest. Einträge
+  gehen erst nach gelungenem Speichern in die Anzeige. Scheitert es, meldet der Befehl einen Fehler.
+- Aufgeräumt wird beim Laden und bei jedem Schreiben, nicht bei jeder Änderung am Workspace. Abgelaufene oder
+  archivierte Einträge zeigt die App auch vorher nicht. Ist der Workspace noch nicht geladen, löscht sie keine
+  Chats. Eine unlesbare Datei überschreibt sie nicht still, der Befehl lehnt dann ab.
+- **Passt das zur Regel „keine eigene Zuordnung“?** Ja, wenn man sie genauer fasst: **„Wer an einem Ticket arbeitet,
+  steht nur in Linear. Die App merkt sich zusätzlich nur, welche Tickets ein Chat gerade zeigt.“** Die Liste sagt
+  nichts über Arbeit aus. Geht sie verloren, muss der Chat die Tickets nur neu zeigen. Paket 7 ändert dafür
+  `docs/features/tickets.md` und trägt die Datei in `CLAUDE.md` unter „Eigene Daten“ ein.
+
+**Board:** Ein laufender Chat mit Tickets zur Ansicht bleibt unter „ohne offenes Ticket“, trägt dort aber den Zusatz
+„zeigt 3 Tickets“ (`--json`: `shownCount`). Die Zahl kommt aus der laufenden App. Sie beweist nicht, dass der Chat
+nur bespricht. Der Supervisor sieht deshalb in den Auftrag, bevor er etwas ändert.
+
+**Skills außerhalb dieses Repos:** Dieses Repo liefert nur den allgemeinen Teil, also Befehl, Hilfe und den Abschnitt
+im Ticket-Skill. Wer einen eigenen Skill pflegt, ergänzt dort den Baustein aus Teil 8. Der verweist auf den
+Ticket-Skill, statt die Regeln zu kopieren. Das passiert dort, wo der Skill liegt, nicht in diesem Repo. Namen,
+Teams und Beispiele des anderen Projekts bleiben dort. WhisperM8 erkennt keinen Chat am Namen seines Skills: Jeder
+Chat darf `present` nutzen. Kennt eine ältere Version den Befehl nicht, endet er mit Exit 1 („Unbekannter Befehl“).
+Der Skill nennt dann Nummer und Titel im Text und weicht nie auf `link` oder `open` aus.
 
 ### Abweichung zwischen Titel und Verknüpfung
 
@@ -207,13 +307,16 @@ nur im Speicher.
      nachsehen, nicht wiederholen.
 - **`tickets link ABC-12 ABC-40 [--chat …]`** nimmt mehrere Tickets, nach derselben Regel: erst alle prüfen, dann
   einzeln schreiben, Ergebnis je Ticket.
-- **Hinzufügen in der App:** Das Feld nimmt eine Nummer, eine Linear-Adresse oder Suchwörter.
+- **Hinzufügen in der App:** Nach der Wahl des Tickets stehen zwei Knöpfe da, keiner ist vorausgewählt: **„Nur
+  ansehen“** (Paket 7, schreibt nichts nach Linear) und **„Chat arbeitet daran“** (Paket 5, braucht E1). Bis Paket 7
+  gibt es nur den zweiten. Das Feld nimmt eine Nummer, eine Linear-Adresse oder Suchwörter.
   - Suchwörter durchsuchen die offenen Tickets des Teams **im Speicher**, aus dem Stand des Boards, wenn er
     höchstens zwei Minuten alt ist. Sonst lädt die App ihn einmal beim Öffnen. Tippen löst nie eine Anfrage aus.
   - Eine Nummer oder Adresse kostet nach Enter eine Anfrage.
   - Nennt der Titel ein Ticket, steht es als Vorschlag oben.
-  - „Auf ‚in Arbeit‘ setzen“ erscheint nur bei einem noch nicht begonnenen Ticket und ist vorausgewählt (E3).
-  - Tickets aus einem anderen Workspace lehnt die App ab. `--other-workspace` gibt es nur in der Kommandozeile.
+  - „Auf ‚in Arbeit‘ setzen“ gilt nur für „Chat arbeitet daran“, erscheint nur bei einem noch nicht begonnenen
+    Ticket und ist vorausgewählt (E3).
+  - „Chat arbeitet daran“ lehnt Tickets aus einem anderen Workspace ab. `--other-workspace` gibt es nur in der Kommandozeile.
 - **Lösen in der App** fragt immer, was gemeint ist, und ändert nie den Status (E4):
   - **Fertig mit diesem Ticket:** beendet die Verknüpfung, die Spur bleibt am Ticket. Ein Abschluss-Kommentar
     entsteht nicht. Wer gebaut hat, gibt weiter mit `tickets done --built …` ab.
@@ -308,6 +411,18 @@ empfiehlt `pbpaste | …` nicht mehr. Eine verdeckte Eingabe im Terminal (`--key
    `--team ABC --project .` und zum Schluss `tickets doctor`.
 5. Was ein Status bedeutet (`--status NAME=…`), fragt der Chat den Nutzer oder lässt es weg.
 
+### F. Ein Chat bespricht Tickets mit dem Nutzer
+
+1. Der Nutzer geht mit seinem Produkt-Chat fünf Tickets durch.
+2. Der Chat ruft `tickets present --replace` mit den fünf Nummern auf und nennt sie mit Titel im Text. Kein Status
+   ändert sich, in Linear kommt kein Anhang dazu.
+3. Im Reiter stehen sie unter „Zur Ansicht · 5“. Ist die Spalte zu, steht im Chat-Kopf „5 zur Ansicht“.
+4. Beim nächsten Thema ersetzt der Chat die Liste, am Ende leert er sie. Vergisst er es, laufen die Einträge ab. Der
+   Nutzer kann einzelne oder alle mit einem Klick wegnehmen.
+5. Soll gebaut werden, geht der normale Weg über den Supervisor. Der bauende Chat bekommt das Ticket mit `--ticket`,
+   der Produkt-Chat bleibt beim Zeigen. Soll genau dieser Chat daran arbeiten, wird das Ticket ausdrücklich
+   verknüpft.
+
 ## Teil 6: Was es bei Linear kostet
 
 Linear erlaubt je Key 2.500 Anfragen und 3.000.000 Punkte je Stunde. Knapp sind die Anfragen. Gemessen am
@@ -323,6 +438,8 @@ Verzeichnisses sind **noch nicht gemessen**.
 | Dasselbe Ticket noch einmal, in jedem Fenster | 0, solange sich die Änderungszeit im Verzeichnis nicht ändert; Kommentare gelten höchstens 2 Minuten | 0 |
 | Nachfragen vor dem Hinweis „nicht verknüpft“ | höchstens 1 je Chat und Titel in 10 Minuten | 80 |
 | Frühere Tickets anzeigen | 1 je Workspace, erst nach Klick | 80 |
+| `tickets present` mit bis zu 20 Tickets | Ziel: 1 je beteiligtem Workspace für Prüfung und Anzeige zusammen; ohne Sammelabfrage 1 je Ticket | Sammelabfrage messen; einzeln 150 je Ticket |
+| Titel und Status der Tickets zur Ansicht auffrischen | nur bei sichtbarem Reiter und Stand älter als 5 Minuten, alle Fenster gebündelt: höchstens 12 je Stunde und Key (0,5 %), wenn die Sammelabfrage geht | messen |
 | „Ticket hinzufügen“ öffnen | 0 oder 1 Board-Abruf (2 Anfragen, bei über 100 offenen Tickets mehr) | 142 |
 | Je Tastendruck in der Suche | 0 | 0 |
 | Chat mit einem Ticket starten (`--ticket`) | 1 zum Prüfen, 1 zum Verknüpfen, 1 für den Status | 150 plus Schreiben |
@@ -330,6 +447,12 @@ Verzeichnisses sind **noch nicht gemessen**.
 Zum Vergleich: Mit einer Abfrage je Chatwechsel kosten 100 Wechsel in einer Stunde 100 Anfragen je Workspace (4 %).
 Mit dem Verzeichnis bleiben es 12. Grenzwert für die Abnahme: Das Verzeichnis kostet je Key höchstens 1 % der
 Anfragen. Mehr Seiten oder Tickets heißen: Takt verlängern.
+
+Für Tickets zur Ansicht prüft Paket 7 vor dem Bau, ob eine Abfrage nach mehreren Nummern geht (Filter auf Team und
+Nummer), auch über mehrere Teams eines Workspaces, und was sie kostet. Geht es nicht, gibt es keinen Takt: Titel
+und Status kommen dann beim Zeigen und mit „Aktualisieren“, höchstens 20 Anfragen je Durchgang. Alle Abfragen
+beachten die gemeinsame Pause (`LinearRateGate`). Verzeichnis und Ansicht zusammen bleiben bei je einer Seite unter
+1 % der Anfragen je Key.
 
 ### Ohne Netz, ohne Key, Schalter aus
 
@@ -342,6 +465,9 @@ Anfragen. Mehr Seiten oder Tickets heißen: Takt verlängern.
 | Netz fällt später aus | Der letzte Stand bleibt mit Uhrzeit stehen. Hinweise auf Abweichungen gibt es nur bei einem Stand, der höchstens 10 Minuten alt ist. Hinzufügen und Lösen sind aus, mit Grund. |
 | „Rate limited“ | Gemeinsame Pause von 15 Minuten, der letzte Stand bleibt. „Aktualisieren“ fragt wie im Board einmal je Druck. |
 | Eines von mehreren Workspaces geht nicht | Es zählt der Workspace des Chat-Projekts. Fehlt ein anderer, steht eine Zeile dabei, und die Ansicht behauptet nicht, vollständig zu sein. |
+| Tickets zur Ansicht, Schalter aus | `present` lehnt ab (Exit 4) und nennt, wie man einschaltet. Die App liest die Datei nicht. Beim Einschalten erscheinen nur Einträge, die noch nicht abgelaufen sind. |
+| Tickets zur Ansicht, ohne Netz oder Key | Nichts Neues kommt dazu (Exit 5). Vorhandene stehen mit Nummer da, Titel und Text nur, wenn sie schon geladen sind. Wegnehmen geht weiter. |
+| Ein gezeigtes Ticket ist gelöscht oder nicht mehr sichtbar | Nummer mit „nicht gefunden“ und „Wegnehmen“. Bei einem Netzfehler steht das nicht da. |
 | App-Neustart | Das Verzeichnis ist leer und wird geladen. Bis dahin steht „Lädt…“, nicht „kein Ticket“. |
 
 ## Teil 7: Pakete
@@ -375,6 +501,8 @@ eigene Dateien (`SourceSizeGuardTests`).
 
 - [ ] Ein, drei und kein Ticket, Supervisor, Terminal-Tab und jeder Zustand aus Teil 6 haben Bilder in hell und
       dunkel (`make snapshots`), bei 260 und 292 pt. Informationstragender Text hat mindestens 11 pt.
+- [ ] Modell und Reiter kennen beide Arten (`ChatTicketRelation`: `working`, `shown`). Ein Bild mit beiden
+      Abschnitten belegt das. Bis Paket 7 liefert die App nur `working`, leere Abschnitte sind nicht zu sehen.
 - [ ] Automatische Wahl und Wahl des Nutzers sind als pure Regel getestet, auch mit später Antwort und nach einem
       Chatwechsel. Eine überholte Antwort landet nie beim falschen Chat.
 - [ ] Im Reiter „Tickets“ laufen weder Git-Wächter noch Git-Aufruf. Zurück in „Files“ ist der Baum wie vorher.
@@ -435,17 +563,48 @@ die es noch nicht gibt.
 
 **Fertig, wenn**
 
+- [ ] Texte zu `present` kommen erst mit Paket 7 dazu.
 - [ ] Jeder Befehl in den Skills existiert in `--help`, und `pbpaste` ist kein empfohlener Weg mehr.
 - [ ] `docs/features/tickets.md` und die CLI-Doku sind nachgezogen.
 - [ ] Probe: Ein Supervisor startet einen Chat mit zwei Tickets, erkennt eine absichtlich falsche Nummer im Titel
       und behebt sie.
 
-**Reihenfolge:** 1 → 2 → 3 → 4 → 5 → 6. Paket 3 und 4 hängen nicht voneinander ab. Beide ändern die
+### Paket 7: Tickets zur Ansicht
+
+`tickets present`, `TicketPresentService`, die Datei, der zweite Abschnitt mit Marke, „Nur ansehen“ beim Hinzufügen,
+der Zusatz im Board und die Skill-Texte dazu. Braucht Paket 1 und 2. „Nur ansehen“ kommt auch ohne E1, dann mit dem
+Hinzufügen-Feld aus Paket 5, aber ohne dessen Schreibteil. „Daran arbeiten…“ kommt erst mit Paket 5. Zuerst die
+Sammelabfrage prüfen und messen.
+
+**Fertig, wenn**
+
+- [ ] Ein Test mit einer Quelle, die jeden Schreibaufruf als Fehler zählt, belegt: `present` ändert in Linear nichts,
+      weder Anhang noch Status.
+- [ ] Ohne gültiges Token, mit fremdem Token und im Terminal außerhalb eines Chats ändert der Befehl nichts. Probe
+      mit je einem Claude-, Codex- und Antigravity-Chat.
+- [ ] Hinzufügen, Ersetzen, Wegnehmen, Leeren und Wiederholen sind getestet. Ist eines von fünf Tickets unbekannt
+      oder wären es 21, bleibt die Liste unverändert. Zwei Befehle zugleich verlieren keinen Eintrag.
+- [ ] Ablauf nach sieben Tagen, Archivieren, Löschen, Stoppen und Fortsetzen, beide Arten von Neustart, eine kaputte
+      Datei und ein Fehler beim Speichern sind getestet.
+- [ ] Die Datei enthält nur Chat-ID, Nummer und Zeitpunkt (Test auf das gespeicherte JSON).
+- [ ] Der Befehl ändert weder Fokus noch gewählten Chat, Diktat-Ziel, Breite der Spalte oder eine eigene Wahl des
+      Nutzers.
+- [ ] `mine` (auch `--json`), „Mit Agent“, „abgegeben“ und der Abgleich mit dem Titel bleiben unverändert. Das Board
+      zeigt nur den Zusatz am Chat.
+- [ ] Wird ein gezeigtes Ticket verknüpft, steht es nur unter „Arbeitet daran“ und nach `done` nicht wieder unter
+      „Zur Ansicht“.
+- [ ] Eine neue Liste zeichnet weder Seitenleiste noch Tab-Leiste neu. Dateizugriffe laufen nie auf dem Main Thread.
+- [ ] Die Kosten sind gemessen und stehen in der Feature-Doku; Regel und Datei sind in Feature-Doku und `CLAUDE.md`
+      nachgezogen, die Skill-Texte übernommen.
+- [ ] Probe mit einem neutralen Test-Skill außerhalb des Repos: Er nutzt den Baustein und kommt auch mit einer
+      Version ohne `present` zurecht.
+
+**Reihenfolge:** 1 → 2 → 3 → 4 → 5 → 6 → 7. Paket 7 ist nicht dringend, kann aber jederzeit nach Paket 2 kommen. Paket 3 und 4 hängen nicht voneinander ab. Beide ändern die
 Ticket-Kommandozeile, deshalb nacheinander.
 
 ## Teil 8: Vorschläge für die Skill-Texte
 
-Noch nicht in den Ressourcen geändert. Wortlaut gilt nach den Paketen 1, 3 und 4.
+Noch nicht in den Ressourcen geändert. Wortlaut gilt nach den Paketen 1, 3 und 4, alles zu `present` nach Paket 7.
 
 ### Ticket-Skill (`whisperm8-tickets-skill.md`)
 
@@ -471,6 +630,24 @@ Ersetzt den Punkt „Einrichtung …“:
 >   offen“, sag dem Nutzer, dass das Fenster wartet, und frag nicht in einer Schleife nach. Steht ein Key doch im
 >   Chat, wiederhole ihn nicht und rate, ihn in Linear zu widerrufen und neu anzulegen.
 
+Neuer Abschnitt „Tickets zeigen, ohne daran zu arbeiten“ (Paket 7). In der Beschreibung des Skills steht dann auch
+„Tickets besprechen, durchgehen, zeigen“:
+
+> - Besprichst du Tickets mit dem Nutzer oder willst du ihm welche zeigen, leg sie ihm neben den Chat:
+>   `whisperm8 tickets present --replace ABC-12 ABC-40`, die wichtigsten zuerst. Im Text nennst du sie trotzdem mit
+>   Nummer und Inhalt, denn die Spalte kann zu sein. Das ändert nichts in Linear und macht dich nicht zum Bearbeiter.
+> - `link` nur, wenn du das Ticket wirklich bearbeitest. Besprechen, vergleichen, ordnen und anlegen ist kein Grund.
+>   `tickets open` bleibt dem ausdrücklichen Wunsch vorbehalten, ein Ticket groß im Board zu sehen.
+> - Zeig nur, worum es gerade geht, nicht das ganze Backlog (höchstens 20). Neues Thema: `--replace`. Thema
+>   abgeschlossen: `--clear`. Nimmt der Nutzer ein Ticket weg, leg es nicht ungefragt wieder hin.
+> - Sagt der Nutzer, dass du daran arbeiten sollst: `link`. Soll ein anderer Chat bauen, geht das über den Supervisor.
+> - Klappt `present` nicht, nenn die Tickets im Text und weich nicht auf `link` oder `open` aus.
+
+Zeile 96 („noch nie verknüpft“) bekommt den Zusatz:
+
+> Steht „zeigt N Tickets“ dabei, sieh zuerst in den Auftrag. Bespricht oder plant er nur, braucht er keine
+> Verknüpfung und wird deswegen nicht gestoppt. Baut er, braucht er eine.
+
 ### Jarvis-Skill (`whisperm8-jarvis-skill.md`, Abschnitte 3 und 11)
 
 Ersetzt in Abschnitt 3 „Start“ und in Abschnitt 11 „Du hängst ihn selbst an …“:
@@ -492,6 +669,26 @@ Ergänzt „Jede Runde `whisperm8 tickets board`“:
 > - Ein leerer Abschnitt heißt nur, dass das Board nichts gefunden hat. Ob jeder arbeitende Chat ein Ticket hat,
 >   steht weiter unter „Laufende Chats ohne offenes Ticket“.
 
+Ergänzt in Abschnitt 11, nach „Lücken schließt du sofort“ (Paket 7):
+
+> - **Keine Lücke ist ein Chat, der Tickets nur bespricht oder plant** (etwa ein Produkt-Chat, im Board oft mit „zeigt
+>   N Tickets“). Verknüpf oder stopp ihn nicht deswegen. Maßgeblich ist der Auftrag: Wer baut, braucht eine
+>   Verknüpfung, auch wenn er nebenbei Tickets zeigt.
+> - **Auch du zeigst Tickets mit `tickets present`**, wenn du mit dem User Tickets durchgehst oder ihm eine
+>   Entscheidung dazu vorlegst. Die Frage nennt trotzdem Nummer, Inhalt und Empfehlung. Du hängst dich dafür nie mit
+>   `link` an. Aus dem Gespräch wird erst Arbeit, wenn der User sie freigibt. Dann bekommt der bauende Chat das
+>   Ticket mit `--ticket`.
+
+### Baustein für Skills außerhalb dieses Repos
+
+Allgemein gehalten. Wer den Skill pflegt, setzt ihn dort ein (nach Paket 7):
+
+> Wenn du mit dem Nutzer Tickets besprichst oder ihm welche zeigst und `WHISPERM8_SESSION_ID` gesetzt ist, lade den
+> Skill `whisperm8:tickets` und folge dem Abschnitt „Tickets zeigen, ohne daran zu arbeiten“. Kannst du ihn nicht
+> laden, nutze `whisperm8 tickets present --replace <Nummern>` und räum am Ende mit
+> `whisperm8 tickets present --clear` auf. Klappt der Befehl nicht, nenn die Tickets mit Nummer und Titel im Text.
+> Nutze dafür nie `tickets link` oder `tickets open`.
+
 ## Teil 9: Grenzen und Tests
 
 **Grenzen**
@@ -505,13 +702,18 @@ Ergänzt „Jede Runde `whisperm8 tickets board`“:
 - Verknüpfungen, die jemand direkt in Linear ändert, sieht die App erst nach bis zu fünf Minuten oder mit
   „Aktualisieren“.
 - Der Abgleich erkennt nur eine Nummer am Titelanfang.
+- „Zur Ansicht“ gilt nur auf diesem Mac. Kollegen und andere Geräte sehen die Liste nicht.
+- „Zur Ansicht“ zeigt, was der Chat hingelegt hat, nicht jedes Ticket, das im Gespräch vorkommt. Vergisst ein Chat
+  `present`, bleibt der Abschnitt leer. Der Nutzer kann Tickets selbst dazulegen.
+- Das Token schützt vor Verwechslungen zwischen Chats. Vor einem Programm, das mit den Rechten des Nutzers läuft und
+  die Umgebung des Chats liest, schützt es nicht.
 - Im Reiter lassen sich Tickets nicht bearbeiten (eigenes Ticket, wie in WM8-145 festgehalten). Controller und
   Tastatur-Insel bekommen dafür keine neuen Wege.
 
 **Automatische Tests** (ohne Netz, Schlüsselbund und App): `TicketTitleCheck` (jede Zeile der Tabelle,
 Groß- und Kleinschreibung, unbekanntes Team, „UTF-8“), `TicketLinkIndex` (Takt, Bündeln, überholte Antworten, Pause,
 Schalter aus, mehrere Workspaces, mehrere Seiten, fremde Anhänge), `TicketLinkService` (Schreibschutz, Status,
-Teilerfolg), Parser und Ablauf von `chats new --ticket`, Auswahl des Reiters, Key-Fenster und Aufräumen, Routing der
+Teilerfolg), `TicketPresentService` samt Speicher (Teil 7, Paket 7), Parser und Ablauf von `chats new --ticket`, Auswahl des Reiters, Key-Fenster und Aufräumen, Routing der
 neuen Socket-Methoden. Dazu die vorhandenen Wächter für Lokalisierung, Dateigröße, Schriftgröße und Einstellungen.
 
 **Von Hand, nach dem Bau:**
@@ -519,6 +721,8 @@ neuen Socket-Methoden. Dazu die vorhandenen Wächter für Lokalisierung, Dateigr
 - [ ] Zehnmal schnell zwischen Chats mit und ohne Ticket wechseln: Die Terminals springen nicht, der Reiter passt.
 - [ ] Netz aus und wieder an, während der Reiter offen ist.
 - [ ] Zwei Fenster mit verschiedenen Chats, dazu ein Raster mit Wechsel der Kachel.
+- [ ] Ein Chat legt Tickets hin, während der Nutzer in einem anderen Chat tippt oder diktiert: Text und Diktat
+      landen weiter dort.
 - [ ] Schalter aus, während der Reiter offen ist.
 - [ ] Key-Fenster mit einem echten Key, den der Nutzer selbst eingibt; danach den Verlauf prüfen.
 - [ ] Vergleich mit `make dev-release` an der echten App: Chatwechsel mit und ohne offenen Reiter. Wird er
@@ -532,7 +736,8 @@ anlegt.
 
 - **A (Empfehlung):** Ja, aber nur die Verknüpfung und auf Wunsch den Wechsel auf „in Arbeit“, nur nach einem Klick.
 - B: Nein. Die App zeigt den passenden Befehl zum Kopieren, ein Chat führt ihn aus. Das Kriterium „in der App
-  hinzufügen und lösen“ aus WM8-145 ist dann nicht erfüllt.
+  hinzufügen und lösen“ aus WM8-145 ist dann nur für „Nur ansehen“ erfüllt. Das schreibt nichts nach Linear
+  und geht in beiden Fällen.
 
 **E2. Soll sich die rechte Spalte von selbst öffnen, wenn du zu einem Chat mit Ticket wechselst?** Beim Auf- und
 Zuklappen ändert sich jedes Mal die Breite der Terminals, der Text springt.
@@ -544,7 +749,9 @@ Zuklappen ändert sich jedes Mal die Breite der Terminals, der Text springt.
 - C: Sie öffnet und schließt sich bei jedem Wechsel passend zum Chat. Die Terminals springen dann oft.
 
 **E3. Soll ein Ticket auf „in Arbeit“ wechseln, wenn du es in der App zu einem Chat hinzufügst?** Der Befehl
-`tickets link` macht das heute automatisch. Vielleicht willst du ein Ticket aber auch nur zum Lesen danebenlegen.
+`tickets link` macht das heute automatisch. Die Frage gilt nur für „Chat arbeitet daran“. Willst du ein Ticket nur
+lesen, nimmst du „Nur ansehen“ (E9), und der Status bleibt immer gleich. Offen ist der Fall dazwischen: Der Chat
+soll an dem Ticket arbeiten, es aber zum Beispiel erst untersuchen.
 
 - **A (Empfehlung):** Ein Kästchen „Auf ‚in Arbeit‘ setzen“, vorausgewählt, nur bei noch nicht begonnenen Tickets.
 - B: Immer, wie beim Befehl.
@@ -592,6 +799,38 @@ noch offen.
   nie eine automatische Verknüpfung.
 - B: Nein, der Reiter und der Ticket-Skill reichen.
 - C: Bei jedem Start ein Hinweis. Das kostet in jedem Chat Kontext, auch wenn es um kein Ticket geht.
+
+**E9. Soll es neben „Chat arbeitet daran“ eine zweite Art geben, mit der ein Chat dir Tickets nur zeigt?** Wenn ein
+Chat mit dir über Tickets spricht, sollen sie rechts erscheinen. Die heutige Verknüpfung passt dafür nicht: Sie
+trägt den Chat in Linear für alle sichtbar als Bearbeiter ein und setzt Tickets auf „in Arbeit“.
+
+- **A (Empfehlung):** Ja, zwei Arten in getrennten Abschnitten: „Arbeitet daran“ wie heute in Linear und „Zur
+  Ansicht“ nur in der App. „Zur Ansicht“ ändert nichts in Linear. Jeder Chat kann Tickets nur in seine eigene Spalte
+  legen. Die App merkt sich dafür nur Ticket-Nummern und Zeitpunkt, keine Inhalte. Wer woran arbeitet, steht weiter
+  allein in Linear.
+- B: Nur eine Art. Auch besprochene Tickets werden verknüpft, aber ohne Statuswechsel. Das braucht nichts Neues, aber
+  ein Chat, der zehn Tickets bespricht, steht dann bei allen zehn als Bearbeiter.
+- C: Nichts Neues. Chats nennen Tickets nur im Text, rechts stehen nur Tickets, an denen der Chat arbeitet. Dein
+  Wunsch ist dann nicht erfüllt.
+
+**E10. Wie lange sollen Tickets rechts stehen bleiben, die ein Chat dir nur zeigt?** Wann ein Gespräch zu Ende ist,
+kann die App nicht erkennen: Chats werden gestoppt und später fortgesetzt. Wegnehmen kannst du sie immer mit einem
+Klick, der Chat kann sie ersetzen oder leeren. Die Frage gilt, falls es diese zweite Art gibt (E9, Möglichkeit A).
+
+- **A (Empfehlung):** Sieben Tage, nachdem der Chat das Ticket zuletzt gezeigt hat, oder bis du den Chat archivierst.
+  Stoppen, Fortsetzen und ein Neustart der App ändern nichts. Vergessene Listen verschwinden von selbst.
+- B: Nur bis zum nächsten Neustart der App. Dann muss nichts gespeichert werden, aber nach jedem Update ist die
+  Liste leer.
+- C: Bis jemand sie wegnimmt oder der Chat archiviert wird. Nichts geht verloren, aber alte Listen sammeln sich an.
+
+**E11. Wie viele Tickets darf ein Chat dir höchstens gleichzeitig nur zeigen?** Rechts ist wenig Platz, und jedes
+Ticket muss bei Linear abgefragt werden. Tickets, an denen der Chat arbeitet, zählen nicht mit. Die Frage gilt, falls
+es diese zweite Art gibt (E9, Möglichkeit A).
+
+- **A (Empfehlung):** 20. Das reicht für eine längere Runde. Will ein Chat mehr zeigen, lehnt die App ab und lässt
+  die bisherige Liste stehen.
+- B: 10. Übersichtlicher, aber bei einer größeren Planung muss der Chat die Liste öfter austauschen.
+- C: 50. Dann ist es fast ein zweites Board, und das Laden kann deutlich mehr Anfragen kosten.
 
 ## Zweitmeinung
 
