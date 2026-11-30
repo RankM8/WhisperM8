@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<!--
+  Klick-Entwurf zu WM8-149 „Claude-Logins erneuern“. Plan: docs/plans/login-erneuern.md.
+  Kein App-Code. Farben aus docs/design/offene-fragen.html. Alle Konten, Adressen und
+  Browser-Profile sind erfunden.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logins erneuern</title>
+<style>
+  :root {
+    --bg:#f2f2f4; --panel:#ffffff; --ink:#1c1c1e; --ink2:#5f6064; --ink3:#7d7e83; --line:rgba(0,0,0,.09);
+    --win:#ffffff; --field:#ffffff; --field-line:rgba(0,0,0,.14); --sel:rgba(127,127,127,.14);
+    --accent:#5e6ad2; --accent-ink:#ffffff; --working:#2f9a66; --awaiting:#a87812; --error:#d6473d;
+    --error-bg:rgba(214,71,61,.08); --warn-bg:rgba(201,150,42,.12); --ok-bg:rgba(63,168,115,.10);
+    --hl:rgba(94,106,210,.10); --shadow:0 14px 40px rgba(0,0,0,.18); --desk:#d9dbe2; --veil:rgba(0,0,0,.28);
+  }
+  :root[data-theme="dark"] {
+    --bg:#17181b; --panel:#1f2023; --ink:#f1f1f3; --ink2:#a4a5ab; --ink3:#86878d; --line:rgba(255,255,255,.09);
+    --win:#0f0f10; --field:#1c1c1f; --field-line:rgba(255,255,255,.14); --sel:rgba(255,255,255,.08);
+    --accent:#7c84e8; --accent-ink:#ffffff; --working:#4cc38a; --awaiting:#e9b949; --error:#e5594f;
+    --error-bg:rgba(229,89,79,.10); --warn-bg:rgba(233,185,73,.12); --ok-bg:rgba(76,195,138,.12);
+    --hl:rgba(124,132,232,.14); --shadow:0 14px 40px rgba(0,0,0,.5); --desk:#2a2c33; --veil:rgba(0,0,0,.5);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg:#17181b; --panel:#1f2023; --ink:#f1f1f3; --ink2:#a4a5ab; --ink3:#86878d; --line:rgba(255,255,255,.09);
+      --win:#0f0f10; --field:#1c1c1f; --field-line:rgba(255,255,255,.14); --sel:rgba(255,255,255,.08);
+      --accent:#7c84e8; --accent-ink:#ffffff; --working:#4cc38a; --awaiting:#e9b949; --error:#e5594f;
+      --error-bg:rgba(229,89,79,.10); --warn-bg:rgba(233,185,73,.12); --ok-bg:rgba(76,195,138,.12);
+      --hl:rgba(124,132,232,.14); --shadow:0 14px 40px rgba(0,0,0,.5); --desk:#2a2c33; --veil:rgba(0,0,0,.5);
+    }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.45 -apple-system,"SF Pro Text",system-ui,sans-serif; background:var(--bg); color:var(--ink); }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  header.page { display:flex; align-items:center; gap:16px; padding:18px 28px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header.page h1 { font-size:16px; margin:0; font-weight:600; }
+  header.page p { margin:0; color:var(--ink2); }
+  header.page .sp { margin-left:auto; }
+  main { padding:22px 28px 80px; max-width:1180px; }
+  h2 { margin:26px 0 10px; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink3); font-weight:600; }
+  .steps { display:flex; gap:6px; flex-wrap:wrap; }
+  .steps button { border:1px solid var(--line); background:var(--panel); border-radius:8px; padding:6px 11px; color:var(--ink2); }
+  .steps button[aria-pressed="true"] { background:var(--hl); border-color:var(--accent); color:var(--ink); font-weight:600; }
+  .cap { color:var(--ink2); max-width:100ch; margin:12px 2px 14px; min-height:42px; }
+  .cap b { color:var(--ink); }
+  .desk { background:var(--desk); border-radius:14px; padding:26px; position:relative; overflow:hidden; }
+  .win { background:var(--win); border:1px solid var(--line); border-radius:11px; box-shadow:var(--shadow); padding:22px 26px 26px; max-width:860px; margin:0 auto; position:relative; }
+  .win h3 { margin:0 0 2px; font-size:19px; }
+  .win .sub { color:var(--ink2); margin:0 0 14px; }
+  .sect { font:600 10.5px/1 "SF Mono",ui-monospace,monospace; letter-spacing:.14em; text-transform:uppercase; color:var(--accent); margin:18px 0 6px; }
+  .acct { display:grid; grid-template-columns:20px 1fr auto; gap:12px; align-items:start; padding:12px 0; border-bottom:1px solid var(--line); }
+  .radio { width:15px; height:15px; border-radius:50%; border:1.5px solid var(--ink3); margin-top:3px; }
+  .radio.on { border-color:var(--working); box-shadow:inset 0 0 0 3px var(--win), inset 0 0 0 8px var(--working); }
+  .name { font-weight:600; font-size:14px; }
+  .badge { font-size:10.5px; border:1px solid var(--line); border-radius:5px; padding:0 5px; color:var(--ink2); margin-left:6px; font-weight:500; }
+  .mail { color:var(--ink3); font-size:12px; }
+  .state { font-size:12px; font-weight:500; margin-top:2px; }
+  .state.ok { color:var(--ink2); } .state.soon { color:var(--awaiting); } .state.ended { color:var(--error); } .state.done { color:var(--working); }
+  .chip { display:inline-flex; align-items:center; gap:6px; margin-top:6px; border:1px solid var(--field-line); border-radius:7px; padding:3px 9px; background:var(--field); font-size:12px; color:var(--ink2); }
+  .chip b { color:var(--ink); font-weight:600; }
+  .chip.warn { border-color:var(--awaiting); background:var(--warn-bg); color:var(--ink); }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--accent); display:inline-block; }
+  .dot.b { background:#d98a2b; } .dot.c { background:#3a9bb5; } .dot.d { background:#b0559f; }
+  .acts { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .btn { border:1px solid var(--field-line); background:var(--field); border-radius:7px; padding:5px 12px; white-space:nowrap; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600; }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .more { border:0; background:none; font-size:17px; color:var(--ink2); padding:0 4px; }
+  .veil { position:absolute; inset:0; background:var(--veil); display:none; align-items:center; justify-content:center; padding:20px; }
+  .veil.show { display:flex; }
+  .sheet { background:var(--win); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); padding:20px 22px; width:min(640px,100%); }
+  .sheet h4 { margin:0; font-size:16px; }
+  .sheet .head { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .sheet .head .sp { margin-left:auto; }
+  .sheet p { color:var(--ink2); margin:0 0 10px; }
+  .row { display:grid; grid-template-columns:18px 200px 1fr; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); align-items:start; }
+  .row .box { width:14px; height:14px; border-radius:4px; background:var(--accent); margin-top:3px; }
+  .row .box.off { background:none; border:1.5px solid var(--ink3); }
+  .note { border-radius:9px; padding:9px 12px; margin:8px 0 0; font-size:12.5px; }
+  .note.info { background:var(--hl); } .note.warn { background:var(--warn-bg); } .note.err { background:var(--error-bg); } .note.ok { background:var(--ok-bg); }
+  .note b { font-weight:600; }
+  .field { display:flex; gap:8px; margin-top:8px; }
+  .field input { flex:1; font:12px "SF Mono",ui-monospace,monospace; padding:6px 9px; border-radius:7px; border:1px solid var(--field-line); background:var(--field); color:var(--ink); }
+  .spin { width:12px; height:12px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; display:inline-block; animation:sp 1s linear infinite; vertical-align:-2px; margin-right:6px; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation:none; } }
+  .pick { border:1px solid var(--line); border-radius:9px; overflow:hidden; margin-top:6px; }
+  .pick button { display:flex; width:100%; align-items:center; gap:10px; border:0; border-bottom:1px solid var(--line); background:none; padding:9px 12px; text-align:left; }
+  .pick button:last-child { border-bottom:0; }
+  .pick button[aria-pressed="true"] { background:var(--hl); }
+  .pick .hint { margin-left:auto; color:var(--working); font-size:12px; font-weight:600; }
+  .pick .muted { margin-left:auto; color:var(--ink3); font-size:12px; }
+  .foot { display:flex; gap:10px; align-items:center; margin-top:14px; flex-wrap:wrap; }
+  .foot .sp { margin-left:auto; color:var(--ink3); font-size:12px; }
+  .rules { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 18px; color:var(--ink2); max-width:100ch; }
+  .rules b { color:var(--ink); } .rules ul { margin:6px 0 0; padding-left:18px; } .rules li { margin:3px 0; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>Logins erneuern</h1>
+  <p>Klick-Entwurf zu WM8-149. Konten, Adressen und Browser-Profile sind erfunden.</p>
+  <span class="sp"></span>
+  <button class="btn" id="theme">Hell / Dunkel</button>
+</header>
+<main>
+  <h2>Ablauf zum Durchklicken</h2>
+  <div class="steps" id="steps"></div>
+  <p class="cap" id="cap"></p>
+
+  <div class="desk">
+    <div class="win">
+      <h3>Konten</h3>
+      <p class="sub">Claude-Konten als getrennte Profile. Jeder Login endet 30 Tage nach der Anmeldung.</p>
+      <div class="sect">Konten</div>
+      <div id="accounts"></div>
+      <div class="sect">Login-Erneuerung</div>
+      <div class="acct" style="grid-template-columns:1fr auto;border-bottom:0">
+        <div><div class="name" style="font-size:13px">Alle fälligen Logins erneuern</div>
+          <div class="mail">Die Anmeldung geht je Konto im hinterlegten Browser-Profil auf. Dort bestätigst du einmal.</div></div>
+        <div class="acts"><button class="btn primary" data-go="3">Erneuern…</button></div>
+      </div>
+    </div>
+
+    <!-- Profil wählen -->
+    <div class="veil" id="veil-pick">
+      <div class="sheet">
+        <div class="head"><h4>Browser-Profil für „Agentur“</h4><span class="sp"></span><button class="btn" data-go="0">Abbrechen</button></div>
+        <p>Die Anmeldung für dieses Konto geht künftig in diesem Profil auf. Gespeichert wird nur die Wahl, nichts im Browser wird geändert.</p>
+        <div class="pick" id="pick">
+          <button aria-pressed="false"><span class="dot"></span><span><b>Chrome</b> · Privat</span><span class="muted">anderes Google-Konto</span></button>
+          <button aria-pressed="true"><span class="dot b"></span><span><b>Chrome</b> · Agentur</span><span class="hint">passt zur Adresse des Kontos</span></button>
+          <button aria-pressed="false"><span class="dot c"></span><span><b>Chrome</b> · Kundenprojekt</span><span class="muted">anderes Google-Konto</span></button>
+          <button aria-pressed="false"><span class="dot d"></span><span><b>Brave</b> · Standard</span><span class="muted">kein Google-Konto</span></button>
+          <button aria-pressed="false"><span style="width:9px"></span><span>Standard-Browser, zuletzt benutztes Fenster (wie heute)</span></button>
+        </div>
+        <div class="note info">Der Vorschlag vergleicht nur die Adresse des Claude-Kontos mit dem Google-Konto, das Chrome für das Profil nennt. Ob bei claude.ai dort wirklich dieses Konto angemeldet ist, zeigt erst die Anmeldung. Der Schutz gegen das falsche Konto bleibt.</div>
+        <div class="foot"><button class="btn primary" data-go="2">Übernehmen</button><span class="sp">Safari und Firefox: nur „Standard-Browser“</span></div>
+      </div>
+    </div>
+
+    <!-- Erneuern-Dialog -->
+    <div class="veil" id="veil-renew">
+      <div class="sheet">
+        <div class="head"><h4>Claude-Logins erneuern</h4><span class="sp"></span><button class="btn" data-go="0">Schließen</button></div>
+        <p id="renew-intro">Für jedes Konto geht die Anmeldung im hinterlegten Browser-Profil auf. Ein Konto wird erst geändert, wenn dort das richtige angemeldet ist.</p>
+        <div id="renew-rows"></div>
+        <div id="renew-extra"></div>
+        <div class="foot" id="renew-foot"></div>
+      </div>
+    </div>
+  </div>
+
+  <h2>Was sich gegenüber heute ändert</h2>
+  <div class="rules">
+    <ul>
+      <li><b>Ein Knopf am Konto.</b> „Erneuern“ steht direkt in der Zeile, sobald ein Login in sieben Tagen endet oder beendet ist. Heute liegt der Weg im Menü „⋯“.</li>
+      <li><b>Eine Zeile je Zustand.</b> „Login beendet“ und „kein Token im Schlüsselbund“ sind derselbe Fall und stehen nicht mehr doppelt da.</li>
+      <li><b>Browser-Profil je Konto.</b> Die Zeile nennt das Profil. Ein Klick darauf öffnet die Auswahl.</li>
+      <li><b>Der Dialog sagt, wo etwas hingehört.</b> Ein sechsstelliger Code wird nicht mehr angenommen und nicht mehr gelöscht. Der Dialog erklärt, dass er in den Browser gehört.</li>
+      <li><b>Falsches Konto ohne Abmelden.</b> Statt „melde dich im Browser ab“ bietet der Dialog an, ein anderes Profil zu wählen.</li>
+    </ul>
+  </div>
+</main>
+
+<script>
+  var accounts = [
+    { n:"Haupt", plan:"Max 20×", mail:"haupt@firma.example", state:"ok", text:"Login gültig bis 8. Dez.", prof:["","Chrome","Privat"], active:true },
+    { n:"Agentur", plan:"Max 20×", mail:"agentur@firma.example", state:"soon", text:"Login endet heute um 23:00", prof:null },
+    { n:"Team", plan:"Team Premium", mail:"team@firma.example · Beispiel GmbH", state:"ended", text:"Login beendet", prof:["c","Chrome","Kundenprojekt"] },
+    { n:"Labor", plan:"Max 5×", mail:"labor@firma.example", state:"ended", text:"Login beendet", prof:["d","Brave","Standard"] },
+    { n:"Neu", plan:"", mail:"noch nie angemeldet", state:"never", text:"Kein Login. Einmal im Terminal anmelden", prof:null }
+  ];
+  var steps = [
+    { t:"1 · Konten-Seite", cap:"<b>Ausgangslage.</b> Jede Zeile zeigt einen Zustand und den nächsten Schritt. „Agentur“ hat noch kein Browser-Profil: Die Zeile sagt das und bietet die Wahl an. Klick auf <b>Profil wählen…</b>" },
+    { t:"2 · Profil wählen", cap:"<b>Auswahl.</b> Die App liest, welche Profile Chrome und Brave haben, und schlägt das passende vor. Du bestätigst. Klick auf <b>Übernehmen</b>." },
+    { t:"3 · Profil hinterlegt", cap:"<b>Gemerkt.</b> Die Zeile nennt jetzt „Chrome · Agentur“. Klick auf <b>Erneuern</b> in der Zeile oder unten auf <b>Erneuern…</b> für alle fälligen Konten." },
+    { t:"4 · Anmeldung läuft", cap:"<b>Ein Konto zur Zeit.</b> Die Seite ist im richtigen Profil aufgegangen. Bist du dort bei claude.ai angemeldet, reicht ein Klick auf „Autorisieren“. Probier im Feld unten einen sechsstelligen Code: Der Dialog nimmt ihn nicht an und sagt, wohin er gehört." },
+    { t:"5 · Falsches Konto", cap:"<b>Schutz wie heute.</b> Im Profil war ein anderes Konto angemeldet. Am Konto wurde nichts geändert. Neu: kein „melde dich ab“, sondern die Wahl eines anderen Profils." },
+    { t:"6 · Fertig", cap:"<b>Ergebnis.</b> Alle gewählten Logins sind erneuert und haben denselben Stichtag. Laufende Chats übernehmen den neuen Login von selbst." }
+  ];
+  var cur = 0;
+  function el(id){ return document.getElementById(id); }
+  function profChip(a, i){
+    if (a.state === "never") return "";
+    if (!a.prof) return '<button class="chip warn" data-go="1">Kein Browser-Profil hinterlegt · <b>Profil wählen…</b></button>';
+    return '<button class="chip" data-go="1"><span class="dot '+a.prof[0]+'"></span>öffnet in <b>'+a.prof[1]+' · '+a.prof[2]+'</b></button>';
+  }
+  function renderAccounts(){
+    if (cur >= 2) accounts[1].prof = ["b","Chrome","Agentur"]; else accounts[1].prof = null;
+    var done = cur === 5;
+    el("accounts").innerHTML = accounts.map(function(a, i){
+      var st = a.state, text = a.text;
+      if (done && (st === "soon" || st === "ended")) { st = "done"; text = "Login gültig bis 30. Dez."; }
+      var cls = st === "never" ? "ended" : st;
+      var act = "";
+      if (st === "soon" || st === "ended") act = '<button class="btn primary" data-go="3">Erneuern</button>';
+      if (st === "never") act = '<button class="btn">Anmelden…</button>';
+      return '<div class="acct"><span class="radio'+(a.active?' on':'')+'"></span><div><div class="name">'+a.n+(a.plan?'<span class="badge">'+a.plan+'</span>':'')+'</div><div class="mail">'+a.mail+'</div><div class="state '+cls+'">'+text+'</div>'+profChip(a,i)+'</div><div class="acts">'+act+'<button class="more" aria-label="Weitere Aktionen">⋯</button></div></div>';
+    }).join("");
+  }
+  function renewRow(name, mail, html, checked){
+    return '<div class="row"><span class="box'+(checked?'':' off')+'"></span><div><div class="name" style="font-size:13px">'+name+'</div><div class="mail">'+mail+'</div></div><div>'+html+'</div></div>';
+  }
+  function renderRenew(){
+    var rows = "", extra = "", foot = "";
+    if (cur === 3) {
+      rows += renewRow("Agentur","agentur@firma.example",'<div class="state ok"><span class="spin"></span>Geöffnet in <b>Chrome · Agentur</b>. Bestätige dort mit „Autorisieren“.</div>'
+        + '<div class="acts" style="margin-top:8px"><button class="btn">Seite erneut öffnen</button><button class="btn">Link kopieren</button><button class="btn">Überspringen</button></div>'
+        + '<div class="note info"><b>Kommt eine Mail?</b> Öffne den Link im selben Chrome-Profil. Zeigt eine Seite einen <b>sechsstelligen Code</b>, gehört er in den Browser-Tab der Anmeldung, nicht hierher.</div>'
+        + '<div class="field"><input id="code" placeholder="Langer Code der letzten Seite (enthält ein #)" aria-label="Langer Code der letzten Seite"><button class="btn" id="submit">Code übernehmen</button></div><div id="codehint"></div>', true);
+      rows += renewRow("Team","team@firma.example",'<div class="state ended">Login beendet · als Nächstes, in Chrome · Kundenprojekt</div>', true);
+      rows += renewRow("Labor","labor@firma.example",'<div class="state ended">Login beendet · danach, in Brave · Standard</div>', true);
+      rows += renewRow("Haupt","haupt@firma.example",'<div class="state ok">Login gültig bis 8. Dez.</div>', false);
+      foot = '<button class="btn">Stoppen</button><button class="btn" data-go="4">Beispiel: falsches Konto</button><button class="btn" data-go="5">Beispiel: alles bestätigt</button><span class="sp">wartet höchstens 10 Minuten · noch 9:41</span>';
+    } else if (cur === 4) {
+      rows += renewRow("Agentur","agentur@firma.example",'<div class="state done">Erneuert, gültig bis 30. Dez.</div>', true);
+      rows += renewRow("Team","team@firma.example",'<div class="state soon">In <b>Chrome · Kundenprojekt</b> ist ein anderes Konto angemeldet: privat@anders.example. Am Konto „Team“ wurde nichts geändert.</div>'
+        + '<div class="acts" style="margin-top:8px"><button class="btn primary" data-go="1">Anderes Profil wählen…</button><button class="btn" data-go="3">Nochmal versuchen</button><button class="btn">Überspringen</button></div>', true);
+      rows += renewRow("Labor","labor@firma.example",'<div class="state ended">Login beendet · wartet</div>', true);
+      foot = '<button class="btn" data-go="5">Weiter mit „Labor“</button><span class="sp">1 Login erneuert</span>';
+    } else {
+      rows += renewRow("Agentur","agentur@firma.example",'<div class="state done">Erneuert, gültig bis 30. Dez.</div>', true);
+      rows += renewRow("Team","team@firma.example",'<div class="state done">Erneuert, gültig bis 30. Dez.</div>', true);
+      rows += renewRow("Labor","labor@firma.example",'<div class="state done">Erneuert, gültig bis 30. Dez.</div>', true);
+      extra = '<div class="note ok">3 Logins erneuert. Laufende Chats dieser Konten lesen den neuen Login bei ihrer nächsten Token-Erneuerung von selbst.</div>';
+      foot = '<button class="btn primary" data-close>Fertig</button><span class="sp">nächster Stichtag: 30. Dez.</span>';
+    }
+    el("renew-rows").innerHTML = rows; el("renew-extra").innerHTML = extra; el("renew-foot").innerHTML = foot;
+    var submit = el("submit");
+    if (submit) submit.onclick = function(){
+      var v = el("code").value.trim(), h = el("codehint");
+      if (/^[\d\s-]{4,12}$/.test(v)) h.innerHTML = '<div class="note warn"><b>Das ist ein Bestätigungscode von claude.ai.</b> Gib ihn im Browser auf der Seite ein, die danach fragt (der Tab, in dem die Anmeldung begann). Hier wird nur der lange Code gebraucht, und nur, wenn die letzte Seite einen anzeigt.</div>';
+      else if (v && v.indexOf("#") < 0) h.innerHTML = '<div class="note warn"><b>Der Code ist unvollständig.</b> Kopiere ihn ganz, mit dem # in der Mitte.</div>';
+      else if (v) h.innerHTML = '<div class="note ok">Code übernommen. Die Anmeldung wird abgeschlossen…</div>';
+    };
+  }
+  function show(i){
+    cur = i;
+    el("steps").innerHTML = steps.map(function(s, k){ return '<button aria-pressed="'+(k===cur)+'" data-go="'+k+'">'+s.t+'</button>'; }).join("");
+    el("cap").innerHTML = steps[cur].cap;
+    renderAccounts();
+    el("veil-pick").classList.toggle("show", cur === 1);
+    el("veil-renew").classList.toggle("show", cur >= 3 && cur <= 5 && !(cur === 5 && show.closed));
+    if (cur >= 3) renderRenew();
+  }
+  document.addEventListener("click", function(e){
+    if (e.target.closest("[data-close]")) { show.closed = true; show(5); return; }
+    var t = e.target.closest("[data-go]");
+    if (t) { show.closed = false; show(parseInt(t.getAttribute("data-go"), 10)); return; }
+    var p = e.target.closest("#pick button");
+    if (p) { [].forEach.call(document.querySelectorAll("#pick button"), function(b){ b.setAttribute("aria-pressed", b === p); }); }
+  });
+  el("theme").onclick = function(){
+    var r = document.documentElement, dark = r.getAttribute("data-theme") === "dark" || (!r.getAttribute("data-theme") && matchMedia("(prefers-color-scheme: dark)").matches);
+    r.setAttribute("data-theme", dark ? "light" : "dark");
+  };
+  show(0);
+</script>
+</body>
+</html>
