@@ -49,6 +49,10 @@ enum DictationChatState: Equatable {
     /// Claudes Frage-Dialog mit freiem Textfeld ist offen, doppelt erkannt
     /// (`ClaudeQuestionTextGate`): Text darf als Einfüge-Block hinein.
     case questionAcceptsText
+    /// agy meldet „arbeitet“, hat danach aber weitergeschrieben oder schweigt
+    /// (WM8-142): Es arbeitet wohl noch, ein offener Dialog ist nicht sicher
+    /// auszuschließen. Deshalb kein Text, aber auch nicht „wartet auf dich“.
+    case stillWorking
     /// Die TUI fährt noch hoch.
     case starting
     /// Konto am Nutzungslimit (WM8-69): Text würde verbraucht, ohne dass der
@@ -66,6 +70,7 @@ enum DictationChatState: Equatable {
 /// Warum der Text nur in der Zwischenablage gelandet ist.
 enum DictationClipboardReason: Equatable {
     case decisionPending
+    case chatStillWorking
     case chatStarting
     case chatUsageLimited
     case chatNotRunning
@@ -109,6 +114,7 @@ enum DictationDeliveryRouter {
             switch BoardChatInputRules.refusal(state: chatState(sessionID), approvalPending: approvalPending(sessionID)) {
             case nil: return .writeToChat(sessionID: sessionID, submit: false)
             case .awaitingInput: return .clipboardOnly(.decisionPending)
+            case .stillWorking: return .clipboardOnly(.chatStillWorking)
             case .starting: return .clipboardOnly(.chatStarting)
             case .usageLimited: return .clipboardOnly(.chatUsageLimited)
             case .viewOpen: return .clipboardOnly(.viewOpen)
@@ -133,6 +139,8 @@ enum DictationDeliveryRouter {
                 // Freigabe, Plan oder nicht sicher erkannt: Nie Text hinein,
                 // er könnte dort als Antwort gelten.
                 return .clipboardOnly(.decisionPending)
+            case .stillWorking:
+                return .clipboardOnly(.chatStillWorking)
             case .starting:
                 return .clipboardOnly(.chatStarting)
             case .usageLimited:

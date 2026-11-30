@@ -383,7 +383,7 @@ Signal. Das Schließen eines agy-Tabs hält den Main Thread rund 410 statt 260 m
 
 **Auflagen nach dem Gegenlesen (29.11.2026):** Diktat und Board-Diktat gehen in einen agy-Tab nur
 bei sicher „ruht“ oder solange die Statuszeile nachweislich „arbeitet“ meldet (dann ohne Enter);
-sonst Zwischenablage mit Hinweis „wartet“ bzw. „startet“. Das Lebenszeichen vergleicht
+sonst Zwischenablage mit Hinweis „wartet“, „arbeitet noch“ bzw. „startet“. Das Lebenszeichen vergleicht
 Dateizeiten (Statusdatei gegen Sitzungsdatei), nicht die Lesezeit der App. Ist eine Konversation
 gebunden und ihre Datei fehlt, gilt der Chat als nicht bereit. Der Bericht eines Subagent-Jobs
 an einen agy-Tab, der gerade nichts annimmt, landet mit Hinweis in der Zwischenablage.
@@ -486,7 +486,8 @@ Handtest: `send` mit einem Slash-Befehl an einen ruhenden agy, danach noch einma
 Diktat in einen arbeitenden agy (Nachzug nach der Nachprüfung): Text ohne Enter geht nur hinein,
 solange agy nach seiner letzten Statusmeldung nicht weitergeschrieben hat (Toleranz 3 s). agy
 schreibt im Turn laufend (rund 50 Schreibungen je Turn), ohne den Zustand neu zu melden; ein Diktat
-in einen agy, der schon länger arbeitet, landet deshalb meist in der Zwischenablage. Der Bericht
+in einen agy, der schon länger arbeitet, landet deshalb meist in der Zwischenablage. Der Hinweis
+sagt dann „Der Chat arbeitet noch“ (ohne ⌘V-Tipp, ein Dialog ist nicht sicher auszuschließen). Der Bericht
 eines Subagent-Jobs nennt zwei Gründe: Ziel nimmt gerade nichts an (agy) oder Chat kam in der
 Wartezeit nicht hoch (jeder Chat-Typ, eigener Text).
 

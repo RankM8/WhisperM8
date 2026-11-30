@@ -12834,6 +12834,16 @@
         }
       }
     },
+    "On the clipboard · chat still working": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In der Zwischenablage · Chat arbeitet noch"
+          }
+        }
+      }
+    },
     "On the clipboard · Claude view open": {
       "localizations": {
         "de": {
@@ -19334,6 +19344,16 @@
         }
       }
     },
+    "The chat is still working, so the dictation wasn't added. Your text is on the clipboard.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat arbeitet noch, deshalb wurde das Diktat nicht eingefügt. Dein Text liegt in der Zwischenablage."
+          }
+        }
+      }
+    },
     "The chat is still starting, so the dictation wasn't added. Your text is on the clipboard.": {
       "localizations": {
         "de": {
@@ -25140,6 +25160,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ wartet auf deine Antwort. Nichts eingefügt."
+          }
+        }
+      }
+    },
+    "%@ is still working. Nothing was added.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ arbeitet noch. Nichts eingefügt."
           }
         }
       }

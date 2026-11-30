@@ -67,6 +67,8 @@ enum BoardChatInputRules {
     enum Refusal: Equatable {
         case noBoardChat
         case awaitingInput
+        /// agy arbeitet wohl noch, ein Dialog ist nicht sicher auszuschließen (WM8-142).
+        case stillWorking
         case starting
         case usageLimited
         case notRunning
@@ -79,6 +81,7 @@ enum BoardChatInputRules {
         switch state {
         case .ready: return nil
         case .awaitingInput, .questionAcceptsText: return .awaitingInput
+        case .stillWorking: return .stillWorking
         case .starting: return .starting
         case .usageLimited: return .usageLimited
         case .notRunning: return .notRunning
@@ -99,6 +102,7 @@ enum BoardChatInputRules {
         switch refusal {
         case .noBoardChat: return String(localized: "No board chat is shown here.")
         case .awaitingInput: return String(localized: "\(chatName) is waiting for your answer. Nothing was added.")
+        case .stillWorking: return String(localized: "\(chatName) is still working. Nothing was added.")
         case .starting: return String(localized: "\(chatName) is still starting. Nothing was added.")
         case .usageLimited: return String(localized: "\(chatName)'s account has reached its usage limit. Nothing was added.")
         case .notRunning: return String(localized: "\(chatName) isn't running. Nothing was added.")

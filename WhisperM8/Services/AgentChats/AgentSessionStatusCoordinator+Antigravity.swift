@@ -127,7 +127,8 @@ extension AgentSessionStatusCoordinator {
     /// offene Freigabe, Plan, unbekannt, ausgefallene Statuszeile — gilt als
     /// „wartet“; ohne jede Meldung oder beim Hochfahren als „startet“.
     /// „Arbeitet“ zählt nur mit frischem Lebenszeichen (letzte Minute): Fällt
-    /// die Statuszeile aus, könnte agy längst einen Dialog zeigen.
+    /// die Statuszeile aus, könnte agy längst einen Dialog zeigen. Dann kein
+    /// Text, aber mit dem Hinweis „arbeitet noch“ (`stillWorking`).
     nonisolated static func antigravityDictationBlock(
         acceptsInput: Bool, observation: AntigravityStatusObservation?, lifecycle: AgentSessionLifecycleState?,
         recentlyActive: Bool, writtenSinceStatus: Bool = false
@@ -135,7 +136,9 @@ extension AgentSessionStatusCoordinator {
         if acceptsInput { return nil }
         // „Arbeitet“ nur, solange agy nach seiner letzten Statusmeldung nicht
         // weitergeschrieben hat (sonst könnte ein Dialog offen sein).
-        if observation == .busy, lifecycle == .working, recentlyActive, !writtenSinceStatus { return nil }
+        if observation == .busy, lifecycle == .working {
+            return recentlyActive && !writtenSinceStatus ? nil : .stillWorking
+        }
         if observation == nil || observation == .starting { return .starting }
         return .awaitingInput
     }

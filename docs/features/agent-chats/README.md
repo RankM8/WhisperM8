@@ -145,7 +145,8 @@ Freigabe-Feld, das kein Wahrheitswert ist, und eine Konversations-ID in
 fremdem Format gelten als unbekannt. Diktat und Board-Diktat gehen nur bei
 sicher „ruht“ hinein oder solange die Statuszeile „arbeitet“ meldet und sich
 in der letzten Minute etwas gerührt hat (dann ohne Enter); sonst landen sie
-mit Hinweis in der Zwischenablage. Der Bericht eines Subagent-Jobs an einen
+mit Hinweis in der Zwischenablage (arbeitet agy schon länger: „Der Chat
+arbeitet noch“, ohne ⌘V-Tipp). Der Bericht eines Subagent-Jobs an einen
 agy-Tab geht nur bei sicher „ruht“ und als ein Einfüge-Block, sonst bleibt
 die Job-Ansicht stehen und der Bericht liegt mit Hinweis in der Zwischenablage. Ein Auftrag, dessen Enter zurückgehalten wurde, wird bei agy
 nie ein zweites Mal zugestellt. Ruht agy wieder sicher, stößt die App die

@@ -435,11 +435,15 @@ final class AntigravityWriteWatchTests: XCTestCase {
         XCTAssertNil(coordinator.antigravityDictationBlock(id), "Schreibung im Fenster der Meldung: arbeitet")
         coordinator.antigravityWriteWatch.noteWrite(sessionID: id, conversationID: Self.conversation,
                                                     modified: statusAt.addingTimeInterval(10))
-        XCTAssertEqual(coordinator.antigravityDictationBlock(id), .awaitingInput, "Schreibung ohne folgende Meldung")
+        XCTAssertEqual(coordinator.antigravityDictationBlock(id), .stillWorking, "Schreibung ohne folgende Meldung")
         let decision = DictationDeliveryRouter.decide(
             delivery: DictationDelivery(target: .agentChat(sessionID: id)), text: "hallo",
             chatState: { coordinator.antigravityDictationBlock($0) ?? .ready })
-        XCTAssertEqual(decision, .clipboardOnly(.decisionPending), "Zwischenablage mit Hinweis")
+        XCTAssertEqual(decision, .clipboardOnly(.chatStillWorking), "Zwischenablage, Hinweis „arbeitet noch“")
+        let board = DictationDeliveryRouter.decide(
+            delivery: DictationDelivery(target: .boardChat(sessionID: id)), text: "hallo",
+            chatState: { coordinator.antigravityDictationBlock($0) ?? .ready })
+        XCTAssertEqual(board, .clipboardOnly(.chatStillWorking))
     }
 
     /// Die Warteschlange nennt den Grund im Auftrag.

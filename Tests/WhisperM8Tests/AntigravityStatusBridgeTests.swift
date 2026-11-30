@@ -694,7 +694,7 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
         defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
         bridge.apply([.init(localSessionID: id, modified: Date(timeIntervalSinceNow: -120), line: line("working"))])
         XCTAssertEqual(coordinator.lifecycleState(for: id), .working)
-        XCTAssertEqual(coordinator.antigravityDictationBlock(id), .awaitingInput)
+        XCTAssertEqual(coordinator.antigravityDictationBlock(id), .stillWorking)
         try writeConversation(modified: Date(timeIntervalSinceNow: -5))
         XCTAssertNil(coordinator.antigravityDictationBlock(id), "agy schreibt gerade: arbeitet nachweislich")
     }
@@ -757,7 +757,7 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
         }
         XCTAssertNil(block(true, .idle, .ready))
         XCTAssertNil(block(false, .busy, .working))
-        XCTAssertEqual(block(false, .busy, .working, recent: false), .awaitingInput, "„arbeitet“ ohne frisches Lebenszeichen")
+        XCTAssertEqual(block(false, .busy, .working, recent: false), .stillWorking, "„arbeitet“ ohne frisches Lebenszeichen")
         XCTAssertEqual(block(false, .busy, .ready), .awaitingInput)
         XCTAssertEqual(block(false, .busy, nil), .awaitingInput)
         XCTAssertEqual(block(false, .busy, .awaitingInput(.permission)), .awaitingInput)

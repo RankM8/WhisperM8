@@ -122,6 +122,9 @@ extension RecordingCoordinator {
         switch reason {
         // Am Limit kein ⌘V-Tipp: auch eingefügter Text würde verbraucht.
         case .decisionPending, .chatUsageLimited: return String(localized: "On the clipboard")
+        // Kein ⌘V-Tipp: Hinter „arbeitet“ kann bei agy ein Dialog stehen, den
+        // die Statuszeile nicht gemeldet hat (WM8-142).
+        case .chatStillWorking: return String(localized: "On the clipboard · chat still working")
         // Offene Ansicht: kein ⌘V-Tipp (landete im Filter der Ansicht), dafür
         // der Grund; wer Mitteilungen aus hat, sähe ihn sonst nie (WM8-123).
         case .viewOpen: return String(localized: "On the clipboard · Claude view open")
@@ -136,6 +139,8 @@ extension RecordingCoordinator {
         switch reason {
         case .decisionPending:
             return String(localized: "The agent is waiting for your answer, so the dictation wasn't added to the chat. Your text is on the clipboard.")
+        case .chatStillWorking:
+            return String(localized: "The chat is still working, so the dictation wasn't added. Your text is on the clipboard.")
         case .chatStarting:
             return String(localized: "The chat is still starting, so the dictation wasn't added. Your text is on the clipboard.")
         case .chatUsageLimited:

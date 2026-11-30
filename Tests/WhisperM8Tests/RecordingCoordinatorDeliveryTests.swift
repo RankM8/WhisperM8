@@ -381,6 +381,19 @@ final class RecordingCoordinatorDeliveryTests: XCTestCase {
                           RecordingCoordinator.clipboardOnlyPillHint(for: .chatStarting))
     }
 
+    /// agy arbeitet länger (WM8-142): „arbeitet noch“ statt „wartet auf deine
+    /// Antwort“, und kein ⌘V-Tipp (ein Dialog ist nicht sicher auszuschließen).
+    func testStillWorkingChatSaysSoInsteadOfWaiting() async throws {
+        chatWriter.chatState = .stillWorking
+        let (coordinator, _) = try await deliverToChat("Weiter so", submit: true)
+
+        XCTAssertTrue(chatWriter.writes.isEmpty)
+        assertClipboardOnly(text: "Weiter so", reason: .chatStillWorking)
+        let hint = RecordingCoordinator.clipboardOnlyPillHint(for: .chatStillWorking)
+        XCTAssertEqual(coordinator.overlayController.quickActionLabel, hint)
+        XCTAssertFalse(hint.contains("⌘V"))
+    }
+
     func testStartingChatKeepsTextOnClipboardWithNotice() async throws {
         chatWriter.chatState = .starting
         _ = try await deliverToChat("Noch zu früh")
@@ -440,7 +453,7 @@ final class RecordingCoordinatorDeliveryTests: XCTestCase {
     }
 
     func testEveryClipboardReasonHasItsOwnMessage() {
-        let reasons: [DictationClipboardReason] = [.decisionPending, .chatStarting, .chatUsageLimited, .chatNotRunning,
+        let reasons: [DictationClipboardReason] = [.decisionPending, .chatStillWorking, .chatStarting, .chatUsageLimited, .chatNotRunning,
                                                    .viewOpen, .writeFailed, .boardChatHidden]
         let messages = Set(reasons.map(RecordingCoordinator.clipboardOnlyMessage(for:)))
         XCTAssertEqual(messages.count, reasons.count)
