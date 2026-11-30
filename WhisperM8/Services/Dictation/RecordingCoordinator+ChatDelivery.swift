@@ -131,7 +131,7 @@ extension RecordingCoordinator {
         // Kein ⌘V-Tipp: Hinter „arbeitet“ kann bei agy ein Dialog stehen, den
         // die Statuszeile nicht gemeldet hat (WM8-142).
         case .chatStillWorking: return String(localized: "On the clipboard · chat still working")
-        case .chatInputUncertain: return AntigravityPasteGuard.pillHint
+        case .chatInputUncertain, .chatFieldNotFree: return AntigravityPasteGuard.pillHint
         // Offene Ansicht: kein ⌘V-Tipp (landete im Filter der Ansicht), dafür
         // der Grund; wer Mitteilungen aus hat, sähe ihn sonst nie (WM8-123).
         case .viewOpen: return String(localized: "On the clipboard · Claude view open")
@@ -150,6 +150,8 @@ extension RecordingCoordinator {
             return String(localized: "The chat is still working, so the dictation wasn't added. Your text is on the clipboard.")
         case .chatInputUncertain:
             return String(localized: "The chat can't safely take input right now (it may be starting or showing a dialog), so the dictation wasn't added. Your text is on the clipboard.")
+        case .chatFieldNotFree(let problem):
+            return String(localized: "\(problem.message) The dictation wasn't added. Your text is on the clipboard.")
         case .chatStarting:
             return String(localized: "The chat is still starting, so the dictation wasn't added. Your text is on the clipboard.")
         case .chatUsageLimited:

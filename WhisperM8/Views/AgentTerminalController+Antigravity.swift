@@ -51,7 +51,7 @@ extension AgentTerminalController {
     /// Freigabe. Deshalb nur bei sicher „ruht“ und als ein Einfüge-Block, ohne Enter.
     /// - Returns: `true`, wenn der Text eingefügt wurde.
     func sendUserTextToAntigravity(_ text: String) -> Bool {
-        guard AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(sessionID) else {
+        guard antigravityTextBlock() == nil else {
             Logger.agentStore.notice("agy_user_text_withheld session=\(self.sessionID.uuidString, privacy: .public)")
             return false
         }

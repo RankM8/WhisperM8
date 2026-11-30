@@ -53,7 +53,13 @@ Antigravity-Chat gehen `send`, die Warteschlange (`enqueue`, `resume --prompt`),
 Enter **nur, wenn agy laut Statuszeile sicher ruht** (`idle` aus diesem Lauf). Wartet agy auf eine Freigabe oder die
 Durchsicht eines Plans, lehnt `send` mit `approvalPending` ab; arbeitet agy, startet es noch oder ist sein Zustand
 unbekannt, mit `notReady` (die CLI merkt dann vor). Beides auch mit `--force`. Vorgemerktes geht raus, sobald agy
-ruht. `close --stop` schickt erst Esc, dann zweimal Ctrl+C. `interrupt --clear-input` gibt es für agy nicht.
+ruht. Weil `idle` einen offenen Dialog nicht ausschließt, muss außerdem das Eingabefeld am Bildschirm frei und leer
+sein; sonst `notReady` mit Grund und Ausweg. `send` und eine sofortige Zustellung per `enqueue` melden nur Erfolg,
+wenn das Feld nach dem Enter leer war und agy Arbeit gemeldet hat, `send --no-submit` nur, wenn der Text im Feld
+steht. Sonst **Exit 6** (`unconfirmed`; mit `--json` auch `outcome`, `enterSent` und `resend` auf stdout, bei
+`resume --prompt` ebenso): nie wiederholen, erst im Chat nachsehen. Eine ältere CLI macht daraus Exit 4, also nie
+`send || enqueue` verwenden. Steht der Ausgang bei einem schon vorgemerkten Auftrag nicht fest, zeigt ihn
+`chats queue` als ungeklärt; nach dem Nachsehen entfernt ihn `chats dequeue <ref> <ID>`. `close --stop` schickt erst Esc, dann zweimal Ctrl+C. `interrupt --clear-input` gibt es für agy nicht.
 
 **Terminal-Tab:** `whisperm8 chats new --project <ordner> --provider terminal [--title T] [--command "…"]`
 legt einen Terminal-Tab an wie das Menü. `--command` ist für Tests gedacht und braucht den Debug-Steuerkanal
@@ -317,7 +323,7 @@ im Kontextmenü der App. Details:
 `overview` = `list --sort attention --format board`. Alle Befehle mit `--json`
 (schemaVersion 1). Referenzen: `projekt/titel`, UUID-Präfix ≥ 8, `@self`.
 Exit-Codes: 0 ok, 1 usage, 3 nicht gefunden/mehrdeutig, 4 Guard-Konflikt, 5 App
-unerreichbar, 124 wait-Timeout, 130 unterbrochen.
+unerreichbar, 6 Ausgang unklar, 124 wait-Timeout, 130 unterbrochen.
 
 ## Control-Socket
 

@@ -848,7 +848,7 @@ final class ControllerActionDispatcher: ControllerActionPerforming {
                   !openViewBlocksSending(to: sessionID) else {
                 return playHaptic(.rejected)
             }
-            terminals.sendText(ControllerMenuText.continueWork, submit: true, to: sessionID)
+            if !terminals.sendText(ControllerMenuText.continueWork, submit: true, to: sessionID) { playHaptic(.rejected) }
         case .cycleMode:
             guard let sessionID = inputTarget(of: setup) else { return playHaptic(.rejected) }
             terminals.sendKey(.backTab, to: sessionID)

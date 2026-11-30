@@ -544,9 +544,82 @@ kommt weiter als `tool_use` mit `tool_confirmation_pending: true`; `authenticati
   „arbeitet“ statt „wartet auf dich“, und es kommt kein Hinweis. Die Skills bitten agy deshalb,
   Fragen als Text zu stellen (Paket 4). Im Verlauf (`transcript.jsonl`, nach dem Schließen
   gelesen) steht der Aufruf `ask_question`; wie er bei offener Frage aussieht, ist nicht gemessen.
-- **Grenze der Sperre:** Auch `idle` schließt keinen Dialog aus. Bei offenem `/model` und
-  `/skills` blieb die Meldung `idle`, und eingefügter Text ging verloren. Ein Enter dort
-  kann etwas auswählen. Das löst dieser Fix nicht; eine Prüfung am Bildschirm ist vorgeschlagen.
+- **Grenze der Sperre:** Auch `idle` schließt keinen Dialog aus, siehe den nächsten Fix.
+
+**Sicherheits-Fix: Dialog bei `idle` (30.11.2026, gemessen mit agy 1.5.20).** Auslöser: Ein
+`chats send` meldete „delivered“, der Text kam nie an, und im Tab stand danach `/model` … „Model set
+to …“. Dass unser Enter das ausgelöst hat, ist nicht belegt. Nachgestellt in eigenen Läufen ohne
+Enter in `/model` (es könnte die Modellwahl dauerhaft ändern): Bei offenem `/model`, `/skills` und
+„?“ blieb die Meldung `idle`. Eingefügter Text ging in `/model` und `/skills` verloren (bei „?“ nicht versucht).
+
+Aufbau des Bildschirms (`AntigravityInputScreen`, bei 120×40, 60×20 und 40×12 mit SwiftTerm nachgerendert;
+Freigabe, Frage, laufender und beendeter Turn nur bei 120×40):
+
+| Zustand | Merkmale |
+|---|---|
+| frei und leer | Cursor in Spalte 2 hinter „> “ zwischen zwei Linien über die ganze Breite, darunter genau eine Fußzeile, links „? for shortcuts“ (auch mit blassem Vorschlag im Feld) |
+| Text im Feld | Cursor im Feld, Fußzeile links leer; Folgezeilen um zwei Zeichen eingerückt |
+| arbeitet | wie leer, aber Fußzeile „esc to cancel“ |
+| Vorschlagsliste | Cursor im Feld, darunter Liste und „esc to cancel“ |
+| `/model`, `/skills`, „?“, Freigabe, Frage | Cursor nie in einem solchen Feld; bei `/model` und `/skills` kann oben trotzdem ein leeres „>“ zwischen Linien stehen |
+
+Eingefügter Text (120×40 und 60×20): bis 700 Zeichen wörtlich mit Umbruch, ab 1000 Zeichen „[Pasted text #2
+1573 chars]“ (Zeichen, nicht Bytes; Emojis ungemessen), 12 Zeilen bei 60×20 und 24 Zeilen bei
+120×40 „[Pasted text #1 +24 lines]“ (12 Zeilen bei 120×40 noch wörtlich). Ist das Feld zu hoch, steht
+oben „↑ 3 more lines“ und darunter nur das Ende.
+
+Regeln:
+1. Jeder Text der App (Senden, Warteschlange, Diktat, Board-Chat, Cmd+V der App, abgelegte
+   Dateien, Bericht, Controller-Befehle) braucht zusätzlich zur Statuszeile ein sichtbar freies,
+   leeres Feld, auch mit `--force`. Hochgescrollt, unbekannt oder gerade im Neuzeichnen
+   (synchronisierte Ausgabe; ob agy sie nutzt, ist nicht gemessen) heißt gesperrt, einen Schalter
+   dagegen gibt es nicht. Vorgemerktes bleibt liegen, die Pille am Chat nennt das Feld, und alle
+   30 s (nach einer frischen Eingabe oder beim Neuzeichnen nach 1 s) sieht die App wieder nach. Für `send` und die Warteschlange zählt diese Ablesung statt der
+   Tasten-Schätzung; ein von Hand geleertes Feld hält sie nicht mehr auf.
+2. Das Enter der App folgt erst, wenn der Text wie oben beschrieben im Feld steht, der Cursor am Ende
+   steht und agy weiter sicher ruht. Höchstens 3 s (asynchron, nur Terminal-Speicher), danach nie mehr,
+   auch wenn der Text passt: Nach einem Hänger oder dem Schlaf des Macs hat der Absender schon eine
+   Antwort. Gemessen wird mit einer Uhr, die im Schlaf weiterläuft. Bedienhinweise in der Fußzeile
+   gelten als Dialog. In allen 50 Aufnahmen mit Text im Feld stand dort nur der Modus „accept-edits“ mit
+   Modell und Effort; andere Modi sind nicht gemessen.
+   Text, der mit „/“ beginnt, öffnet die Vorschlagsliste und bekommt deshalb kein Enter; Aufträge aus
+   `send` und Warteschlange beginnen mit der Marker-Zeile.
+3. „Zugestellt“ heißt: Nach dem Enter war das Feld leer **und** agy hat nach dem Enter Arbeit, eine
+   Freigabe oder einen Plan gemeldet (höchstens 4 s). Sonst „Ausgang unklar“: Exit 6 (`unconfirmed`),
+   kein zweiter Versuch. Je Einfügung merkt sich die App, wann das Enter hinausging oder warum nicht;
+   `--json` nennt das als `enterSent` (`null` = noch offen). Endet der Tab vorher, heißt es „nicht gesendet“.
+   Ungeklärte Aufträge entfernt `chats dequeue <ref> <ID>` (bei allen Chat-Typen), nie `--all` oder
+   eine Nummer; sie heißen danach „geprüft und entfernt“, nicht „storniert“. In der Warteschlange gilt der Auftrag dann als ungeklärt; ein bekannter Absender bekommt
+   eine Meldung. Ein kurzer Turn, dessen `working` die Drosselung verschluckt, endet ebenso unklar.
+   `send --no-submit` meldet nur Erfolg, wenn der Text sichtbar im Feld steht.
+4. Enter, Shift+Tab, Ctrl+J, Leertaste und Ctrl+V vom Controller drückt der Nutzer selbst: Sein
+   Entwurf darf dann im Feld stehen. Der Cursor muss im Feld stehen, darunter nur die Fußzeile, und
+   die Sperren aus Paket 3 gelten weiter. Pfeile, Escape und Tab sind davon nicht betroffen.
+5. Nach einer Taste oder einem Klick des Nutzers im Tab geht 0,5 s lang kein Text der App hinein, und
+   auch das Enter verlangt diese Ruhe. Eine Eingabe nach dem Einfügen verhindert das Enter ganz. Gemessen von der Eingabe bis zur Ausgabe: ohne Last höchstens
+   17 ms (Taste) und 21 ms (`/model`, Einfügen), während eines Baus (Last 5,6 bis 7,9 bei 18 Kernen)
+   höchstens 22 ms. 0,5 s sind rund das 22-Fache. Nicht gemessen: volle Auslastung und die App selbst. Das
+   Restfenster zwischen letzter Ablesung und Enter wird kleiner, aber nicht null.
+6. Ablehnungen nennen, was zu sehen war und was hilft (CLI, Diktat, Schnellaktion, Verlauf,
+   abgelegte Dateien), aber nie „noch einmal senden“: Ein vorgemerkter Auftrag geht von selbst
+   hinaus. Beim Bericht bleibt der allgemeine Hinweis, der Controller meldet nur „geht nicht“. Nach einem Layout-Wechsel heißt es „Aufbau des Eingabefelds nicht erkannt (agy <Version>)“.
+
+Preis: Steht schon Text im Feld, kommt kein weiterer dazu. Ein agy-Chat als Board-Chat nimmt
+deshalb keinen zweiten Triage-Eintrag an, solange der erste nicht abgeschickt ist. Dateien lassen
+sich nicht zu einem Entwurf ablegen. Anhänge eines Diktats ins vordere Programm bleiben in agy aus,
+sobald der eigene Text im Feld steht (Mitteilung; danach liegt der Text in der Zwischenablage). Nach einem
+agy-Update kann das Senden ausfallen, bis der Aufbau neu vermessen ist.
+
+**Dieselbe Klasse bei Claude und Codex? (nur notiert, aus dem Code gelesen, nicht gemessen)**
+- **Claude:** Vor dem Senden liest die App den unteren Bildschirm. Sie erkennt ihr bekannte Ansichten (Transkript,
+  `/tasks`, `/workflows`, Zurückspulen, Fußzeilen-Auswahl, Agent-Liste, `/config`, Verlaufssuche) und
+  Dialoge mit Optionen. Ein Eingabefeld **muss** dabei nicht zu sehen sein: Bei einer Ansicht, die
+  sie nicht kennt, entscheidet die Tasten-Schätzung, das Enter folgt nach 80 ms. Das Nachsehen danach
+  wertet „nicht ablesbar“ als zugestellt.
+- **Codex:** Abgelesen wird hier nur die Freigabe, nicht ein Auswahl-Dialog wie `/model` und nicht, ob
+  Text im Feld steht. Nach dem Enter sieht die App nicht nach.
+- **Emojis:** Die vorhandene Ablesung liest Zellen einzeln und verliert dabei Emojis und
+  zusammengesetzte Zeichen. Die neue für agy liest über das Terminal und ist davon nicht betroffen.
 
 **Fertig, wenn:** Jarvis startet einen Antigravity-Chat mit Auftrag, sieht „arbeitet“ und „bereit“,
 reiht einen zweiten Auftrag ein, unterbricht und stoppt ihn; eine offene Freigabe meldet die CLI als

@@ -24,7 +24,7 @@ enum AntigravityPasteGuard {
             terminals: AgentTerminalRegistry.shared.runningControllers.map {
                 Terminal(view: $0.terminal, sessionID: $0.sessionID, profile: $0.command.keyboardProfile)
             },
-            chatBlock: { AgentSessionStatusCoordinator.shared.antigravityDictationBlock($0) })
+            chatBlock: { AgentTerminalRegistry.shared.controller(for: $0)?.antigravityTextBlock() })
     }
 
     /// Wer das Einfügen bekäme. Das sagt AppKit, nicht der Fokus: Nimmt im
@@ -58,12 +58,21 @@ enum AntigravityPasteGuard {
         String(localized: "Not all attachments were inserted, because the target changed or can't safely take input right now. The text is on the clipboard.")
     }
 
-    static var dropMessage: String {
-        String(localized: "The chat can't safely take input right now, so the files weren't added. Drop them again when it's idle.")
+    static func dropMessage(for state: DictationChatState?) -> String {
+        if case .fieldNotFree(let problem)? = state {
+            return String(localized: "\(problem.message) The files weren't added.")
+        }
+        return String(localized: "The chat can't safely take input right now, so the files weren't added. Drop them again when it's idle.")
     }
 
     /// Ohne ⌘V-Tipp: Er führte in einen offenen Dialog.
     static var pillHint: String { String(localized: "On the clipboard · chat not ready") }
+
+    /// Grund und Ausweg, wenn der Bildschirm ihn hergibt.
+    static func message(for state: DictationChatState) -> String {
+        guard case .fieldNotFree(let problem) = state else { return message }
+        return String(localized: "\(problem.message) Nothing was inserted, the content is on the clipboard.")
+    }
 
     static var message: String {
         String(localized: "The chat in front can't safely take input right now, so nothing was inserted. The content is on the clipboard.")

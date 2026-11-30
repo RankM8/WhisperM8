@@ -197,7 +197,7 @@ final class PasteService {
         to previousApp: NSRunningApplication?,
         onMissingPermission: () -> Void,
         onMissingTarget: () -> Void,
-        onBlocked: () -> Void = {}
+        onBlocked: (DictationChatState) -> Void = { _ in }
     ) async -> Bool {
         guard environment.hasAccessibilityPermission() else {
             environment.requestAccessibilityPermission()
@@ -219,8 +219,8 @@ final class PasteService {
             onMissingTarget()
             return false
         }
-        guard antigravityBlock(targetApp) == nil else {
-            onBlocked()
+        if let blocked = antigravityBlock(targetApp) {
+            onBlocked(blocked)
             return false
         }
         return postPasteEvent()

@@ -395,6 +395,9 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
     private var scrollGuard: TerminalScrollGuard?
     /// Finger-Bedienung am Touch-Display (`AgentTerminalController+Touch`).
     var touchGestures: TerminalTouchGestures?
+    /// agy: letzte Taste oder letzter Klick des Nutzers in diesem Tab (WM8-142).
+    var lastAntigravityUserInputAt: ContinuousClock.Instant?
+    var antigravityClickMonitor: Any?
     /// Ersetzt SwiftTerms internen `terminalDelegate`, um Link-Klicks abzufangen
     /// (siehe `AgentTerminalLinkInterceptor`). Stark gehalten, weil
     /// `terminalDelegate` `weak` ist.
@@ -552,9 +555,8 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
         let status = AgentSessionStatusCoordinator.shared.statusStore.status(for: sessionID)
         guard controllerAllows(key, status: status, now: now) else { return false }
         // agy: unmittelbar vor der Taste agys Statuszeile (WM8-142, Paket 3).
-        guard Self.antigravityKeyAllowed(key, profile: command.keyboardProfile, acceptsInput: {
-            AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(self.sessionID)
-        }) else { return false }
+        guard Self.antigravityKeyAllowed(key, profile: command.keyboardProfile,
+                                         acceptsInput: { self.antigravityAcceptsKeys() }) else { return false }
         let isClaude = command.keyboardProfile == .claudeCodeChat
         let reportsInterrupt = isClaude || command.keyboardProfile == .antigravityChat
         if key == .escape, reportsInterrupt, composerDraft.countsAsInterrupt(status: status, now: now) {
@@ -580,6 +582,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
             composerDraft.recordSuggestionAccepted()
         }
         noteControllerKey(key, status: status, now: now)
+        noteAntigravityUserInput()
         if key == .enter || key == .sendNow { noteAntigravityEnterSent() }
         terminal.send(key.bytes(applicationCursor: terminal.getTerminal().applicationCursor))
         return true
@@ -731,6 +734,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
         keyboardShortcutHandler?.onTerminalKeyDownEvent = { [weak self] event in
             guard let self else { return }
             self.touchGestures?.stopMomentum()
+            self.noteAntigravityUserInput()
             // Entwurf, Abbruch (ESC/Ctrl+C) und Rewind schätzen — Regeln und
             // Begründung in `TerminalComposerDraftTracker.recordTerminalKey`.
             self.composerDraft.recordTerminalKey(
@@ -750,12 +754,14 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
         // das Default-Scroll von SwiftTerm aktiv.
         scrollGuard = TerminalScrollGuard(attachedTo: terminal)
         installTouchGestures()
+        installAntigravityClickMonitor()
     }
 
     deinit {
         if let themeObserver {
             NotificationCenter.default.removeObserver(themeObserver)
         }
+        if let antigravityClickMonitor { NSEvent.removeMonitor(antigravityClickMonitor) }
     }
 
     /// Wird vom Caller aufgerufen, wenn die externe Session-ID (Claude
@@ -937,6 +943,8 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
         keyboardShortcutHandler = nil
         scrollGuard?.detach()
         scrollGuard = nil
+        if let antigravityClickMonitor { NSEvent.removeMonitor(antigravityClickMonitor) }
+        antigravityClickMonitor = nil
     }
 
     /// Setzt einen Listener auf jeden User-Tastendruck, der an die Terminal-
@@ -1201,9 +1209,9 @@ final class AgentTerminalContainerView: NSView {
     }
 
     /// agy nimmt gerade nichts an: Ton und Grund, die Dateien bleiben, wo sie sind.
-    private func refuseDrop() -> Bool {
+    private func refuseDrop(_ state: DictationChatState?) -> Bool {
         NSSound.beep()
-        DictationNotice.post(title: String(localized: "Files not added"), body: AntigravityPasteGuard.dropMessage)
+        DictationNotice.post(title: String(localized: "Files not added"), body: AntigravityPasteGuard.dropMessage(for: state))
         return false
     }
 
@@ -1223,16 +1231,14 @@ final class AgentTerminalContainerView: NSView {
 
         let payload = TerminalDropPayload.build(from: urls.map(\.path))
         let controller = sessionID.flatMap { AgentTerminalRegistry.shared.controller(for: $0) }
+        let blocked = controller?.antigravityTextBlock()
         switch AgentTerminalController.dropDelivery(
-            profile: controller?.command.keyboardProfile,
-            antigravityAcceptsInput: { controller.map {
-                AgentSessionStatusCoordinator.shared.antigravityAcceptsInput($0.sessionID)
-            } ?? false }
+            profile: controller?.command.keyboardProfile, antigravityAcceptsInput: { blocked == nil }
         ) {
         case .refused:
-            return refuseDrop()
+            return refuseDrop(blocked)
         case .pasteBlock:
-            guard controller?.sendUserText(payload) == true else { return refuseDrop() }
+            guard controller?.sendUserText(payload) == true else { return refuseDrop(controller?.antigravityTextBlock()) }
         case .typed:
             // PTY frisst UTF-8 Bytes — keine `txt:`-API-Annahme, das ist sicherer.
             terminal.send(txt: payload)

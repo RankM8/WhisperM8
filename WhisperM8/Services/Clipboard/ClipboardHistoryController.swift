@@ -346,7 +346,7 @@ final class ClipboardHistoryController {
                 to: target,
                 onMissingPermission: { Logger.paste.warning("Clipboard history: accessibility permission missing, entry stays on the clipboard") },
                 onMissingTarget: { Logger.paste.warning("Clipboard history: no target app, entry stays on the clipboard") },
-                onBlocked: { DictationNotice.post(title: String(localized: "Text not inserted"), body: AntigravityPasteGuard.message) }
+                onBlocked: { DictationNotice.post(title: String(localized: "Text not inserted"), body: AntigravityPasteGuard.message(for: $0)) }
             )
             if !ok { NSSound.beep() }
         }

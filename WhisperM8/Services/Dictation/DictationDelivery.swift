@@ -56,6 +56,9 @@ enum DictationChatState: Equatable {
     /// agy ruht nicht sicher, und der Grund ist unklar: Es startet, zeigt
     /// vielleicht seinen Vertrauens-Dialog oder meldet nichts Verwertbares.
     case inputUncertain
+    /// agy ruht laut Statuszeile, aber sein Eingabefeld ist am Bildschirm
+    /// nicht frei und leer (Dialog, Vorschläge, Entwurf, unbekannter Aufbau).
+    case fieldNotFree(AntigravityFieldProblem)
     /// Die TUI fährt noch hoch.
     case starting
     /// Konto am Nutzungslimit (WM8-69): Text würde verbraucht, ohne dass der
@@ -78,6 +81,7 @@ extension DictationChatState {
         case .awaitingInput: return .decisionPending
         case .stillWorking: return .chatStillWorking
         case .inputUncertain: return .chatInputUncertain
+        case .fieldNotFree(let problem): return .chatFieldNotFree(problem)
         case .starting: return .chatStarting
         case .usageLimited: return .chatUsageLimited
         case .notRunning: return .chatNotRunning
@@ -91,6 +95,7 @@ enum DictationClipboardReason: Equatable {
     case decisionPending
     case chatStillWorking
     case chatInputUncertain
+    case chatFieldNotFree(AntigravityFieldProblem)
     case chatStarting
     case chatUsageLimited
     case chatNotRunning
@@ -136,6 +141,7 @@ enum DictationDeliveryRouter {
             case .awaitingInput: return .clipboardOnly(.decisionPending)
             case .stillWorking: return .clipboardOnly(.chatStillWorking)
             case .inputUncertain: return .clipboardOnly(.chatInputUncertain)
+            case .fieldNotFree(let problem): return .clipboardOnly(.chatFieldNotFree(problem))
             case .starting: return .clipboardOnly(.chatStarting)
             case .usageLimited: return .clipboardOnly(.chatUsageLimited)
             case .viewOpen: return .clipboardOnly(.viewOpen)
@@ -164,6 +170,8 @@ enum DictationDeliveryRouter {
                 return .clipboardOnly(.chatStillWorking)
             case .inputUncertain:
                 return .clipboardOnly(.chatInputUncertain)
+            case .fieldNotFree(let problem):
+                return .clipboardOnly(.chatFieldNotFree(problem))
             case .starting:
                 return .clipboardOnly(.chatStarting)
             case .usageLimited:

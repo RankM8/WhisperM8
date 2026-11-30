@@ -654,7 +654,7 @@ extension QuickActionRunnerTests {
     func testBlockedChatKeepsTheResultOnTheClipboardWithANotice() async {
         let log = Log()
         let presenter = SpyPresenter()
-        _ = await makeRunner(log: log, presenter: presenter, pasteResult: .chatBlocked).run(modeID: OutputMode.correctID)
+        _ = await makeRunner(log: log, presenter: presenter, pasteResult: .chatBlocked(.inputUncertain)).run(modeID: OutputMode.correctID)
         XCTAssertEqual(log.copied, ["Das ist ein Fehler."])
         XCTAssertEqual(log.notices, [String(localized: "Selection not replaced")])
         XCTAssertEqual(presenter.hints, [AntigravityPasteGuard.pillHint])

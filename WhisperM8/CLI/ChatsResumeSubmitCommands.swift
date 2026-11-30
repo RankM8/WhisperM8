@@ -82,10 +82,15 @@ enum ChatsResumeCommand {
             "targetSessionID": targetID.uuidString, "prompt": prompt,
         ]) {
         case .failed(let code):
-            CLIIO.err("Chat wurde gestartet, der Auftrag ist aber NICHT vorgemerkt.")
+            // Ohne Antwort kann der Auftrag schon vorgemerkt sein.
+            CLIIO.err(code == ChatsCLIExit.outcomeUnknown
+                ? "Chat wurde gestartet. Ob der Auftrag vorgemerkt ist, ist unklar: nicht wiederholen, erst `chats queue` prüfen."
+                : "Chat wurde gestartet, der Auftrag ist aber NICHT vorgemerkt.")
             return code
         case .ok(let response):
             guard response.ok else {
+                // Schon eingefügt, Ausgang unklar: nie „nicht vorgemerkt“ sagen.
+                if let code = ChatsLiveSupport.reportUnconfirmed(response, json: parsed.json) { return code }
                 CLIIO.err("Chat wurde gestartet, der Auftrag ist aber NICHT vorgemerkt.")
                 return ChatsLiveSupport.mapError(response)
             }

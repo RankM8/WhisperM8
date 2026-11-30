@@ -82,6 +82,8 @@ extension AgentControlRequestHandler {
                     ])
                 }),
                 "remaining": .number(Double(store.openPrompts(for: targetID).count)),
+                // Ungeklärte, die jemand geprüft und entfernt hat.
+                "reviewed": .number(Double(cancelled.filter { $0.reviewed == true }.count)),
             ]))
         }
 
@@ -156,6 +158,21 @@ extension AgentControlRequestHandler {
             let settled = store.all().first { $0.id == entry.id }
             deliveredNow = settled?.state == .delivered
             stuckInField = settled?.state == .failed && settled?.lastError == AgentPromptQueueDelivery.stuckError
+            // Antigravity: Ausgang unklar oder noch nicht bestätigt ist kein „vorgemerkt“ (Exit 6).
+            let isAntigravity = await MainActor.run {
+                AgentWorkspaceUIModel.shared.workspace.sessions.first { $0.id == targetID }?.provider == .antigravity
+            }
+            if isAntigravity, let settled, settled.state == .unknown || settled.state == .delivering {
+                await audit(request.actor, method: "queue-enqueue", target: await sessionLabel(targetID),
+                            outcome: "unconfirmed", prompt: prompt)
+                return .failure(requestID: request.requestID, code: .unconfirmed,
+                                message: settled.state == .unknown ? settled.lastError ?? AntigravityUnconfirmed.open.message
+                                    : AntigravityUnconfirmed.open.message,
+                                detail: .object(["id": .string(entry.id.uuidString), "resend": .bool(false),
+                                                 "enterSent": (settled.state == .unknown ? settled.enterSent : nil)
+                                                    .map { .bool($0) } ?? .null,
+                                                 "reason": .string("unconfirmed")]))
+            }
         }
 
         await audit(request.actor, method: "queue-enqueue", target: await sessionLabel(targetID),

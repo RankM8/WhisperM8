@@ -65,6 +65,10 @@ struct QueuedPrompt: Codable, Equatable, Identifiable {
     /// gleiche Meldung nicht.
     var withheldText: String?
     var withheldAt: Date?
+    /// Ungeklärt (Antigravity, WM8-142): Ging das Enter hinaus? `nil` = offen.
+    var enterSent: Bool?
+    /// Ungeklärt, im Chat nachgesehen und per ID entfernt; nicht „storniert“.
+    var reviewed: Bool?
 
     /// Wartet noch auf Zustellung. `unknown` gehört bewusst NICHT dazu — es
     /// wird nie zugestellt und dürfte sonst als „wartet" gezählt werden.

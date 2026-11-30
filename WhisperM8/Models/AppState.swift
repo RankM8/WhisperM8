@@ -108,12 +108,12 @@ final class AppState {
         // Diktat-Status lässt sich das nicht festmachen: Beim Diktat mit Senden
         // ist `isTranscribing` 80 ms nach dem Schreiben noch gesetzt (die
         // Zustellung läuft bis zum Laufbericht), die Pille aber schon zu.
-        AgentTerminalController.onDelayedEnterWithheld = { [weak self] _ in
+        AgentTerminalController.onDelayedEnterWithheld = { [weak self] sessionID in
             guard let self, !self.isRecording, !self.isStartingRecording else { return }
             let overlay = self.recordingCoordinator.overlayController
             guard !overlay.isPresented || overlay.isQuickActionHint else { return }
             overlay.showQuickActionHint(
-                AgentTerminalController.delayedEnterWithheldHint, duration: 4)
+                AgentTerminalController.delayedEnterWithheldHint(for: sessionID), duration: 4)
         }
     }
 

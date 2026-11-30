@@ -93,7 +93,7 @@ final class LiveControllerTerminals: ControllerTerminalControlling {
         guard let controller = controller(for: sessionID), controller.isRunning else { return false }
         guard Self.allowsText(
             profile: controller.command.keyboardProfile,
-            antigravityAcceptsInput: AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(sessionID))
+            antigravityAcceptsInput: controller.antigravityTextBlock() == nil)
         else { return false }
         controller.sendPrompt(text, submit: submit)
         controller.noteControllerDraftInput(submitted: submit)

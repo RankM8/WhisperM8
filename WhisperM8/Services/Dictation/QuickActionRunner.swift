@@ -236,7 +236,7 @@ final class QuickActionRunner {
         let rule: QuickActionRestoreRule = selection.writability == .writable
             ? .afterConfirmation(original: selection.text)
             : .ifResultSaved(savedInHistory)
-        var blockedByChat = false
+        var blockedBy: DictationChatState?
         switch await environment.replaceSelection(result, app, rule) {
         case .pasted:
             return log(unchanged ? .unchanged : .replaced, modeID: modeID)
@@ -245,17 +245,17 @@ final class QuickActionRunner {
             return log(unchanged ? .unchanged : .replaced, modeID: modeID)
         case .notPasted:
             break
-        case .chatBlocked:
-            blockedByChat = true
+        case .chatBlocked(let state):
+            blockedBy = state
         }
         environment.copyToClipboard(result)
         let notInserted = isEntry ? String(localized: "Text not inserted") : String(localized: "Selection not replaced")
         presenter?.showQuickActionHint(
-            blockedByChat ? AntigravityPasteGuard.pillHint : String(localized: "Not inserted. The result is on the clipboard."),
+            blockedBy != nil ? AntigravityPasteGuard.pillHint : String(localized: "Not inserted. The result is on the clipboard."),
             duration: 4)
         environment.postNotice(
             notInserted,
-            blockedByChat ? AntigravityPasteGuard.message : String(localized: "WhisperM8 couldn't insert the text. The result is on the clipboard, paste it with Cmd+V.")
+            blockedBy.map(AntigravityPasteGuard.message(for:)) ?? String(localized: "WhisperM8 couldn't insert the text. The result is on the clipboard, paste it with Cmd+V.")
         )
         return log(.copiedToClipboard, modeID: modeID)
     }

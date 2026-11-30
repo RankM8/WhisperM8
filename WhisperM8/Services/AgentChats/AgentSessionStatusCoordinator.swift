@@ -199,6 +199,9 @@ final class AgentSessionStatusCoordinator {
     var antigravityBridge: AntigravityStatusBridge = .shared
     /// Heimatordner für agys Sitzungsdateien (Tests setzen einen eigenen).
     var antigravityHome: URL = AntigravityConversationID.agyHome
+    /// Zeit der letzten Statusmeldung, mit der agy Arbeit (oder eine Freigabe
+    /// bzw. einen Plan) gemeldet hat; für das Nachsehen nach dem Enter.
+    var antigravityLastWorkAt: [UUID: Date] = [:]
     /// Schreibungen in agys Sitzungsdateien (Auflage D, Plan Paket 3).
     lazy var antigravityWriteWatch = AntigravityWriteWatch(home: { [weak self] in
         self?.antigravityHome ?? AntigravityConversationID.agyHome

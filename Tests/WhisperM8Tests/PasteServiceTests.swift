@@ -80,7 +80,7 @@ final class PasteServiceTests: XCTestCase {
         // Zwischenablage-Verlauf: Inhalt bleibt, eigener Rückruf.
         var blocked = 0
         let pasted = await service.pasteClipboardContents(
-            to: .current, onMissingPermission: {}, onMissingTarget: { XCTFail("anderer Grund") }, onBlocked: { blocked += 1 })
+            to: .current, onMissingPermission: {}, onMissingTarget: { XCTFail("anderer Grund") }, onBlocked: { _ in blocked += 1 })
         XCTAssertFalse(pasted)
         XCTAssertEqual([blocked, posts], [1, 0])
         XCTAssertEqual(pasteboard.string(forType: .string), "Diktat")
@@ -168,7 +168,7 @@ final class PasteServiceTests: XCTestCase {
         let replacer = QuickActionReplacer(pasteService: PasteService(environment: environment),
                                            pasteboard: environment.pasteboard)
         let result = await replacer.replaceSelection(with: "neu", in: .current, restore: .ifResultSaved(true))
-        XCTAssertEqual(result, .chatBlocked)
+        XCTAssertEqual(result, .chatBlocked(.awaitingInput))
         XCTAssertEqual(posts, 0)
     }
 

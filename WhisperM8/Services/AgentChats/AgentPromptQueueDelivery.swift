@@ -103,6 +103,8 @@ final class AgentPromptQueueDelivery {
         // sonst bleibt der Auftrag vorgemerkt (Turn-Ende oder „bereit“ stößt
         // erneut an). Eine offene Freigabe bestätigte das Enter (WM8-75).
         if session.provider == .antigravity, !antigravityAcceptsInput(sessionID) {
+            // Wieder „ruht“ stößt an; eine Pille vom Feld wäre jetzt falsch.
+            notices.clear(sessionID)
             store.markFailed(id: reserved.id, error: antigravityRefusalMessage(sessionID), retry: true)
             return
         }
@@ -113,6 +115,13 @@ final class AgentPromptQueueDelivery {
             // er beim nächsten Turn-Ende an.
             notices.clear(sessionID)
             store.markFailed(id: reserved.id, error: "Keine laufende PTY — wartet auf Start", retry: true)
+            return
+        }
+        // agy: „idle“ schließt einen offenen Dialog nicht aus; das Feld muss
+        // am Bildschirm frei und leer sein. Sonst bleibt der Auftrag liegen.
+        if let problem = controller.antigravityFieldProblem() {
+            store.markFailed(id: reserved.id, error: problem.message, retry: true)
+            waitForAntigravityField(sessionID, problem)
             return
         }
         // Am Nutzungslimit würde der Auftrag verbraucht (WM8-69): liegen
@@ -172,13 +181,27 @@ final class AgentPromptQueueDelivery {
         let sentAt = Date()
         let verify = PromptSubmitCheck.applies(submit: true, profile: profile, statusAtSend: runtime)
         let clearedInput = controller.sendPrompt(marked, submit: true)
+        let paste = AgentTerminalController.currentAntigravityPaste(sessionID)
         // Wer diesen Turn anstößt, für das Turn-Ende im Journal (WM8-119).
         TurnContactLedger.shared.noteDelivered(to: sessionID, from: reserved.enqueuedBySessionID, at: sentAt)
         let title = session.title
         // Erst verbuchen, wenn das verzögerte Enter raus ist (WM8-75): Hält die
         // Prüfung es zurück, bleibt der Auftrag vorgemerkt statt „zugestellt“.
         Task { @MainActor [store] in
-            if await AgentTerminalController.enterWasWithheld(
+            // Antigravity: nur ein bestätigter Start gilt als zugestellt; sonst
+            // „Ausgang unklar“, nie ein zweiter Versuch (WM8-142).
+            if profile == .antigravityChat {
+                if let reason = await AgentControlRequestHandler.antigravityDelivery(paste) {
+                    store.markUnknown(id: reserved.id, error: reason.message, enterSent: reason.enterSent)
+                    self.notifySender(of: reserved, targetID: sessionID,
+                                      notice: Self.unconfirmedNotice(targetTitle: title, targetID: sessionID))
+                    ChatsAuditLog.shared.append(Self.deliveryAuditEntry(
+                        for: reserved, target: title, at: Date(), outcome: "unconfirmed"))
+                    Logger.agentStore.notice(
+                        "queue_unconfirmed session=\(sessionID.uuidString, privacy: .public) id=\(reserved.id.uuidString, privacy: .public) reason=\(String(describing: reason), privacy: .public)")
+                    return
+                }
+            } else if await AgentTerminalController.enterWasWithheld(
                 sessionID: sessionID, clearedInput: clearedInput, since: sentAt) {
                 store.markEnterWithheld(id: reserved.id, error: Self.withheldError, text: marked, at: sentAt)
                 // Mit der ID: `chats submit` verbucht ihn dann als zugestellt (WM8-123).
@@ -206,7 +229,20 @@ final class AgentPromptQueueDelivery {
     // MARK: Warten wegen des Eingabefelds (WM8-123)
 
     private func currentDecision(_ sessionID: UUID, _ controller: AgentTerminalController) -> PromptDeliveryGate.Decision {
+        // agy: derselbe Blick auf das Feld wie vor der Zustellung.
+        if let problem = controller.antigravityFieldProblem() {
+            return problem == .busy ? .busy(AgentSessionRuntimeStatus.working.rawValue) : .viewOpen
+        }
         let coordinator = AgentSessionStatusCoordinator.shared
+        if controller.command.keyboardProfile == .antigravityChat {
+            // Das Feld ist sichtbar leer; die Tasten-Schätzung hielte es nach
+            // einem von Hand gelöschten Entwurf weiter für belegt.
+            return PromptDeliveryGate.forQueue(
+                runtime: coordinator.statusStore.status(for: sessionID),
+                lifecycle: coordinator.lifecycleState(for: sessionID),
+                mayHaveUnsentInput: false, inputPending: coordinator.startupInputPending(sessionID),
+                visibleDraft: false, fieldVisiblyEmpty: true, viewOpen: false)
+        }
         return Self.gateDecision(
             draft: controller.composerDraft,
             reading: controller.composerFieldForSendCheck(),
@@ -219,9 +255,36 @@ final class AgentPromptQueueDelivery {
     /// Meldung wartet wegen Text im Feld oder einer Ansicht: Hinweis am Chat
     /// zeigen und in 30 s wieder nachsehen.
     private func hold(_ sessionID: UUID, reason: QueueHoldNotices.Reason, profile: TerminalKeyboardProfile) {
+        let reason = profile == .antigravityChat ? .fieldNotFree : reason
         notices.set(.init(count: store.openPrompts(for: sessionID).count, reason: reason,
                           fieldReadable: Self.fieldReadable(profile)), for: sessionID)
         scheduleHeldRetry(sessionID, after: Self.heldRetrySeconds)
+    }
+
+    /// agys Feld ist nicht frei: je nach Grund kurz warten (ohne Pille), mit
+    /// Pille in 30 s nachsehen oder auf das Turn-Ende warten.
+    private func waitForAntigravityField(_ sessionID: UUID, _ problem: AntigravityFieldProblem) {
+        switch Self.antigravityWait(problem) {
+        case .turnEnd:
+            notices.clear(sessionID)
+        case .retrySoon:
+            notices.clear(sessionID)
+            scheduleHeldRetry(sessionID, after: Self.antigravityShortRetrySeconds)
+        case .hold:
+            hold(sessionID, reason: .fieldNotFree, profile: .antigravityChat)
+        }
+    }
+
+    enum AntigravityWait: Equatable { case turnEnd, retrySoon, hold }
+
+    nonisolated static let antigravityShortRetrySeconds: TimeInterval = 1
+
+    nonisolated static func antigravityWait(_ problem: AntigravityFieldProblem) -> AntigravityWait {
+        switch problem {
+        case .busy: return .turnEnd
+        case .recentInput, .redrawing: return .retrySoon
+        default: return .hold
+        }
     }
 
     /// Das Feld liest die App nur bei Claude-Chats ab (`composerFieldForSendCheck`).
@@ -258,6 +321,9 @@ final class AgentPromptQueueDelivery {
         heldRetryToken[sessionID] = nil
         let controller = AgentTerminalRegistry.shared.controller(for: sessionID)
         let running = controller?.isRunning == true
+        if running, !store.openPrompts(for: sessionID).isEmpty, let problem = controller?.antigravityFieldProblem() {
+            return waitForAntigravityField(sessionID, problem)
+        }
         let decision = running ? controller.map { currentDecision(sessionID, $0) } : nil
         switch Self.retryAction(openCount: store.openPrompts(for: sessionID).count, decision: decision) {
         case .deliver:
@@ -367,8 +433,11 @@ final class AgentPromptQueueDelivery {
     /// sonst alles, ohne dass es jemand merkt. Nur an einen belegten Chat,
     /// nie an den Empfänger selbst; die Meldung selbst meldet nichts weiter.
     private func notifySenderOfStuck(_ prompt: QueuedPrompt, targetTitle: String, targetID: UUID) {
+        notifySender(of: prompt, targetID: targetID, notice: Self.stuckNotice(targetTitle: targetTitle, targetID: targetID))
+    }
+
+    private func notifySender(of prompt: QueuedPrompt, targetID: UUID, notice: String) {
         guard let sender = Self.stuckNoticeRecipient(for: prompt, targetID: targetID) else { return }
-        let notice = Self.stuckNotice(targetTitle: targetTitle, targetID: targetID)
         guard (try? store.enqueue(sessionID: sender, prompt: notice, by: "WhisperM8", verified: true)) != nil else { return }
         deliverNext(for: sender)
     }
@@ -376,6 +445,16 @@ final class AgentPromptQueueDelivery {
     nonisolated static func stuckNoticeRecipient(for prompt: QueuedPrompt, targetID: UUID) -> UUID? {
         guard let sender = prompt.enqueuedBySessionID, sender != targetID else { return nil }
         return sender
+    }
+
+    /// Antigravity: Ausgang unklar (WM8-142).
+    nonisolated static func unconfirmedNotice(targetTitle: String, targetID: UUID, at: Date = Date()) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "de_DE")
+        formatter.dateFormat = "dd.MM. HH:mm"
+        return "Stand \(formatter.string(from: at)): Bei deinem vorgemerkten Auftrag an „\(targetTitle)“ ist der Ausgang "
+            + "unklar. Er gilt nicht als zugestellt und wird nicht wiederholt. Nicht noch einmal senden, erst im Chat "
+            + "nachsehen. Den Grund nennt `whisperm8 chats queue \(ChatsOutput.shortID(targetID))`."
     }
 
     nonisolated static func stuckNotice(targetTitle: String, targetID: UUID, at: Date = Date()) -> String {
@@ -409,11 +488,12 @@ final class AgentPromptQueueDelivery {
 
     /// Audit-Eintrag der Zustellung: Absender und Verifikation stammen aus dem
     /// Moment des Einstellens (LR-CLI-011), der Kopf ist einzeilig wie bei `send`.
-    nonisolated static func deliveryAuditEntry(for prompt: QueuedPrompt, target: String, at date: Date) -> ChatsAuditEntry {
+    nonisolated static func deliveryAuditEntry(for prompt: QueuedPrompt, target: String, at date: Date,
+                                               outcome: String = "ok") -> ChatsAuditEntry {
         ChatsAuditEntry(
             at: date, actor: prompt.enqueuedBy, verified: prompt.enqueuedVerified,
             method: "queue-deliver",
-            target: target, outcome: "ok",
+            target: target, outcome: outcome,
             promptChars: prompt.prompt.count,
             promptHead: ChatsAuditLog.promptHead(prompt.prompt))
     }

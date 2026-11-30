@@ -181,6 +181,10 @@ extension AgentSessionStatusCoordinator {
         }
         if let statusAt = antigravityBridge.lastEventDate(for: sessionID) {
             antigravityWriteWatch.noteStatus(sessionID: sessionID, at: statusAt)
+            if let observation = line?.observation,
+               [.busy, .waitingForPermission, .waitingForPlanReview].contains(observation) {
+                antigravityLastWorkAt[sessionID] = statusAt
+            }
         }
         // Ein beobachtetes Escape kurz vorher macht aus „ruht“ ein „abgebrochen“
         // (kein „fertig“); der Merker wird nur beim Wechsel nach „ruht“ verbraucht.
