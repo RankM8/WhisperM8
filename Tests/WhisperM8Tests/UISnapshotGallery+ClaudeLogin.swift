@@ -27,6 +27,7 @@ extension UISnapshotGallery {
             )
         }
         let size = CGSize(width: 620, height: 560)
+        let tallSize = CGSize(width: 620, height: 700)
         let loginURL = URL(string: "https://claude.com/cai/oauth/authorize?code=true")
 
         return [
@@ -46,7 +47,7 @@ extension UISnapshotGallery {
                     now: now
                 ))
             },
-            Fixture(name: "konten-login-erneuern-laeuft", size: size) {
+            Fixture(name: "konten-login-erneuern-laeuft", size: tallSize) {
                 AnyView(ClaudeLoginRenewalSheet(
                     session: .preview(
                         rows: [
@@ -56,13 +57,38 @@ extension UISnapshotGallery {
                             row("ai2", days: 29.6, selected: false),
                         ],
                         currentName: "RankM8",
-                        loginURL: loginURL
+                        loginURL: loginURL,
+                        deadline: now.addingTimeInterval(9.4 * 60)
                     ),
                     openURL: { _ in },
-                    now: now
+                    copyLink: { _ in },
+                    now: now,
+                    liveClock: false
                 ))
             },
-            Fixture(name: "konten-login-erneuern-falsches-konto", size: size) {
+            // Jemand hat den Bestätigungscode von claude.ai ins Feld getippt:
+            // er bleibt stehen, und der Dialog sagt, wohin er gehört.
+            Fixture(name: "konten-login-erneuern-falscher-code", size: tallSize) {
+                AnyView(ClaudeLoginRenewalSheet(
+                    session: .preview(
+                        rows: [
+                            row("RankM8", days: 4.4, status: .waitingForBrowser),
+                            row("PowerUser", days: 20),
+                        ],
+                        currentName: "RankM8",
+                        loginURL: loginURL,
+                        deadline: now.addingTimeInterval(40),
+                        cliNotice: "Couldn't start the local listener",
+                        codeFeedback: .problem(.verificationCode)
+                    ),
+                    openURL: { _ in },
+                    copyLink: { _ in },
+                    now: now,
+                    liveClock: false,
+                    initialCode: "123456"
+                ))
+            },
+            Fixture(name: "konten-login-erneuern-falsches-konto", size: tallSize) {
                 AnyView(ClaudeLoginRenewalSheet(
                     session: .preview(
                         rows: [
@@ -70,6 +96,8 @@ extension UISnapshotGallery {
                             row("RankM8", days: 4.4, status: .wrongAccount(signedInAs: "main@example.com")),
                             row("PowerUser", days: 20, status: .failed("Login failed: organization not allowed")),
                             row("ai2", days: 29.6, selected: false, status: .skipped),
+                            row("Team", days: 2, status: .wrongOrganization(signedInAs: "team@example.com · Acme")),
+                            row("Lab", days: 1, status: .timedOut),
                         ],
                         currentName: nil,
                         loginURL: nil
