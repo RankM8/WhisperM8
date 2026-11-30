@@ -233,6 +233,7 @@ final class TicketBoardViewModel {
         activeViewID = nil
         isViewLoading = false
         isViewUnavailable = false
+        isViewMissing = false
         collapsedGroups = []
         model = TicketBoardModel(entries: [], looseChats: [], supervisors: [])
         rebuild()

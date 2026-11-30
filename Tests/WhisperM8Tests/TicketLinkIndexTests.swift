@@ -82,7 +82,11 @@ final class TicketLinkIndexTests: XCTestCase {
     private let windowA = UUID()
     private let windowB = UUID()
 
-    private var now = Date(timeIntervalSince1970: 100_000)
+    /// Vorwärts vergeht Zeit, rückwärts wird nur die Uhr zurückgestellt.
+    private var now = Date(timeIntervalSince1970: 100_000) {
+        didSet { uptime += max(0, now.timeIntervalSince(oldValue)) }
+    }
+    private var uptime: TimeInterval = 0
     private var enabled = true
     private var sources: [String: TicketSourceStub] = [:]
     private var gates: [String: LinearRateGate] = [:]
@@ -113,7 +117,8 @@ final class TicketLinkIndexTests: XCTestCase {
             source: { [unowned self] in source($0) },
             gate: { [unowned self] in gate($0) },
             sleep: { try await sleeper.sleep($0) },
-            now: { [unowned self] in now }))
+            now: { [unowned self] in now },
+            uptime: { [unowned self] in uptime }))
     }
 
     private func loads(_ workspace: String = "one") -> Int {
@@ -405,6 +410,110 @@ final class TicketLinkIndexTests: XCTestCase {
             await drain()
         }
         XCTAssertEqual(loads(), 2, "der ältere Board-Stand macht es nicht sofort wieder fällig")
+    }
+
+    func testIncompleteLoadKeepsACompleteStand() async {
+        let index = await loadedIndex([
+            TicketFixtures.ticket(1, links: [TicketFixtures.link(chat)]),
+            TicketFixtures.ticket(2, links: [TicketFixtures.link(other)]),
+        ])
+        XCTAssertFalse(index.isIncomplete(workspace: "one"))
+        source().onLinkedTickets = { [chat] in
+            TicketLinkedTickets(tickets: [TicketFixtures.ticket(9, links: [TicketFixtures.link(chat)])], isComplete: false)
+        }
+        now += TicketLinkIndex.interval
+        sleeper.wakeShortest()
+        await finished(index, loads: 2)
+        XCTAssertEqual(index.workingTickets[chat]?.map(\.key), ["WM8-1"])
+        XCTAssertEqual(index.workingTickets[other]?.map(\.key), ["WM8-2"], "nichts verschwindet")
+        XCTAssertTrue(index.isIncomplete(workspace: "one"), "aber es ist erkennbar")
+        XCTAssertNil(index.error(workspace: "one"), "ein Fehler ist es nicht")
+
+        source().onLinkedTickets = { [chat] in
+            TicketLinkedTickets(tickets: [TicketFixtures.ticket(9, links: [TicketFixtures.link(chat)])], isComplete: true)
+        }
+        now += TicketLinkIndex.minimumGap
+        index.refresh(workspace: "one")
+        await finished(index, loads: 3)
+        XCTAssertEqual(index.workingTickets[chat]?.map(\.key), ["WM8-9"])
+        XCTAssertNil(index.workingTickets[other])
+        XCTAssertFalse(index.isIncomplete(workspace: "one"))
+    }
+
+    func testANewerIncompleteLoadReplacesAnIncompleteOne() async {
+        let index = await loadedIndex([TicketFixtures.ticket(1, links: [TicketFixtures.link(chat)])], complete: false)
+        source().onLinkedTickets = { [chat] in
+            TicketLinkedTickets(tickets: [TicketFixtures.ticket(2, links: [TicketFixtures.link(chat)])], isComplete: false)
+        }
+        now += TicketLinkIndex.minimumGap
+        index.refresh(workspace: "one")
+        await finished(index, loads: 2)
+        XCTAssertEqual(index.workingTickets[chat]?.map(\.key), ["WM8-2"])
+    }
+
+    /// Auch einzelne Tickets eines Teams mit Board-Stand kommen nicht daraus.
+    func testIncompleteLoadDoesNotMixIntoABoard() async {
+        let index = await loadedIndex([], complete: false)
+        index.boardFeed(workspace: "one").began()(
+            TicketFixtures.snapshot([TicketFixtures.ticket(1, links: [TicketFixtures.link(chat)])]))
+        var outside = TicketFixtures.ticket(5, links: [TicketFixtures.link(chat)])
+        outside.key = "OPS-5"
+        source().onLinkedTickets = { [other, outside] in
+            TicketLinkedTickets(tickets: [
+                TicketFixtures.ticket(1, links: [TicketFixtures.link(other)]),
+                TicketFixtures.ticket(2, links: [TicketFixtures.link(other)]),
+                outside,
+            ], isComplete: false)
+        }
+        now += TicketLinkIndex.minimumGap
+        index.refresh(workspace: "one")
+        await finished(index, loads: 2)
+        XCTAssertNil(index.workingTickets[other], "für WM8 gilt nur das Board")
+        XCTAssertEqual(index.workingTickets[chat]?.map(\.key), ["OPS-5", "WM8-1"], "für Teams ohne Board der eigene Abruf")
+    }
+
+    func testAKeptStandStaysDoubtfulAfterAChangeAndCausesNoExtraLoads() async {
+        let index = await loadedIndex([TicketFixtures.ticket(1, links: [TicketFixtures.link(chat)])])
+        XCTAssertNotEqual(index.lookup("WM8-1"), .unknown)
+        source().onLinkedTickets = { TicketLinkedTickets(tickets: [], isComplete: false) }
+        now += 60
+        index.linksChanged(workspace: "one")
+        await settle { self.sleeper.pending.count == 2 }
+        sleeper.wakeShortest()
+        await finished(index, loads: 2)
+        XCTAssertEqual(index.lookup("WM8-1"), .unknown, "der behaltene Stand ist älter als die Änderung")
+        XCTAssertNil(index.titleIssue(chatID: other, title: "WM8-1 Ole"))
+
+        // Weder sofort noch nach dem Mindestabstand noch beim Zeigen.
+        for _ in 0..<5 {
+            now += TicketLinkIndex.minimumGap
+            index.setVisible(false, window: windowA)
+            index.setVisible(true, window: windowA)
+            await drain()
+        }
+        XCTAssertEqual(loads(), 2)
+        XCTAssertEqual(index.lookup("WM8-1"), .unknown)
+    }
+
+    /// Hält das Board alles frisch, bleibt es auch nach einer unvollständigen
+    /// Antwort bei einem eigenen Abruf je halbe Stunde.
+    func testAKeptStandDoesNotShortenTheHalfHour() async {
+        let index = await loadedIndex([])
+        let feed = index.boardFeed(workspace: "one")
+        source().onLinkedTickets = { TicketLinkedTickets(tickets: [], isComplete: false) }
+        now += TicketLinkIndex.fullLifetime
+        feed.began()(TicketFixtures.snapshot([]))
+        sleeper.wakeShortest()
+        await finished(index, loads: 2)
+        await settle { self.sleeper.pending.count == 1 }
+        for _ in 0..<5 {
+            now += TicketLinkIndex.interval
+            feed.began()(TicketFixtures.snapshot([]))
+            index.setVisible(false, window: windowA)
+            index.setVisible(true, window: windowA)
+            await drain()
+        }
+        XCTAssertEqual(loads(), 2)
     }
 
     func testAMovedTicketAppearsOnceUnderItsNewNumber() async {
@@ -712,9 +821,244 @@ final class TicketLinkIndexTests: XCTestCase {
         XCTAssertEqual(sleeper.pending.count, 1)
     }
 
+    // MARK: Obergrenze je Stunde
+
+    /// Lädt so oft nacheinander, bis die Bremse greift; der erste Abruf zählt mit.
+    private func exhaustBrake(_ index: TicketLinkIndex) async {
+        for count in 2...TicketLoadBrake.burst {
+            now += TicketLinkIndex.minimumGap
+            index.refresh(workspace: "one")
+            await finished(index, loads: count)
+        }
+    }
+
+    /// Größte Zahl von Abrufen, die in irgendeiner Stunde begannen.
+    private func busiestHour(_ starts: [TimeInterval]) -> Int {
+        starts.map { first in starts.filter { $0 >= first && $0 < first + 3600 }.count }.max() ?? 0
+    }
+
+    func testTheBrakeCapsEveryHour() {
+        // Alle zehn Sekunden möchte jemand laden, sechs Stunden lang; auch mit einem ruhigen Anfang.
+        for quietLoads in [0, 5, 11] {
+            for (gap, limit) in [(TicketLinkIndex.interval, 35), (TicketLinkIndex.brakedRefreshGap, 83)] {
+                var brake = TicketLoadBrake()
+                var starts: [TimeInterval] = (0..<quietLoads).map { Double($0) * TicketLinkIndex.interval }
+                starts.forEach { brake.started(at: $0) }
+                for second in stride(from: 3600.0, to: 7 * 3600, by: TicketLinkIndex.minimumGap)
+                where brake.wait(gap: gap, at: second) == 0 {
+                    brake.started(at: second)
+                    starts.append(second)
+                }
+                XCTAssertLessThanOrEqual(busiestHour(starts), limit)
+                XCTAssertGreaterThan(busiestHour(starts), TicketLoadBrake.burst, "ganz still wird es nie")
+            }
+        }
+    }
+
+    func testABarrageOfChangesIsBraked() async {
+        let index = await loadedIndex([])
+        for count in 2...TicketLoadBrake.burst {
+            now += TicketLinkIndex.minimumGap
+            index.linksChanged(workspace: "one")
+            await settle { self.sleeper.pending.count == 2 }
+            XCTAssertEqual(sleeper.pending.first, TicketLinkIndex.settle)
+            sleeper.wakeShortest()
+            await finished(index, loads: count)
+        }
+        now += TicketLinkIndex.minimumGap
+        for _ in 0..<10 { index.linksChanged(workspace: "one") }
+        await settle { self.sleeper.pending.count == 2 }
+        XCTAssertEqual(sleeper.pending.first ?? 0, TicketLinkIndex.interval - TicketLinkIndex.minimumGap, accuracy: 0.01)
+
+        // Wacht die Aufgabe zu früh auf, wartet sie den Rest ab.
+        sleeper.wakeShortest()
+        await settle { self.sleeper.pending.count == 2 }
+        await drain()
+        XCTAssertEqual(loads(), TicketLoadBrake.burst)
+
+        // Nach dem größeren Abstand wird die Änderung nachgeholt.
+        now += TicketLinkIndex.interval - TicketLinkIndex.minimumGap
+        sleeper.wakeShortest()
+        await finished(index, loads: TicketLoadBrake.burst + 1)
+    }
+
+    func testShowingAgainDoesNotBypassTheBrake() async {
+        let index = await loadedIndex([])
+        await exhaustBrake(index)
+        now += TicketLinkIndex.minimumGap
+        index.linksChanged(workspace: "one")
+        for _ in 0..<5 {
+            index.setVisible(false, window: windowA)
+            now += TicketLinkIndex.minimumGap
+            index.setVisible(true, window: windowA)
+            await drain()
+        }
+        XCTAssertEqual(loads(), TicketLoadBrake.burst, "der Takt hält sie auch ein")
+        index.setVisible(false, window: windowA)
+        now += TicketLinkIndex.interval
+        index.setVisible(true, window: windowA)
+        await finished(index, loads: TicketLoadBrake.burst + 1)
+    }
+
+    /// Sobald ältere Abrufe aus der Stunde fallen, wartet auch eine Änderung nicht länger.
+    func testTheBrakeReleasesAsSoonAsOldLoadsDropOut() async {
+        let index = await loadedIndex([])
+        now += TicketLoadBrake.window - Double(TicketLoadBrake.burst + 1) * TicketLinkIndex.minimumGap
+        await exhaustBrake(index)
+        now += TicketLinkIndex.minimumGap
+        index.linksChanged(workspace: "one")
+        await settle { self.sleeper.pending.count == 2 }
+        // Der erste Abruf liegt jetzt 59:50 zurück.
+        XCTAssertEqual(sleeper.pending.first ?? 0, TicketLinkIndex.minimumGap, accuracy: 0.01)
+        now += TicketLinkIndex.minimumGap
+        sleeper.wakeShortest()
+        await finished(index, loads: TicketLoadBrake.burst + 1)
+    }
+
+    func testTheBrakeSurvivesAMissingWorkspace() async {
+        let index = await loadedIndex([TicketFixtures.ticket(1, links: [TicketFixtures.link(chat)])])
+        await exhaustBrake(index)
+        now += TicketLinkIndex.minimumGap
+        scopes.value = []
+        sleeper.wakeShortest()
+        await settle { index.workingTickets.isEmpty && self.sleeper.pending.count == 1 }
+        let reads = scopes.readCount
+        scopes.value = [Scope(workspace: "one", teams: ["WM8"])]
+        sleeper.wakeShortest()
+        await settle { self.scopes.readCount == reads + 1 && self.sleeper.pending.count == 1 }
+        await drain()
+        XCTAssertEqual(loads(), TicketLoadBrake.burst, "sein Stand ist weg, der Zähler nicht")
+    }
+
+    func testTheBrakeSurvivesSwitchingOff() async {
+        let index = await loadedIndex([])
+        await exhaustBrake(index)
+        now += TicketLinkIndex.minimumGap
+        enabled = false
+        index.enabledChanged()
+        enabled = true
+        index.enabledChanged()
+        await settle { self.sleeper.pending.count == 1 }
+        await drain()
+        XCTAssertEqual(loads(), TicketLoadBrake.burst, "Aus- und Einschalten leert den Zähler nicht")
+    }
+
+    func testClicksAreSlowedButNotBlockedByTheBrake() async {
+        let index = await loadedIndex([])
+        await exhaustBrake(index)
+        now += TicketLinkIndex.brakedRefreshGap - 1
+        index.refresh(workspace: "one")
+        await drain()
+        XCTAssertEqual(loads(), TicketLoadBrake.burst)
+        now += 1
+        index.refresh(workspace: "one")
+        await finished(index, loads: TicketLoadBrake.burst + 1)
+    }
+
+    func testTheBrakeReleasesAfterAnHour() async {
+        let index = await loadedIndex([])
+        await exhaustBrake(index)
+        now += TicketLoadBrake.window
+        index.refresh(workspace: "one")
+        await finished(index, loads: TicketLoadBrake.burst + 1)
+        now += TicketLinkIndex.minimumGap
+        index.linksChanged(workspace: "one")
+        await settle { self.sleeper.pending.first == TicketLinkIndex.settle }
+    }
+
+    func testTurningTheClockBackNeitherEmptiesNorFreezesTheBrake() async {
+        let index = await loadedIndex([])
+        await exhaustBrake(index)
+        now -= 3 * 3600
+        index.linksChanged(workspace: "one")
+        await settle { self.sleeper.pending.count == 2 }
+        XCTAssertEqual(sleeper.pending, [TicketLinkIndex.interval, TicketLinkIndex.interval],
+                       "der Zähler bleibt, gewartet wird aber keine drei Stunden")
+        index.setVisible(false, window: windowA)
+        index.setVisible(true, window: windowA)
+        await drain()
+        XCTAssertEqual(loads(), TicketLoadBrake.burst)
+
+        // Die Frist wandert nicht mit der Uhr mit.
+        now += TicketLinkIndex.interval
+        index.setVisible(false, window: windowA)
+        index.setVisible(true, window: windowA)
+        await finished(index, loads: TicketLoadBrake.burst + 1)
+    }
+
+    func testTimeBeforeTheClockWentBackCountsForTheBrake() async {
+        let index = await loadedIndex([])
+        await exhaustBrake(index)
+        now += TicketLinkIndex.interval - 30
+        now -= 3 * 3600
+        index.linksChanged(workspace: "one")
+        await settle { self.sleeper.pending.count == 2 }
+        XCTAssertEqual(sleeper.pending.first ?? 0, 30, accuracy: 0.01, "die Wartezeit beginnt nicht von vorn")
+    }
+
+    func testTurningTheClockForwardDoesNotEmptyTheBrake() async {
+        let index = await loadedIndex([])
+        await exhaustBrake(index)
+        for step: TimeInterval in [3 * 3600, -3 * 3600, 3 * 3600] {
+            let before = uptime
+            now += step
+            uptime = before // nur die Uhr, es ist keine Zeit vergangen
+            index.linksChanged(workspace: "one")
+            index.refresh(workspace: "one")
+            index.setVisible(false, window: windowA)
+            index.setVisible(true, window: windowA)
+            await drain()
+        }
+        XCTAssertEqual(loads(), TicketLoadBrake.burst)
+    }
+
+    /// Die Änderung kam vor dem Fehler: Seine Frist gilt. Eine neue wartet nicht darauf.
+    func testAFailureAfterAChangeWaitsButANewChangeDoesNot() async {
+        let index = await loadedIndex([])
+        let hold = Hold()
+        source().onLinkedTickets = { await hold.wait(); throw TicketSourceError.network("-1009") }
+        now += 60
+        index.refresh(workspace: "one")
+        await settle { hold.count == 1 }
+        index.linksChanged(workspace: "one")
+        hold.releaseAll()
+        await finished(index, loads: 2)
+        await drain()
+        XCTAssertEqual(sleeper.pending.count, 1, "kein neuer Versuch nach zehn Sekunden")
+
+        // Eine neue Änderung schon.
+        now += TicketLinkIndex.minimumGap
+        index.linksChanged(workspace: "one")
+        await settle { self.sleeper.pending.count == 2 }
+        XCTAssertEqual(sleeper.pending.first, TicketLinkIndex.settle)
+    }
+
+    func testTheTimerCatchesUpOnAChangeAfterAFailure() async {
+        let index = await loadedIndex([])
+        let hold = Hold()
+        source().onLinkedTickets = { await hold.wait(); throw TicketSourceError.network("-1009") }
+        now += 60
+        index.refresh(workspace: "one")
+        await settle { hold.count == 1 }
+        index.linksChanged(workspace: "one")
+        hold.releaseAll()
+        await finished(index, loads: 2)
+
+        source().onLinkedTickets = { [chat] in
+            TicketLinkedTickets(tickets: [TicketFixtures.ticket(7, links: [TicketFixtures.link(chat)])], isComplete: true)
+        }
+        now += TicketLinkIndex.interval
+        // Mit frischem Board wäre ohne die Änderung erst nach 30 Minuten wieder ein Abruf dran.
+        index.boardFeed(workspace: "one").began()(TicketFixtures.snapshot([]))
+        sleeper.wakeShortest()
+        await finished(index, loads: 3)
+        XCTAssertEqual(index.workingTickets[chat]?.map(\.key), ["WM8-7"])
+        XCTAssertNotEqual(index.lookup("WM8-7"), .unknown)
+    }
+
     // MARK: Pause
 
-    func testRateLimitPausesTimerAndChangesButNotTheButton() async {
+    func testRateLimitPausesTimerChangesAndTheButton() async {
         let index = await loadedIndex([])
         source().onLinkedTickets = { throw TicketSourceError.rateLimited }
         now += TicketLinkIndex.interval
@@ -731,8 +1075,61 @@ final class TicketLinkIndexTests: XCTestCase {
         XCTAssertEqual(loads(), 2, "während der Pause keine Anfrage")
 
         source().onLinkedTickets = { TicketLinkedTickets(tickets: [], isComplete: true) }
+        for _ in 0..<3 { index.refresh(workspace: "one") }
+        await drain()
+        XCTAssertEqual(loads(), 2, "auch der Knopf wartet: Ein weiteres Limit finge die Pause von vorn an")
+        XCTAssertEqual(index.error(workspace: "one"), .rateLimited, "und der Grund steht da")
+
+        now += LinearRateGate.pause
         index.refresh(workspace: "one")
-        await settle { self.loads() == 3 && self.gate().pausedUntil == nil }
+        await finished(index, loads: 3)
+        XCTAssertNil(gate().pausedUntil)
+        XCTAssertNil(index.error(workspace: "one"))
+    }
+
+    func testAPauseFromABoardIsNamedAsTheReason() async {
+        let index = await loadedIndex([])
+        XCTAssertNil(index.error(workspace: "one"))
+        gate().limited(at: now)
+        now += TicketLinkIndex.minimumGap
+        index.refresh(workspace: "one")
+        await drain()
+        XCTAssertEqual(loads(), 1)
+        XCTAssertEqual(index.error(workspace: "one"), .rateLimited)
+        // Gelingt ein Board-Abruf, ist die Pause für alle vorbei.
+        gate().succeeded(begunAt: gate().begin())
+        XCTAssertNil(index.error(workspace: "one"))
+    }
+
+    // MARK: Klicks
+
+    func testClicksKeepTheMinimumGap() async {
+        let index = await loadedIndex([])
+        for _ in 0..<5 { index.refresh(workspace: "one") }
+        now += TicketLinkIndex.minimumGap - 1
+        index.refresh(workspace: "one")
+        await drain()
+        XCTAssertEqual(loads(), 1, "der letzte Abruf ist keine zehn Sekunden her")
+
+        now += 1
+        for _ in 0..<5 { index.refresh(workspace: "one") }
+        await finished(index, loads: 2)
+        for _ in 0..<5 { index.refresh(workspace: "one") }
+        await drain()
+        XCTAssertEqual(loads(), 2, "fünf Klicks, ein Abruf")
+    }
+
+    func testAClickDoesNotWaitForTheDelayAfterAFailure() async {
+        let index = await loadedIndex([])
+        source().onLinkedTickets = { throw TicketSourceError.network("-1009") }
+        now += TicketLinkIndex.minimumGap
+        index.refresh(workspace: "one")
+        await finished(index, loads: 2)
+        source().onLinkedTickets = { TicketLinkedTickets(tickets: [], isComplete: true) }
+        now += TicketLinkIndex.minimumGap
+        index.refresh(workspace: "one")
+        await finished(index, loads: 3)
+        XCTAssertNil(index.error(workspace: "one"))
     }
 
     func testIndexAndEveryBoardShareOnePause() async {
@@ -747,12 +1144,13 @@ final class TicketLinkIndexTests: XCTestCase {
         await settle { first.lastError == .rateLimited }
 
         second.activate(team: "WM8")
+        // Das setzt der eigene Takt des zweiten Boards: darauf warten, nicht auf den des Verzeichnisses.
+        await settle { second.lastError == .rateLimited }
         let index = makeIndex()
         index.setVisible(true, window: windowA)
         await settle { self.sleeper.pending.count == 1 }
         await drain()
-        XCTAssertTrue(secondSource.calls.isEmpty, "das Board des zweiten Fensters ruht mit")
-        XCTAssertEqual(second.lastError, .rateLimited, "und nennt den Grund, statt endlos zu laden")
+        XCTAssertTrue(secondSource.calls.isEmpty, "das Board des zweiten Fensters ruht mit und nennt den Grund")
         XCTAssertEqual(loads(), 0, "das Verzeichnis auch")
         // Der Knopf fragt trotzdem und beendet die Pause für alle.
         await second.refresh()
@@ -822,6 +1220,7 @@ final class TicketLinkIndexTests: XCTestCase {
             await hold.wait()
             return TicketLinkedTickets(tickets: [TicketFixtures.ticket(2, links: [TicketFixtures.link(other)])], isComplete: true)
         }
+        now += TicketLinkIndex.minimumGap
         index.refresh(workspace: "one")
         let boardEnded = index.boardFeed(workspace: "one").began()
         await settle { hold.count == 1 }

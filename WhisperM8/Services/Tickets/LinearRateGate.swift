@@ -5,7 +5,8 @@ import Foundation
 /// Das Stundenbudget gehört dem Key, also dem Workspace, nicht einem Fenster.
 /// Meldet Linear „Rate limited“, ruhen deshalb alle selbsttätigen Abrufe
 /// dieses Workspaces: jedes Board, jede Ansicht, die Kommentare und das
-/// Verzeichnis der Verknüpfungen (WM8-145). Ein Knopf des Nutzers fragt trotzdem.
+/// Verzeichnis der Verknüpfungen (WM8-145). „Aktualisieren“ im Ticket-Board
+/// fragt trotzdem; der Knopf des Verzeichnisses wartet die Pause ab.
 @MainActor
 final class LinearRateGate {
     /// So lange ruhen die Abrufe.
