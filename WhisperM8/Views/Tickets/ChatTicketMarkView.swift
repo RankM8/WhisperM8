@@ -18,7 +18,7 @@ struct ChatTicketMarkView: View, Equatable {
     @AppStorage(PreferenceKeys.ticketBoardEnabled) private var ticketsEnabled = false
     @Environment(\.ticketTileWidth) private var tileWidth
     @State private var shown = ShownValue<ChatTicketMark>()
-    /// Abstand der Stapel, in denen die Marke steht (Chat-Kopf und Kachelkopf).
+    /// Abstand vor der Marke, wie zwischen den übrigen Teilen der Köpfe.
     static let stackSpacing: CGFloat = 8
     /// Zählt hoch, wenn sich der gezeigte Wert geändert hat.
     @State private var redraws = 0
@@ -32,13 +32,13 @@ struct ChatTicketMarkView: View, Equatable {
         if ticketsEnabled {
             let mark = tickets.mark(chatID: chatID, title: title)
             let _ = shown.value = mark
-            // Auch ohne Marke im Baum: Sonst käme die erste Meldung nie an. Ohne
-            // sichtbare Marke nimmt sie den Abstand des Stapels zurück, damit der
-            // Kopf aussieht wie ohne Tickets.
+            // Auch ohne Marke im Baum: Sonst käme die erste Meldung nie an. Sie
+            // steht in einem Stapel ohne Abstand (`withTicketMark`) und bringt
+            // ihren Abstand nur mit, wenn sie zu sehen ist.
             ZStack {
                 if let mark { ChatTicketMarkButton(mark: mark, show: show) }
             }
-            .padding(.leading, mark == nil || tileWidth == .hidden ? -Self.stackSpacing : 0)
+            .padding(.leading, mark != nil && tileWidth != .hidden ? Self.stackSpacing : 0)
             .onReceive(tickets.changes) {
                 if tickets.mark(chatID: chatID, title: title) != shown.value { redraws += 1 }
             }
@@ -121,10 +121,11 @@ enum TicketTileWidth: Equatable {
         return room < narrowBelow ? .narrow : .wide
     }
 
-    /// Mindestbreite der Zusätze im Kachelkopf samt Abstand, großzügig
-    /// geschätzt: Arbeitsordner, Notiz-Pfeil, Nutzungsgrenze.
+    /// Mindestbreite der Zusätze im Kachelkopf samt Abstand, geschätzt:
+    /// Arbeitsordner, Notiz-Pfeil (sobald es Notiz-Karten gibt, auch wenn er
+    /// gerade fehlt), Nutzungsgrenze („Läuft um 14:30 weiter“).
     static func reserved(workingCopy: Bool, noteChevron: Bool, usageLimit: Bool) -> CGFloat {
-        (workingCopy ? 32 : 0) + (noteChevron ? 24 : 0) + (usageLimit ? 110 : 0)
+        (workingCopy ? 32 : 0) + (noteChevron ? 24 : 0) + (usageLimit ? 140 : 0)
     }
 }
 

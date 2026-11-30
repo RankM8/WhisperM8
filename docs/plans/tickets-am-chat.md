@@ -113,7 +113,7 @@ Alle Zeilenangaben beziehen sich auf `92de20d4`. Beispiele verwenden erfundene T
   nicht. Bedienungshilfe und Hinweistext nennen alles ausgeschrieben, im Reiter steht es in Worten.
 - **Ein Klick** wählt den Chat (im Raster zuerst die Kachel), öffnet die Spalte in **diesem** Fenster und zeigt
   „Tickets“. Nötig ist dafür kein Überfahren.
-- **Enge Kacheln (unter 320 pt)** zeigen nur ein Ticket-Symbol mit der Gesamtzahl, bei weniger Platz gar keine Marke
+- **Enge Kacheln** (unter 340 pt, abzüglich Zusätzen im Kopf) zeigen nur ein Ticket-Symbol mit der Gesamtzahl, bei weniger Platz gar keine Marke
   (Prüfung von Paket 2: Sonst würde der Kopf abgeschnitten). Status-Punkt und Start-Knopf
   bleiben. Gekürzt wird zuerst der Titel.
 - Weichen Titel und Verknüpfung ab, bekommt die Marke ein Ausrufezeichen, auch im Raster.
@@ -420,7 +420,7 @@ Neuer Rahmen `ChatSidePanel` in eigener Datei. Er merkt sich auch die eingeklapp
 - [x] Der Schlüssel steht in `PreferenceBedienweg`.
 - [x] E2 ist wie entschieden gebaut (A). Bei B hat jede Ausnahme einen Test.
 - [ ] Die Marke steht in der Einzelansicht und in jeder Kachel. Ein Klick in der Kachel zeigt den richtigen Chat. Bilder
-      von Einzelansicht, breiter und schmaler Kachel (unter 320 pt), hell und dunkel. *(Gebaut, Bilder angesehen; die
+      von Einzelansicht, breiter und schmaler Kachel (unter 340 pt), hell und dunkel. *(Gebaut, Bilder angesehen; die
       Köpfe darin sind nachgebaut. Der Klick fehlt noch als Handtest.)*
 - [x] Weichen gewähltes Projekt und Chat-Projekt ab, zeigt der Reiter Team und Tickets des Chats. Getestet auch mit
       Arbeitsordnern neben dem Projekt, schnellem Wechsel und später Antwort.

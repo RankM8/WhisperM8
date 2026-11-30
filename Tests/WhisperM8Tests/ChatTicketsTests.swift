@@ -870,4 +870,36 @@ final class ChatTicketsTests: XCTestCase {
             XCTAssertEqual(seen.tile, expected, "Kachel \(tileWidth) pt")
         }
     }
+
+    /// Wie in `withTicketMark`: Ohne sichtbare Marke ist der Kopf genau so breit wie ohne sie, und mit
+    /// Marke kommt ihre Breite samt einem Abstand dazu.
+    func testAnEmptyMarkLeavesNoGap() async throws {
+        let name = "ChatTicketsTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(true, forKey: PreferenceKeys.ticketBoardEnabled)
+        let tickets = await makeTickets([working(1)])
+        func width<V: View>(_ view: V) -> CGFloat {
+            let host = NSHostingView(rootView: view.defaultAppStorage(defaults))
+            host.layoutSubtreeIfNeeded()
+            return host.fittingSize.width
+        }
+        let a = Color.red.frame(width: 40, height: 10), b = Color.blue.frame(width: 30, height: 10)
+        let bare = width(HStack(spacing: ChatTicketMarkView.stackSpacing) { a; b })
+        let without = width(HStack(spacing: ChatTicketMarkView.stackSpacing) {
+            HStack(spacing: 0) { a; ChatTicketMarkView(chatID: other, title: "Frage", tickets: tickets, show: {}) }; b
+        })
+        let hidden = width(HStack(spacing: ChatTicketMarkView.stackSpacing) {
+            HStack(spacing: 0) {
+                a; ChatTicketMarkView(chatID: chat, title: "Export", tickets: tickets, show: {}).environment(\.ticketTileWidth, .hidden)
+            }
+            b
+        })
+        let shown = width(HStack(spacing: ChatTicketMarkView.stackSpacing) {
+            HStack(spacing: 0) { a; ChatTicketMarkView(chatID: chat, title: "Export", tickets: tickets, show: {}) }; b
+        })
+        XCTAssertEqual(without, bare, accuracy: 0.5, "kein Ticket: kein Abstand")
+        XCTAssertEqual(hidden, bare, accuracy: 0.5, "zu schmal: kein Abstand")
+        XCTAssertGreaterThan(shown, bare + ChatTicketMarkView.stackSpacing, "mit Marke: Marke und ein Abstand")
+    }
 }

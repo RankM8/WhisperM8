@@ -11,11 +11,16 @@ extension AgentChatsView {
         return ChatTicketsChat.make(session: session, projects: workspace.projects, parents: projectParents)
     }
 
-    @ViewBuilder
-    func chatTicketMark(_ session: AgentChatSession?) -> some View {
-        if let session, !session.isTerminal {
-            ChatTicketMarkView(chatID: session.id, title: session.title) { showChatTickets(session.id) }
-                .equatable()
+    /// Titel und Ticket-Marke in einem Stapel ohne Abstand: Die Marke bringt
+    /// ihren Abstand selbst mit, nur wenn sie zu sehen ist. So sieht der Kopf
+    /// ohne Marke genau aus wie vorher.
+    func withTicketMark<Title: View>(_ session: AgentChatSession?, @ViewBuilder title: () -> Title) -> some View {
+        HStack(spacing: 0) {
+            title()
+            if let session, !session.isTerminal {
+                ChatTicketMarkView(chatID: session.id, title: session.title) { showChatTickets(session.id) }
+                    .equatable()
+            }
         }
     }
 

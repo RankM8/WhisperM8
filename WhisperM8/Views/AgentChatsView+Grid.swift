@@ -906,13 +906,14 @@ extension AgentChatsView {
                 isProcessRunning: isProcessRunning,
                 statusStore: runtimeStatusStore
             )
-            Text(session.title)
-                .font(.system(size: 12, weight: isFocused ? .semibold : .regular))
-                .foregroundStyle(isFocused ? AgentTheme.textPrimary : AgentTheme.textSecondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .layoutPriority(1)
-            chatTicketMark(session)
+            withTicketMark(session) {
+                Text(session.title)
+                    .font(.system(size: 12, weight: isFocused ? .semibold : .regular))
+                    .foregroundStyle(isFocused ? AgentTheme.textPrimary : AgentTheme.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .layoutPriority(1)
             if let project {
                 ProjectAvatar(project: project, size: 13)
                     .help(project.name)

@@ -1980,8 +1980,7 @@ struct AgentChatsView: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 8) {
-                    primaryTitleRow
-                    chatTicketMark(selectedSession)
+                    withTicketMark(selectedSession) { primaryTitleRow }
                     secondaryProjectRow
                 }
                 if selectedSession?.isAgentView == true {
