@@ -40,13 +40,7 @@ extension RecordingCoordinator {
         }
 
         func noteClipboardOnly(_ reason: DictationClipboardReason) {
-            let body = Self.clipboardOnlyMessage(for: reason)
-            appState.lastError = body
-            deliveryErrors.append(body)
-            dictationNoticePoster(String(localized: "Text not inserted"), body)
-            // Die Mitteilung allein sieht man leicht nicht (Fokus, Mitteilungen
-            // aus): Die Pille sagt es kurz selbst, ohne Bewegung (WM8-66).
-            overlayController.showQuickActionHint(Self.clipboardOnlyPillHint(for: reason), duration: Self.clipboardOnlyPillSeconds)
+            deliveryErrors.append(showClipboardOnly(reason))
         }
 
         switch decision {
@@ -116,12 +110,28 @@ extension RecordingCoordinator {
         visualContextCaptureService.cleanup(contextBundle)
     }
 
+    /// Sagt, warum der Text nur in der Zwischenablage liegt. Gibt den Satz für
+    /// den Bericht zurück.
+    func showClipboardOnly(_ reason: DictationClipboardReason) -> String {
+        let body = Self.clipboardOnlyMessage(for: reason)
+        appState?.lastError = body
+        dictationNoticePoster(String(localized: "Text not inserted"), body)
+        // Die Mitteilung allein sieht man leicht nicht (Fokus, Mitteilungen
+        // aus): Die Pille sagt es kurz selbst, ohne Bewegung (WM8-66).
+        overlayController.showQuickActionHint(Self.clipboardOnlyPillHint(for: reason), duration: Self.clipboardOnlyPillSeconds)
+        return body
+    }
+
     /// Kurzer Hinweis in der Pille, wenn ein Diktat nur in der Zwischenablage
     /// liegt. Bei offener Rückfrage ohne ⌘V: In einer Freigabe bewirkt es nichts.
     static func clipboardOnlyPillHint(for reason: DictationClipboardReason) -> String {
         switch reason {
         // Am Limit kein ⌘V-Tipp: auch eingefügter Text würde verbraucht.
         case .decisionPending, .chatUsageLimited: return String(localized: "On the clipboard")
+        // Kein ⌘V-Tipp: Hinter „arbeitet“ kann bei agy ein Dialog stehen, den
+        // die Statuszeile nicht gemeldet hat (WM8-142).
+        case .chatStillWorking: return String(localized: "On the clipboard · chat still working")
+        case .chatInputUncertain, .chatFieldNotFree: return AntigravityPasteGuard.pillHint
         // Offene Ansicht: kein ⌘V-Tipp (landete im Filter der Ansicht), dafür
         // der Grund; wer Mitteilungen aus hat, sähe ihn sonst nie (WM8-123).
         case .viewOpen: return String(localized: "On the clipboard · Claude view open")
@@ -136,6 +146,12 @@ extension RecordingCoordinator {
         switch reason {
         case .decisionPending:
             return String(localized: "The agent is waiting for your answer, so the dictation wasn't added to the chat. Your text is on the clipboard.")
+        case .chatStillWorking:
+            return String(localized: "The chat is still working, so the dictation wasn't added. Your text is on the clipboard.")
+        case .chatInputUncertain:
+            return String(localized: "The chat can't safely take input right now (it may be starting or showing a dialog), so the dictation wasn't added. Your text is on the clipboard.")
+        case .chatFieldNotFree(let problem):
+            return String(localized: "\(problem.message) The dictation wasn't added. Your text is on the clipboard.")
         case .chatStarting:
             return String(localized: "The chat is still starting, so the dictation wasn't added. Your text is on the clipboard.")
         case .chatUsageLimited:

@@ -13,6 +13,14 @@ enum ChatsQueueSupport {
         String(prompt.replacingOccurrences(of: "\n", with: " ").prefix(60))
     }
 
+    /// Ungeklärte sind geprüft und entfernt, nicht „storniert“: Sie können gelaufen sein.
+    static func dequeueLine(cancelled: Int, reviewed: Int, remaining: Int) -> String {
+        let stopped = cancelled - reviewed
+        let parts = [stopped > 0 ? "\(stopped) Auftrag/Aufträge storniert" : nil,
+                     reviewed > 0 ? "\(reviewed) mit unklarem Ausgang nach Prüfung entfernt" : nil].compactMap { $0 }
+        return "✓ \(parts.joined(separator: ", ")) (offen: \(remaining))"
+    }
+
     /// Eine Zeile je storniertem Auftrag: Kurz-ID und Textanfang (WM8-64).
     static func cancelledLines(_ items: [(id: String, head: String)]) -> [String] {
         items.map { item in
@@ -41,9 +49,11 @@ enum ChatsQueueSupport {
             if let reason = prompt.lastError { text += "\n     wartet: \(reason)" }
         case .delivering: text += "  (wird gerade zugestellt)"
         case .delivered: text += "  (zugestellt)"
-        case .cancelled: text += "  (storniert)"
+        case .cancelled: text += prompt.reviewed == true ? "  (Ausgang unklar, geprüft und entfernt)" : "  (storniert)"
         case .failed: text += "  (gescheitert: \(prompt.lastError ?? "unbekannt"))"
-        case .unknown: text += "  (Ausgang unklar — App wurde während der Zustellung beendet)"
+        case .unknown:
+            text += "  (\(prompt.lastError ?? "Ausgang unklar: App wurde während der Zustellung beendet")"
+                + " · id \(shortID(prompt.id)), nach dem Nachsehen: chats dequeue <ref> \(shortID(prompt.id)))"
         }
         return text
     }
@@ -83,7 +93,9 @@ enum ChatsQueueSupport {
     /// wird vorher gegen die gelesene Liste, storniert dann nur genau diese
     /// IDs: Ein inzwischen neu vorgemerkter Auftrag geht so nie mit (15.11.,
     /// `--all` nahm einen zwischen Lesen und Stornieren eingetroffenen mit).
-    static func resolveSelectors(_ selectors: [String], open: [QueuedPrompt]) -> Result<[UUID], DequeueSelectorError> {
+    /// `review`: ungeklärte Aufträge, nur über ihre ID erreichbar.
+    static func resolveSelectors(_ selectors: [String], open: [QueuedPrompt],
+                                 review: [QueuedPrompt] = []) -> Result<[UUID], DequeueSelectorError> {
         var ids: [UUID] = []
         for selector in selectors {
             let id: UUID
@@ -92,7 +104,7 @@ enum ChatsQueueSupport {
             // ID, sonst als Nummer (WM8-119). Nummern ab vier Stellen kommen in
             // einer Warteschlange praktisch nicht vor.
             let lowered = selector.lowercased()
-            let idMatches = lowered.count >= 4 ? open.filter { $0.id.uuidString.lowercased().hasPrefix(lowered) } : []
+            let idMatches = lowered.count >= 4 ? (open + review).filter { $0.id.uuidString.lowercased().hasPrefix(lowered) } : []
             if Int(selector) != nil, idMatches.count == 1 {
                 id = idMatches[0].id
             } else if let number = Int(selector) {
@@ -178,7 +190,9 @@ enum ChatsQueueCommand {
         ]) {
         case .failed(let code): return code
         case .ok(let response):
-            guard response.ok else { return ChatsLiveSupport.mapError(response) }
+            guard response.ok else {
+                return ChatsLiveSupport.reportUnconfirmed(response, json: json) ?? ChatsLiveSupport.mapError(response)
+            }
             // Sofort zugestellt, aber im Eingabefeld stehengeblieben (WM8-100):
             // kein Erfolg, und nie noch einmal vormerken.
             if response.result?["stuckInField"]?.boolValue == true {
@@ -350,9 +364,10 @@ enum ChatsQueueCommand {
         case .failed(let code): return code
         }
         if !selectors.isEmpty {
-            let open = AgentPromptQueueLogic.openPrompts(
-                for: targetID, in: AgentPromptQueueStore.read(from: AgentPromptQueueStore.defaultFileURL()))
-            switch ChatsQueueSupport.resolveSelectors(selectors, open: open) {
+            let all = AgentPromptQueueStore.read(from: AgentPromptQueueStore.defaultFileURL())
+            let open = AgentPromptQueueLogic.openPrompts(for: targetID, in: all)
+            let review = all.filter { $0.sessionID == targetID && $0.needsReview }
+            switch ChatsQueueSupport.resolveSelectors(selectors, open: open, review: review) {
             case .success(let resolved): ids += resolved.map(\.uuidString)
             case .failure(let error):
                 CLIIO.err(error.message)
@@ -375,7 +390,8 @@ enum ChatsQueueCommand {
                     guard let id = item["id"]?.stringValue else { return nil }
                     return (id, item["head"]?.stringValue ?? "")
                 }
-                return (["✓ \(cancelled) Auftrag/Aufträge storniert (offen: \(remaining))"]
+                return ([ChatsQueueSupport.dequeueLine(
+                    cancelled: cancelled, reviewed: result["reviewed"]?.intValue ?? 0, remaining: remaining)]
                     + ChatsQueueSupport.cancelledLines(items)).joined(separator: "\n")
             }
             return ChatsCLIExit.ok

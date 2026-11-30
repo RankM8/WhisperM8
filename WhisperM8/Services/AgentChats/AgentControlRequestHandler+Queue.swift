@@ -6,9 +6,10 @@ import Foundation
 extension AgentControlRequestHandler {
     /// Längstens so lange wartet `enqueue` auf das Ergebnis einer sofortigen
     /// Zustellung: Das Enter wartet bis zu 3 s auf den Text im Feld (WM8-119),
-    /// das Nachsehen danach höchstens 4 s, zusammen gut 7 s. Bleibt unter der
-    /// Frist des Handlers (10 s, `ChatsControlProtocol.handlerTimeoutSeconds`).
-    static let enqueueSettleSeconds: TimeInterval = 8
+    /// das Nachsehen danach höchstens 4 s, bei agy zusammen bis zu 7,5 s. Der
+    /// Rest ist Luft für einen ausgelasteten Main Thread. Bleibt unter der
+    /// Frist des Handlers (15 s, `ChatsControlProtocol.handlerTimeoutSeconds`).
+    static let enqueueSettleSeconds: TimeInterval = 11
 
     // MARK: queue.enqueue / queue.cancel
 
@@ -82,6 +83,8 @@ extension AgentControlRequestHandler {
                     ])
                 }),
                 "remaining": .number(Double(store.openPrompts(for: targetID).count)),
+                // Ungeklärte, die jemand geprüft und entfernt hat.
+                "reviewed": .number(Double(cancelled.filter { $0.reviewed == true }.count)),
             ]))
         }
 
@@ -149,13 +152,29 @@ extension AgentControlRequestHandler {
             await MainActor.run { AgentPromptQueueDelivery.shared.deliverNow(for: targetID) }
             // Verbucht wird erst nach dem Nachsehen (WM8-75, WM8-100): kurz
             // abwarten, sonst hieße ein laufendes Zustellen „vorgemerkt“.
-            for _ in 0..<Int(Self.enqueueSettleSeconds / 0.1) {
+            let deadline = ContinuousClock.now.advanced(by: .seconds(Self.enqueueSettleSeconds))
+            while ContinuousClock.now < deadline {
                 guard store.all().first(where: { $0.id == entry.id })?.state == .delivering else { break }
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
             let settled = store.all().first { $0.id == entry.id }
             deliveredNow = settled?.state == .delivered
             stuckInField = settled?.state == .failed && settled?.lastError == AgentPromptQueueDelivery.stuckError
+            // Antigravity: Ausgang unklar oder noch nicht bestätigt ist kein „vorgemerkt“ (Exit 6).
+            let isAntigravity = await MainActor.run {
+                AgentWorkspaceUIModel.shared.workspace.sessions.first { $0.id == targetID }?.provider == .antigravity
+            }
+            if isAntigravity, let settled, settled.state == .unknown || settled.state == .delivering {
+                await audit(request.actor, method: "queue-enqueue", target: await sessionLabel(targetID),
+                            outcome: "unconfirmed", prompt: prompt)
+                return .failure(requestID: request.requestID, code: .unconfirmed,
+                                message: settled.state == .unknown ? settled.lastError ?? AntigravityUnconfirmed.open.message
+                                    : AntigravityUnconfirmed.open.message,
+                                detail: .object(["id": .string(entry.id.uuidString), "resend": .bool(false),
+                                                 "enterSent": (settled.state == .unknown ? settled.enterSent : nil)
+                                                    .map { .bool($0) } ?? .null,
+                                                 "reason": .string("unconfirmed")]))
+            }
         }
 
         await audit(request.actor, method: "queue-enqueue", target: await sessionLabel(targetID),

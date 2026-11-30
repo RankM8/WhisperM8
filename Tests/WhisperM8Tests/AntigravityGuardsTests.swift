@@ -189,15 +189,27 @@ final class AntigravityGuardsTests: XCTestCase {
 
     // MARK: Fehlende Tests aus der Nachprüfung
 
-    func testLiveAdapterSendsTextWithEnterToAgyOnlyWhenItRests() {
-        XCTAssertFalse(LiveControllerTerminals.allowsText(submit: true, profile: .antigravityChat,
-                                                          antigravityAcceptsInput: false))
-        XCTAssertTrue(LiveControllerTerminals.allowsText(submit: true, profile: .antigravityChat,
-                                                         antigravityAcceptsInput: true))
-        XCTAssertTrue(LiveControllerTerminals.allowsText(submit: false, profile: .antigravityChat,
-                                                         antigravityAcceptsInput: false))
-        XCTAssertTrue(LiveControllerTerminals.allowsText(submit: true, profile: .codexChat,
-                                                         antigravityAcceptsInput: false))
+    /// Auch ohne Enter: Eine offene Frage sieht aus wie ein laufendes Werkzeug.
+    func testLiveAdapterSendsTextToAgyOnlyWhenItRests() {
+        XCTAssertFalse(LiveControllerTerminals.allowsText(profile: .antigravityChat, antigravityAcceptsInput: false))
+        XCTAssertTrue(LiveControllerTerminals.allowsText(profile: .antigravityChat, antigravityAcceptsInput: true))
+        XCTAssertTrue(LiveControllerTerminals.allowsText(profile: .codexChat, antigravityAcceptsInput: false))
+    }
+
+    func testDroppedFilesReachAgyOnlyWhenItRestsAndNeverTyped() {
+        typealias C = AgentTerminalController
+        XCTAssertEqual(C.dropDelivery(profile: .antigravityChat) { false }, .refused)
+        XCTAssertEqual(C.dropDelivery(profile: .antigravityChat) { true }, .pasteBlock)
+        for profile in [TerminalKeyboardProfile.claudeCodeChat, .codexChat, .plainShell] {
+            XCTAssertEqual(C.dropDelivery(profile: profile) { XCTFail("nur für agy"); return false }, .typed)
+        }
+        XCTAssertEqual(C.dropDelivery(profile: nil) { false }, .typed)
+    }
+
+    func testImagePasteKeyReachesAgyOnlyWhenItRests() {
+        XCTAssertFalse(AgentTerminalController.antigravityKeyAllowed(.imagePaste, profile: .antigravityChat) { false })
+        XCTAssertTrue(AgentTerminalController.antigravityKeyAllowed(.imagePaste, profile: .antigravityChat) { true })
+        XCTAssertTrue(AgentTerminalController.antigravityKeyAllowed(.imagePaste, profile: .claudeCodeChat) { false })
     }
 
     func testInterruptClearInputIsRefusedForAgy() throws {

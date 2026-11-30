@@ -34,7 +34,7 @@ extension HandoverTakeService {
         let controller = AgentTerminalRegistry.shared.adoptController(
             sessionID: id, command: command,
             setUp: { $0.adoptHandedOver(descriptor: fd, manifest: manifest, image: taken.image) })
-        guard controller != nil else { return false }
+        guard let controller else { return false }
 
         if let token = manifest.controlToken {
             AgentSessionTokenRegistry.shared.register(token: token, for: id, pid: manifest.pid,
@@ -49,6 +49,7 @@ extension HandoverTakeService {
         // mit einer Notfrist nach dem Status bei der Abgabe (WM8-97).
         coordinator.sessionAdopted(sessionID: id, handedOverStatus: Self.handedOverStatus(manifest))
         if session.provider == .antigravity {
+            controller.antigravityMarks.insertUnseen = manifest.antigravityInsertUnseen ?? false
             let handed = manifest.antigravityWriteTrace
             coordinator.antigravityWriteTraceAdopted(
                 sessionID: id, conversationID: handed?.conversationID ?? session.externalSessionID,

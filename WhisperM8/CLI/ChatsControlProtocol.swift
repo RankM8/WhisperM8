@@ -62,6 +62,9 @@ enum ChatsControlProtocol {
         // Ticket öffnen (WM8-131): Einrichtung lesen, ein Ticket bei Linear
         // holen (Schlüsselbund beim ersten Mal), Fenster öffnen.
         case "tickets.open": return 30
+        // Zustellung abwarten: `send` bei agy bis zu 7,5 s und Luft unter Last,
+        // `enqueue` höchstens `enqueueSettleSeconds` (11 s).
+        case "session.send", "queue.enqueue": return 15
         // Nur eine Meldung: Der `tickets`-Befehl ist schon fertig. Auf eine
         // hängende App wartet er höchstens rund fünf Sekunden (Verbinden und
         // Lesen, WM8-145).
@@ -145,6 +148,10 @@ enum ChatsControlErrorCode: String, Codable {
     /// (Start-Race nach `resume`). Eigener Code statt `conflict`, weil der
     /// Ausweg ein anderer ist: warten oder `enqueue`, nicht `--force`.
     case notReady
+    /// → Exit 6: Text eingefügt, aber nicht bestätigt abgeschickt oder
+    /// gestartet (Antigravity, WM8-142). Nie wiederholen, nie vormerken: erst
+    /// im Chat nachsehen.
+    case unconfirmed
     /// → Exit 4: Im Ziel ist eine Freigabe (oder ein anderer Dialog statt des
     /// Eingabefelds) offen. `send` bestätigt nie eine Freigabe — die geht an
     /// den User (WM8-75). Auch, wenn das Enter zurückgehalten wurde, weil sie
@@ -161,6 +168,7 @@ enum ChatsControlErrorCode: String, Codable {
         switch self {
         case .notFound: return ChatsCLIExit.notFound
         case .conflict, .selfSend, .noPty, .notReady, .approvalPending, .internalError, .expired: return ChatsCLIExit.conflict
+        case .unconfirmed: return ChatsCLIExit.outcomeUnknown
         case .invalid, .unsupported: return ChatsCLIExit.usage
         }
     }
@@ -170,7 +178,7 @@ enum ChatsControlErrorCode: String, Codable {
     var isRetryable: Bool {
         switch self {
         case .notReady, .conflict, .approvalPending: return true
-        case .notFound, .selfSend, .noPty, .invalid, .unsupported, .internalError, .expired: return false
+        case .notFound, .selfSend, .noPty, .invalid, .unsupported, .internalError, .expired, .unconfirmed: return false
         }
     }
 

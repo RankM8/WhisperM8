@@ -13,6 +13,12 @@ extension AgentTerminalController {
     /// das kurz nach dem Einfügen ab, um nicht still „delivered“ zu melden.
     @MainActor static var lastWithheldEnterAt: [UUID: Date] = [:]
 
+    /// Warum das letzte Enter eines agy-Tabs ausblieb (WM8-142).
+    @MainActor static var lastWithheldAntigravityProblem: [UUID: AntigravityFieldProblem] = [:]
+
+    /// Ausgang je Einfügung in einen agy-Tab, bis ihn der Absender abholt.
+    @MainActor static var antigravityEnterOutcomes: [AntigravityPaste: AntigravityEnterCheck.Outcome] = [:]
+
     /// Seit wann je Chat ein Enter darauf wartet, dass sein Text im Feld steht
     /// (WM8-119). Gesetzt beim Einfügen, gelöscht, sobald das Enter entschieden ist.
     @MainActor static var pendingEnterSince: [UUID: Date] = [:]
@@ -46,6 +52,8 @@ extension AgentTerminalController {
     /// solange das Feld leer aussieht, also meist gar nicht, mit Bildpfaden
     /// höchstens 30 Versuche.
     func scheduleDelayedEnter(statusAtPaste: AgentSessionRuntimeStatus?, questionAtPaste: Bool, text: String) {
+        // agy: eigener, strengerer Weg (Text muss sichtbar im Feld stehen).
+        if command.keyboardProfile == .antigravityChat { return scheduleAntigravityEnter(text: text) }
         let pastedAt = Date()
         // Stand des Felds nach dem Einfügen: Ändert er sich während des
         // Wartens, hat jemand anderes ins Feld geschrieben oder es abgeschickt.
@@ -95,7 +103,6 @@ extension AgentTerminalController {
                 }
                 guard self.delayedEnterAllowed(statusAtPaste: statusAtPaste, questionAtPaste: questionAtPaste,
                                                text: text, screen: screen) else { return }
-                self.noteAntigravityEnterSent()
                 self.terminal.send([0x0D])
             }
         }
@@ -110,8 +117,10 @@ extension AgentTerminalController {
         return true
     }
 
-    static var delayedEnterWithheldHint: String {
-        String(localized: "Not sent: the chat is asking for a decision")
+    static func delayedEnterWithheldHint(for sessionID: UUID) -> String {
+        lastWithheldAntigravityProblem[sessionID] == nil
+            ? String(localized: "Not sent: the chat is asking for a decision")
+            : String(localized: "Enter not sent · check the chat")
     }
 
     /// Status im Moment des Einfügens, für `delayedEnterAllowed(statusAtPaste:)`.

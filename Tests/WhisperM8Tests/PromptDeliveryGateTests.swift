@@ -144,7 +144,7 @@ final class PromptDeliveryGateTests: XCTestCase {
 /// LR-CLI-008: Der Kontowechsel bekam dieselbe 10-s-Frist wie jede Mutation.
 final class ControlTimeoutTests: XCTestCase {
     func testLongRunningMethodsGetLongerTimeoutsAndClientWaitsLonger() {
-        XCTAssertEqual(ChatsControlProtocol.handlerTimeoutSeconds(for: "session.send"), 10)
+        XCTAssertEqual(ChatsControlProtocol.handlerTimeoutSeconds(for: "session.send"), 15)
         XCTAssertGreaterThanOrEqual(ChatsControlProtocol.handlerTimeoutSeconds(for: "session.moveAccount"), 60)
         for method in ["session.send", "session.moveAccount", "session.close"] {
             XCTAssertGreaterThan(ChatsControlProtocol.clientReadTimeoutSeconds(for: method),

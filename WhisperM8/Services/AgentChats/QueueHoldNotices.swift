@@ -19,6 +19,12 @@ final class QueueHoldNotices {
         case textInField
         /// Transkript, `/tasks`, Agent-Liste, `/config` und Ähnliches.
         case viewOpen
+        /// agys Eingabefeld ist nicht frei und leer (Dialog, Entwurf,
+        /// hochgescrollt, unbekannter Aufbau; WM8-142).
+        case fieldNotFree
+        /// agy: Ein eingefügter Text war nie zu sehen. Das Feld sieht leer aus;
+        /// frei macht es erst eine Taste oder ein Klick im Terminal.
+        case insertUnseen
     }
 
     struct Notice: Equatable {
@@ -65,6 +71,14 @@ final class QueueHoldNotices {
             return String(localized: "1 message waiting: a Claude view is open")
         case (.viewOpen, false):
             return String(localized: "\(notice.count) messages waiting: a Claude view is open")
+        case (.fieldNotFree, true):
+            return String(localized: "1 message waiting: input field not free")
+        case (.fieldNotFree, false):
+            return String(localized: "\(notice.count) messages waiting: input field not free")
+        case (.insertUnseen, true):
+            return String(localized: "1 message waiting: inserted text never showed up")
+        case (.insertUnseen, false):
+            return String(localized: "\(notice.count) messages waiting: inserted text never showed up")
         }
     }
 
@@ -80,6 +94,14 @@ final class QueueHoldNotices {
             return String(localized: "1 waiting · view open")
         case (.viewOpen, false):
             return String(localized: "\(notice.count) waiting · view open")
+        case (.fieldNotFree, true):
+            return String(localized: "1 waiting · field not free")
+        case (.fieldNotFree, false):
+            return String(localized: "\(notice.count) waiting · field not free")
+        case (.insertUnseen, true):
+            return String(localized: "1 waiting · check chat")
+        case (.insertUnseen, false):
+            return String(localized: "\(notice.count) waiting · check chat")
         }
     }
 
@@ -97,6 +119,10 @@ final class QueueHoldNotices {
             return String(localized: "Sent once you press Enter or Ctrl+C in the terminal. The input field can't be read here, so deleting the text by hand doesn't count.")
         case (.viewOpen, _):
             return String(localized: "Sent once the view is closed.")
+        case (.fieldNotFree, _):
+            return String(localized: "Sent once the chat's input field is empty and free: close dialogs, send or delete your draft, and scroll to the bottom.")
+        case (.insertUnseen, _):
+            return String(localized: "Check whether the text is missing or still on its way. Then click or type in the terminal; messages are sent after that.")
         }
     }
 }

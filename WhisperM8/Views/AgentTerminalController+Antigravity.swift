@@ -17,19 +17,35 @@ extension AgentTerminalController {
         return [.bytes([0x1B]), .wait(150_000)] + interrupt
     }
 
+    /// Tasten, die nur den Text im Feld ändern. In einem Dialog ist ihre
+    /// Wirkung nicht gemessen, deshalb gilt auch für sie die Feldprüfung.
+    nonisolated static let antigravityEditingKeys: Set<TerminalControlKey> =
+        [.backspace, .deleteWord, .killLineStart, .lineEnd, .wordLeft, .wordRight]
+
     /// Pur: Darf diese Controller-Taste in einen agy-Tab? Tasten, die etwas
-    /// bestätigen, wählen oder den Modus wechseln, nur bei sicher „ruht“.
+    /// bestätigen, wählen, schreiben oder löschen oder den Modus wechseln, nur
+    /// bei sicher „ruht“ und mit dem Cursor im Feld. Pfeile, Tab und Esc immer.
     nonisolated static func antigravityKeyAllowed(
         _ key: TerminalControlKey, profile: TerminalKeyboardProfile, acceptsInput: () -> Bool
     ) -> Bool {
         guard profile == .antigravityChat,
-              [.enter, .sendNow, .backTab, .newline, .space].contains(key) else { return true }
+              antigravityEditingKeys.contains(key)
+                || [.enter, .sendNow, .backTab, .newline, .space, .imagePaste].contains(key) else { return true }
         return acceptsInput()
     }
 
-    /// Bericht eines Subagent-Jobs in einen agy-Tab: Einzeln getippte Zeichen
-    /// (`1`, `y`, ein `\r` im Text) träfen eine offene Freigabe. Deshalb nur bei
-    /// sicher „ruht“ und als ein Einfüge-Block, ohne Enter.
+    enum DropDelivery: Equatable { case typed, pasteBlock, refused }
+
+    /// Pur: Wie abgelegte Dateien ins Terminal kommen. agy nur bei sicher
+    /// „ruht“ und als ein Block: Getippt träfe eine Ziffer im Pfad einen
+    /// offenen Dialog.
+    nonisolated static func dropDelivery(
+        profile: TerminalKeyboardProfile?, antigravityAcceptsInput: () -> Bool
+    ) -> DropDelivery {
+        guard profile == .antigravityChat else { return .typed }
+        return antigravityAcceptsInput() ? .pasteBlock : .refused
+    }
+
     /// Ein Enter der App geht in diesen Tab: Bei agy gilt der Chat bis zu agys
     /// nächster Statusmeldung nicht als bereit (Auflage D, Review).
     func noteAntigravityEnterSent() {
@@ -37,12 +53,16 @@ extension AgentTerminalController {
         AgentSessionStatusCoordinator.shared.antigravityInputSent(sessionID)
     }
 
+    /// Bericht eines Subagent-Jobs oder abgelegte Dateien in einen agy-Tab:
+    /// Einzeln getippte Zeichen (`1`, `y`, ein `\r` im Text) träfen eine offene
+    /// Freigabe. Deshalb nur bei sicher „ruht“ und als ein Einfüge-Block, ohne Enter.
     /// - Returns: `true`, wenn der Text eingefügt wurde.
     func sendUserTextToAntigravity(_ text: String) -> Bool {
-        guard AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(sessionID) else {
+        guard antigravityTextBlock() == nil else {
             Logger.agentStore.notice("agy_user_text_withheld session=\(self.sessionID.uuidString, privacy: .public)")
             return false
         }
+        noteAntigravityInsert()
         terminal.send(txt: TerminalPasteSanitizer.bracketedPastePayload(text))
         return true
     }

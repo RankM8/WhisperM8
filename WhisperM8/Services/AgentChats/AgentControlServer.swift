@@ -363,8 +363,8 @@ final class AgentControlServer: @unchecked Sendable {
         }
 
         // Verbindung auf der CONCURRENT Queue bedienen — der serielle
-        // accept-Loop (queue) bleibt frei, auch wenn ein Handler bis zu 10 s
-        // auf seiner Semaphore wartet. Connection-Slots deckeln die
+        // accept-Loop (queue) bleibt frei, auch wenn ein Handler bis zu seiner Frist
+        // (`handlerTimeoutSeconds`) auf der Semaphore wartet. Connection-Slots deckeln die
         // Nebenläufigkeit; ist keiner frei, wird der Client sofort geschlossen
         // (besser als unbegrenzt Threads zu binden).
         guard connectionSlots.wait(timeout: .now()) == .success else {

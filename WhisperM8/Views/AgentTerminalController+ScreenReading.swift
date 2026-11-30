@@ -134,6 +134,37 @@ enum ControllerScreenCapture {
         return bottomLines(of: terminal) { terminal.getScrollInvariantLine(row: top + $0) }
     }
 
+    /// agys Eingabefeld vom ganzen Bildschirm (es steht nicht immer unten).
+    /// Nur aufrufen, wenn die Ansicht unten steht. SwiftTerm hält die
+    /// Sichtbarkeit des Cursors intern; sie kommt von der Ansicht.
+    static func antigravityScreen(of terminal: Terminal, cursorVisible: Bool) -> AntigravityInputScreen {
+        // Das Programm ist mitten im Neuzeichnen; der Puffer ist halb alt.
+        guard !terminal.synchronizedOutputActive else { return .redrawing }
+        let lines = (0..<terminal.rows).map { row in
+            // Über das Terminal, nicht über die Zelle: Emojis und zusammengesetzte
+            // Zeichen stehen in dessen Tabelle.
+            terminal.getLine(row: row)?.translateToString(trimRight: false, skipNullCellsFollowingWide: true) { cell in
+                let character = terminal.getCharacter(for: cell)
+                return character == "\u{0}" ? " " : character
+            } ?? ""
+        }
+        let cursor = terminal.getCursorLocation()
+        return AntigravityInputScreen.read(
+            lines: lines, cursorRowWidth: usedColumns(of: terminal, row: cursor.y),
+            cursor: (row: cursor.y, col: cursor.x), cols: terminal.cols,
+            cursorVisible: cursorVisible, alternate: terminal.isCurrentBufferAlternate)
+    }
+
+    /// Belegte Spalten einer Zeile: ohne Leerzeichen am Ende, breite Zeichen doppelt.
+    private static func usedColumns(of terminal: Terminal, row: Int) -> Int? {
+        guard let line = terminal.getLine(row: row) else { return nil }
+        let last = (0..<terminal.cols).last { col in
+            let character = terminal.getCharacter(for: line[col])
+            return character != "\u{0}" && character != " "
+        }
+        return last.map { $0 + max(1, Int(line[$0].width)) } ?? 0
+    }
+
     /// Erste Zeile des lebendigen Bildschirms, gezählt wie
     /// `getScrollInvariantLine`. SwiftTerm hält die Grenze (`yBase`) intern;
     /// sie ist das Pufferende minus die Bildschirmhöhe — dieselbe Rechnung wie

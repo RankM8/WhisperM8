@@ -70,9 +70,10 @@ extension AgentTerminalController {
     /// in Stößen alle 15 ms über den Main-Run-Loop, ohne zu blockieren. Nicht
     /// in einer Rückfrage; in einer Shell nur an der Eingabezeile
     /// (`TerminalControlKey.controllerMayClearInput`). Der Entwurfs-Tracker
-    /// gilt danach als leer.
-    /// - Returns: `false`, wenn kein Prozess läuft, eine Rückfrage offen ist
-    ///   oder in der Shell ein Vollbild-Programm läuft.
+    /// gilt danach als leer. Bei agy gilt vor jedem Stoß dieselbe Prüfung wie
+    /// für einzelne Editier-Tasten; was sie nicht besteht, entfällt (WM8-142).
+    /// - Returns: `false`, wenn kein Prozess läuft, eine Rückfrage offen ist,
+    ///   in der Shell ein Vollbild-Programm läuft oder agys Feld nicht frei ist.
     @discardableResult
     func clearInputFromController() -> Bool {
         guard isRunning else { return false }
@@ -83,6 +84,9 @@ extension AgentTerminalController {
             alternateBuffer: terminal.getTerminal().isCurrentBufferAlternate,
             choiceListOpen: controllerChoiceListOpen(status: status, at: now)
         ) else { return false }
+        let isAntigravity = command.keyboardProfile == .antigravityChat
+        guard !isAntigravity || antigravityAcceptsKeys(for: .killLineStart) else { return false }
+        noteAntigravityUserInput(editing: true)
         noteComposerCleared()
         controllerMarks.lastDraftInputAt = nil
         controllerMarks.choiceListClosed()
@@ -90,6 +94,11 @@ extension AgentTerminalController {
             let bytes = burst.flatMap { $0.bytes(applicationCursor: false) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.015 * Double(index)) { [weak self] in
                 guard let self, self.isRunning else { return }
+                if isAntigravity {
+                    guard self.antigravityAcceptsKeys(for: .killLineStart) else { return }
+                    // Erst nach dem letzten Stoß beginnt die Ruhe, die Text der App abwartet.
+                    self.noteAntigravityUserInput(editing: true)
+                }
                 self.terminal.send(bytes)
             }
         }

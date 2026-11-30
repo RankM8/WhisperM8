@@ -23,6 +23,8 @@ struct AntigravityStatusLine: Equatable {
     /// agy meldete eine Konversations-ID, die keine UUID ist (Formatwechsel):
     /// gilt als gebunden ohne lesbare Datei, also nie als bereit.
     var conversationIDInvalid: Bool = false
+    /// Nur für Hinweise (Aufbau des Eingabefelds nicht erkannt).
+    var version: String? = nil
 
     /// Nur die gebrauchten Felder; `nil`, wenn kein JSON-Objekt.
     static func parse(_ data: Data) -> AntigravityStatusLine? {
@@ -44,7 +46,8 @@ struct AntigravityStatusLine: Equatable {
                 // JSONSerialization liefert Zahlen 0/1 auch als Bool-fähige NSNumber:
                 // nur echte JSON-Wahrheitswerte zählen.
                 || (confirmation as? NSNumber).map { CFGetTypeID($0) != CFBooleanGetTypeID() } == true,
-            conversationIDInvalid: conversationGiven && conversation == nil
+            conversationIDInvalid: conversationGiven && conversation == nil,
+            version: object["version"] as? String
         )
     }
 

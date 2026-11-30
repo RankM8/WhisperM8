@@ -848,7 +848,7 @@ final class ControllerActionDispatcher: ControllerActionPerforming {
                   !openViewBlocksSending(to: sessionID) else {
                 return playHaptic(.rejected)
             }
-            terminals.sendText(ControllerMenuText.continueWork, submit: true, to: sessionID)
+            if !terminals.sendText(ControllerMenuText.continueWork, submit: true, to: sessionID) { playHaptic(.rejected) }
         case .cycleMode:
             guard let sessionID = inputTarget(of: setup) else { return playHaptic(.rejected) }
             terminals.sendKey(.backTab, to: sessionID)
@@ -914,7 +914,9 @@ final class ControllerActionDispatcher: ControllerActionPerforming {
               !state.draftSuspected, !openViewBlocksSending(to: sessionID) else {
             return playHaptic(.rejected)
         }
-        terminals.sendText(command.text, submit: command.submits, to: sessionID)
+        guard terminals.sendText(command.text, submit: command.submits, to: sessionID) else {
+            return playHaptic(.rejected)
+        }
         // Öffnet der Befehl eine Liste (`/model`, „/“ …), gehen Steuerkreuz und
         // Kreuz hinein, bis Enter, Escape, eine andere Taste oder zwei Minuten
         // sie schließen. Bei Claude nur aus dem Ruhezustand: An einen

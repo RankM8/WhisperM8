@@ -69,7 +69,8 @@ whisperm8 chats send <ref> -- "<prompt>"  [--answer] [--no-queue] [--if-status S
 whisperm8 chats enqueue <ref> -- "<prompt>"          # Folgeauftrag vormerken (auch bei working)
 whisperm8 chats queue [<ref>]                        # was wartet? (auch bei geschlossener App)
 whisperm8 chats dequeue <ref> <Kurz-ID|Nr>… | --all # stornieren; sicher ist die Kurz-ID aus `chats queue <ref>`
-                                                     # (Nummern verschieben sich, sobald vorn zugestellt wird)
+                                                     # (Nummern verschieben sich, sobald vorn zugestellt wird);
+                                                     # „Ausgang unklar“ erst im Chat prüfen, dann per ID entfernen
 whisperm8 chats interrupt <ref> [--force] [--clear-input]
                                                      # ein ESC an eine working-Session. --clear-input
                                                      # leert danach den Composer (Ctrl+C) — nutzen, wenn
@@ -310,7 +311,7 @@ Ablauf für „such mir den alten X-Chat" / „reaktiviere …":
 
 `0` ok · `1` Usage · `3` nicht gefunden/mehrdeutig · `4` Guard-Konflikt (z. B.
 Ziel arbeitet, Selbst-Send, tote PTY, `approvalPending` = Freigabe offen) · `5` App nicht erreichbar ·
-`6` Ausgang unklar (keine Antwort in der Frist; nicht wiederholen, erst `chats queue`/`tail` prüfen) · `124`
+`6` Ausgang unklar (keine Antwort in der Frist, oder bei Antigravity `unconfirmed`: eingefügt, aber nicht bestätigt; nicht wiederholen, erst `chats queue` und den Chat prüfen) · `124`
 wait-Timeout (kein Fehler — „nichts passiert, weiter beobachten") · `130`
 unterbrochen.
 

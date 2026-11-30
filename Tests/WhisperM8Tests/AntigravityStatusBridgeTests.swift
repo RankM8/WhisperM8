@@ -684,8 +684,8 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
         XCTAssertLessThanOrEqual(try XCTUnwrap(bridge.lastEventDate(for: id)), Date())
     }
 
-    /// Befund 2: „arbeitet“ ohne Lebenszeichen seit über einer Minute → kein Diktat.
-    func testBusyWithoutRecentActivityBlocksDictation() throws {
+    /// „Arbeitet“ sperrt Diktate, mit und ohne frisches Lebenszeichen.
+    func testBusyBlocksDictationWithAndWithoutRecentActivity() throws {
         let (coordinator, _, id, _) = try make()
         let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
         coordinator.antigravityBridge = bridge
@@ -694,12 +694,16 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
         defer { bridge.stopTracking(localSessionID: id, removeFiles: true) }
         bridge.apply([.init(localSessionID: id, modified: Date(timeIntervalSinceNow: -120), line: line("working"))])
         XCTAssertEqual(coordinator.lifecycleState(for: id), .working)
-        XCTAssertEqual(coordinator.antigravityDictationBlock(id), .awaitingInput)
+        XCTAssertEqual(coordinator.antigravityDictationBlock(id), .stillWorking)
         try writeConversation(modified: Date(timeIntervalSinceNow: -5))
-        XCTAssertNil(coordinator.antigravityDictationBlock(id), "agy schreibt gerade: arbeitet nachweislich")
+        XCTAssertEqual(coordinator.antigravityDictationBlock(id), .stillWorking,
+                       "auch mit frischem Lebenszeichen: eine offene Frage sähe genauso aus")
     }
 
-    func testDictationOnlyWhenSafelyIdleOrProvablyWorking() throws {
+    /// Statusmeldung → Sperre → Ziel des Diktats (Chat und Board-Chat) und
+    /// Cmd+V der App. Empfänger und Terminal sind vorgegeben; wie die App den
+    /// Empfänger findet, prüft `PasteServiceTests`.
+    func testDictationOnlyWhenSafelyIdle() async throws {
         let (coordinator, _, id, _) = try make()
         let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
         coordinator.antigravityBridge = bridge
@@ -716,10 +720,10 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
                     DictationDeliveryRouter.decide(delivery: DictationDelivery(target: .boardChat(sessionID: id)),
                                                    text: "hallo", chatState: state))
         }
-        func assertClipboard(_ why: String) {
+        func assertClipboard(_ why: String, _ reason: DictationClipboardReason = .chatInputUncertain) {
             let (chat, board) = decisions()
-            if case .clipboardOnly = chat {} else { XCTFail("Chat-Diktat bei \(why): \(chat)") }
-            if case .clipboardOnly = board {} else { XCTFail("Board-Diktat bei \(why): \(board)") }
+            XCTAssertEqual(chat, .clipboardOnly(reason), "Chat-Diktat bei \(why)")
+            XCTAssertEqual(board, .clipboardOnly(reason), "Board-Diktat bei \(why)")
         }
 
         assertClipboard("ohne Meldung")
@@ -727,17 +731,45 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
         XCTAssertEqual(decisions().chat, .writeToChat(sessionID: id, submit: true))
         XCTAssertEqual(decisions().board, .writeToChat(sessionID: id, submit: false))
 
-        feed(line("working"))
-        XCTAssertEqual(decisions().chat, .writeToChat(sessionID: id, submit: true), "Text hinein; das Enter sperrt submits()")
-        XCTAssertFalse(LiveDictationChatWriter.submits(requested: true, profile: .antigravityChat,
-                                                       antigravityAcceptsInput: coordinator.antigravityAcceptsInput(id)))
+        // Cmd+V der App (Diktat, Schnellaktion, Zwischenablage-Verlauf).
+        let terminal = NSView(), inner = NSView()
+        terminal.addSubview(inner)
+        func pastes() async -> Int {
+            var posts = 0, marked = 0
+            var environment = PasteServiceEnvironment(
+                hasAccessibilityPermission: { true }, isFrontmost: { _ in true }, activate: { _ in },
+                postPasteKeyEvent: { posts += 1; XCTAssertEqual(marked, posts, "Marke vor jedem Cmd+V"); return true },
+                pasteboard: NSPasteboard(name: .init("wm8-agy-\(UUID().uuidString)")))
+            environment.willPostPaste = { _ in marked += 1 }
+            environment.antigravityBlock = { _ in
+                AntigravityPasteGuard.block(
+                    responders: [inner],
+                    terminals: [.init(view: terminal, sessionID: id, profile: .antigravityChat)],
+                    chatBlock: { coordinator.antigravityDictationBlock($0) })
+            }
+            _ = await PasteService(environment: environment).pastePayloadToActiveApp(
+                .textOnly("hallo"), previousApp: .current, onMissingPermission: {}, onMissingTarget: {})
+            return posts
+        }
+        var posted = await pastes()
+        XCTAssertEqual(posted, 1, "ruht: Text geht hinein wie bisher")
+
+        // Offene Frage (agy 1.5.20): tool_use ohne tool_confirmation_pending.
+        for state in ["tool_use", "working"] {
+            feed(line(state))
+            XCTAssertEqual(coordinator.lifecycleState(for: id), .working)
+            XCTAssertEqual(decisions().chat, .clipboardOnly(.chatStillWorking), state)
+            XCTAssertEqual(decisions().board, .clipboardOnly(.chatStillWorking), state)
+            posted = await pastes()
+            XCTAssertEqual(posted, 0, "\(state): kein Cmd+V")
+        }
         coordinator.apply(.turnAborted, to: id)  // Sicherheitsnetz: Punkt ruht, Zeile sagt „arbeitet“
         assertClipboard("Sicherheitsnetz")
 
         feed(line("tool_use", pending: true))
-        assertClipboard("offener Freigabe")
+        assertClipboard("offener Freigabe", .decisionPending)
         feed(line("reviewing"))
-        assertClipboard("Plan-Durchsicht")
+        assertClipboard("Plan-Durchsicht", .decisionPending)
         feed(line("neu_in_agy_2"))
         assertClipboard("unbekanntem Zustand")
         feed(nil)
@@ -750,22 +782,33 @@ final class AntigravityStatusCoordinatorTests: XCTestCase {
 
     func testDictationBlockTable() {
         typealias C = AgentSessionStatusCoordinator
-        func block(_ accepts: Bool, _ observation: AntigravityStatusObservation?, _ lifecycle: AgentSessionLifecycleState?,
-                   recent: Bool = true) -> DictationChatState? {
-            C.antigravityDictationBlock(acceptsInput: accepts, observation: observation, lifecycle: lifecycle,
-                                        recentlyActive: recent)
+        func block(_ accepts: Bool, _ observation: AntigravityStatusObservation?,
+                   _ lifecycle: AgentSessionLifecycleState? = .ready) -> DictationChatState? {
+            C.antigravityDictationBlock(acceptsInput: accepts, observation: observation, lifecycle: lifecycle)
         }
-        XCTAssertNil(block(true, .idle, .ready))
-        XCTAssertNil(block(false, .busy, .working))
-        XCTAssertEqual(block(false, .busy, .working, recent: false), .awaitingInput, "„arbeitet“ ohne frisches Lebenszeichen")
-        XCTAssertEqual(block(false, .busy, .ready), .awaitingInput)
-        XCTAssertEqual(block(false, .busy, nil), .awaitingInput)
-        XCTAssertEqual(block(false, .busy, .awaitingInput(.permission)), .awaitingInput)
-        XCTAssertEqual(block(false, .waitingForPermission, .awaitingInput(.permission)), .awaitingInput)
-        XCTAssertEqual(block(false, .idle, .ready), .awaitingInput)
-        XCTAssertEqual(block(false, .unknown, .ready), .awaitingInput)
-        XCTAssertEqual(block(false, nil, .launching), .starting)
-        XCTAssertEqual(block(false, .starting, .launching), .starting)
+        XCTAssertNil(block(true, .idle))
+        XCTAssertEqual(block(false, .busy, .working), .stillWorking, "working und tool_use, auch eine offene Frage")
+        XCTAssertEqual(block(false, .busy), .inputUncertain, "nach dem Sicherheitsnetz")
+        XCTAssertEqual(block(false, .idle), .inputUncertain, "„ruht“, aber nicht sicher")
+        XCTAssertEqual(block(false, .unknown, .working), .inputUncertain)
+        XCTAssertEqual(block(false, .waitingForPermission), .awaitingInput)
+        XCTAssertEqual(block(false, .waitingForPlanReview), .awaitingInput)
+        XCTAssertEqual(block(false, nil, .launching), .inputUncertain)
+        XCTAssertEqual(block(false, .starting, .launching), .inputUncertain, "kann der Vertrauens-Dialog sein")
+    }
+
+    /// Für agy rät kein Hinweis zu ⌘V: Dahinter kann ein Dialog stehen.
+    func testNoHintForAntigravitySuggestsPasting() {
+        let all: [AntigravityStatusObservation?] = [nil, .starting, .busy, .waitingForPermission,
+                                                     .waitingForPlanReview, .idle, .unknown]
+        for observation in all {
+            for lifecycle in [AgentSessionLifecycleState.launching, .ready, .working] {
+                let state = AgentSessionStatusCoordinator.antigravityDictationBlock(
+                    acceptsInput: false, observation: observation, lifecycle: lifecycle)
+                let hint = state.map { RecordingCoordinator.clipboardOnlyPillHint(for: $0.clipboardReason) }
+                XCTAssertEqual(hint?.contains("⌘V"), false, "\(String(describing: observation)), \(lifecycle)")
+            }
+        }
     }
 
     func testAcceptsInputIsFalseAfterTheSafetyNet() throws {
