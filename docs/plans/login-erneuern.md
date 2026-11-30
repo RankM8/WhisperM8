@@ -1,5 +1,5 @@
 ---
-status: Analyse und Vorschlag (30.11.2026), Entscheidungen E1 bis E5 offen; Bau nicht freigegeben
+status: Klick-Entwurf abgenommen (30.11.2026), Entscheidungen E1 bis E5 offen; Bau nicht freigegeben
 stand: 2026-11-30
 feature: Claude-Logins erneuern, Anmeldung im passenden Browser-Profil
 branch: docs/WM8-149-login-erneuern
@@ -11,7 +11,7 @@ Ticket `WM8-149`, Meldung aus dem Betrieb vom 30.11.2026: Das Erneuern der Claud
 „Erneuern…“ klappt nicht verlässlich. Ein sechsstelliger Code aus der Anmeldung verschwand nach der Eingabe, und
 nichts geschah. Wunsch: je Konto ein Browser-Profil hinterlegen, in dem die Anmeldung aufgeht.
 
-Freigegeben ist nur Analyse und Beratung, kein App-Code. Klick-Entwurf:
+Freigegeben ist nur Analyse und Beratung, kein App-Code. Klick-Entwurf, abgenommen am 30.11.2026:
 [`../design/login-erneuern.html`](../design/login-erneuern.html). Ist-Zustand:
 [`../features/agent-chats/claude-konten.md`](../features/agent-chats/claude-konten.md).
 
