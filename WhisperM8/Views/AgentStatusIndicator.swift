@@ -202,7 +202,9 @@ enum AgentUsageLimitText {
             ? timeFormatter.string(from: date) : dayTimeFormatter.string(from: date)
     }
 
-    /// Einmal gebaut statt je Render (Review).
+    /// Einmal gebaut statt je Render: Einen `DateFormatter` anzulegen ist teuer,
+    /// und solange ein Limit gilt, entsteht der Text bei jeder Auswertung von
+    /// Status-Punkt (Seitenleiste, Tab, Chat-Kopf) und Kachelkopf.
     private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.timeStyle = .short
