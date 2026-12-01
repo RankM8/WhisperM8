@@ -618,9 +618,8 @@ struct ProjectChatGroup: View {
             Button("Detect icon automatically", systemImage: "sparkles.rectangle.stack") {
                 onAutoDetectProjectIcon(project)
             }
-            if project.resolvedIconURL != nil
-                || project.iconRelativePath != nil
-                || project.customIconAbsolutePath != nil {
+            // Nur gespeicherte Werte: Das Menü entsteht mit jedem Neuzeichnen.
+            if project.iconRelativePath != nil || project.customIconAbsolutePath != nil {
                 Button("Remove icon", systemImage: "xmark.circle", role: .destructive) {
                     onClearProjectIcon(project.id)
                 }

@@ -63,6 +63,7 @@ extension AgentChatsView {
         }
         do {
             try store.deleteProject(id: project.id)
+            ProjectIconCache.shared.forget(project.id)
         } catch {
             errorMessage = error.localizedDescription
             return

@@ -465,7 +465,8 @@ struct ProjectAvatar: View {
     var size: CGFloat = 18
 
     var body: some View {
-        if let icon = loadedIcon() {
+        // Nur ein Griff in den Speicher; gelesen wird abseits des Main Threads.
+        if let icon = ProjectIconCache.shared.entry(for: project)?.image {
             Image(nsImage: icon)
                 .resizable()
                 .interpolation(.high)
@@ -482,11 +483,6 @@ struct ProjectAvatar: View {
                         .foregroundStyle(.white)
                 )
         }
-    }
-
-    private func loadedIcon() -> NSImage? {
-        guard let url = project.resolvedIconURL else { return nil }
-        return NSImage(contentsOf: url)
     }
 }
 
