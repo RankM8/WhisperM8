@@ -561,6 +561,8 @@ struct AgentChatsClaudeAccountsTab: View {
             try profileService.renameProfile(from: profile.name, to: newName)
             try store.renameClaudeSessionProfiles(from: profile.name, to: newName)
             usageByProfile[newName] = usageByProfile.removeValue(forKey: profile.name)
+            // Gleicher Login, also gleiche Zurücksetzungen: Stand zieht mit um.
+            usageFetcher.limitResetsFile.rename(profile: profile.name, to: newName)
             reload()
             showFeedback(String(localized: "Profile renamed to “\(newName)”. Login and chats moved along."), tone: .secondary)
         } catch {
@@ -661,6 +663,10 @@ struct AgentChatsClaudeAccountsTab: View {
             // des Accounts — ein Fehlklick darf sie nicht unwiederbringlich
             // vernichten.
             try FileManager.default.trashItem(at: profile.configDir, resultingItemURL: nil)
+            // Ein neues Konto gleichen Namens zeigte sonst Limits und
+            // Zurücksetzungen des entfernten.
+            usageFetcher.discardCache(forProfile: profile.name)
+            usageByProfile[profile.name] = nil
             reload()
             showFeedback(String(localized: "Profile “\(profile.name)” moved to Trash."), tone: .secondary)
         } catch {

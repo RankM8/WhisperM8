@@ -53,7 +53,7 @@ extension UISnapshotGallery {
         let rows: [(String, String, ClaudeAccountUsage)] = [
             ("main", "Max 20×", usage(12, 66, fable: 50, resets: available)),
             ("work", "Max 20×", usage(100, 81, live: false, resets: atLimit, resetsAge: 26)),
-            ("team", "Team Premium", usage(4, 30, resets: spent)),
+            ("team", "Team Premium", usage(4, 30, resets: spent, resetsAge: 3)),
             ("pro", "Pro", usage(nil, 12, resets: ineligible)),
             ("old", "Max 5×", usage(20, 40, resets: nil)),
         ]

@@ -185,7 +185,7 @@ Token-Erneuerung bleiben wie beim bisherigen Abruf (`ClaudeAccountUsageFetcher`)
 folgt den Regeln, nach denen Claude Code den Block liest: Pflicht sind nur `eligible` und je Eintrag `id` und eine ganze
 Zahl `resets_left` ≥ 0, alles andere bekommt einen Vorgabewert, unbekannte Gründe werden `unknown` bzw. fallen weg. Ein
 kaputter Eintrag fällt einzeln weg, ein kaputter Block ergibt „unbekannt“, die Limit-Balken bleiben in jedem Fall stehen.
-Die Art leitet sich wie in Claude Code ab: `gives_back_weekly` = Fable, sonst `type`, sonst aus `clears` (nur das
+Die Art leitet sich wie in Claude Code ab: `gives_back_weekly` = Fable, sonst `type`, sonst aus `clears`, nachdem unbekannte Fenster weggefallen sind (nur das
 5-Stunden-Fenster = 5 Stunden, nur andere Fenster = Woche, sonst voll). „Verfügbar“ ist die Summe von `resets_left` über
 alle nicht abgelaufenen Einträge, bei `eligible: false` immer 0. Doppelte IDs: der erste Eintrag gilt.
 
@@ -193,7 +193,8 @@ alle nicht abgelaufenen Einträge, bei `eligible: false` immer 0. Doppelte IDs: 
 Block wäre dort meist weg. Deshalb merkt sich die App den letzten Live-Stand je Konto in
 `~/Library/Application Support/WhisperM8/claude-limit-resets.json` (roher Block plus Zeitpunkt, 0600, keine Tokens).
 Eine Live-Antwort ohne Block oder mit `null` löscht den Eintrag, ein kaputter Block lässt ihn stehen. „Als Hauptkonto
-übernehmen“ verwirft ihn zusammen mit dem Cache. Scheitert der Live-Abruf oder ist der Block kaputt, zeigt die Ansicht den gemerkten Stand mit
+übernehmen“ und „Entfernen“ verwerfen ihn zusammen mit dem Cache, „Umbenennen“ zieht ihn unter den neuen
+Namen um. Geschrieben wird über eine Nachbardatei mit 0600 und `rename(2)`, die Datei hat nie Standardrechte. Scheitert der Live-Abruf oder ist der Block kaputt, zeigt die Ansicht den gemerkten Stand mit
 „Zurücksetzungen, Stand …“ — auch wenn der TMPDIR-Cache fehlt (nach einem Neustart). Unter einer Minute Abstand zum
 Cache gilt als derselbe Abruf. Der Statistik-Sammler liest nur den Cache.
 
@@ -213,6 +214,7 @@ Limits-Popover öffnen).
 nicht gemessen; die Ansicht sagt dort nur „gerade nicht nutzbar (…-Limit)“. Pausierte und noch nicht begonnene Einträge
 (`starts_at` in der Zukunft) zählen wie in Claude Code mit — ob claude.ai sie mitzählt, klärt die Gegenprobe.
 
+## Kontoprofile im Speicher
 
 Kontextmenüs, Seitenleiste, Controller und Limits lesen die Claude- und GPT-Profile
 aus `AccountProfileStore`, nie von der Platte (WM8-101; vorher lud ein Menü-Cache alle

@@ -17,18 +17,18 @@ Code comments are largely written in German — match that style when editing ex
 ## Build und Test
 
 ```bash
-make dev          # inkrementeller Release-Build (.build-dev), Sync nach /Applications, Start
-make dev-release  # voller Release-Build (WMO) wie ausgeliefert — für Performance-Messungen
-make run          # Debug-Build aus dem Projektordner (eigener TCC-Eintrag)
-make build        # nur Release-Build
-make snapshots [ONLY=<name>]   # UI-Fixtures hell+dunkel als PNG, ohne App-Start
-make skills       # Agent-Skills ins Plugin synchronisieren, ohne Build/Neustart
-make clean-install             # löscht ALLE App-Daten + Neuinstallation (nur Onboarding/Migration testen)
+make dev # inkrementeller Release-Build (.build-dev), Sync nach /Applications, Start
+make dev-release # voller Release-Build (WMO) wie ausgeliefert — für Performance-Messungen
+make run # Debug-Build aus dem Projektordner (eigener TCC-Eintrag)
+make build # nur Release-Build
+make snapshots [ONLY=<name>] # UI-Fixtures hell+dunkel als PNG, ohne App-Start
+make skills # Agent-Skills ins Plugin synchronisieren, ohne Build/Neustart
+make clean-install # löscht ALLE App-Daten + Neuinstallation (nur Onboarding/Migration testen)
 ```
 
 ```bash
-export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer   # Pflicht (SwiftUI-Makros)
-swift test --build-system native   # volle Suite; Schalter Pflicht, auch bei swift build
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer # Pflicht (SwiftUI-Makros)
+swift test --build-system native # volle Suite; Schalter Pflicht, auch bei swift build
 swift test --build-system native --filter <Klasse>
 ```
 
@@ -133,7 +133,7 @@ Notch: [notch](docs/features/notch.md); Statistik: [statistics](docs/features/st
 - Ein Login wird nie direkt im Profil erneuert, nur über den Zwischenordner mit Konto-Abgleich (`ClaudeLoginRenewer`):
   Der Browser kennt nur eine claude.ai-Sitzung, ein falsches Konto überschriebe einen gültigen Login.
 - Eigene Daten: `~/Library/Application Support/WhisperM8/` (`AgentSessions.json` = Workspace, `agent-ui-state.json`,
-  `agent-index-cache.json`, `jarvis-board.json`, `running-sessions.json`, `agent-task-lists.json`, `tickets.json`, `clipboard-history/`, `agy-status/`, `agy-settings/` (0700/0600), `statistics/`, Reports, FailedRecordings).
+  `agent-index-cache.json`, `jarvis-board.json`, `running-sessions.json`, `agent-task-lists.json`, `tickets.json`, `claude-limit-resets.json`, `clipboard-history/`, `agy-status/`, `agy-settings/` (0700/0600), `statistics/`, Reports, FailedRecordings).
 - Neue Bundle-Ressourcen brauchen `Package.swift` UND den Makefile-Schritt `_bundle`.
 - `pmset -a disablesleep 1` setzt nur der `StayAwakeController`, und nie ohne laufende Wache, die beim Tod
   der App zurücksetzt. Einziger Write außerhalb der eigenen Daten ist `/etc/sudoers.d/whisperm8-sleep`

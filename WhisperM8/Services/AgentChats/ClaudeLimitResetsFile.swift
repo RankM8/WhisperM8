@@ -58,6 +58,15 @@ struct ClaudeLimitResetsFile {
         update { profiles in profiles[name] = nil }
     }
 
+    /// Umbenanntes Konto: Der Stand zieht unter den neuen Namen um (ein
+    /// alter Eintrag unter dem neuen Namen fällt weg).
+    func rename(profile oldName: String, to newName: String) {
+        guard oldName != newName else { return }
+        update { profiles in
+            profiles[newName] = profiles.removeValue(forKey: oldName)
+        }
+    }
+
     // MARK: - Datei
 
     private func readProfiles() -> [String: Any] {
@@ -75,7 +84,13 @@ struct ClaudeLimitResetsFile {
               let data = try? JSONSerialization.data(withJSONObject: root, options: [.sortedKeys]) else { return }
         let directory = url.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        guard (try? data.write(to: url, options: .atomic)) != nil else { return }
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        // Erst eine Nachbardatei mit 0600 anlegen, dann per rename(2) tauschen:
+        // die Datei ist nie, auch nicht kurz, mit Standardrechten sichtbar.
+        let temporary = directory.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString)")
+        guard FileManager.default.createFile(
+            atPath: temporary.path, contents: data, attributes: [.posixPermissions: 0o600]) else { return }
+        if Darwin.rename(temporary.path, url.path) != 0 {
+            try? FileManager.default.removeItem(at: temporary)
+        }
     }
 }

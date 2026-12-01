@@ -91,11 +91,19 @@ struct ClaudeAccountUsageColumn: View {
             }
             .padding(.top, 3)
         } else if let hint = ClaudeLimitResetsText.hint(resets, now: now) {
-            Text(verbatim: hint)
-                .font(.system(size: 11))
-                .foregroundStyle(AppTheme.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: hint)
+                    .font(.system(size: 11))
+                    .foregroundStyle(AppTheme.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                // Auch ein Hinweis kann aus einem älteren Stand stammen.
+                if let olderStateAt {
+                    Text(verbatim: ClaudeLimitResetsText.asOf(olderStateAt, now: now))
+                        .font(.system(size: 11))
+                        .foregroundStyle(AppTheme.textTertiary)
+                }
+            }
+            .padding(.top, 3)
         }
     }
 

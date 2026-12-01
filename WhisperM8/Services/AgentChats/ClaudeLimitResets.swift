@@ -53,6 +53,12 @@ struct ClaudeLimitResets: Equatable {
         "config_off", "tier", "seat", "mobile", "surface", "cli_version",
         "no_grant", "tenure", "other_experiment", "unavailable", "unknown",
     ]
+    /// Limit-Fenster, die `clears` nennen darf; Unbekanntes fällt wie in
+    /// Claude Code vor der Ableitung der Art weg.
+    static let knownWindows: Set<String> = [
+        "five_hour", "seven_day", "seven_day_overage_included", "seven_day_opus",
+        "seven_day_sonnet", "seven_day_cowork", "seven_day_omelette", "seven_day_oauth_apps",
+    ]
     static let knownUnavailableReasons: Set<String> = [
         "cooldown", "blocked_five_hour", "blocked_seven_day", "blocked_opus",
         "blocked_sonnet", "blocked_other", "cannot_clear", "needs_limit", "unavailable",
@@ -108,7 +114,7 @@ struct ClaudeLimitResets: Equatable {
         guard let dict = value as? [String: Any],
               let id = dict["id"] as? String, !id.isEmpty,
               let resetsLeft = nonNegativeInt(dict["resets_left"]) else { return nil }
-        let clears = (dict["clears"] as? [Any])?.compactMap { $0 as? String } ?? []
+        let clears = ((dict["clears"] as? [Any])?.compactMap { $0 as? String } ?? []).filter(knownWindows.contains)
         let type = (dict["type"] as? String).flatMap(Kind.init(rawValue:)).flatMap { $0 == .fable ? nil : $0 }
         return Grant(
             id: id,

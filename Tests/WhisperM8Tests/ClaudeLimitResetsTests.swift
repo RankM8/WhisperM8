@@ -307,7 +307,7 @@ final class ClaudeLimitResetsTests: XCTestCase {
         XCTAssertTrue(text.contains("Zurücksetzungen: keine für dieses Konto (tier)"), text)
     }
 
-    // MARK: - Nachträge aus dem Review
+    // MARK: - Fehlender Cache, kaputter Block, doppelte IDs
 
     func testRememberedResetsSurviveMissingTmpCache() async throws {
         let recorder = Recorder()
@@ -365,5 +365,28 @@ final class ClaudeLimitResetsTests: XCTestCase {
         let resets = try XCTUnwrap(ClaudeLimitResets.parse(try block(json)))
         XCTAssertEqual(resets.grants.map(\.resetsLeft), [1])
         XCTAssertEqual(resets.availableCount(at: now), 0, "nicht berechtigt zählt nie")
+    }
+
+    // MARK: - Umbenennen, Rechte, unbekannte Fenster
+
+    func testRenameMovesStateAndFileStaysPrivate() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("resets-file-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let file = ClaudeLimitResetsFile(url: dir.appendingPathComponent("claude-limit-resets.json"))
+        file.save(rawBlock: try block(Self.withResets), fetchedAt: now, forProfile: "old")
+        file.save(rawBlock: try block(Self.ineligible), fetchedAt: now, forProfile: "new")
+        file.rename(profile: "old", to: "new")
+        XCTAssertNil(file.entry(forProfile: "old"))
+        XCTAssertEqual(file.entry(forProfile: "new")?.resets.availableCount(at: now), 2, "alter Eintrag unter dem neuen Namen fällt weg")
+        let mode = try FileManager.default.attributesOfItem(atPath: file.url.path)[.posixPermissions] as? NSNumber
+        XCTAssertEqual(mode?.intValue, 0o600)
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0 != "claude-limit-resets.json" }
+        XCTAssertTrue(leftovers.isEmpty, "keine Zwischendateien: \(leftovers)")
+    }
+
+    func testUnknownWindowsInClearsAreIgnored() throws {
+        let json = #"{"eligible": true, "grants": [{"id": "x", "resets_left": 1, "clears": ["seven_day_neu"]}]}"#
+        let resets = try XCTUnwrap(ClaudeLimitResets.parse(try block(json)))
+        XCTAssertEqual(resets.grants.first?.kind, .full, "wie Claude Code: Unbekanntes fällt vor der Ableitung weg")
     }
 }
