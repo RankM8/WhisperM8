@@ -122,7 +122,27 @@ final class ClaudeTokenRefreshThrottle: @unchecked Sendable {
 /// Fehlern: Cache (mit `liveFetchProblem`) → leerer Fehler-Stand. Tokens
 /// bleiben in-process und werden nie geloggt.
 struct ClaudeAccountUsageFetcher {
-    static let userAgent = "claude-code/2.1.207"
+    /// Kennung wie Claude Code beim selben Abruf (abgelesen an 2.1.333: der
+    /// allgemeine API-Client setzt `User-Agent` aus `r9()` =
+    /// `claude-cli/<version> (external, <entrypoint>)`, Entrypoint im Terminal
+    /// `cli`). Mit der früheren Kennung `claude-code/<version>` meldete der
+    /// Server für die Zurücksetzungen `ineligible_reason: surface`.
+    static func userAgent(version: String) -> String {
+        "claude-cli/\(version) (external, cli)"
+    }
+
+    /// Version, an der die Kennung abgelesen wurde; Untergrenze, damit der
+    /// Server nie eine ältere Version sieht als die, die den Block kennt.
+    static let minimumClaudeVersion = ClaudeCLIVersion(components: [2, 1, 333])
+
+    /// Installierte Claude-Code-Version (gecacht, blockiert nie; in Tests und
+    /// in der CLI `nil`).
+    var installedClaudeVersion: () -> ClaudeCLIVersion? = { ClaudeCLIVersionProbe.shared.installedVersion() }
+
+    /// Gesendete Version: die installierte, mindestens `minimumClaudeVersion`.
+    var claudeVersionForUserAgent: String {
+        max(installedClaudeVersion() ?? Self.minimumClaudeVersion, Self.minimumClaudeVersion).string
+    }
 
     var profiles = ClaudeAccountProfiles()
 
@@ -272,10 +292,13 @@ struct ClaudeAccountUsageFetcher {
         var request = URLRequest(url: Self.usageURL)
         request.timeoutInterval = 6
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        // Genau die Kopfzeilen, die Claude Code hier schickt: Authorization,
+        // anthropic-beta (OAuth), Content-Type, User-Agent. Kein
+        // anthropic-version und kein x-app (setzt der Client für diesen
+        // Abruf nicht).
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
-        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(Self.userAgent(version: claudeVersionForUserAgent), forHTTPHeaderField: "User-Agent")
         return request
     }
 

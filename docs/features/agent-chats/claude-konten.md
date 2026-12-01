@@ -178,6 +178,15 @@ zurückgesetzt · 2 verfügbar“). WhisperM8 zeigt sie je Konto an und löst ni
 Token-Erneuerung bleiben wie beim bisherigen Abruf (`ClaudeAccountUsageFetcher`). `skip_spend=1` lässt nur den
 `spend`-Block weg, den WhisperM8 nicht liest.
 
+**Kennung.** Der Abruf schickt dieselben Kopfzeilen wie Claude Code an dieser Stelle: `Authorization`, `anthropic-beta:
+oauth-2025-04-20`, `Content-Type: application/json` und `User-Agent: claude-cli/<version> (external, cli)`; kein
+`anthropic-version`, kein `x-app`. Abgelesen an 2.1.333: Der Usage-Abruf läuft über den allgemeinen API-Client
+(`Qt.get` → `Tr`), der `User-Agent` aus `r9()` setzt und für OAuth-Logins `Authorization` plus `anthropic-beta` aus
+`KU()` ergänzt. Die Version ist die installierte (`ClaudeCLIVersionProbe`), mindestens 2.1.333. Mit der früheren
+Kennung `claude-code/2.1.207` lieferte der Server bei allen Konten `eligible: false, ineligible_reason: "surface"`
+(Gegenprobe 01.12.2026), obwohl claude.ai Zurücksetzungen zeigte. Dass die neue Kennung das behebt, ist eine Annahme,
+bis die Cache-Dateien `eligible: true` zeigen.
+
 **Format und Parser** (`ClaudeLimitResets`). Der Block trägt `eligible`, `ineligible_reason`, `at_limit`, `grants[]`,
 `next_grant_id`, `weekly_resets_at` und `cooldown_until`; jeder Eintrag in `grants` `id`, `label`, `resets_total`,
 `resets_left`, `starts_at`, `ends_at`, `type` (`session` · `weekly` · `full`), `clears`, `usable_now`,
@@ -201,16 +210,19 @@ Cache gilt als derselbe Abruf. Der Statistik-Sammler liest nur den Cache.
 **Anzeige.** In Einstellungen → Konten unter den Limit-Balken (`ClaudeAccountUsageColumn`): eine Kopfzeile
 „2 Limit-Zurücksetzungen · erste gilt bis 10. Dez.“, darunter je Eintrag Art, Ablauf und ob er gerade nutzbar ist, sonst
 der Grund („erst am Limit“, „pausiert“, „Wartezeit läuft“ …). Ohne Zurücksetzungen steht ein kurzer
-Hinweis („Keine Limit-Zurücksetzungen mehr“ bzw. „Für dieses Konto keine Limit-Zurücksetzungen“), ohne Daten gar nichts.
+Hinweis („Keine Limit-Zurücksetzungen mehr“), aber nur bei `eligible: true`. Bei `eligible: false` steht gar nichts: Das
+heißt nicht „keine“, der Grund kann an der Abfrage liegen (`surface`, siehe Kennung), claude.ai zeigt dann trotzdem
+welche. Ohne Daten steht ebenfalls nichts.
 Snapshot: `make snapshots ONLY=konten-zuruecksetzungen`.
 
 **CLI.** `whisperm8 chats accounts [--json]` listet alle Konten mit letztem Limit-Stand und den Zurücksetzungen
 (Schema `wm8.accounts/1`, Felder `limits` und `limitResets` je Konto; `limits` ist `null`, wenn nur der gemerkte Stand
-der Zurücksetzungen bekannt ist; `kind` je Eintrag: `session` = 5 Stunden, `weekly`, `fable`, `full`). Die CLI liest nur von Disk (Profile, TMPDIR-Cache,
+der Zurücksetzungen bekannt ist; `kind` je Eintrag: `session` = 5 Stunden, `weekly`, `fable`, `full`; bei `eligible: false` sind `available` und
+`nextExpiresAt` `null`, der Text sagt „nicht abrufbar (<Grund>)“). Die CLI liest nur von Disk (Profile, TMPDIR-Cache,
 obige Ablage), ohne Netz und ohne Schlüsselbund. Frischer wird der Stand, sobald die App abruft (Einstellungsseite oder
 Limits-Popover öffnen).
 
-**Offen.** Die Gegenprobe gegen claude.ai an der echten App steht aus. Was `blocked_*` als Grund genau bedeutet, ist
+**Offen.** Die erste Gegenprobe scheiterte an `surface` (siehe Kennung); die zweite mit neuer Kennung steht aus. Was `blocked_*` als Grund genau bedeutet, ist
 nicht gemessen; die Ansicht sagt dort nur „gerade nicht nutzbar (…-Limit)“. Pausierte und noch nicht begonnene Einträge
 (`starts_at` in der Zukunft) zählen wie in Claude Code mit — ob claude.ai sie mitzählt, klärt die Gegenprobe.
 

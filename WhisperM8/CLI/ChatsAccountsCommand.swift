@@ -106,8 +106,9 @@ enum ChatsAccountsCommand {
             "eligible": resets.eligible,
             "ineligibleReason": resets.ineligibleReason ?? NSNull(),
             "atLimit": resets.atLimit,
-            "available": resets.availableCount(at: now),
-            "nextExpiresAt": date(resets.nextExpiry(at: now)),
+            // `null` = nicht abrufbar (eligible false), nie als 0 lesen.
+            "available": resets.eligible ? resets.availableCount(at: now) : NSNull(),
+            "nextExpiresAt": resets.eligible ? date(resets.nextExpiry(at: now)) : NSNull(),
             "weeklyResetsAt": date(resets.weeklyResetsAt),
             "cooldownUntil": date(resets.cooldownUntil),
             "grants": resets.grants.map { grant -> [String: Any] in
@@ -182,8 +183,10 @@ enum ChatsAccountsCommand {
     }
 
     static func resetsSummary(_ resets: ClaudeLimitResets, now: Date, timeZone: TimeZone = .current) -> String {
+        // Nicht berechtigt heißt nicht „keine“: der Server sagt nur, dass er
+        // für diese Abfrage nichts liefert (z. B. `surface`).
         guard resets.eligible else {
-            return "keine für dieses Konto (\(resets.ineligibleReason ?? "unknown"))"
+            return "nicht abrufbar (\(resets.ineligibleReason ?? "unknown"))"
         }
         let count = resets.availableCount(at: now)
         guard count > 0 else { return "keine mehr" }

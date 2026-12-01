@@ -29064,16 +29064,6 @@
         }
       }
     },
-    "No limit resets for this account": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für dieses Konto keine Limit-Zurücksetzungen"
-          }
-        }
-      }
-    },
     "No limit resets left": {
       "localizations": {
         "de": {
