@@ -28989,7 +28989,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Konto dieses Profils hat sich geändert, während der neue Login gespeichert wurde, und der neue Login ließ sich nicht wieder entfernen. Öffne einen Chat mit diesem Konto und melde dich dort neu an (/login)."
+            "value": "Das Konto dieses Profils wurde gewechselt, während der neue Login gespeichert wurde, und der neue Login ließ sich nicht wieder entfernen. Öffne einen Chat mit diesem Konto und melde dich dort neu an (/login)."
           }
         }
       }
@@ -28999,7 +28999,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Konto dieses Profils hat sich geändert, während der neue Login gespeichert wurde. Der Login, der jetzt im Profil steht, bleibt unangetastet."
+            "value": "Das Konto dieses Profils wurde gewechselt, während der neue Login gespeichert wurde. Der Login, der jetzt im Profil steht, bleibt unangetastet."
           }
         }
       }
@@ -29009,7 +29009,17 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Konto dieses Profils hat sich geändert, während der neue Login gespeichert wurde. Der neue Login wurde wieder entfernt. Öffne einen Chat mit diesem Konto; fragt Claude nach einer Anmeldung, melde dich dort an (/login)."
+            "value": "Das Konto dieses Profils wurde gewechselt, während der neue Login gespeichert wurde. Der neue Login wurde wieder entfernt. Öffne einen Chat mit diesem Konto; fragt Claude nach einer Anmeldung, melde dich dort an (/login)."
+          }
+        }
+      }
+    },
+    "The new login was saved, but the Keychain entry of this account could not be read afterwards to check it. Open a chat with this account; if Claude asks you to sign in, renew this account again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der neue Login wurde gespeichert, aber der Schlüsselbund-Eintrag dieses Kontos ließ sich danach nicht lesen, um das nachzuprüfen. Öffne einen Chat mit diesem Konto; fragt Claude nach einer Anmeldung, erneuere dieses Konto noch einmal."
           }
         }
       }

@@ -80,7 +80,9 @@ claude.ai-Sitzung hat. Je Konto (`ClaudeLoginRenewer`):
    stehen. Fehlt der Eintrag ganz, bleibt es dabei; `security` aktualisiert an Ort und Stelle und löscht nie, einen
    fehlenden Eintrag hat also jemand anders entfernt. Lässt sich der Eintrag nach dem gescheiterten Schreiben nicht
    lesen, bleibt er unangetastet. Dann, und wenn sich der alte Stand nicht zurückschreiben ließ, rät der Text, in
-   einem Chat dieses Kontos nachzusehen und sich bei Bedarf neu anzumelden.
+   einem Chat dieses Kontos nachzusehen und sich bei Bedarf neu anzumelden. Auch hier bleibt ein Rest: Zwischen dem
+   Nachsehen und dem Zurückschreiben oder Löschen kann ein anderer Prozess den Eintrag noch einmal schreiben; das
+   träfe dann dessen Stand.
 4. Nach anderthalb Sekunden wird nachgeprüft, ob der neue Login noch im Eintrag steht. Hat ein laufender Chat desselben
    Kontos in dem Moment seinen alten Stand zurückgeschrieben, wird einmal neu zusammengeführt und geschrieben, und
    nach weiteren anderthalb Sekunden wird noch einmal nachgeprüft; ein drittes Schreiben gibt es nicht. Auch vor dem
@@ -88,8 +90,14 @@ claude.ai-Sitzung hat. Je Konto (`ClaudeLoginRenewer`):
    dieses Profil angemeldet, bleibt dessen Login stehen, und der frische wird verworfen. War die Nachprüfung nur am
    Lesen gescheitert und steht der frische Login doch noch im Eintrag, wird er wie unten beschrieben wieder
    herausgenommen. Lassen sich die Kontodaten
-   des Profils nicht lesen (auch nach einem zweiten Versuch kurz darauf), wird ebenfalls nicht nachgeschrieben, und
-   das Konto ist noch einmal zu erneuern. Steht der neue Login im Eintrag, wird das Profil ein letztes Mal
+   des Profils nicht lesen (auch nach einem zweiten Versuch kurz darauf), wird ebenfalls nicht nachgeschrieben. Steht
+   der frische Login dabei doch noch im Eintrag, entscheidet der letzte Abgleich unten; sonst ist das Konto noch
+   einmal zu erneuern. Lässt sich der Eintrag selbst nach dem Schreiben auch beim erneuten Lesen nicht lesen, wird
+   ebenfalls nicht nachgeschrieben, aber das Profil abgeglichen: Nennt es ein anderes Konto, greift die Rücknahme.
+   Sonst sieht die App ein letztes Mal nach. Steht der neue Login darin, entscheidet der letzte Abgleich unten; steht
+   dort etwas anderes (auch Inhalt, der kein JSON ist), heißt es „überschrieben“. Lässt sich der Eintrag wieder nicht
+   lesen, meldet das Konto, dass der Login gespeichert wurde, sich aber nicht nachprüfen ließ; ob er noch im Eintrag
+   steht, weiß dann niemand. Steht der neue Login im Eintrag, wird das Profil ein letztes Mal
    abgeglichen. Der Grund ist ein halb geschriebener Login aus dem Terminal: Hatte der seinen Eintrag schon
    geschrieben, die Kontodaten in der `.claude.json` aber noch nicht, passte der Abgleich vor dem Schreiben, und der
    neue Login hat den des anderen Kontos ersetzt. Deshalb liegt vor diesem letzten Abgleich nach jedem Schreiben die
@@ -99,9 +107,16 @@ claude.ai-Sitzung hat. Je Konto (`ClaudeLoginRenewer`):
    bleibt er, wie er ist. Zurück kommt, was die App vor ihrem Schreiben gelesen hat. Das ist der Login des anderen
    Kontos, wenn dessen Eintrag da schon stand; hat der Terminal-Login seinen Eintrag erst zwischen diesem Lesen und
    dem Schreiben abgelegt, ist er verloren, und im Profil steht wieder der alte Login oder, wenn es vorher keinen
-   Eintrag gab, gar keiner. Lassen sich die Kontodaten bei
-   diesem letzten Abgleich auch nach einem zweiten Versuch nicht lesen, gilt der Login als erneuert, denn der
-   Abgleich vor dem Schreiben hatte gepasst. Ein Rest bleibt: Die App hält beim Schreiben Claudes Lock nicht. Meldet
+   Eintrag gab, gar keiner. Scheitert die Rücknahme, weil sich der Eintrag nicht lesen oder nicht schreiben
+   lässt, bleibt es bei dem einen Versuch, und der Text rät, sich in einem Chat dieses Kontos neu anzumelden.
+   Lassen sich die Kontodaten bei diesem letzten Abgleich auch nach einem zweiten Versuch nicht lesen, wartet die App noch einmal die vollen
+   anderthalb Sekunden und gleicht neu ab. „Nicht lesbar“ heißt nämlich auch, dass die Datei gerade kein Konto nennt:
+   Leert ein Login aus dem Terminal die Kontodaten, bevor er das neue Konto einträgt, wäre das genau der Moment, um
+   den es hier geht (ob die CLI so vorgeht, ist nicht gemessen). Nennt das Profil danach ein anderes Konto, greift
+   die Rücknahme. Sonst sieht die App noch einmal nach, ob der neue Login im Eintrag steht; erst dann gilt er als
+   erneuert, auch wenn die Kontodaten weiter nicht lesbar sind, denn der Abgleich vor dem Schreiben hatte gepasst.
+   Steht er nicht mehr darin, heißt es „überschrieben“; lässt sich der Eintrag nicht lesen, „nicht nachprüfbar“.
+   Ein Rest bleibt: Die App hält beim Schreiben Claudes Lock nicht. Meldet
    sich jemand genau zwischen Abgleich und Schreiben an, oder schreibt ein Login aus dem Terminal seine Kontodaten
    erst nach dem letzten Abgleich, wird das nicht erkannt. In welcher Reihenfolge und mit welchem Abstand die CLI
    Eintrag und Kontodaten schreibt, ist nicht gemessen.
