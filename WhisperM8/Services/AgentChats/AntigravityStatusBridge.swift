@@ -34,8 +34,11 @@ final class AntigravityStatusBridge {
         var line: AntigravityStatusLine?
         /// Uhren seit der letzten Meldung.
         var clock: AntigravityClockWatch?
-        /// Zuletzt geloggte Ablehnung wegen der Uhr (Art, Zeitpunkt).
-        var clockRefusalLogged: (kind: String, at: ContinuousClock.Instant)?
+        /// Zuletzt geloggte Ablehnung wegen der Uhr, je Art.
+        var clockRefusalLogged: [String: ContinuousClock.Instant] = [:]
+        /// Übernahme: Zeit der Statusdatei beim Start der Beobachtung, vor dem
+        /// ersten Lesen. `nil` bei einem frischen Start.
+        var adoptedStatus: FileTime?
     }
 
     /// Wanduhr, stetige Uhr und Dateizeiten (Tests setzen eigene).
@@ -81,7 +84,12 @@ final class AntigravityStatusBridge {
     /// - Parameter fresh: neuer Prozess — ein gemerkter Stand eines früheren
     ///   Laufs wird verworfen; bei einer Übernahme (`false`) bleibt er.
     func startTracking(localSessionID: UUID, fresh: Bool = false) {
-        if fresh || tracked[localSessionID] == nil { tracked[localSessionID] = Entry() }
+        if fresh || tracked[localSessionID] == nil {
+            var entry = Entry()
+            // Übernahme: Merkpunkt, bevor der erste Durchgang die Datei liest.
+            if !fresh { entry.adoptedStatus = Self.statusFileTime(paths.statusFileURL(localSessionID: localSessionID)) }
+            tracked[localSessionID] = entry
+        }
         ensureSource()
         ensureClockObserver()
         requestScan()
@@ -150,6 +158,21 @@ final class AntigravityStatusBridge {
 
     /// Änderungszeit der zuletzt gelesenen Statusdatei.
     func lastEventDate(for localSessionID: UUID) -> Date? { tracked[localSessionID]?.lastEventAt }
+
+    /// Wurde die zuletzt gelesene Statusdatei nach der Übernahme geschrieben?
+    /// Verglichen wird nur, ob ihre Zeit vom Merkpunkt abweicht, nicht mit der
+    /// Uhr: Ging die Uhr beim Schreiben der alten Datei vor, wäre eine echte
+    /// neue Meldung sonst eine Weile „älter“. `nil` = kein verlässlicher
+    /// Merkpunkt (frischer Start, oder die Datei war damals nicht lesbar).
+    func statusIsNewSinceAdoption(_ localSessionID: UUID) -> Bool? {
+        guard let entry = tracked[localSessionID], let mark = entry.adoptedStatus else { return nil }
+        guard let modified = entry.lastModified else { return false }
+        switch mark {
+        case .missing: return true
+        case .modified(let date): return modified != date
+        case .unreadable: return nil
+        }
+    }
 
     private func ensureSource() {
         guard directorySource == nil else { return }
@@ -225,7 +248,20 @@ final class AntigravityStatusBridge {
     /// vergleicht, liest sie hierüber: Eine andere Umrechnung (etwa `lstat`)
     /// kann um Bruchteile einer Mikrosekunde abweichen.
     nonisolated static func statusFileModified(_ url: URL) -> Date? {
-        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        guard case .modified(let date) = statusFileTime(url) else { return nil }
+        return date
+    }
+
+    nonisolated static func statusFileTime(_ url: URL) -> FileTime {
+        do {
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            guard let date = attributes[.modificationDate] as? Date else { return .unreadable }
+            return .modified(date)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return .missing
+        } catch {
+            return .unreadable
+        }
     }
 
     /// Ergebnisse übernehmen und melden (aus `requestScan`, im Test direkt).
@@ -287,7 +323,8 @@ final class AntigravityStatusBridge {
 
     /// Eine Prüfung mit Absender lehnte wegen der Uhr ab: Art und, bei einer
     /// Zeit in der Zukunft, ihr Vorlauf in ms. Je Chat und Art höchstens
-    /// einmal je Sekunde (der Vorlauf ändert sich mit jeder Prüfung).
+    /// einmal je Sekunde (der Vorlauf ändert sich mit jeder Prüfung), auch
+    /// wenn sich Arten abwechseln.
     /// - Parameter ahead: Vorlauf der spätesten Zeit der Prüfung vor „jetzt“.
     func noteClockRefusal(_ localSessionID: UUID, clock: ClockState, ahead: TimeInterval?) {
         guard tracked[localSessionID] != nil else { return }
@@ -299,9 +336,10 @@ final class AntigravityStatusBridge {
         }
         let kind = String(line.prefix { $0 != " " })
         let instant = ContinuousClock.now
-        if let last = tracked[localSessionID]?.clockRefusalLogged, last.kind == kind,
-           last.at.duration(to: instant) < .seconds(1) { return }
-        tracked[localSessionID]?.clockRefusalLogged = (kind, instant)
+        if let last = tracked[localSessionID]?.clockRefusalLogged[kind], last.duration(to: instant) < .seconds(1) {
+            return
+        }
+        tracked[localSessionID]?.clockRefusalLogged[kind] = instant
         logClockRefusal(localSessionID, line)
     }
 
