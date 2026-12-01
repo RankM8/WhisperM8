@@ -20,8 +20,9 @@ Tickets ändern, gibt es nicht. Stufe 1: [`../plans/ticket-board.md`](../plans/t
 
 - **Die Kommandozeile** liest und schreibt. Jeder Schreibzugriff auf Linear kommt aus einem `tickets`-Befehl.
 - **Die App** liest nur, und nur bei eingeschaltetem Labs-Schalter `ticketBoardEnabled` (ab Werk aus): für die
-  Ticket-Ansicht das Board eines Teams und ein Ticket, für `tickets open` das eine Ticket, für die Einrichtung das
-  Konto und die Teams eines Keys.
+  Ticket-Ansicht das Board eines Teams und ein Ticket, für Reiter und Marken am Chat die offenen Tickets mit
+  Chat-Anhang (im Takt, nach Änderungen und auf Klick), nur auf Klick den Verlauf eines Tickets und frühere Tickets,
+  für `tickets open` das eine Ticket, für die Einrichtung das Konto und die Teams eines Keys.
   Sie ändert in Linear nichts. Schalter aus heißt: keine Verbindung zu `api.linear.app`, kein Griff in den
   Schlüsselbund.
 - **Abseits des Main Threads:** Der Key wird über einen blockierenden Kindprozess gelesen. In der App läuft das
@@ -289,22 +290,22 @@ Eine Verknüpfung ist ein Anhang am Ticket. Das Format hält `TicketChatLinkForm
 ### Verzeichnis der Verknüpfungen (WM8-145)
 
 `TicketLinkIndex` weiß für die ganze App, an welchen offenen Tickets ein Chat arbeitet, samt Text der Tickets. Es
-liegt nur im Speicher. Plan: [`../plans/tickets-am-chat.md`](../plans/tickets-am-chat.md). **Stand Paket 1:** Das
-Verzeichnis ist gebaut und getestet, aber noch fragt in der App nichts danach. Der Takt läuft erst, wenn Reiter und
-Marken ihn brauchen (Paket 2, `setVisible`). In der App wirken schon die gemeinsame Pause, das Füllen durchs Board
-und die Meldung nach Änderungen; `tickets board` zeigt die Abweichungen.
+liegt nur im Speicher. Plan: [`../plans/tickets-am-chat.md`](../plans/tickets-am-chat.md). Reiter und
+Marken am Chat lesen daraus (nächster Abschnitt). `TicketLinkIndexWindow` meldet je Agent-Chats-Fenster, ob es zu
+sehen ist. Das hängt an der Verdeckung des Fensters, nicht am Fokus. Der Takt läuft nur, wenn eines zu sehen und die
+Ticket-Ansicht eingeschaltet ist.
 
 - **Ein Wechsel kostet nichts:** Chat, Kachel oder Reiter zu wechseln liest nur aus dem Speicher.
 - **Abfrage** (`LinearTicketSource.linkedTickets`): offene Tickets des Workspaces mit WhisperM8-Anhang, mit den
   Feldern des Boards. Dabei sind auch beendete Verknüpfungen: An ihnen ist zu erkennen, dass ein Chat abgegeben hat.
   Höchstens fünf Seiten; ist danach noch etwas übrig, gilt der Stand als unvollständig.
-- **Unvollständige Antwort:** Sie ersetzt weder einen Board-Stand noch einen vollständigen eigenen Stand, und kein
-  einzelnes Ticket daraus ergänzt ein Team mit Board-Stand. Gezeigt wird sie nur, solange es keinen vollständigen
-  eigenen Stand gibt, und nur für Teams ohne Board-Stand. `isIncomplete(workspace:)` sagt, dass die letzte Antwort
-  unvollständig war. Ein behaltener Stand behält seine Nummer und sein Alter, aus ihm folgt nach einer Änderung also
-  nichts mehr. Öfter gefragt wird deswegen nicht. Grenze: Bleibt jede eigene Antwort unvollständig, bleibt ein
-  älterer Board- oder vollständiger eigener Stand stehen, bis ein vollständiger Abruf (auch des Boards) ihn ersetzt
-  oder das Verzeichnis geleert wird (Schalter aus, Workspace entfernt, Neustart der App).
+- **Unvollständige Antwort:** Vollständiger und neuerer unvollständiger Stand liegen nebeneinander
+  (`Partition.stand(forTeam:now:)`). Je Team gilt der neueste vollständige, vom Board oder aus einem eigenen Abruf.
+  Ein neuerer unvollständiger löst ihn erst ab, wenn der vollständige vor der letzten gemeldeten Änderung begann oder
+  älter als 30 Minuten ist. So steht ein abgegebenes Ticket nicht ohne Ende als Arbeit am Chat. Dafür kann eines
+  fehlen. Der Reiter sagt das (`isIncomplete`). Aus einem unvollständigen oder überholten Stand folgt kein Hinweis
+  zum Titel. Öfter gefragt wird deswegen nicht. Ohne neuere Antwort, etwa ohne Netz, bleibt der letzte Stand mit
+  Uhrzeit stehen.
 - **Takt:** fünf Minuten, solange ein Agent-Chats-Fenster sichtbar ist, einmal für alle Fenster. Fällig ist ein
   Workspace, wenn der älteste Stand seiner Teams so alt ist. Nach einem Fehler wartet er ebenfalls fünf Minuten.
 - **Board:** Jeder vollständige Board-Abruf ersetzt den Stand seines Teams. Hält das Board alle Teams frisch, lädt
@@ -314,8 +315,9 @@ und die Meldung nach Änderungen; `tickets board` zeigt die Abweichungen.
   gemeldete Änderung auch. Eine alte, langsame Antwort überschreibt keinen neueren Stand, und ein
   Stand von vor der letzten Änderung begründet keinen Hinweis. Zieht ein Ticket in ein anderes Team um, steht es nur
   noch unter der neuen Nummer da, sobald ein neuerer Stand es enthält.
-- **Nach Änderungen:** `link`, `unlink` und `done` melden der App über den Socket `tickets.linksChanged`, in welchem
-  Workspace sich eine Verknüpfung geändert hat, auch wenn danach der Statuswechsel scheitert. Was sich geändert hat,
+- **Nach Änderungen:** `link`, `unlink`, `done` und `status` (ein Statuswechsel nur, wenn am Ticket ein Chat hängt oder
+  hing, im Zweifel auch sonst) melden der App über den Socket `tickets.linksChanged`, in
+  welchem Workspace sich eine Verknüpfung oder ein Status geändert hat, auch wenn danach etwas anderes scheitert. Was sich geändert hat,
   fragt die App bei Linear. Sie sammelt zwei Sekunden und lädt höchstens alle zehn Sekunden, mit der
   Obergrenze unten. Scheitert ein Abruf nach der Änderung, wartet sie fünf Minuten; eine neue Änderung wartet darauf
   nicht. Ist kein Fenster sichtbar, lädt sie beim nächsten Zeigen. Die Meldung ändert nichts. Deshalb gilt sie als
@@ -327,15 +329,73 @@ und die Meldung nach Änderungen; `tickets board` zeigt die Abweichungen.
   Aus- und Einschalten, Verdecken und ein kurz fehlender Workspace setzen den Zähler nicht zurück, ein Neustart der
   App schon. Die Bremse läuft auf einer eigenen Uhr, die auch im Ruhezustand weiterzählt. Eine verstellte Uhrzeit
   ändert deshalb nichts an ihr. Fallen genug ältere Abrufe aus der Stunde, endet sie sofort.
-- **Klick auf „Aktualisieren“** (`refresh`): höchstens alle zehn Sekunden, und nicht während der Pause. Auf die Frist
-  nach einem Fehler wartet er nicht.
+- **Klick auf „Aktualisieren“** (`refresh`): Ist der Abstand noch nicht um (zehn Sekunden, mit Bremse höchstens eine
+  Minute), ist der Klick vorgemerkt und wirkt danach. Ein Abruf in der Zwischenzeit erfüllt ihn. Ist kein Fenster
+  mehr zu sehen, verfällt er. Während der Pause bewirkt er nichts. Auf die Frist nach einem Fehler wartet er nicht.
+- **Zustand und Meldungen:** `state(workspace:)` nennt das Alter des ältesten gezeigten Stands (`nil` = noch keine
+  eigene Antwort, also nicht „kein Ticket“), ob Tickets fehlen können, den Fehler und was ein Klick gerade bewirkt.
+  `changes` meldet nach Abruf, Meldung, Klick und Takt, dass sich etwas geändert haben kann, auch wenn kein Ticket
+  anders ist. Beim Chat-Wechsel kommt keine Meldung.
+- **Einrichtung:** Fehlt ein Workspace beim Lesen (der Schlüsselbund antwortet manchmal kurz nicht), bleibt sein Stand
+  mindestens zehn Sekunden, ohne Abruf. Fehlt er danach immer noch, wird sein Stand vergessen. Es zählt die Zeit,
+  nicht wie oft gelesen wird. Änderungen in den
+  Einstellungen liest das Verzeichnis sofort (`setupChanged`), solche durch `tickets setup` mit dem nächsten Takt.
 - **Gemeinsame Pause:** Nach „Rate limited“ ruhen 15 Minuten lang das Verzeichnis und alle Boards desselben
   Workspaces (`LinearRateGate`). Ein Board, das deshalb nicht fragt, nennt den Grund, das Verzeichnis ebenso
   (`error(workspace:)`). Der Knopf im Board fragt trotzdem, `refresh` nicht: Ein weiteres Limit finge die Pause von
-  vorn an, und das Budget gehört auch den Chats. Ein Erfolg beendet die Pause nur, wenn
+  vorn an, und das Budget gehört auch den Chats. Die Pause gilt nur in
+  der App: `tickets`-Befehle sind eigene Prozesse und fragen weiter. Auch `tickets open` und die Einstellungsseite
+  melden ein Limit nicht an sie. Ein Erfolg beendet die Pause nur, wenn
   Linear seit dem Beginn seiner Anfrage nicht erneut begrenzt hat.
 - **Schalter aus:** kein Netz, kein Schlüsselbund, kein Lesen von `tickets.json`. Antworten von vorher tragen
   nichts mehr ein.
+
+### Tickets am Chat: Reiter und Marken (WM8-145)
+
+Nur mit eingeschalteter Ticket-Ansicht. Reiter und Marken ändern nichts in Linear.
+
+- **Rechte Spalte** (`ChatSidePanel`): „Changes“ gehört zum gewählten Projekt, „Tickets“ zum gewählten **Chat**. Beide
+  können kurz auseinanderliegen. Team und Workspace folgen aus dem Projekt des Chats, Arbeitsordner zählen zum
+  Haupt-Projekt. Die Zuordnung liest die App abseits des Main Threads. Hat der Chat ein Ticket, zeigt die Spalte
+  „Tickets“, sonst „Changes“. Was der Nutzer wählt, gilt je Chat bis zum Neustart. Keine Reiter gibt es bei
+  Terminal-Tabs, im Ticket-Modus und beim Detail einer geplanten Aufgabe. Die Spalte sieht dann aus wie früher. Im
+  Ticket-Reiter läuft kein Git. Eingeklappte Ordner merkt sich die Spalte je Projekt, solange sie offen ist.
+- **Schalter aus:** `ChatTickets` beobachtet den Schalter app-weit, auch ohne offenes Fenster, und vergisst dann alles
+  Geladene: Verläufe, frühere Tickets, Einrichtung. Reiterwahl, gewähltes Ticket und „So lassen“ bleiben. Eine
+  Antwort, die danach eintrifft, wird verworfen.
+- **Neustart ohne Chatverlust:** Reiterwahl, gewähltes Ticket und „So lassen“ gehen je laufendem Chat ins Manifest
+  (`chatTicketsView`). Ohne Übergabe gelten sie bis zum Neustart.
+- **Offen oder zu:** Jedes Fenster führt seinen eigenen Zustand. Der zuletzt vom Nutzer gesetzte ist der Startwert für
+  neue Fenster, auch nach einem Neustart (`chatSidePanelOpen`). Beim Chat-Wechsel öffnet sich nichts von selbst.
+- **Inhalt:** ab zwei Tickets eine Liste und „1 von 3“, darunter Eckdaten und Text (`TicketTextDocument`, ein
+  `NSTextView`). „Verlauf laden“ kostet eine Anfrage, „Frühere Tickets anzeigen“ eine je Workspace, beides nur nach
+  einem Klick. Was geladen ist, gilt für alle Fenster und übersteht einen Reiterwechsel (`ChatTicketsLoaded`, nur im
+  Speicher, höchstens 40 fertig geladene Verläufe). Bei Verlauf und früheren Tickets steht, von wann sie sind, wenn nicht von heute, mit Datum. Scheitert ein Neuladen
+  des Verlaufs, bleibt er mit dem Grund stehen. „Aktualisieren“ lädt den gezeigten
+  Verlauf neu, wenn er schon geladen war und nicht in den letzten zehn Sekunden gefragt wurde. Frühere Tickets lädt
+  danach wieder erst ein Klick, auch er erst zehn Sekunden nach der letzten Anfrage. Diese Klicks beachten
+  die gemeinsame Pause und melden ein Limit an sie. Derselbe Klick wirkt frühestens nach zehn Sekunden wieder (je
+  Ticket, bei früheren Tickets je Chat und Workspace), der Knopf ist so lange ausgegraut, und daneben steht
+  „In ein paar Sekunden wieder möglich“. „Erneut versuchen“ fragt nur
+  die Workspaces, die gescheitert sind. Bei früheren Tickets steht die Uhrzeit der ältesten gezeigten Antwort. „In Linear öffnen“ springt nie ins Board.
+  Es öffnet, wie die Zeilen früherer Tickets, nur Adressen von Linear. Frühere Tickets: Linear
+  liefert je Workspace höchstens 50 Tickets und je Ticket bis zu 20 Anhänge. Was darüber liegt, fehlt ohne Hinweis.
+- **Vollständig oder nicht:** Der Reiter nennt, wenn der Stand nicht aktuell ist oder Tickets fehlen können. Dazu
+  gehören auch andere eingerichtete Workspaces ohne oder mit unvollständigem Stand. Vor der ersten Antwort steht nie
+  „kein Ticket“, sondern „Tickets werden geladen“ oder, wenn gerade nichts lädt, „noch nicht geladen“ mit einem Knopf.
+- **Marke** (`ChatTicketMarkView`): `ABC-12` oder `ABC-12 +2`, im Chat-Kopf und in jeder Kachel. In schmalen Kacheln
+  steht nur ein Symbol mit der Gesamtzahl, in sehr schmalen gar keine Marke: Der Kopf ist dann wie ohne Tickets, sonst
+  würden Status-Punkt und Knöpfe abgeschnitten. Maßgeblich ist die Breite der Kachel abzüglich der Zusätze im Kopf
+  (Arbeitsordner, Notiz-Pfeil, Nutzungsgrenze): unter 300 pt keine Marke, unter 340 pt die schmale
+  (`TicketTileWidth`). Die Nutzungsgrenze wird nie gekürzt und trägt an einem anderen Tag das Datum; ihren Text misst
+  der Kopf bei aktivem Limit einmal je Auswertung (`NSString.size`, ohne I/O). Die Spalte erreicht man dort über den Knopf in der Titelzone. Ein Ausrufezeichen heißt: Titel und Verknüpfung passen nicht zusammen. „So
+  lassen“ blendet den Hinweis für diesen Titel bis zum Neustart aus, auch an der Marke. Ein Klick wählt den Chat,
+  öffnet die Spalte in diesem Fenster und zeigt „Tickets“. Das Auge mit Zahl (Tickets „zur Ansicht“) kommt mit
+  Paket 5. Modell und Bilder kennen es schon.
+- **Nur das Betroffene zeichnet neu:** Marke und Spalte lesen beim Zeichnen immer den frischen Wert. Auf
+  `ChatTickets.changes` hin vergleichen sie ihn mit dem zuletzt gezeigten (`ShownValue`). Ein Statuswechsel zeichnet sie nicht neu. Einzige gemessene Ausnahme: Beim ersten Auswerten des Fensters
+  vergleicht SwiftUI die Spalte noch nicht und zeichnet sie einmal neu. Zähler in der Stufe `.detail`:
+  `body.chatSidePanel`, `body.chatTicketsPanel`, `body.chatTicketMark`.
 
 ### Titel und Verknüpfung
 
@@ -365,6 +425,11 @@ Services/Tickets/TicketBoardLanes.swift      Spalten des Boards nach echtem Stat
 Services/Tickets/TicketTeamRule.swift        Regel je Team: was ein Status bedeutet, wann ein Ticket auf mich wartet
 Services/Tickets/TicketLinkIndex.swift       Verzeichnis: welcher Chat an welchen Tickets arbeitet (Takt, Board, Änderungen)
 Services/Tickets/TicketLoadBrake.swift       Obergrenze der Abrufe des Verzeichnisses je Stunde und Workspace
+Services/Tickets/ChatTickets.swift           was Reiter und Marke zeigen; Wahl des Nutzers je Chat (WM8-145)
+Views/ChatSidePanel.swift                    rechte Spalte mit den Reitern „Changes“ und „Tickets“
+Views/Tickets/ChatTicketsPanel.swift         Ticket-Reiter; `…Model` für Zustand, Verlauf und frühere Tickets
+Views/Tickets/ChatTicketMarkView.swift       Marke im Chat-Kopf und in den Kacheln
+Views/AgentChatsView+ChatTickets.swift       Einbau ins Fenster, Takt je Fenster
 Services/Tickets/TicketTitleCheck.swift      Titel gegen Verknüpfung, pur; Abweichungen für `tickets board`
 Services/Tickets/LinearRateGate.swift        gemeinsame Pause nach „Rate limited“, je Workspace
 Services/Tickets/TicketSource.swift          Grenze zum Ticket-Werkzeug, Fehler, Stand-Zeile
@@ -575,7 +640,7 @@ Idee 3.
 - **Unter dem Chat:** nur die Bezug-Marke in einer Zeile, dazu kurz ein Hinweis, wenn nichts eingefügt wurde.
   Beim allerersten Öffnen steht einmal eine Erklärung darunter (wer hier steht und wie man wechselt, was die Marke
   tut) mit OK; danach nicht mehr, gemerkt als `introSeen` in `ticket-board-chat.json` (WM8-124).
-- **Breite und Zuklappen:** Ab Werk 40 % des Bereichs aus Board und Spalte (WM8-124, Giuliano 16.11.2026),
+- **Breite und Zuklappen:** Ab Werk 40 % des Bereichs aus Board und Spalte (WM8-124, Entscheidung des Nutzers 16.11.2026),
   mindestens 280 pt. Gezogen wird am Griff auf der linken Kante (ein senkrechter Strich, immer sichtbar); die
   Breite ändert sich beim Loslassen, vorher zeigt eine Linie die neue Kante (sonst bekäme die TUI bei jedem
   Mausschritt eine neue Größe). Eine Obergrenze gibt es nicht, nur das Board behält mindestens 420 pt; die gezogene
@@ -603,7 +668,7 @@ Idee 3.
   dagegen erst beim Ausliefern, mit oder ohne Bezug (`leadForDictation`): Steht dann Text im Feld, kommt ein
   Umbruch davor.
 - **„→ Jarvis“** in der Triage legt `WM8-81 „Titel“ <Adresse>` ins Eingabefeld des Board-Chats; abgeschickt
-  wird mit Giulianos Return nach einem Klick ins Terminal (den Fokus gibt nur dieser Klick). Bei offener Frage oder Freigabe (Status, Codex-Dialog,
+  wird mit dem Return des Nutzers nach einem Klick ins Terminal (den Fokus gibt nur dieser Klick). Bei offener Frage oder Freigabe (Status, Codex-Dialog,
   `DelayedEnterGuard.approvalPending` wie bei `chats send`), beim Hochfahren, am Limit oder bei offener Ansicht von
   Claude (Transkript, `/tasks`, Agent-Liste, `/config`, Verlaufssuche; WM8-123) kommt nichts hinein: Warnton und ein
   Satz unter dem Terminal. Dasselbe gilt für die Triage-Knöpfe und das Dreieck am Controller. Aufträge nennen nur Nummer, Titel und Adresse (`BoardChatText`, Titel ohne
@@ -623,7 +688,7 @@ Idee 3.
   das nächste, ungesehene Ticket). Bezug und „→ Jarvis“ beginnen auf einer neuen Zeile, wenn im Feld schon Text
   steht. Bei offener Frage oder Freigabe: Warnton,
   Hinweis, keine Zeile, keine Markierung. Das Board schreibt nichts nach Linear; das tut der Board-Chat nach
-  Giulianos Enter (Entscheidung E1).
+  dem Enter des Nutzers (Entscheidung E1).
 - **Kosten:** Öffnen der Tickets hängt das Terminal einmal um (`pane.attach`, gemessen rund 70 ms auf ruhigem
   Rechner), Schließen einmal zurück; im Raster hängt das Schließen wie bisher alle Kacheln wieder ein. Je
   Auswertung des Fensters: Nachschlagen weniger Dutzend Chats über den Index des Workspace (WM8-101). Die Triage beobachtet allein der Breiten-Modifier
@@ -657,7 +722,7 @@ Idee 3.
 
 ### Was ein Abruf bei Linear kostet
 
-Mit den Ansichten (WM8-125, gemessen am 16.11.2026 an der Ansicht „Als Nächstes: Giuliano“, 14 Tickets): die Tickets
+Mit den Ansichten (WM8-125, gemessen am 16.11.2026 an einer persönlichen Ansicht „Als Nächstes“, 14 Tickets): die Tickets
 einer Ansicht eine Anfrage und rund 3.460 Punkte je Takt (die Beschreibung ist dabei); die Reiter eine Anfrage und
 rund 790 Punkte, höchstens alle zehn Minuten. Ein sichtbares Board braucht damit je Stunde rund 96 Anfragen (3,8 %
 des Budgets) statt 60, und rund 112.000 Punkte (3,7 %).
@@ -747,14 +812,14 @@ gezeigten Stands.
   des Status, die genau die Engpässe versteckten). Reihenfolge: zuerst Status, die nach der Regel des Teams auf
   mich warten, dann Eingang, Begonnenes (darin „fertig“ hinter „in Arbeit“), als Nächstes, Backlog; sonst der
   weiteste Stand links. Leert ein Filter eine Spalte, klappt sie an ihrem Platz schmal ein (150 pt, nur Statusname
-  und 0), und die gefüllten rücken zusammen (Giuliano, 15.11.2026); ohne Filter bleibt eine leere Spalte breit. Die
+  und 0), und die gefüllten rücken zusammen (Entscheidung des Nutzers, 15.11.2026); ohne Filter bleibt eine leere Spalte breit. Die
   Regel steht pur in `TicketBoardLanes.isFolded`. Eine Spalte zeigt die ersten acht Karten, darunter „N weitere · in
   der Liste“ (öffnet die Triage mit der ganzen Spalte). Im Kopf der Spalte steht „Wartet auf dich“ (Status bedeutet das,
   Rahmen in Bernstein) oder „N für dich“. Jede Karte zeigt Nummer, Priorität, Fortschritt der Kästchen, Person,
   Titel, Projekt und Meilenstein, Status und Labels; Labels, mit denen ein Ticket auf mich wartet, in Bernstein.
   Die Chat-Zeile steht nur da, wo ein Chat sitzt oder abgegeben hat („Abgegeben von …“). „Kein Agent“ gibt es
   nicht mehr: In Teams, deren Entwickler ohne WhisperM8-Chats arbeiten, stand es auf fast jeder Karte.
-- **Ansichten aus Linear als Reiter (WM8-125, Entscheidungen Giuliano 16.11.2026):** Oben im Board stehen die
+- **Ansichten aus Linear als Reiter (WM8-125, Entscheidungen des Nutzers 16.11.2026):** Oben im Board stehen die
   gespeicherten Ansichten aus Linear (`customView`), die der Nutzer im Workspace des Projekts als Favoriten hat, in
   deren Reihenfolge. Standard ist die Ansicht „Als Nächstes: <Vorname>“, auch wenn sie kein Favorit ist; ohne sie
   der erste Favorit (`TicketViewCatalog.make`, pur). Ansichten über Vorhaben (etwa „Laufende Vorhaben“) werden kein
@@ -775,7 +840,7 @@ gezeigten Stands.
   plus „+N“ (660 pt), dann gehen Labels und Person (560 pt); Titel und Chat bleiben immer
   (`TicketListRowLayout`, pur).
 - **Filter:** Die früheren Filterknöpfe („Wartet auf mich“, Agent, Person, Bereich) gibt es nicht mehr; ihre Fragen
-  beantworten Ansichten in Linear (Entscheidung Giuliano, 16.11.2026). Die Linear-Ansicht „Wartet auf mich“ zeigt,
+  beantworten Ansichten in Linear (Entscheidung des Nutzers, 16.11.2026). Die Linear-Ansicht „Wartet auf mich“ zeigt,
   was ihr Filter sagt; die Regel des Teams (unten) färbt weiter Gruppen und Labels.
 - **Triage:** Ein Klick auf eine Karte (oder eine Zeile der Liste) öffnet das Ticket groß, wie die Triage in
   Linear, aber mit der Liste daneben (WM8-125). Links dieselbe Liste schmal: aus der Liste mit den Gruppen der
@@ -787,8 +852,8 @@ gezeigten Stands.
   voriges/nächstes, „3 von 5“, „In Linear öffnen“ (bricht nicht um) und Aktualisieren. Die Tasten stehen nicht im Kopf, sondern in der Leiste unten, wenn
   sie die Tastatur zeigt: „J K Ticket · ⌘C Link kopieren · esc Board“ (`KeyboardLegend.ticketItems`, WM8-124). Beim Blättern steht in der Mitte nur der Text des gezeigten Tickets. J/K oder ↑↓ wechseln das
   Ticket, Esc führt zurück zum Board auf dieselbe Karte; das wirkt nur, wenn der Fokus nicht in einem Textfeld oder
-  Terminal liegt. Die Eigenschaften stehen als eine Zeile über dem Titel (Entscheidung Giuliano, 16.11.2026; seit
-  WM8-125 immer): „In Progress · Hoch · Giuliano · 1/4 · Feature · Tickets · Unteraufgabe von WM8-111 · ● Jon [Zum
+  Terminal liegt. Die Eigenschaften stehen als eine Zeile über dem Titel (Entscheidung des Nutzers, 16.11.2026; seit
+  WM8-125 immer): „In Progress · Hoch · Alex Beispiel · 1/4 · Feature · Tickets · Unteraufgabe von WM8-111 · ● Jon [Zum
   Chat]“, dazu „Abgegeben von …“ oder „Früher: …“. Reicht die Breite nicht, bricht die Zeile um; nichts wird
   abgeschnitten. Behält das Ticket keine 400 pt neben der Liste, fällt die Liste weg (`TicketTriageLayout`, pur und
   getestet). J/K und die Liste der Triage gehen nur durch aufgeklappte Gruppen. Knöpfe, die in Linear etwas ändern, gibt es nicht
@@ -801,7 +866,7 @@ gezeigten Stands.
 - **Link und Liste kopieren:** „Link kopieren“ in der Triage und ⌘C am gewählten Ticket (Karte auf dem Board oder
   Ticket in der Triage) legen zwei Zeilen in die Zwischenablage: `WM8-104 Titel` und darunter die Adresse.
   Markierter Text geht vor: Ist in der Beschreibung etwas markiert oder liegt der Fokus in einem Textfeld oder
-  Terminal, kopiert ⌘C wie gewohnt. ⌘⇧C bleibt der Zwischenablage-Verlauf (Entscheidung Giuliano, 15.11.2026).
+  Terminal, kopiert ⌘C wie gewohnt. ⌘⇧C bleibt der Zwischenablage-Verlauf (Entscheidung des Nutzers, 15.11.2026).
   „Liste kopieren“ (Knopf im Kopf, in der Triage über der Liste) kopiert die gezeigten Tickets in ihrer
   Reihenfolge, je Ticket eine Zeile mit Adresse: auf dem Board Spalte für Spalte samt dem, was unter „N weitere“
   steht, in der Liste nach ihren Gruppen (Überschrift: Board und Ansicht), in der Triage ihre Liste. Nur Nummer, Titel und Adresse, nie Ticket-Text.
@@ -922,6 +987,9 @@ Kommandozeile gegen eine Quelle aus Closures. Kein Test braucht Netz, Schlüssel
 Für das Verzeichnis: `TicketLinkIndexTests` (Takt, zwei Fenster, null Anfragen beim Lesen, Board, überholte und
 unvollständige Antworten, Änderungen, Klicks, Obergrenze je Stunde, gemeinsame Pause, Schalter) und `TicketTitleCheckTests` (Nummer im Titel,
 Abweichungen).
+
+Für Reiter und Marken: `ChatTicketsTests` (null Anfragen beim Wechseln, Klicks, Pause, späte Antworten, Chat-Projekt,
+Ziehfläche, „In Linear öffnen“, Neuzeichnen in einem echten Fenster). Bilder: `make snapshots ONLY=chat-ticket`.
 
 Für die Ansicht: `TicketViewTests` (Reiter aus Linear, Standard, Abruf), `TicketListGroupingTests` (Gruppen,
 Unteraufgaben, Aufklappen, Ansicht im Abgleich), `TicketBoardPresentationTests` (Spalten, Zählungen, Detail), `TicketTriageTests`

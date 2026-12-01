@@ -115,7 +115,7 @@ Notch: [notch](docs/features/notch.md); Statistik: [statistics](docs/features/st
 - Mutations-Closures des `AgentWorkspaceStore` laufen unter dem prozessweiten Lock: keine Subprozesse, kein
   blockierendes I/O (Git-Lookups vorher). UI nie über `loadWorkspace()` „auffrischen“.
 - Die App ist einziger Schreiber von Workspace und Board; die CLI liest von Disk und handelt über den Socket.
-  Das Ticket-System liest die App nur bei `ticketBoardEnabled` (Ansicht und Einrichtung), abseits des Main
+  Das Ticket-System liest die App nur bei `ticketBoardEnabled` (Board, Chat, Einrichtung), abseits des Main
   Threads; geschrieben wird nur über `whisperm8 tickets`.
 - Fremde Daten unter `~/.claude*` und `~/.codex/` sind extern und werden nur gelesen — **Ausnahmen, alle
   absichtlich:** Theme-Schlüssel in `settings.json` (`ClaudeThemeWriter`, bei Theme-Wechsel);

@@ -259,6 +259,9 @@ struct HandoverManifest: Codable, Equatable {
     /// Antigravity: Eine Einfügung der App war bei der Abgabe noch nie im
     /// Feld zu sehen. Fehlt in älteren Manifesten.
     var antigravityInsertUnseen: Bool?
+    /// Was der Nutzer im Reiter „Tickets“ dieses Chats gewählt hat (WM8-145).
+    /// Fehlt in älteren Manifesten und wenn nichts gewählt ist.
+    var chatTicketsView: HandoverChatTicketsView?
 
     init(
         chatID: String,
@@ -412,4 +415,16 @@ struct HandoverPaths: Equatable {
         }
         return socketURL
     }
+}
+
+/// Reiterwahl, gewähltes Ticket und „So lassen“ eines Chats (WM8-145). Liegen
+/// in der App nur im Speicher, deshalb gehen sie mit ins Manifest.
+struct HandoverChatTicketsView: Codable, Equatable {
+    /// `changes` oder `tickets`.
+    var tab: String?
+    var ticketID: String?
+    /// Titel, für den der Hinweis „Titel und Verknüpfung“ ausgeblendet ist.
+    var keptTitle: String?
+
+    var isEmpty: Bool { tab == nil && ticketID == nil && keptTitle == nil }
 }

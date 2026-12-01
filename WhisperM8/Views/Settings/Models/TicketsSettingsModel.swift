@@ -35,15 +35,26 @@ struct TicketsSettingsDependencies {
 
     static let live: TicketsSettingsDependencies = {
         let store = TicketConfigStore.live
+        // Reiter und Marken am Chat sollen eine neue Einrichtung gleich kennen (WM8-145).
+        let setupChanged: @Sendable () -> Void = {
+            Task { @MainActor in TicketLinkIndex.shared.setupChanged() }
+        }
         return TicketsSettingsDependencies(
             loadConfig: { store.load() },
             loadConfigForChange: { try store.loadForChange() },
-            saveConfig: { try store.save($0) },
+            saveConfig: {
+                try store.save($0)
+                setupChanged()
+            },
             hasKey: { workspace in
                 TicketCredentialCache.shared.value(for: workspace) { TicketCredentialStore.live.read(workspace) } != nil
             },
-            storeKey: { TicketCredentialStore.live.write($0, $1) },
+            storeKey: { workspace, key in
+                defer { setupChanged() }
+                return TicketCredentialStore.live.write(workspace, key)
+            },
             deleteKey: { workspace in
+                defer { setupChanged() }
                 TicketCredentialStore.live.delete(workspace)
                 return TicketCredentialStore.live.read(workspace) == nil
             },

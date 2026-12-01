@@ -643,8 +643,8 @@ struct TicketBoardEmptyState: View {
 // MARK: - Sichtbarkeit des Fensters
 
 /// Meldet, ob das Fenster der Ansicht sichtbar ist. Verdeckt oder
-/// minimiert heißt: kein Abruf.
-private struct TicketBoardWindowVisibility: NSViewRepresentable {
+/// minimiert heißt: kein Abruf. Auch für den Takt des Verzeichnisses (WM8-145).
+struct TicketBoardWindowVisibility: NSViewRepresentable {
     @Binding var isVisible: Bool
     @Binding var activations: Int
 
@@ -668,7 +668,11 @@ private struct TicketBoardWindowVisibility: NSViewRepresentable {
             super.viewDidMoveToWindow()
             observers.forEach(NotificationCenter.default.removeObserver)
             observers = []
-            guard let window else { return }
+            guard let window else {
+                // Fenster geschlossen oder Ansicht ausgehängt: nicht mehr zu sehen.
+                DispatchQueue.main.async { [weak self] in self?.report() }
+                return
+            }
             observers.append(NotificationCenter.default.addObserver(
                 forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
             ) { [weak self] _ in

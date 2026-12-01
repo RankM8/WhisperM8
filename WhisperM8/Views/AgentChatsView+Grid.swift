@@ -900,25 +900,29 @@ extension AgentChatsView {
         slotIndex: Int
     ) -> some View {
         let isProcessRunning = terminalRegistry.controller(for: session.id)?.isRunning == true
+        let limit = session.activeUsageLimit()
+        let limitText = limit.map { AgentUsageLimitText.short($0) }
         return HStack(spacing: 8) {
             SessionLiveStatusDot(
                 sessionID: session.id,
                 isProcessRunning: isProcessRunning,
                 statusStore: runtimeStatusStore
             )
-            Text(session.title)
-                .font(.system(size: 12, weight: isFocused ? .semibold : .regular))
-                .foregroundStyle(isFocused ? AgentTheme.textPrimary : AgentTheme.textSecondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .layoutPriority(1)
+            withTicketMark(session) {
+                Text(session.title)
+                    .font(.system(size: 12, weight: isFocused ? .semibold : .regular))
+                    .foregroundStyle(isFocused ? AgentTheme.textPrimary : AgentTheme.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .layoutPriority(1)
             if let project {
                 ProjectAvatar(project: project, size: 13)
                     .help(project.name)
             }
             // Konto und Ort gleichrangig vor dem Spacer (WM8-60).
             accountBadge(for: session).layoutPriority(0.5)
-            if let limit = session.activeUsageLimit() { AgentUsageLimitLabel(limit: limit).layoutPriority(0.6) }
+            if let limit { AgentUsageLimitLabel(limit: limit, text: limitText).layoutPriority(0.6) }
             if let copy = session.workingCopy { AgentWorkingCopyBadge(copy: copy) }
             if Self.showsNoteCards {
                 JarvisNoteChevron(sessionID: session.id, windowID: windowID,
@@ -1019,6 +1023,9 @@ extension AgentChatsView {
         }
         .padding(.horizontal, 10)
         .frame(height: Self.gridPaneHeaderHeight)
+        .modifier(TicketTileWidthReader(reserved: TicketTileWidth.reserved(
+            workingCopy: session.workingCopy != nil, noteChevron: Self.showsNoteCards,
+            usageLimit: limitText)))
         .background(AgentTheme.header.opacity(Self.gridPaneHeaderOpacity(isFocused: isFocused)))
         .controllerMenuAnchor(.tile, sessionID: session.id)
         .contentShape(Rectangle())

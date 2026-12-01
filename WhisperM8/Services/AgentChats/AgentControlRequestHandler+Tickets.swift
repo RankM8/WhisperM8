@@ -35,7 +35,7 @@ extension AgentControlRequestHandler {
 
     static let ticketsLinksChangedMethod = "tickets.linksChanged"
 
-    /// Ein `tickets`-Befehl hat eine Verknüpfung geändert. Die Meldung nennt nur
+    /// Ein `tickets`-Befehl hat eine Verknüpfung oder einen Status geändert. Die Meldung nennt nur
     /// den Workspace; was sich geändert hat, fragt die App selbst bei Linear.
     /// Sie ändert nichts und steht deshalb nicht im Audit.
     func ticketsLinksChanged(_ request: ChatsControlRequest) async -> ChatsControlResponse {

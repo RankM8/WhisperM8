@@ -14,14 +14,19 @@ import UniformTypeIdentifiers
 /// (`visibleRows`) im LazyVStack.
 struct ProjectDetailPanel: View {
     let project: AgentProject?
+    /// Eingeklappte Knoten (Default = alles auf, PhpStorm-Konvention).
+    /// Pfadbasierte IDs → der Zustand überlebt Refreshes desselben Projekts.
+    /// Gehört der Spalte, damit er einen Reiterwechsel übersteht.
+    @Binding var collapsedIDs: Set<String>
+    /// Steht der Kopf ganz oben im Fenster? Nur dann ist seine freie Fläche
+    /// ein Griff: Sie gilt fürs ganze Titelband, unter einer Reiterzeile läge
+    /// sie also auf den Reitern.
+    var isTopmost = true
     var onOpenPHPStorm: () -> Void
 
     @State private var snapshot: GitChangesSnapshot?
     @State private var stagedTree: [GitChangesNode] = []
     @State private var unstagedTree: [GitChangesNode] = []
-    /// Eingeklappte Knoten (Default = alles auf, PhpStorm-Konvention).
-    /// Pfadbasierte IDs → der Zustand überlebt Refreshes desselben Projekts.
-    @State private var collapsedIDs: Set<String> = []
     @State private var refreshToken = 0
     @State private var watcher: ProjectChangesWatcher?
 
@@ -38,7 +43,6 @@ struct ProjectDetailPanel: View {
         .onAppear { startWatcher() }
         .onDisappear { stopWatcher() }
         .onChange(of: project?.path) {
-            collapsedIDs = []
             startWatcher()
         }
     }
@@ -59,8 +63,11 @@ struct ProjectDetailPanel: View {
                 }
             }
             // Freie Kopffläche: Griff zum Fenster-Verschieben (Titelband).
-            Spacer()
-                .windowDragArea(depth: TabStripBand.height)
+            if isTopmost {
+                Spacer().windowDragArea(depth: TabStripBand.height)
+            } else {
+                Spacer()
+            }
             headerButton("arrow.clockwise", help: "Reload") { refreshToken += 1 }
             headerButton("arrow.up.left.and.arrow.down.right", help: "Expand all") {
                 collapsedIDs = []

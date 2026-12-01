@@ -55,6 +55,7 @@ extension HandoverTakeService {
                 sessionID: id, conversationID: handed?.conversationID ?? session.externalSessionID,
                 trace: handed?.trace)
         }
+        ChatTickets.shared.restore(manifest.chatTicketsView, chatID: id)
         coordinator.restorePendingBinding(
             .init(pendingExternalID: manifest.pendingExternalSessionID,
                   forkExternalIDs: manifest.forkExternalSessionIDs ?? []),

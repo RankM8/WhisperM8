@@ -62,6 +62,7 @@ enum PreferenceBedienweg {
         Entry(key: "tabCloseRunningNoticeShown", reason: "Merker, dass der Hinweis beim Schließen laufender Tabs gezeigt wurde."),
         Entry(key: "overlayPositionX", reason: "Letzte Position des Aufnahme-Overlays, wird durch Ziehen gesetzt."),
         Entry(key: "overlayPositionY", reason: "Letzte Position des Aufnahme-Overlays, wird durch Ziehen gesetzt."),
+        Entry(key: "chatSidePanelOpen", reason: "Ob die rechte Spalte der Agent-Chats zuletzt offen war; setzt der Knopf in der Titelzone und der Klick auf eine Ticket-Marke."),
         Entry(key: "lastSelectedOutputModeID", reason: "Zuletzt gewählter Modus; die Auswahl selbst läuft über Overlay und Menü."),
         Entry(key: "claudeGPTRouterPort", reason: "Interner Port des Mix-Routers, abgeleitet vom Backend-Port; kein Nutzerwert."),
         Entry(key: "statisticsUsdEurRate", reason: "EZB-Kurs für den API-Gegenwert, einmal am Tag im Hintergrund abgerufen."),

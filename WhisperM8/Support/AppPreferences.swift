@@ -577,6 +577,14 @@ struct AppPreferences {
         nonmutating set { defaults.set(newValue, forKey: Keys.ticketBoardEnabled) }
     }
 
+    /// Ob die rechte Spalte der Agent-Chats zuletzt offen war (WM8-145):
+    /// Startwert für jedes neue Fenster, auch nach einem Neustart. Setzt der
+    /// Knopf in der Titelzone oder ein Klick auf eine Ticket-Marke.
+    var isChatSidePanelOpen: Bool {
+        get { boolWithDefault(false, forKey: Keys.chatSidePanelOpen) }
+        nonmutating set { defaults.set(newValue, forKey: Keys.chatSidePanelOpen) }
+    }
+
     /// Wohin Linear-Links gehen (WM8-132): Ticket-Board, Linear-App oder Browser,
     /// ab Werk Board. Auswahl in Einstellungen › Tickets.
     var linearLinkTarget: LinearLinkTarget {
@@ -1236,6 +1244,7 @@ enum PreferenceKeys {
     static let restartKeepsChatsEnabled = "restartKeepsChatsEnabled"
     static let ticketBoardEnabled = "ticketBoardEnabled"
     static let linearLinkTarget = "linearLinkTarget"
+    static let chatSidePanelOpen = "chatSidePanelOpen"
     static let scheduledTasksEnabled = "scheduledTasksEnabled"
     static let mcpAutoSyncEnabled = "mcpAutoSyncEnabled"
     static let mcpSyncExcludedServers = "mcpSyncExcludedServers"

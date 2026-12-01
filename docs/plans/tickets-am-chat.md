@@ -1,5 +1,5 @@
 ---
-status: Bau freigegeben (30.11.2026), alle sechs Pakete nacheinander; Schritt 0 gemessen, Paket 1 gebaut
+status: Bau freigegeben (30.11.2026), alle sechs Pakete nacheinander; Schritt 0 gemessen, Paket 1 in main, Paket 2 gebaut
 stand: 2026-11-30
 feature: Tickets am Chat — Reiter in der rechten Spalte, verlässliches Verknüpfen, Einrichtung per Befehl
 branch: feat/WM8-145-tickets-am-chat
@@ -113,7 +113,8 @@ Alle Zeilenangaben beziehen sich auf `92de20d4`. Beispiele verwenden erfundene T
   nicht. Bedienungshilfe und Hinweistext nennen alles ausgeschrieben, im Reiter steht es in Worten.
 - **Ein Klick** wählt den Chat (im Raster zuerst die Kachel), öffnet die Spalte in **diesem** Fenster und zeigt
   „Tickets“. Nötig ist dafür kein Überfahren.
-- **Enge Kacheln (unter 320 pt)** zeigen nur ein Ticket-Symbol mit der Gesamtzahl. Status-Punkt und Start-Knopf
+- **Enge Kacheln** (unter 340 pt, abzüglich Zusätzen im Kopf) zeigen nur ein Ticket-Symbol mit der Gesamtzahl, bei weniger Platz gar keine Marke
+  (sonst würde der Kopf abgeschnitten). Status-Punkt und Start-Knopf
   bleiben. Gekürzt wird zuerst der Titel.
 - Weichen Titel und Verknüpfung ab, bekommt die Marke ein Ausrufezeichen, auch im Raster.
 - **„+ Ticket“** steht nur in der Einzelansicht und ab Paket 5: in Projekten mit Team, bei frischem Stand und wenn der
@@ -151,11 +152,11 @@ Linear aus. Text und Verknüpfungen kommen aus dem Verzeichnis. Nur der gemeinsa
 - **Teilt sich die Abfragen mit dem Board:** Jeder vollständige Board-Abruf ersetzt im Verzeichnis den Stand seines
   Teams. Haben alle eingerichteten Teams des Workspaces einen Stand, der jünger als fünf Minuten ist, entfällt der
   Takt. Ein eigener Abruf bleibt nötig, solange noch keiner gelungen ist, im Takt bei Tickets aus nicht
-  eingerichteten Teams und sonst alle 30 Minuten: Solche Tickets sieht kein Board (Befund aus der Prüfung von Paket 1). Wartet für denselben Workspace schon ein Board-Abruf, beginnt der Takt erst danach und prüft dann neu. Je
+  eingerichteten Teams und sonst alle 30 Minuten: Solche Tickets sieht kein Board. Wartet für denselben Workspace schon ein Board-Abruf, beginnt der Takt erst danach und prüft dann neu. Je
   Workspace läuft höchstens ein Abruf des Verzeichnisses. Es zählt der **Beginn** eines Abrufs: Eine alte Antwort
   überschreibt keine neuere. Ein unvollständiger Board-Abruf (500-Ticket-Grenze) ersetzt nichts, ein
-  unvollständiger eigener Abruf keinen vollständigen Stand.
-- **Nach einer Änderung:** `link`, `unlink` und `done` melden sich über den Socket (`tickets.linksChanged`, nur mit dem
+  unvollständiger eigener Abruf erst einen überholten Stand (Teil 5).
+- **Nach einer Änderung:** `link`, `unlink`, `done` und `status` melden sich über den Socket (`tickets.linksChanged`, nur mit dem
   Workspace), ebenso das Verknüpfen aus `chats new --ticket`. Die App fasst zwei Sekunden lang zusammen und lädt
   höchstens alle zehn Sekunden neu, mit einer Obergrenze je Stunde (Teil 5). Es zählt, was Linear
   antwortet. Für diesen Abruf genügt kein älterer Board-Stand.
@@ -378,8 +379,8 @@ fragt der Knopf auch in der Pause, und ein Erfolg beendet sie für alle.
 | Projekt ohne Team oder kein Key | Grund und Knopf zu den Einstellungen; Tickets zur Ansicht als Nummern, wegnehmen geht |
 | Erster Abruf läuft oder scheitert | „Lädt…“ oder der Grund mit „Erneut versuchen“, nie „kein Ticket“; Tickets zur Ansicht wie ohne Key |
 | Netz fällt später aus | letzter Stand mit Uhrzeit; keine Hinweise bei altem Stand; hinzufügen und lösen aus, wegnehmen geht |
-| „Rate limited“ | gemeinsame Pause von 15 Minuten; „Aktualisieren“ im Reiter wartet sie ab, der Grund steht da; im Board fragt der Knopf trotzdem |
-| Eigener Abruf unvollständig | ein vollständiger Stand bleibt, auch über weitere unvollständige Abrufe hinweg, und der Reiter sagt es (`isIncomplete(workspace:)`); Änderungen fehlen dann bis zum nächsten vollständigen Abruf, auch dem des Boards |
+| „Rate limited“ | gemeinsame Pause von 15 Minuten; „Aktualisieren“ im Reiter ist so lange gesperrt, Grund und Uhrzeit stehen da; im Board fragt der Knopf trotzdem |
+| Eigener Abruf unvollständig | ein vollständiger Stand bleibt, solange er nach der letzten Änderung begann und höchstens 30 Minuten alt ist, sonst gilt die neuere unvollständige Antwort (Paket 2); der Reiter sagt, dass Tickets fehlen können |
 | Ein anderer Workspace fehlt | eine Zeile sagt es, die Ansicht gilt nicht als vollständig |
 | Gezeigtes Ticket nicht gefunden | Nummer mit „nicht gefunden“ und ×; nicht bei einem Netzfehler |
 
@@ -412,21 +413,26 @@ Neuer Rahmen `ChatSidePanel` in eigener Datei. Er merkt sich auch die eingeklapp
 
 **Fertig, wenn**
 
-- [ ] Befund 10 ist an einer Test-Instanz geprüft. Der Zustand der Spalte übersteht den Neustart ohne Sprung, andere
-      Fenster ändern sich nicht. Der Schlüssel steht in `PreferenceBedienweg`.
-- [ ] E2 ist wie entschieden gebaut. Bei B hat jede Ausnahme einen Test.
+- [x] Befund 10 wird nicht an einer Test-Instanz geprüft: Die alte Speicherung ist ersetzt, ein Ergebnis dort
+      änderte am Code nichts. Den neuen Zustand prüft der Handtest in Teil 8
+      (zwei Fenster, Neustart mit offener und geschlossener Spalte).
+- [ ] Der Zustand der Spalte übersteht den Neustart ohne Sprung, andere Fenster ändern sich nicht (Handtest).
+- [x] Der Schlüssel steht in `PreferenceBedienweg`.
+- [x] E2 ist wie entschieden gebaut (A). Bei B hat jede Ausnahme einen Test.
 - [ ] Die Marke steht in der Einzelansicht und in jeder Kachel. Ein Klick in der Kachel zeigt den richtigen Chat. Bilder
-      von Einzelansicht, breiter und schmaler Kachel (unter 320 pt), hell und dunkel.
-- [ ] Weichen gewähltes Projekt und Chat-Projekt ab, zeigt der Reiter Team und Tickets des Chats. Getestet auch mit
+      von Einzelansicht, breiter und schmaler Kachel (unter 340 pt), hell und dunkel. *(Gebaut, Bilder angesehen; die
+      Köpfe darin sind nachgebaut. Der Klick fehlt noch als Handtest.)*
+- [x] Weichen gewähltes Projekt und Chat-Projekt ab, zeigt der Reiter Team und Tickets des Chats. Getestet auch mit
       Arbeitsordnern neben dem Projekt, schnellem Wechsel und später Antwort.
-- [ ] „In Linear öffnen“ springt bei keiner Einstellung ins Board (Test mit `.board`, `.app`, `.browser`).
-- [ ] Das Modell kennt beide Arten (`ChatTicketRelation`), ein Bild zeigt sie. Bis Paket 5 liefert die App nur Arbeit.
-- [ ] „Noch kein Stand“ ist von „kein Ticket“ zu unterscheiden, auch wenn Bremse oder Pause den ersten Abruf
+- [x] „In Linear öffnen“ springt bei keiner Einstellung ins Board (Test mit `.board`, `.app`, `.browser`).
+- [x] Das Modell kennt beide Arten (`ChatTicketRelation`), ein Bild zeigt sie. Bis Paket 5 liefert die App nur Arbeit.
+- [x] „Noch kein Stand“ ist von „kein Ticket“ zu unterscheiden, auch wenn Bremse oder Pause den ersten Abruf
       aufhalten. Kann ein Klick auf „Aktualisieren“ noch nichts bewirken, ist das am Knopf zu sehen.
-- [ ] Der Verlauf lädt nur nach einem Klick. Chat- und Reiterwechsel kosten null Anfragen (Test).
-- [ ] Bei 260 pt bleiben in beiden Sprachen mindestens 40 pt zum Verschieben. Im Ticket-Reiter läuft kein Git.
-- [ ] Ein Statuswechsel eines Chats zeichnet weder Reiter noch Marke neu. Eine geänderte Marke zeichnet weder
-      Seitenleiste noch andere Kacheln neu (`PerformanceCounters`).
+- [x] Der Verlauf lädt nur nach einem Klick. Chat- und Reiterwechsel kosten null Anfragen (Test).
+- [x] Bei 260 pt bleiben in beiden Sprachen mindestens 40 pt zum Verschieben. Im Ticket-Reiter läuft kein Git.
+- [x] Ein Statuswechsel eines Chats zeichnet weder Reiter noch Marke neu. Eine geänderte Marke zeichnet weder
+      Seitenleiste noch andere Kacheln neu (`PerformanceCounters`). *(Mit einem nachgebauten Fenster getestet. Beim
+      ersten Auswerten zeichnet SwiftUI die Spalte einmal neu.)*
 - [ ] Vergleich an der echten App (`make dev-release`, startet der Supervisor): Chat- und Rasterwechsel sind nicht
       messbar langsamer.
 
@@ -591,7 +597,7 @@ Abschnitt 11, nach „Lücken schließt du sofort“ (Paket 5):
 
 ## Teil 9: Entscheidungen
 
-**Entschieden von Giuliano am 30.11.2026, nachdem er den Klick-Entwurf angesehen hatte: bei E1, E2, E9 und E12
+**Entschieden vom Nutzer am 30.11.2026, nachdem er den Klick-Entwurf angesehen hatte: bei E1, E2, E9 und E12
 jeweils A.** Für E1 gilt: nur der Eintrag „Chat arbeitet am Ticket“ und das Lösen, nur nach einem Klick, „in Arbeit“
 nur mit gesetztem Häkchen. Die Punkte unter „Erledigt durch Einigkeit“ gelten wie beschrieben.
 
@@ -646,7 +652,7 @@ aber noch einmal entscheiden, und „Ticket beim Start“ kommt später. Mit C b
 
 ### Erledigt durch Einigkeit
 
-Plan, Zweitmeinung und Supervisor sind sich einig. Giuliano kann jeden Punkt noch ändern.
+Plan, Zweitmeinung und Supervisor sind sich einig. Der Nutzer kann jeden Punkt noch ändern.
 
 | Frage | Ergebnis |
 |---|---|

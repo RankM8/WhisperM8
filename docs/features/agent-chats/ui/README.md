@@ -264,11 +264,15 @@ rechten Inspector. Die Kontextzeile zeigt Status, Session-Titel, Projekt,
 Branch, Session-Aktionen, Quick-Buttons für neue Claude-/Codex-Chats und den
 Projekt-Opener.
 
-`ProjectDetailPanel` ist die rechte UI-Fläche für Projektkontext. Es hat eine
-feste Breite, beeinflusst damit die verfügbare Hauptfläche und bietet Aktionen
-wie Projekt-Refresh, neue Codex-/Claude-Chats und Öffnen des Projekts in
-PhpStorm; die Wahl zwischen Finder und PhpStorm sitzt im Projekt-Opener der
-Header-Zeile.
+`ChatSidePanel` ist die rechte Spalte, ihre Breite lässt sich ziehen. Ohne
+Ticket-Ansicht zeigt sie nur `ProjectDetailPanel`: die geänderten Dateien des
+gewählten Projekts, mit Knöpfen zum Neuladen, Auf- und Zuklappen und Öffnen in
+PhpStorm. Mit Ticket-Ansicht kommen die Reiter „Changes“ und „Tickets“ dazu,
+und an den Chats stehen Ticket-Marken
+([Tickets am Chat](../../tickets.md#tickets-am-chat-reiter-und-marken-wm8-145)).
+Ob die Spalte offen ist, gilt je Fenster. Der zuletzt gesetzte Zustand ist der
+Startwert für neue Fenster, auch nach einem Neustart. Die Wahl zwischen Finder
+und PhpStorm sitzt im Projekt-Opener der Header-Zeile.
 
 Oben in der Sidebar zeigt `AgentResourceSummaryButton` für laufende,
 controllergebundene Sessions Anzahl, CPU und RAM. Sein Popover ergänzt den
