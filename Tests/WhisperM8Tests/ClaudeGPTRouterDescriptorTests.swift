@@ -13,10 +13,11 @@ final class ClaudeGPTRouterDescriptorTests: XCTestCase {
 
     /// Die Queue ist belegt, die Cancel-Handler können also noch nicht gelaufen
     /// sein: Bis dahin bleibt der Deskriptor offen, danach geht er zu, auch
-    /// wenn es den Transport nicht mehr gibt. Einmal nur mit Lesequelle, einmal
-    /// zusätzlich mit Schreibquelle (der Sendepuffer ist voll).
+    /// wenn es den Transport nicht mehr gibt. Mit Lesequelle, mit beiden
+    /// Quellen und nur mit Schreibquelle (der Sendepuffer ist voll): Im
+    /// letzten Fall hält ihn allein deren Handler offen.
     func testDescriptorClosesAfterHandlersWhenTransportIsReleasedFirst() throws {
-        for fillsSendBuffer in [false, true] {
+        for (reads, fillsSendBuffer) in [(true, false), (true, true), (false, true)] {
             let (local, peer) = try Sockets.makeSocketPair(bufferSize: 64 * 1_024)
             defer { close(peer) }
             let queue = DispatchQueue(label: "com.whisperm8.tests.descriptor")
@@ -27,7 +28,9 @@ final class ClaudeGPTRouterDescriptorTests: XCTestCase {
                     let transport = ClaudeGPTRouterSocketTransport(fileDescriptor: local)
                     released = transport
                     transport.start(queue: queue) {}
-                    transport.receive(maximumLength: 1_024) { _, _, _ in }
+                    if reads {
+                        transport.receive(maximumLength: 1_024) { _, _, _ in }
+                    }
                     if fillsSendBuffer {
                         transport.send(Data(count: 4 * 1_024 * 1_024)) { sendFailures.append($0) }
                         XCTAssertEqual(sendFailures, [], "Senden wartet auf Platz")
@@ -40,7 +43,7 @@ final class ClaudeGPTRouterDescriptorTests: XCTestCase {
             XCTAssertEqual(sendFailures, fillsSendBuffer ? [true] : [])
             XCTAssertTrue(
                 Self.waitUntil { Sockets.peerIsClosed(peer) },
-                "Deskriptor bleibt offen, fillsSendBuffer=\(fillsSendBuffer)"
+                "Deskriptor bleibt offen, reads=\(reads) fillsSendBuffer=\(fillsSendBuffer)"
             )
         }
     }
@@ -71,7 +74,75 @@ final class ClaudeGPTRouterDescriptorTests: XCTestCase {
         }
     }
 
+    /// Wie oben, aber nur mit Schreibquelle: Sie wartet noch auf Platz oder ist
+    /// angehalten, weil alles geschrieben ist. Auch hier beendet ein Rückfall
+    /// im zweiten Fall den Testprozess.
+    func testWriteOnlyTransportReleasedWithoutCancelClosesDescriptor() throws {
+        for peerReadsAll in [false, true] {
+            let (local, peer) = try Sockets.makeSocketPair(bufferSize: 64 * 1_024)
+            defer { close(peer) }
+            ClaudeGPTRouterWire.setTimeout(peer, 5)
+            let queue = DispatchQueue(label: "com.whisperm8.tests.descriptor")
+            let payload = Sockets.pattern(1_024 * 1_024)
+            let sent = DispatchSemaphore(value: 0)
+            var transport: ClaudeGPTRouterSocketTransport? = .init(fileDescriptor: local)
+            weak var released: ClaudeGPTRouterSocketTransport?
+            released = transport
+            queue.sync {
+                transport?.start(queue: queue) {}
+                transport?.send(payload) { _ in sent.signal() }
+            }
+            XCTAssertEqual(sent.wait(timeout: .now()), .timedOut, "Senden wartet auf Platz")
+            if peerReadsAll {
+                XCTAssertEqual(Self.readExactly(payload.count, from: peer), payload)
+                XCTAssertEqual(sent.wait(timeout: .now() + 5), .success)
+            }
+            queue.sync { transport = nil }
+            XCTAssertNil(released, "kein Zyklus, peerReadsAll=\(peerReadsAll)")
+            XCTAssertTrue(Self.waitUntil { Sockets.peerIsClosed(peer) }, "peerReadsAll=\(peerReadsAll)")
+        }
+    }
+
     // MARK: - Ganzer Router
+
+    /// Die Antwort (rund 40 KB) passt ganz in die Kernel-Puffer. Der Client
+    /// liest erst, wenn der Router geschlossen hat, und bekommt trotzdem alles
+    /// samt 0-Chunk. Auf Loopback liegt sie dann meist schon ganz bei ihm: Ein
+    /// Reset fiele an den Bytes nicht auf, deshalb zusätzlich `SO_ERROR`.
+    func testCompleteResponseStaysReadableAfterClose() throws {
+        let chunkCount = 2_000
+        let upstream = try SlowStreamUpstream(chunkCount: chunkCount, chunkDelay: 0)
+        defer { upstream.stop() }
+        let (router, port) = try Self.makeRouter(upstreamPort: upstream.port)
+        defer { router.stop() }
+
+        let fd = try Sockets.connect(port: port)
+        defer { close(fd) }
+        ClaudeGPTRouterWire.setTimeout(fd, 2)
+        try Sockets.writeAll(Self.request(gzip: false), to: fd)
+        // Vor dem Annehmen steht der Zähler auch auf 0: erst die Anfrage abwarten.
+        guard Self.waitUntil({ upstream.requests == 1 }) else { return XCTFail("keine Anfrage am Upstream") }
+        guard Self.waitUntil({ router.activeConnectionCount == 0 }) else {
+            return XCTFail("Antwort endet nicht, dauert zu lange oder passt nicht in die Puffer")
+        }
+        Self.assertNoOpenSockets(port: port)
+        // Der Deskriptor verschwindet kurz vor dem Abbau des Sockets: Ein Reset
+        // soll noch ankommen können.
+        usleep(20_000)
+        var socketError: Int32 = -1
+        var length = socklen_t(MemoryLayout<Int32>.size)
+        XCTAssertEqual(getsockopt(fd, SOL_SOCKET, SO_ERROR, &socketError, &length), 0)
+        XCTAssertEqual(socketError, 0, "kein Reset")
+
+        let response = Sockets.readToEnd(fd)
+        XCTAssertTrue(response.starts(with: Data("HTTP/1.1 200".utf8)))
+        XCTAssertEqual(response.suffix(7), Data("\r\n0\r\n\r\n".utf8), "0-Chunk am Ende")
+        let head = try XCTUnwrap(response.range(of: Data("\r\n\r\n".utf8)))
+        XCTAssertEqual(
+            try GPTRouterTestClient.decodeChunked(Data(response[head.upperBound...])),
+            SlowStreamUpstream.expectedBody(chunkCount: chunkCount)
+        )
+    }
 
     /// Normales Ende: Der Router antwortet und schließt. Durch die Pause vor
     /// dem Senden wartet er in der Regel über die Lesequelle auf Daten; ohne
@@ -119,12 +190,46 @@ final class ClaudeGPTRouterDescriptorTests: XCTestCase {
                 try Sockets.writeAll(Data("POST /v1/messages HTTP/1.1\r\nHo".utf8), to: fd)
             }
         }
-        // Der Router nimmt der Reihe nach an: Ist diese Anfrage beantwortet,
-        // wartet keine der abgebrochenen Verbindungen mehr ungezählt im Kernel.
-        let last = try Sockets.connect(port: port)
-        defer { close(last) }
-        try Sockets.writeAll(Self.request(gzip: true), to: last)
-        XCTAssertEqual(String(decoding: Sockets.readToEnd(last).prefix(12), as: UTF8.self), "HTTP/1.1 415")
+        try Self.assertEarlierConnectionsAccepted(port: port)
+
+        Self.assertNoOpenSockets(port: port)
+    }
+
+    /// Frühe Ablehnung (413), während der Client noch sendet. Ob er sie lesen
+    /// kann, ist nicht garantiert: Beim Schließen können ungelesene Daten die
+    /// Verbindung zurücksetzen. Die Clients bleiben bis nach der Zählung offen
+    /// und senden nie den ganzen Body. Ohne Ablehnung hätte der Router also
+    /// keinen Grund, zu schließen.
+    func testEarlyRejectionWhileClientSendsLeavesNoOpenSockets() throws {
+        let (router, port) = try Self.makeRouter(upstreamPort: 9)
+        defer { router.stop() }
+        let contentLength = ClaudeGPTMixRouter.maximumBodyBytes + 1
+        let block = Data(count: 256 * 1_024)
+        let start = Data("POST /v1/messages HTTP/1.1\r\nHost: localhost\r\nContent-Length: \(contentLength)\r\n\r\n".utf8) + block
+        // Bleiben alle Sockets offen, warten die Clients zusammen höchstens rund 8 s:
+        // Die Zählung unten kommt auch dann noch dran.
+        let deadline = Date().addingTimeInterval(10)
+
+        var clients: [Int32] = []
+        defer { clients.forEach { close($0) } }
+        for index in 0..<10 {
+            guard Date() < deadline else { return XCTFail("\(index): Gesamtfrist abgelaufen") }
+            let fd = try Sockets.connect(port: port)
+            clients.append(fd)
+            ClaudeGPTRouterWire.setTimeout(fd, 0.25)
+            // Wie oben: Der Router soll über die Lesequelle warten.
+            usleep(2_000)
+            // Bis zum Schreibfehler, zur Frist oder zur halben Länge.
+            let clientDeadline = Date().addingTimeInterval(0.25)
+            var next = start
+            var sent = 0
+            while sent < contentLength / 2, Date() < clientDeadline,
+                  (try? Sockets.writeAll(next, to: fd)) != nil {
+                sent += next.count
+                next = block
+            }
+        }
+        try Self.assertEarlierConnectionsAccepted(port: port)
 
         Self.assertNoOpenSockets(port: port)
     }
@@ -172,6 +277,32 @@ final class ClaudeGPTRouterDescriptorTests: XCTestCase {
         let body = #"{"model":"claude-fable-5","messages":[]}"#
         let encoding = gzip ? "Content-Encoding: gzip\r\n" : ""
         return Data("POST /v1/messages HTTP/1.1\r\nHost: localhost\r\n\(encoding)Content-Length: \(body.utf8.count)\r\n\r\n\(body)".utf8)
+    }
+
+    /// Liest genau `count` Bytes, weniger nur bei Ende, Fehler oder Frist.
+    private static func readExactly(_ count: Int, from fd: Int32) -> Data {
+        var result = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1_024)
+        while result.count < count {
+            let got = Darwin.read(fd, &buffer, min(buffer.count, count - result.count))
+            if got < 0, errno == EINTR { continue }
+            guard got > 0 else { break }
+            result.append(contentsOf: buffer.prefix(got))
+        }
+        return result
+    }
+
+    /// Der Router nimmt der Reihe nach an: Ist diese Anfrage beantwortet,
+    /// wartet keine frühere Verbindung mehr ungezählt im Kernel.
+    private static func assertEarlierConnectionsAccepted(
+        port: Int, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let fd = try Sockets.connect(port: port)
+        defer { close(fd) }
+        ClaudeGPTRouterWire.setTimeout(fd, 5)
+        try Sockets.writeAll(request(gzip: true), to: fd)
+        let status = String(decoding: Sockets.readToEnd(fd).prefix(12), as: UTF8.self)
+        XCTAssertEqual(status, "HTTP/1.1 415", file: file, line: line)
     }
 
     private static func waitUntil(_ condition: () -> Bool) -> Bool {
