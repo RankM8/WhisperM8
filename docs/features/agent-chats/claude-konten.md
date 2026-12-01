@@ -187,14 +187,15 @@ Zahl `resets_left` ≥ 0, alles andere bekommt einen Vorgabewert, unbekannte Gr�
 kaputter Eintrag fällt einzeln weg, ein kaputter Block ergibt „unbekannt“, die Limit-Balken bleiben in jedem Fall stehen.
 Die Art leitet sich wie in Claude Code ab: `gives_back_weekly` = Fable, sonst `type`, sonst aus `clears` (nur das
 5-Stunden-Fenster = 5 Stunden, nur andere Fenster = Woche, sonst voll). „Verfügbar“ ist die Summe von `resets_left` über
-alle nicht abgelaufenen Einträge.
+alle nicht abgelaufenen Einträge, bei `eligible: false` immer 0. Doppelte IDs: der erste Eintrag gilt.
 
 **Ablage.** Das Statuszeilen-Skript ersetzt den TMPDIR-Cache alle 30 Minuten mit einer Antwort ohne den Zusatz, der
 Block wäre dort meist weg. Deshalb merkt sich die App den letzten Live-Stand je Konto in
 `~/Library/Application Support/WhisperM8/claude-limit-resets.json` (roher Block plus Zeitpunkt, 0600, keine Tokens).
 Eine Live-Antwort ohne Block oder mit `null` löscht den Eintrag, ein kaputter Block lässt ihn stehen. „Als Hauptkonto
-übernehmen“ verwirft ihn zusammen mit dem Cache. Scheitert der Live-Abruf, zeigt die Ansicht den gemerkten Stand mit
-„Zurücksetzungen, Stand …“.
+übernehmen“ verwirft ihn zusammen mit dem Cache. Scheitert der Live-Abruf oder ist der Block kaputt, zeigt die Ansicht den gemerkten Stand mit
+„Zurücksetzungen, Stand …“ — auch wenn der TMPDIR-Cache fehlt (nach einem Neustart). Unter einer Minute Abstand zum
+Cache gilt als derselbe Abruf. Der Statistik-Sammler liest nur den Cache.
 
 **Anzeige.** In Einstellungen → Konten unter den Limit-Balken (`ClaudeAccountUsageColumn`): eine Kopfzeile
 „2 Limit-Zurücksetzungen · erste gilt bis 10. Dez.“, darunter je Eintrag Art, Ablauf und ob er gerade nutzbar ist, sonst
@@ -203,12 +204,14 @@ Hinweis („Keine Limit-Zurücksetzungen mehr“ bzw. „Für dieses Konto keine
 Snapshot: `make snapshots ONLY=konten-zuruecksetzungen`.
 
 **CLI.** `whisperm8 chats accounts [--json]` listet alle Konten mit letztem Limit-Stand und den Zurücksetzungen
-(Schema `wm8.accounts/1`, Felder `limits` und `limitResets` je Konto). Die CLI liest nur von Disk (Profile, TMPDIR-Cache,
+(Schema `wm8.accounts/1`, Felder `limits` und `limitResets` je Konto; `limits` ist `null`, wenn nur der gemerkte Stand
+der Zurücksetzungen bekannt ist; `kind` je Eintrag: `session` = 5 Stunden, `weekly`, `fable`, `full`). Die CLI liest nur von Disk (Profile, TMPDIR-Cache,
 obige Ablage), ohne Netz und ohne Schlüsselbund. Frischer wird der Stand, sobald die App abruft (Einstellungsseite oder
 Limits-Popover öffnen).
 
 **Offen.** Die Gegenprobe gegen claude.ai an der echten App steht aus. Was `blocked_*` als Grund genau bedeutet, ist
-nicht gemessen; die Ansicht sagt dort nur „gerade nicht nutzbar (…-Limit)“.
+nicht gemessen; die Ansicht sagt dort nur „gerade nicht nutzbar (…-Limit)“. Pausierte und noch nicht begonnene Einträge
+(`starts_at` in der Zukunft) zählen wie in Claude Code mit — ob claude.ai sie mitzählt, klärt die Gegenprobe.
 
 
 Kontextmenüs, Seitenleiste, Controller und Limits lesen die Claude- und GPT-Profile

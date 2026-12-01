@@ -43,7 +43,7 @@ enum ChatsAccountsCommand {
         let active = service.activeProfileName()
         return service.profiles().map { profile in
             Row(profile: profile, isActive: profile.name == active,
-                usage: profile.isLoggedIn ? fetcher.cachedUsage(forProfile: profile.name) : nil)
+                usage: profile.isLoggedIn ? fetcher.lastKnownUsage(forProfile: profile.name) : nil)
         }
     }
 
@@ -74,6 +74,13 @@ enum ChatsAccountsCommand {
             guard let percent else { return NSNull() }
             return ["percent": percent, "resetsAt": resetsAt.map(ChatsOutput.iso) ?? NSNull()] as [String: Any]
         }
+        dict["limitResets"] = usage.limitResets.map {
+            resetsJSON($0, fetchedAt: usage.limitResetsFetchedAt ?? usage.fetchedAt, now: now)
+        } ?? NSNull()
+        guard usage.hasLimitData else {
+            dict["limits"] = NSNull()
+            return dict
+        }
         var limits: [String: Any] = [
             "fetchedAt": ChatsOutput.iso(usage.fetchedAt),
             "fiveHour": window(usage.fiveHourPercent, usage.fiveHourResetsAt),
@@ -89,9 +96,6 @@ enum ChatsAccountsCommand {
             limits["modelWeekly"] = NSNull()
         }
         dict["limits"] = limits
-        dict["limitResets"] = usage.limitResets.map {
-            resetsJSON($0, fetchedAt: usage.limitResetsFetchedAt ?? usage.fetchedAt, now: now)
-        } ?? NSNull()
         return dict
     }
 
@@ -127,7 +131,7 @@ enum ChatsAccountsCommand {
 
     // MARK: - Text
 
-    static func text(_ rows: [Row], now: Date) -> String {
+    static func text(_ rows: [Row], now: Date, timeZone: TimeZone = .current) -> String {
         var lines = ["Claude-Konten (letzter bekannter Stand, keine Live-Abfrage; * = aktiv für neue Chats)"]
         let width = max(8, rows.map(\.profile.name.count).max() ?? 8)
         for row in rows {
@@ -143,28 +147,28 @@ enum ChatsAccountsCommand {
                 lines.append(head + "  kein Limit-Stand bekannt")
                 continue
             }
-            lines.append(head + "  " + limitsLine(usage, now: now))
+            lines.append(head + "  " + (usage.hasLimitData ? limitsLine(usage, now: now, timeZone: timeZone) : "kein Limit-Stand bekannt"))
             let indent = String(repeating: " ", count: width + 4)
             guard let resets = usage.limitResets else {
                 lines.append(indent + "Zurücksetzungen: unbekannt (Einstellungen → Konten öffnen)")
                 continue
             }
-            var resetsHead = indent + "Zurücksetzungen: " + resetsSummary(resets, now: now)
+            var resetsHead = indent + "Zurücksetzungen: " + resetsSummary(resets, now: now, timeZone: timeZone)
             if let older = usage.limitResetsFetchedAt {
-                resetsHead += " (Stand \(germanDate(older)))"
+                resetsHead += " (Stand \(germanDate(older, timeZone: timeZone)))"
             }
             lines.append(resetsHead)
             for grant in resets.activeGrants(at: now) {
-                lines.append(indent + "  - " + grantLine(grant))
+                lines.append(indent + "  - " + grantLine(grant, timeZone: timeZone))
             }
         }
         return lines.joined(separator: "\n")
     }
 
-    static func limitsLine(_ usage: ClaudeAccountUsage, now: Date) -> String {
+    static func limitsLine(_ usage: ClaudeAccountUsage, now: Date, timeZone: TimeZone = .current) -> String {
         func part(_ label: String, _ percent: Double?, _ resetsAt: Date?) -> String? {
             guard let percent else { return nil }
-            let reset = resetsAt.map { " → \(germanDate($0))" } ?? ""
+            let reset = resetsAt.map { " → \(germanDate($0, timeZone: timeZone))" } ?? ""
             return "\(label) \(Int(percent.rounded())) %\(reset)"
         }
         var parts = [
@@ -177,13 +181,13 @@ enum ChatsAccountsCommand {
         return parts.joined(separator: " · ") + "  (Stand vor \(max(0, minutes)) min)"
     }
 
-    static func resetsSummary(_ resets: ClaudeLimitResets, now: Date) -> String {
+    static func resetsSummary(_ resets: ClaudeLimitResets, now: Date, timeZone: TimeZone = .current) -> String {
         guard resets.eligible else {
             return "keine für dieses Konto (\(resets.ineligibleReason ?? "unknown"))"
         }
         let count = resets.availableCount(at: now)
         guard count > 0 else { return "keine mehr" }
-        let expiry = resets.nextExpiry(at: now).map { germanDate($0) }
+        let expiry = resets.nextExpiry(at: now).map { germanDate($0, timeZone: timeZone) }
         switch (count, expiry) {
         case (1, let expiry?): return "1 · gilt bis \(expiry)"
         case (_, let expiry?): return "\(count) · erste gilt bis \(expiry)"
@@ -191,9 +195,9 @@ enum ChatsAccountsCommand {
         }
     }
 
-    static func grantLine(_ grant: ClaudeLimitResets.Grant) -> String {
+    static func grantLine(_ grant: ClaudeLimitResets.Grant, timeZone: TimeZone = .current) -> String {
         var parts = [grant.resetsLeft > 1 ? "\(grant.resetsLeft)× \(kindName(grant.kind))" : kindName(grant.kind)]
-        if let endsAt = grant.endsAt { parts.append("bis \(germanDate(endsAt))") }
+        if let endsAt = grant.endsAt { parts.append("bis \(germanDate(endsAt, timeZone: timeZone))") }
         parts.append(status(grant))
         return parts.joined(separator: " · ")
     }
@@ -214,14 +218,12 @@ enum ChatsAccountsCommand {
         return grant.useRequiresLimit ? "erst am Limit" : "gerade nicht nutzbar"
     }
 
-    static func germanDate(_ date: Date) -> String {
-        germanFormatter.string(from: date)
-    }
-
-    private static let germanFormatter: DateFormatter = {
+    /// Lokale Zeit des Rechners; Tests geben eine feste Zeitzone vor.
+    static func germanDate(_ date: Date, timeZone: TimeZone = .current) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "de_DE")
+        formatter.timeZone = timeZone
         formatter.dateFormat = "dd.MM. HH:mm"
-        return formatter
-    }()
+        return formatter.string(from: date)
+    }
 }

@@ -69,9 +69,10 @@ struct ClaudeLimitResets: Equatable {
     }
 
     /// Anzahl verfügbarer Zurücksetzungen (Summe von `resets_left` wie in
-    /// Claude Code), ohne abgelaufene Einträge.
+    /// Claude Code), ohne abgelaufene Einträge; nicht berechtigt = 0.
     func availableCount(at now: Date) -> Int {
-        activeGrants(at: now).reduce(0) { $0 + $1.resetsLeft }
+        guard eligible else { return 0 }
+        return activeGrants(at: now).reduce(0) { $0 + $1.resetsLeft }
     }
 
     /// Frühester Ablauf unter den verfügbaren Einträgen.
@@ -90,11 +91,14 @@ struct ClaudeLimitResets: Equatable {
             return knownIneligibleReasons.contains(raw) ? raw : "unknown"
         }()
         let rawGrants = block["grants"] as? [Any] ?? []
+        // Doppelte IDs: der erste Eintrag gilt (die Ansicht braucht eindeutige IDs).
+        var seen = Set<String>()
+        let grants = rawGrants.compactMap(parseGrant).filter { seen.insert($0.id).inserted }
         return ClaudeLimitResets(
             eligible: eligible,
             ineligibleReason: reason,
             atLimit: bool(block["at_limit"]) ?? false,
-            grants: rawGrants.compactMap(parseGrant),
+            grants: grants,
             weeklyResetsAt: ClaudeAccountUsageFetcher.parseResetDate(block["weekly_resets_at"]),
             cooldownUntil: ClaudeAccountUsageFetcher.parseResetDate(block["cooldown_until"])
         )

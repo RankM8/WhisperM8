@@ -241,7 +241,7 @@ final class ClaudeLimitResetsTests: XCTestCase {
         recorder.body = usageBody(cedar: #"{"grants": []}"#)
         let fetched3 = await fetcher.fetchUsage(forProfile: "work")
         let broken = try XCTUnwrap(fetched3)
-        XCTAssertNil(broken.limitResets)
+        XCTAssertEqual(broken.limitResetsFetchedAt, now, "gemerkter Stand, als älter markiert")
         XCTAssertNotNil(fetcher.limitResetsFile.entry(forProfile: "work"), "kaputter Block lässt den alten stehen")
 
         recorder.body = usageBody(cedar: "null")
@@ -298,12 +298,72 @@ final class ClaudeLimitResetsTests: XCTestCase {
 
     func testCLITextNamesResetsPerGrant() throws {
         let text = ChatsAccountsCommand.text([try row(Self.withResets, active: true), try row(Self.ineligible, name: "pro")],
-                                             now: now)
+                                             now: now, timeZone: TimeZone(identifier: "UTC")!)
         XCTAssertTrue(text.contains("* work"))
         XCTAssertTrue(text.contains("Zurücksetzungen: 2 · erste gilt bis 10.12."), text)
         XCTAssertTrue(text.contains("Fable-Zurücksetzung · bis 10.12."), text)
         XCTAssertTrue(text.contains("jetzt nutzbar"), text)
         XCTAssertTrue(text.contains("Wochen-Zurücksetzung"), text)
         XCTAssertTrue(text.contains("Zurücksetzungen: keine für dieses Konto (tier)"), text)
+    }
+
+    // MARK: - Nachträge aus dem Review
+
+    func testRememberedResetsSurviveMissingTmpCache() async throws {
+        let recorder = Recorder()
+        recorder.body = usageBody(cedar: Self.withResets)
+        let (fetcher, tmp) = try makeFetcher(recorder)
+        _ = await fetcher.fetchUsage(forProfile: "work")
+        // TMPDIR geleert (Neustart), Live-Abruf scheitert.
+        try FileManager.default.removeItem(at: tmp.appendingPathComponent("claude-usage-cache-work.json"))
+        XCTAssertNil(fetcher.cachedUsage(forProfile: "work"), "Statistik sieht weiter keinen Stand")
+        recorder.status = 429
+        let fetched = await fetcher.fetchUsage(forProfile: "work")
+        let usage = try XCTUnwrap(fetched)
+        XCTAssertFalse(usage.hasLimitData)
+        XCTAssertEqual(usage.limitResets?.availableCount(at: now), 2)
+        XCTAssertEqual(usage.limitResetsFetchedAt, now)
+
+        var profile = ClaudeAccountProfile(name: "work", configDir: tmp)
+        profile.emailAddress = "demo@example.com"
+        let row = ChatsAccountsCommand.Row(profile: profile, isActive: false,
+                                           usage: fetcher.lastKnownUsage(forProfile: "work"))
+        let json = ChatsAccountsCommand.accountJSON(row, now: now)
+        XCTAssertTrue(json["limits"] is NSNull)
+        XCTAssertEqual((json["limitResets"] as? [String: Any])?["available"] as? Int, 2)
+    }
+
+    func testSameFetchIsNotMarkedOlder() async throws {
+        let recorder = Recorder()
+        recorder.body = usageBody(cedar: Self.withResets)
+        let (fetcher, tmp) = try makeFetcher(recorder)
+        _ = await fetcher.fetchUsage(forProfile: "work")
+        let cache = tmp.appendingPathComponent("claude-usage-cache-work.json")
+        try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(0.2)], ofItemAtPath: cache.path)
+        let usage = try XCTUnwrap(fetcher.cachedUsage(forProfile: "work"))
+        XCTAssertNotNil(usage.limitResets)
+        XCTAssertNil(usage.limitResetsFetchedAt)
+    }
+
+    func testBrokenLiveBlockShowsRememberedState() async throws {
+        let recorder = Recorder()
+        recorder.body = usageBody(cedar: Self.withResets)
+        let (fetcher, _) = try makeFetcher(recorder)
+        _ = await fetcher.fetchUsage(forProfile: "work")
+        recorder.body = usageBody(cedar: #"{"grants": []}"#)
+        let fetched = await fetcher.fetchUsage(forProfile: "work")
+        let usage = try XCTUnwrap(fetched)
+        XCTAssertTrue(usage.isLive)
+        XCTAssertEqual(usage.limitResets?.availableCount(at: now), 2)
+        XCTAssertEqual(usage.limitResetsFetchedAt, now)
+    }
+
+    func testDuplicateIDsAndIneligibleCount() throws {
+        let json = """
+        {"eligible": false, "grants": [{"id": "a", "resets_left": 1}, {"id": "a", "resets_left": 3}]}
+        """
+        let resets = try XCTUnwrap(ClaudeLimitResets.parse(try block(json)))
+        XCTAssertEqual(resets.grants.map(\.resetsLeft), [1])
+        XCTAssertEqual(resets.availableCount(at: now), 0, "nicht berechtigt zählt nie")
     }
 }

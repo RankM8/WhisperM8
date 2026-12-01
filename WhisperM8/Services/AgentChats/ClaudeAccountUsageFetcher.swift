@@ -183,7 +183,7 @@ struct ClaudeAccountUsageFetcher {
         case .usage(let usage):
             return usage
         case .problem(let problem):
-            if var cached = cachedUsage(forProfile: name) {
+            if var cached = lastKnownUsage(forProfile: name) {
                 cached.liveFetchProblem = problem
                 return cached
             }
@@ -228,11 +228,17 @@ struct ClaudeAccountUsageFetcher {
         }
         writeCache(body, forProfile: name)
         rememberLimitResets(body, fetchedAt: usage.fetchedAt, forProfile: name)
+        var shown = usage
+        // Kaputter Block: der gemerkte Stand bleibt sichtbar, als älter markiert.
+        if shown.limitResets == nil, let entry = limitResetsFile.entry(forProfile: name) {
+            shown.limitResets = entry.resets
+            shown.limitResetsFetchedAt = entry.fetchedAt
+        }
         // Statistik: der Live-Stand landet ohne eigene Abfrage im Limit-Verlauf.
         StatisticsLimitRecorder.recordClaude(usage, profile: name) {
             profiles.profile(named: name).planDisplayName
         }
-        return .usage(usage)
+        return .usage(shown)
     }
 
     /// Präzise Auskunft bei abgelaufenem Token: ein Cooldown-Eintrag des
@@ -325,16 +331,30 @@ struct ClaudeAccountUsageFetcher {
                 // Die Statuszeile fragt ohne `cedar_ember=1` ab, ihr Cache
                 // trägt den Block meist nicht. Der eigene letzte Live-Stand
                 // gilt dann, mit seinem Zeitpunkt.
+                // Unter einer Minute Abstand gilt als derselbe Abruf (der
+                // Cache entsteht Millisekunden nach dem Eintrag).
                 if let entry = limitResetsFile.entry(forProfile: name) {
                     usage.limitResets = entry.resets
-                    usage.limitResetsFetchedAt = entry.fetchedAt < fetchedAt ? entry.fetchedAt : nil
-                } else if usage.limitResets != nil, mtime < fetchedAt {
+                    usage.limitResetsFetchedAt = fetchedAt.timeIntervalSince(entry.fetchedAt) >= 60 ? entry.fetchedAt : nil
+                } else if usage.limitResets != nil, fetchedAt.timeIntervalSince(mtime) >= 60 {
                     usage.limitResetsFetchedAt = mtime
                 }
                 return usage
             }
         }
         return nil
+    }
+
+    /// Cache wie `cachedUsage`; fehlt er (TMPDIR nach Neustart geleert, Konto
+    /// ohne Statuszeile), bleibt wenigstens der gemerkte Stand der
+    /// Zurücksetzungen — ein Stand ohne Limits (`hasLimitData == false`).
+    /// Der Statistik-Sammler nimmt bewusst `cachedUsage`.
+    func lastKnownUsage(forProfile name: String) -> ClaudeAccountUsage? {
+        if let cached = cachedUsage(forProfile: name) { return cached }
+        guard let entry = limitResetsFile.entry(forProfile: name) else { return nil }
+        return ClaudeAccountUsage(
+            fetchedAt: entry.fetchedAt, isLive: false,
+            limitResets: entry.resets, limitResetsFetchedAt: entry.fetchedAt)
     }
 
     static func isOwnedByCurrentUser(_ attributes: [FileAttributeKey: Any]?, uid: uid_t = getuid()) -> Bool {
