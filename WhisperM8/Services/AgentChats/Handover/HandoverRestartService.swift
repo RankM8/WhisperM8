@@ -187,7 +187,8 @@ enum HandoverManifestFactory {
         return runtime?.rawValue
     }
 
-    /// Pur: Spur fürs Manifest; `nil` sperrt in der neuen App.
+    /// Pur: Spur fürs Manifest. `nil` sperrt in der neuen App bis zu einer
+    /// Statusmeldung nach der Übernahme, mit und ohne gebundene Konversation.
     nonisolated static func handedOverTrace(_ trace: AntigravityWriteTrace, clockReliable: Bool) -> AntigravityWriteTrace? {
         trace.blockedUntilStatusAfter == nil && clockReliable ? trace : nil
     }
@@ -239,8 +240,9 @@ enum HandoverManifestFactory {
         manifest.forkExternalSessionIDs = binding.forkExternalIDs.isEmpty ? nil : binding.forkExternalIDs
         manifest.terminalColors = detached.colors
         // Eine unklare Spur (selbst übernommen ohne Spur) oder eine nach einem
-        // Uhrsprung gibt es nicht weiter: dann sperrt auch die neue App bis zur
-        // nächsten Statusmeldung. Sie läse sonst die alte Statusdatei wie neu.
+        // Uhrsprung gibt es nicht weiter, auch kein eigenes Enter: Die neue App
+        // sperrt dann bis zu einer Statusmeldung nach der Übernahme, auch ohne
+        // gebundene Konversation. Sie läse sonst die alte Statusdatei wie neu.
         if session.provider == .antigravity {
             if controller.antigravityMarks.insertUnseen { manifest.antigravityInsertUnseen = true }
             let watch = AgentSessionStatusCoordinator.shared.antigravityWriteWatch

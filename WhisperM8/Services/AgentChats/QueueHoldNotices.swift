@@ -83,9 +83,9 @@ final class QueueHoldNotices {
         case (.insertUnseen, false):
             return String(localized: "\(notice.count) messages waiting: inserted text never showed up")
         case (.exitHint, true):
-            return String(localized: "1 message waiting: agy shows its quit hint")
+            return String(localized: "1 message waiting: agy shows its quit hint. No Ctrl+C: type a letter, then delete it")
         case (.exitHint, false):
-            return String(localized: "\(notice.count) messages waiting: agy shows its quit hint")
+            return String(localized: "\(notice.count) messages waiting: agy shows its quit hint. No Ctrl+C: type a letter, then delete it")
         }
     }
 
@@ -110,9 +110,9 @@ final class QueueHoldNotices {
         case (.insertUnseen, false):
             return String(localized: "\(notice.count) waiting · check chat")
         case (.exitHint, true):
-            return String(localized: "1 waiting · quit hint")
+            return String(localized: "1 waiting · no Ctrl+C, type and delete a letter")
         case (.exitHint, false):
-            return String(localized: "\(notice.count) waiting · quit hint")
+            return String(localized: "\(notice.count) waiting · no Ctrl+C, type and delete a letter")
         }
     }
 

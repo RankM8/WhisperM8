@@ -86,6 +86,9 @@ enum AntigravityInputScreen: Equatable {
         // leer, auch mit dem Cursor am Anfang (Ctrl+A).
         if footer.hasPrefix("? for shortcuts") { return single ? .empty : .unknownLayout }
         // Nur im leeren Feld gemessen; dort blieb der Hinweis mindestens rund 30 s.
+        // Ein einzeiliger Entwurf mit dem Cursor am Anfang sieht gleich aus (der
+        // blasse Hinweis im leeren Feld ist nur an der Farbe zu erkennen): Dann
+        // gilt derselbe Grund. Gesperrt ist beides.
         if footer.hasPrefix("press ctrl+c again to exit") { return single ? .exitHint : .unknownLayout }
         // Links leer, rechts nur Modus und Modell. Bedienhinweise gehören zu
         // einem Dialog mit eigenem Textfeld.

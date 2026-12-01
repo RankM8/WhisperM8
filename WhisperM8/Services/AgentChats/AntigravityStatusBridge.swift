@@ -34,6 +34,8 @@ final class AntigravityStatusBridge {
         var line: AntigravityStatusLine?
         /// Uhren seit der letzten Meldung.
         var clock: AntigravityClockWatch?
+        /// Zuletzt geloggte Ablehnung wegen der Uhr (Art, Zeitpunkt).
+        var clockRefusalLogged: (kind: String, at: ContinuousClock.Instant)?
     }
 
     /// Wanduhr, stetige Uhr und Dateizeiten (Tests setzen eigene).
@@ -212,12 +214,18 @@ final class AntigravityStatusBridge {
     nonisolated static func read(known: [UUID: Date?], paths: AntigravityStatusPaths) -> [ReadResult] {
         known.compactMap { id, lastModified in
             let url = paths.statusFileURL(localSessionID: id)
-            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-                  let modified = attributes[.modificationDate] as? Date,
+            guard let modified = statusFileModified(url),
                   modified != lastModified,
                   let data = try? Data(contentsOf: url) else { return nil }
             return ReadResult(localSessionID: id, modified: modified, line: AntigravityStatusLine.parse(data))
         }
+    }
+
+    /// Änderungszeit einer Statusdatei. Wer sie mit einer gelesenen Meldung
+    /// vergleicht, liest sie hierüber: Eine andere Umrechnung (etwa `lstat`)
+    /// kann um Bruchteile einer Mikrosekunde abweichen.
+    nonisolated static func statusFileModified(_ url: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
     }
 
     /// Ergebnisse übernehmen und melden (aus `requestScan`, im Test direkt).
@@ -241,13 +249,26 @@ final class AntigravityStatusBridge {
         }
     }
 
+    enum ClockState: Equatable {
+        case reliable
+        /// Die Uhren ließen sich jetzt nicht zusammen ablesen.
+        case unmeasurable
+        /// Seit der letzten Meldung gemerkt (Rücksprung, Meldung aus der
+        /// Zukunft oder bei der Meldung nicht messbar).
+        case unsureSinceStatus
+    }
+
     /// Misst die Uhren und merkt sich einen Rücksprung bis zur nächsten
     /// Meldung (`AntigravityClockWatch`). Gemessen wird bei jeder Prüfung,
-    /// einmal je Minute und bei jeder gemeldeten Uhränderung.
+    /// etwa einmal je Minute und bei jeder gemeldeten Uhränderung.
     func clockIsReliable(for localSessionID: UUID) -> Bool {
-        guard var clock = tracked[localSessionID]?.clock else { return true }
+        clockState(for: localSessionID) == .reliable
+    }
+
+    func clockState(for localSessionID: UUID) -> ClockState {
+        guard var clock = tracked[localSessionID]?.clock else { return .reliable }
         // Nicht messbar: jetzt nicht senden, aber keinen Sprung merken.
-        guard let reading = AntigravityClockReading.take(now: now, steady: steady) else { return false }
+        guard let reading = AntigravityClockReading.take(now: now, steady: steady) else { return .unmeasurable }
         if let before = clock.note(reading) {
             let backMs = Int(((before.offset - reading.offset) * 1000).rounded())
             let seconds = Int(reading.steady - before.steady)
@@ -255,7 +276,33 @@ final class AntigravityStatusBridge {
                 "agy_clock_unsure session=\(localSessionID.uuidString, privacy: .public) reason=setBack backMs=\(backMs, privacy: .public) sinceSeconds=\(seconds, privacy: .public)")
         }
         tracked[localSessionID]?.clock = clock
-        return !clock.isUnsure
+        return clock.isUnsure ? .unsureSinceStatus : .reliable
+    }
+
+    /// Ablehnung wegen der Uhr fürs Log (Test-Naht).
+    var logClockRefusal: (UUID, String) -> Void = { id, line in
+        Logger.agentStore.notice(
+            "agy_clock_refused session=\(id.uuidString, privacy: .public) \(line, privacy: .public)")
+    }
+
+    /// Eine Prüfung mit Absender lehnte wegen der Uhr ab: Art und, bei einer
+    /// Zeit in der Zukunft, ihr Vorlauf in ms. Je Chat und Art höchstens
+    /// einmal je Sekunde (der Vorlauf ändert sich mit jeder Prüfung).
+    /// - Parameter ahead: Vorlauf der spätesten Zeit der Prüfung vor „jetzt“.
+    func noteClockRefusal(_ localSessionID: UUID, clock: ClockState, ahead: TimeInterval?) {
+        guard tracked[localSessionID] != nil else { return }
+        let line: String
+        switch clock {
+        case .unmeasurable: line = "kind=unmeasurable"
+        case .unsureSinceStatus: line = "kind=sinceStatus"
+        case .reliable: line = "kind=future aheadMs=\(Int(((ahead ?? 0) * 1000).rounded()))"
+        }
+        let kind = String(line.prefix { $0 != " " })
+        let instant = ContinuousClock.now
+        if let last = tracked[localSessionID]?.clockRefusalLogged, last.kind == kind,
+           last.at.duration(to: instant) < .seconds(1) { return }
+        tracked[localSessionID]?.clockRefusalLogged = (kind, instant)
+        logClockRefusal(localSessionID, line)
     }
 
     func noteClockChange() {
@@ -321,8 +368,14 @@ final class AntigravityStatusBridge {
         let walBefore = fileTime(database + "-wal")
         let databaseTime = fileTime(database)
         let walAfter = fileTime(database + "-wal")
+        // Erst da, dann weg: Der Checkpoint lag zwischen den Lesungen, die
+        // `.db`-Zeit kann davor oder danach stammen. Diese eine Prüfung gilt
+        // als nicht lesbar; die nächste liest neu.
+        var walVanished = false
+        if case .modified = walBefore, walAfter == .missing { walVanished = true }
         var files = ConversationFiles(databaseReadable: databaseTime != .unreadable,
-                                      walReadable: walBefore != .unreadable && walAfter != .unreadable)
+                                      walReadable: walBefore != .unreadable && walAfter != .unreadable
+                                          && !walVanished)
         if case .modified(let date) = databaseTime { files.database = date }
         for case .modified(let date) in [walBefore, walAfter] { files.wal = max(files.wal ?? date, date) }
         return files

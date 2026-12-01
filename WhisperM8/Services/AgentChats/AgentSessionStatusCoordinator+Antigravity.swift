@@ -41,7 +41,7 @@ extension AgentSessionStatusCoordinator {
         guard antigravityBridge.isTracking(sessionID),
               let line = antigravityBridge.lastLine(for: sessionID) else { return .notReady }
         // Zuerst, damit jede Prüfung die Uhren misst, auch wenn sie früher endet.
-        let clockReliable = antigravityBridge.clockIsReliable(for: sessionID)
+        let clock = antigravityBridge.clockState(for: sessionID)
         let lifecycle = lifecycleState(for: sessionID)
         guard Self.antigravityAcceptsInput(line: line, lifecycle: lifecycle) else {
             if case .awaitingInput? = lifecycle { return .awaitingDecision }
@@ -59,11 +59,11 @@ extension AgentSessionStatusCoordinator {
         }
         let idleAt = antigravityBridge.lastEventDate(for: sessionID)
         let trace = antigravityWriteWatch.trace(for: sessionID)
+        let now = antigravityBridge.now()
         switch AntigravityLifeSign.check(idleAt: idleAt, conversationBound: conversation != nil,
                                          database: files?.database, wal: files?.wal, trace: trace,
                                          walReadable: files?.walReadable ?? true,
-                                         clockReliable: clockReliable,
-                                         now: antigravityBridge.now()) {
+                                         clockReliable: clock == .reliable, now: now) {
         case .ok: return .ready
         case .written(let evidence):
             if logsRefusal {
@@ -71,7 +71,15 @@ extension AgentSessionStatusCoordinator {
                     evidence: evidence, idleAt: idleAt, database: files?.database, wal: files?.wal, trace: trace))
             }
             return .writtenSinceReady
-        case .clockUnsure: return .clockUnsure
+        case .clockUnsure:
+            if logsRefusal {
+                // Uhr sicher: Dann liegt eine der Zeiten in der Zukunft.
+                let latest = [idleAt, files?.database, files?.wal, trace.lastWriteAt, trace.walUnlinkedAt]
+                    .compactMap { $0 }.max()
+                antigravityBridge.noteClockRefusal(sessionID, clock: clock,
+                                                   ahead: latest.map { $0.timeIntervalSince(now) })
+            }
+            return .clockUnsure
         case .unreadable: return .conversationUnreadable
         case .awaitingStatus: return .awaitingStatus
         }
@@ -187,12 +195,27 @@ extension AgentSessionStatusCoordinator {
     }
 
     /// Übernahme beim Neustart: die Spur der alten App fortsetzen. Ohne Spur
-    /// (älteres Manifest) gesperrt bis zur nächsten Statusmeldung.
+    /// (älteres Manifest, unsichere Uhr, selbst ohne Spur übernommen) gesperrt
+    /// bis zu einer Statusmeldung nach der Übernahme, mit und ohne Konversation:
+    /// Ein Enter der alten App ist dann nicht bekannt.
     func antigravityWriteTraceAdopted(sessionID: UUID, conversationID: String?, trace: AntigravityWriteTrace?) {
         if let sent = trace?.lastSentAt { antigravityWriteWatch.noteSent(sessionID: sessionID, at: sent) }
+        if trace == nil {
+            antigravityWriteWatch.markUnknown(sessionID: sessionID, now: antigravityAdoptionBlockTime(sessionID))
+        }
         guard let conversationID = AntigravityConversationID.validated(conversationID) else { return }
         antigravityWriteWatch.watch(sessionID: sessionID, conversationID: conversationID, adopted: trace)
-        if trace == nil { antigravityWriteWatch.markUnknown(sessionID: sessionID) }
+    }
+
+    /// Ab wann eine Statusmeldung nach der Übernahme gilt: jetzt, mindestens
+    /// aber die Zeit der Statusdatei, wie sie jetzt liegt. Die neue App liest
+    /// diese Datei als ersten Stand; ging die Uhr zurück, läge ihre Zeit sonst
+    /// nach „jetzt“ und höbe die Sperre auf, ohne dass agy etwas meldete.
+    private func antigravityAdoptionBlockTime(_ sessionID: UUID) -> Date {
+        let now = antigravityBridge.now()
+        let statusFile = antigravityBridge.paths.statusFileURL(localSessionID: sessionID)
+        guard let statusAt = AntigravityStatusBridge.statusFileModified(statusFile) else { return now }
+        return max(now, statusAt)
     }
 
     /// Die App hat den Prozess selbst beendet (Tab schließen, Neustart des

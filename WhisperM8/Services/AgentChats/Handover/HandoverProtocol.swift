@@ -254,7 +254,8 @@ struct HandoverManifest: Codable, Equatable {
     var forkExternalSessionIDs: [String]?
     /// Antigravity (WM8-142, Auflage D): Spur der Schreibungen in agys
     /// Sitzungsdatei, damit die neue App mit derselben Regel entscheidet.
-    /// `nil` bei älteren Manifesten: gesperrt bis zur nächsten Statusmeldung.
+    /// `nil` (ältere Manifeste, unklare Spur, Uhrsprung): gesperrt bis zu einer
+    /// Statusmeldung nach der Übernahme, auch ohne gebundene Konversation.
     var antigravityWriteTrace: HandoverAntigravityWriteTrace?
     /// Antigravity: Eine Einfügung der App war bei der Abgabe noch nie im
     /// Feld zu sehen. Fehlt in älteren Manifesten.

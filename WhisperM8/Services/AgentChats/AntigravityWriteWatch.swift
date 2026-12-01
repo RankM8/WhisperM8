@@ -14,8 +14,9 @@ struct AntigravityWriteTrace: Equatable {
     /// Löschzeit (`st_ctime` über den offenen Deskriptor) der zuletzt
     /// beobachteten `-wal`; gemessen gleich der Zeit des Checkpoints.
     var walUnlinkedAt: Date?
-    /// Übernahme ohne Spur (ältere App, Felder fehlen): gesperrt, bis eine
-    /// Statusmeldung nach diesem Zeitpunkt kommt.
+    /// Übernahme ohne Spur (ältere App, unsichere Uhr, selbst ohne Spur
+    /// übernommen): gesperrt, bis eine Statusmeldung nach diesem Zeitpunkt
+    /// kommt, auch ohne gebundene Konversation.
     var blockedUntilStatusAfter: Date?
     /// Letztes Enter der App in diesen Tab: Bis agy danach eine Statusmeldung
     /// schreibt, gilt nichts als sicher — agys Schritt nach dem Enter fiele
@@ -149,6 +150,10 @@ final class AntigravityWriteWatch {
     private var watched: [UUID: Watched] = [:]
     /// Eigene Enter je Chat, auch ohne gebundene Konversation.
     private var sentAt: [UUID: Date] = [:]
+    /// Übernahme ohne Spur je Chat. Wie `sentAt` getrennt von `watched`: Eine
+    /// andere gemeldete Konversation beginnt eine neue Spur, hebt diese Sperre
+    /// aber nicht auf; ohne Konversation gibt es gar keine Spur.
+    private var blockedAt: [UUID: Date] = [:]
     private var directorySource: DispatchSourceFileSystemObject?
 
     private struct Watched {
@@ -172,6 +177,7 @@ final class AntigravityWriteWatch {
     func trace(for sessionID: UUID) -> AntigravityWriteTrace {
         var trace = watched[sessionID]?.trace ?? AntigravityWriteTrace()
         trace.lastSentAt = sentAt[sessionID]
+        trace.blockedUntilStatusAfter = blockedAt[sessionID]
         return trace
     }
 
@@ -191,17 +197,19 @@ final class AntigravityWriteWatch {
         }
         if var trace {
             if let sent = trace.lastSentAt { noteSent(sessionID: sessionID, at: sent) }
+            if let blocked = trace.blockedUntilStatusAfter { markUnknown(sessionID: sessionID, now: blocked) }
             trace.lastSentAt = nil
+            trace.blockedUntilStatusAfter = nil
             watched[sessionID]?.trace = trace
         }
         ensureDirectorySource()
         openWAL(sessionID: sessionID)
     }
 
-    /// Übernahme ohne Spur: gesperrt bis zur nächsten Statusmeldung.
+    /// Übernahme ohne Spur: gesperrt bis zu einer Statusmeldung nach `now`,
+    /// mit und ohne gebundene Konversation.
     func markUnknown(sessionID: UUID, now: Date = Date()) {
-        guard watched[sessionID] != nil else { return }
-        watched[sessionID]?.trace.blockedUntilStatusAfter = now
+        blockedAt[sessionID] = max(blockedAt[sessionID] ?? .distantPast, now)
     }
 
     /// Die App hat ein Enter in diesen Tab geschickt.
@@ -218,13 +226,12 @@ final class AntigravityWriteWatch {
             watched[sessionID]?.trace.walUnlinkedAt = nil
         }
         if let sent = sentAt[sessionID], date > sent { sentAt[sessionID] = nil }
-        if let blocked = watched[sessionID]?.trace.blockedUntilStatusAfter, date > blocked {
-            watched[sessionID]?.trace.blockedUntilStatusAfter = nil
-        }
+        if let blocked = blockedAt[sessionID], date > blocked { blockedAt[sessionID] = nil }
     }
 
     func stop(sessionID: UUID) {
         sentAt.removeValue(forKey: sessionID)
+        blockedAt.removeValue(forKey: sessionID)
         watched.removeValue(forKey: sessionID)?.walSource?.cancel()
         if watched.isEmpty {
             directorySource?.cancel()

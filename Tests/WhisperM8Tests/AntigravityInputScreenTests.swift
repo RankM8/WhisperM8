@@ -264,13 +264,19 @@ final class AntigravityInputScreenTests: XCTestCase {
         XCTAssertTrue(problem?.message.contains("Ctrl+C") == true)
         XCTAssertEqual(step(.exitHint), .wait)
         XCTAssertEqual(step(.exitHint, elapsed: 3), .withhold(.exitHint))
-        // Nur das leere Feld ist gemessen. Ein Entwurf oder mehr Zeilen: unbekannt.
+        // Nur das leere Feld ist gemessen. Ein Entwurf mit dem Cursor weiter rechts
+        // oder mehr Zeilen: unbekannt.
         var draft = Fixture.exitHint
         draft.text = draft.text.replacingOccurrences(
             of: "> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)", with: "> entwurf eins")
         draft.cursor.col = 14
         XCTAssertNotEqual(draft.text, Fixture.exitHint.text)
         XCTAssertEqual(draft.reading, .unknownLayout)
+        // Ein einzeiliger Entwurf mit dem Cursor am Anfang sieht aus wie das
+        // leere Feld mit blassem Hinweis: derselbe Grund, gesperrt.
+        draft.cursor.col = 2
+        XCTAssertEqual(draft.reading, .exitHint)
+        XCTAssertFalse(draft.reading.fieldHasFocus)
         draft.text = draft.text.replacingOccurrences(of: "> entwurf eins", with: "> erste Zeile\n  zweite Zeile")
         draft.cursor = (row: 3, col: 2)
         XCTAssertEqual(draft.reading, .unknownLayout)
