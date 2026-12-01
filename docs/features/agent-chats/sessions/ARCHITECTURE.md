@@ -304,8 +304,9 @@ ruhenden Punkts (Grün bleibt „arbeitet“ und gewinnt), Seitenleiste und
 Kachelkopf zusätzlich „Limit until 04:20“ (`SidebarUsageLimitLabel` bzw.
 `AgentUsageLimitLabel`; in engen Chat-Zeilen nur die Uhrzeit oder das Datum,
 zuletzt nur das Zeichen). Macht Claude nach dem Limit von selbst weiter
-(„Continues at 04:20“), steht in der Seitenleiste ein Pfeil im Kreis statt der
-Sanduhr, damit auch die Kurzformen zeigen, dass kein Kontowechsel nötig ist.
+(„Continues at 04:20“), steht überall ein Pfeil im Kreis statt der Sanduhr
+(Seitenleiste, Tab, Chat-Kopf, Kachelkopf), damit auch die Kurzformen zeigen,
+dass kein Kontowechsel nötig ist.
 Beim Überfahren und an der Auswahl liegt der Schließen-Knopf über Zeit, Status
 oder Limit; deren Platz bleibt, damit der Titel nicht springt
 (`SidebarRowTrailing`). Senden und

@@ -809,7 +809,7 @@ struct AgentChatsView: View {
             pendingAmbiguousRebind = request
             Logger.claudeRecovery.info("recovery_picker_shown localID=\(request.localSessionID.uuidString, privacy: .public) candidates=\(request.candidates.count)")
         }
-        .onChange(of: workspace.projects.map(\.id)) { _, ids in projectIDsChanged(ids) }
+        .onChange(of: workspace.projects.map(\.id), initial: true) { _, ids in projectIDsChanged(ids) }
         .onDisappear {
             activeBackgroundTracker.stop()
             removeCloseTabShortcut()

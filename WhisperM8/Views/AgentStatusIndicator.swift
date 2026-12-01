@@ -109,7 +109,7 @@ struct AgentStatusIndicator: View {
 
     var body: some View {
         if showsLimit, let usageLimit {
-            UsageLimitMark(size: compact ? 9 : 10)
+            UsageLimitMark(size: compact ? 9 : 10, continues: usageLimit.autoContinues == true)
                 .frame(width: core, height: core)
                 .help(AgentUsageLimitText.help(usageLimit))
                 .accessibilityElement(children: .ignore)
@@ -256,15 +256,16 @@ enum AgentUsageLimitText {
     }
 }
 
-/// Sanduhr plus „Limit until …“ für den Kachelkopf. In der Seitenleiste steht
-/// `SidebarUsageLimitLabel` mit kürzeren Fassungen.
+/// Sanduhr plus „Limit until …“ für den Kachelkopf, bzw. Pfeil im Kreis plus
+/// „Continues at …“. In der Seitenleiste steht `SidebarUsageLimitLabel` mit
+/// kürzeren Fassungen.
 struct AgentUsageLimitLabel: View {
     let limit: AgentUsageLimit
     /// Schon berechnet, wenn der Aufrufer den Text selbst braucht.
     var text: String?
 
     var body: some View {
-        Self.Content(text: text ?? AgentUsageLimitText.short(limit))
+        Self.Content(text: text ?? AgentUsageLimitText.short(limit), continues: limit.autoContinues == true)
             .help(AgentUsageLimitText.help(limit))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(AgentUsageLimitText.label(limit))
