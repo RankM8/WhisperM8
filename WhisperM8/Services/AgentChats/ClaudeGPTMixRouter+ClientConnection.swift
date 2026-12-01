@@ -62,8 +62,8 @@ extension ClaudeGPTMixRouter {
 
         func cancel() {
             // Bewusst stark: `stop()` gibt die Verbindung gleich danach frei. Mit
-            // `weak` entfiele der Abbruch, und der Transport würde mit
-            // womöglich angehaltener Lesequelle freigegeben (Abbruch durch libdispatch).
+            // `weak` entfiele der Abbruch, und damit `finish()`: Die Anfrage an
+            // den Upstream liefe weiter, das Probe-Budget bliebe belegt.
             queue.async {
                 guard !self.didFinish else { return }
                 self.connection.cancel()
@@ -118,6 +118,8 @@ extension ClaudeGPTMixRouter {
 
             guard let requestHead, buffer.count >= requestHead.contentLength else { return }
             let body = Data(buffer.prefix(requestHead.contentLength))
+            // Sonst läge der Body bis zum Ende der Antwort doppelt im Speicher.
+            buffer = Data()
             forward(requestHead: requestHead, body: body)
         }
 

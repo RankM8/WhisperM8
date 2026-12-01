@@ -70,7 +70,20 @@ final class ClaudeGPTRouterNWTransport: ClaudeGPTRouterClientTransport {
 /// Cancel-Handler durchlaufen haben (sonst könnte kqueue einen schon
 /// wiederverwendeten Deskriptor beobachten).
 final class ClaudeGPTRouterSocketTransport: ClaudeGPTRouterClientTransport {
+    /// Besitzt den Deskriptor und schließt ihn genau einmal, sobald ihn niemand
+    /// mehr hält. Das sind der Transport (bis `cancel()`) und der Cancel-Handler
+    /// jeder Quelle. Die Handler halten nicht den Transport: Er darf vor ihnen
+    /// freigegeben werden, ohne dass der Deskriptor offen bleibt (WM8-152), und
+    /// es entsteht kein Zyklus.
+    private final class DescriptorOwner {
+        private let fd: Int32
+        init(_ fd: Int32) { self.fd = fd }
+        deinit { Darwin.close(fd) }
+    }
+
     private let fd: Int32
+    /// `nil` nach `cancel()`; `fd` danach nicht mehr benutzen.
+    private var owner: DescriptorOwner?
     private var queue: DispatchQueue?
     private var onClosed: (() -> Void)?
     private var readSource: DispatchSourceRead?
@@ -84,20 +97,20 @@ final class ClaudeGPTRouterSocketTransport: ClaudeGPTRouterClientTransport {
     /// `attemptRead` läuft gerade; ein `receive` aus dem Abschluss liest nicht selbst.
     private var isReading = false
     private var outgoing: [(data: Data, offset: Int, completion: (Bool) -> Void)] = []
-    private var liveSources = 0
     private var isCancelled = false
-    private var isClosed = false
     private var didReportClosed = false
 
     init(fileDescriptor: Int32) {
         fd = fileDescriptor
+        owner = DescriptorOwner(fileDescriptor)
         ClaudeGPTRouterSocketTransport.prepare(fileDescriptor)
     }
 
     deinit {
-        if !isClosed, liveSources == 0 {
-            Darwin.close(fd)
-        }
+        // Ohne vorheriges cancel(): Der Deskriptor geht erst nach dem
+        // Cancel-Handler jeder Quelle zu, und eine angehaltene Quelle darf
+        // nicht freigegeben werden (libdispatch bricht ab).
+        cancelSources()
     }
 
     /// close-on-exec, nicht blockierend, kein SIGPIPE.
@@ -119,6 +132,7 @@ final class ClaudeGPTRouterSocketTransport: ClaudeGPTRouterClientTransport {
             completion(nil, false, true)
             return
         }
+        assert(pendingReceive == nil, "receive, bevor das vorige bedient ist: dessen Abschluss ginge verloren")
         pendingReceive = (maximumLength, completion)
         attemptRead()
     }
@@ -144,6 +158,12 @@ final class ClaudeGPTRouterSocketTransport: ClaudeGPTRouterClientTransport {
         }
         // Halbes Schließen zuerst: Was im Sendepuffer liegt, geht noch raus.
         shutdown(fd, SHUT_WR)
+        cancelSources()
+        owner = nil
+        reportClosed()
+    }
+
+    private func cancelSources() {
         if let readSource {
             resumeRead()
             readSource.cancel()
@@ -154,20 +174,12 @@ final class ClaudeGPTRouterSocketTransport: ClaudeGPTRouterClientTransport {
             writeSource.cancel()
             self.writeSource = nil
         }
-        closeIfIdle()
-        reportClosed()
     }
 
     private func reportClosed() {
         guard !didReportClosed else { return }
         didReportClosed = true
         onClosed?()
-    }
-
-    private func closeIfIdle() {
-        guard isCancelled, !isClosed, liveSources == 0 else { return }
-        isClosed = true
-        Darwin.close(fd)
     }
 
     /// Bedient die offene Leseanforderung, solange Daten anliegen. Fordert der
@@ -196,6 +208,7 @@ final class ClaudeGPTRouterSocketTransport: ClaudeGPTRouterClientTransport {
                 return
             } else {
                 pendingReceive = nil
+                suspendRead()
                 pending.completion(nil, false, true)
             }
         }
@@ -209,12 +222,7 @@ final class ClaudeGPTRouterSocketTransport: ClaudeGPTRouterClientTransport {
         }
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         source.setEventHandler { [weak self] in self?.attemptRead() }
-        source.setCancelHandler { [weak self] in
-            guard let self else { return }
-            self.liveSources -= 1
-            self.closeIfIdle()
-        }
-        liveSources += 1
+        source.setCancelHandler { [owner] in withExtendedLifetime(owner) {} }
         readSource = source
         readSourceSuspended = true
         resumeRead()
@@ -259,12 +267,7 @@ final class ClaudeGPTRouterSocketTransport: ClaudeGPTRouterClientTransport {
         }
         let source = DispatchSource.makeWriteSource(fileDescriptor: fd, queue: queue)
         source.setEventHandler { [weak self] in self?.flush() }
-        source.setCancelHandler { [weak self] in
-            guard let self else { return }
-            self.liveSources -= 1
-            self.closeIfIdle()
-        }
-        liveSources += 1
+        source.setCancelHandler { [owner] in withExtendedLifetime(owner) {} }
         writeSource = source
         writeSourceSuspended = true
         resumeWrite()
