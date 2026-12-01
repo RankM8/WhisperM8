@@ -240,6 +240,10 @@ struct ChatTicketsPanelContent: View {
         switch model.earlier {
         case nil:
             linkButton(Text("Show earlier tickets")) { model.loadEarlier() }
+        case .notLoaded(let canAsk):
+            linkButton(Text("Show earlier tickets")) { model.loadEarlier() }
+                .disabled(!canAsk)
+            if !canAsk { Text("Possible again in a few seconds.").chatTicketsNote() }
         case .loading:
             Text("Loading earlier tickets…").chatTicketsNote()
         case .loaded(let tickets, let loadedAt, let problem, let canAsk):
@@ -278,9 +282,12 @@ struct ChatTicketsPanelContent: View {
         return Text("Earlier tickets (updated \(ChatTicketsTime.text(loadedAt)))")
     }
 
+    @ViewBuilder
     private func earlierRow(_ ticket: Ticket) -> some View {
+        // Wie im Fuß: nur Adressen von Linear; ohne sie ist die Zeile nur Text.
+        let url = Self.linearURL(ticket)
         Button {
-            if let url = TicketCopyText.safeURL(ticket).flatMap(URL.init(string:)) { openURL(url) }
+            if let url { openURL(url) }
         } label: {
             HStack(spacing: 6) {
                 TicketStatusSymbol(status: ticket.status, meaning: nil)
@@ -291,7 +298,15 @@ struct ChatTicketsPanelContent: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(Text("Open in Linear"))
+        .disabled(url == nil)
+        .help(url == nil ? Text(verbatim: "") : Text("Open in Linear"))
+    }
+
+    /// Die Adresse des Tickets, wenn sie zu Linear führt; sonst nichts.
+    static func linearURL(_ ticket: Ticket) -> URL? {
+        guard let address = TicketCopyText.safeURL(ticket), let url = URL(string: address),
+              LinearLink(url: url) != nil else { return nil }
+        return url
     }
 
     private func linkButton(_ title: Text, action: @escaping () -> Void) -> some View {
@@ -308,8 +323,7 @@ struct ChatTicketsPanelContent: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 7) {
             // Nur Adressen von Linear: Die Ticket-Daten stammen auch von anderen.
-            if let current = content.current?.ticket, let address = TicketCopyText.safeURL(current),
-               let url = URL(string: address), LinearLink(url: url) != nil {
+            if let current = content.current?.ticket, let url = Self.linearURL(current) {
                 HStack(spacing: 6) {
                     Button("Open in Linear") { openURL(url) }
                     Button {

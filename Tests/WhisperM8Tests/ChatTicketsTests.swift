@@ -423,7 +423,7 @@ final class ChatTicketsTests: XCTestCase {
         now += 60
         uptime += 60
         model.refresh()
-        XCTAssertNil(model.earlier, "nach „Aktualisieren“ lädt sie erst wieder ein Klick")
+        XCTAssertEqual(model.earlier, .notLoaded(canAsk: true), "nach „Aktualisieren“ lädt sie erst wieder ein Klick")
 
         // Scheitert es, steht der Grund da, und „Erneut versuchen“ wartet den Abstand ab.
         source.onLinked = { _ in throw TicketSourceError.network("-1009") }
@@ -723,9 +723,9 @@ final class ChatTicketsTests: XCTestCase {
         await shows(.changes, 0)
     }
 
-    // MARK: Nachprüfung Paket 2
+    // MARK: Abstände, Schalter, Breite
 
-    /// S1: Schnelles Klicken auf „Verlauf neu laden“ fragt nicht jedes Mal.
+    /// Schnelles Klicken auf „Verlauf neu laden“ fragt nicht jedes Mal.
     func testReloadingActivityKeepsAGap() async {
         let tickets = await makeTickets([working(1)])
         source.onComments = { _ in TicketComments(items: [], hasMore: false) }
@@ -744,7 +744,62 @@ final class ChatTicketsTests: XCTestCase {
         await settle { self.source.calls.filter { $0.hasPrefix("comments") }.count == 2 }
     }
 
-    /// S1: „Erneut versuchen“ fragt nur, wo es gescheitert ist, und nicht gleich wieder.
+    /// „Aktualisieren“ vergisst frühere Tickets, aber nicht, wann zuletzt gefragt wurde.
+    func testRefreshingKeepsTheGapForEarlierTickets() async {
+        let tickets = await makeTickets([working(1)])
+        source.onLinked = { [unowned self] _ in await MainActor.run { [self.working(9, active: false)] } }
+        let model = ChatTicketsPanelModel(tickets: tickets, environment: environment())
+        model.show(info(chat))
+        await settle { model.content.refreshTargets == ["one"] }
+        model.loadEarlier()
+        await settle { if case .loaded = model.earlier { return true } else { return false } }
+        let asked = source.calls.filter { $0 == "linked" }.count
+
+        now += 3
+        uptime += 60
+        model.refresh()
+        XCTAssertEqual(model.earlier, .notLoaded(canAsk: false), "der Knopf zeigt die Sperre")
+        model.loadEarlier()
+        await drain()
+        XCTAssertEqual(source.calls.filter { $0 == "linked" }.count, asked)
+
+        now += ChatTicketsLoaded.minimumGap
+        tickets.changes.send()
+        XCTAssertEqual(model.earlier, .notLoaded(canAsk: true))
+        model.loadEarlier()
+        await settle { self.source.calls.filter { $0 == "linked" }.count == asked + 1 }
+    }
+
+    /// Nach dem Abstand werden die Knöpfe von selbst wieder frei, ohne dass sonst etwas geschieht.
+    func testButtonsFreeThemselvesAfterTheGap() async {
+        let tickets = await makeTickets([working(1)])
+        let wake = Hold()
+        var controlled = self.environment()
+        controlled.sleep = { _ in await wake.wait() }
+        source.onComments = { _ in TicketComments(items: [], hasMore: false) }
+        source.onLinked = { _ in throw TicketSourceError.network("-1009") }
+        let model = ChatTicketsPanelModel(tickets: tickets, environment: controlled)
+        model.show(info(chat))
+        await settle { model.content.refreshTargets == ["one"] }
+
+        model.loadComments()
+        await settle { model.commentsLoadedAt != nil && wake.count == 1 }
+        XCTAssertTrue(model.commentsWait)
+        now += ChatTicketsLoaded.minimumGap
+        await drain()
+        XCTAssertTrue(model.commentsWait, "bis zum Wecken zeichnet niemand neu")
+        wake.releaseAll()
+        await settle { !model.commentsWait }
+
+        model.loadEarlier()
+        await settle { wake.count == 1 }
+        guard case .loaded(_, _, .network, false) = model.earlier else { return XCTFail("Sperre fehlt") }
+        now += ChatTicketsLoaded.minimumGap
+        wake.releaseAll()
+        await settle { if case .loaded(_, _, _, true) = model.earlier { return true } else { return false } }
+    }
+
+    /// „Erneut versuchen“ fragt nur, wo es gescheitert ist, und nicht gleich wieder.
     func testRetryingEarlierTicketsAsksOnlyTheFailedWorkspaces() {
         var earlier = ChatTicketsLoaded.Earlier()
         let all = ["one", "two", "three"]
@@ -759,7 +814,17 @@ final class ChatTicketsTests: XCTestCase {
                        "eine zurückgestellte Uhr sperrt nicht")
     }
 
-    /// S3: Die Uhrzeit ist die der ältesten gezeigten Antwort.
+    /// Zeilen früherer Tickets und der Fuß öffnen nur Adressen von Linear.
+    func testOnlyLinearAddressesAreOpened() {
+        var ticket = TicketFixtures.ticket(9)
+        XCTAssertNotNil(ChatTicketsPanelContent.linearURL(ticket))
+        ticket.url = "https://example.com/issue/WM8-9"
+        XCTAssertNil(ChatTicketsPanelContent.linearURL(ticket), "fremde https-Adresse")
+        ticket.url = "http://linear.app/x/issue/WM8-9"
+        XCTAssertNil(ChatTicketsPanelContent.linearURL(ticket), "kein https")
+    }
+
+    /// Die Uhrzeit ist die der ältesten gezeigten Antwort.
     func testEarlierTicketsShowTheOldestAnswer() async {
         let tickets = await makeTickets([working(1)])
         var earlier = ChatTicketsLoaded.Earlier()
@@ -771,7 +836,7 @@ final class ChatTicketsTests: XCTestCase {
         XCTAssertEqual(at, now - 7200, "ein entfernter Workspace zählt nicht")
     }
 
-    /// S2: Der Schalter wirkt app-weit, auch ohne offenes Fenster.
+    /// Der Schalter wirkt app-weit, auch ohne offenes Fenster.
     func testSwitchingOffWithoutAWindowForgetsEverything() async {
         let tickets = await makeTickets([working(1)])
         tickets.index.setVisible(false, window: window)
@@ -783,7 +848,7 @@ final class ChatTicketsTests: XCTestCase {
         XCTAssertTrue(tickets.index.workspaces.isEmpty)
     }
 
-    /// S2: Kommt eine Antwort, wenn schon aus ist, aber noch niemand geleert hat: verwerfen.
+    /// Kommt eine Antwort, wenn schon aus ist, aber noch niemand geleert hat: verwerfen.
     func testAnAnswerAfterSwitchingOffIsNotStored() async {
         let tickets = await makeTickets([working(1)])
         let hold = Hold()
@@ -797,7 +862,7 @@ final class ChatTicketsTests: XCTestCase {
         await settle { tickets.loaded.activities.isEmpty }
     }
 
-    /// S4: Was der Nutzer gewählt hat, geht beim Neustart mit.
+    /// Was der Nutzer gewählt hat, geht beim Neustart mit.
     func testChoicesSurviveAHandover() throws {
         let index = TicketLinkIndex(environment: .init(
             isEnabled: { true }, scopes: { [] }, source: { _ in TicketSourceStub() }, gate: { _ in LinearRateGate() }))
@@ -822,14 +887,17 @@ final class ChatTicketsTests: XCTestCase {
         XCTAssertNil(legacy.chatTicketsView, "ein älteres Manifest geht weiter")
     }
 
-    /// B1: Wie viel Platz die Marke bekommt, hängt an der Kachel abzüglich der Zusätze im Kopf.
+    /// Wie viel Platz die Marke bekommt, hängt an der Kachel abzüglich der Zusätze im Kopf.
     func testTheMarkLeavesNarrowTiles() {
         XCTAssertEqual(TicketTileWidth.of(width: 299), .hidden)
         XCTAssertEqual(TicketTileWidth.of(width: 300), .narrow)
         XCTAssertEqual(TicketTileWidth.of(width: 339), .narrow)
         XCTAssertEqual(TicketTileWidth.of(width: 340), .wide)
-        let all = TicketTileWidth.reserved(workingCopy: true, noteChevron: true, usageLimit: true)
+        let all = TicketTileWidth.reserved(workingCopy: true, noteChevron: true, usageLimit: "Limit bis 14:30")
         XCTAssertEqual(TicketTileWidth.of(width: 400, reserved: all), .hidden, "Arbeitsordner, Pfeil und Limit brauchen Platz")
+        let withDate = TicketTileWidth.reserved(workingCopy: false, noteChevron: false,
+                                                usageLimit: "Läuft um 28. Sept., 14:30 weiter")
+        XCTAssertEqual(TicketTileWidth.of(width: 460, reserved: withDate), .hidden, "mit Datum braucht das Limit mehr")
         func width(_ tile: TicketTileWidth) -> CGFloat {
             let mark = ChatTicketMark(working: ["ABC-12", "ABC-31", "ABC-40"], viewing: 3,
                                       issue: .otherLinked(key: "ABC-12", linked: ["ABC-31"]))
@@ -837,7 +905,7 @@ final class ChatTicketsTests: XCTestCase {
                 .fittingSize.width
         }
         XCTAssertEqual(width(.hidden), 0)
-        // Ohne Marke braucht ein Kachelkopf ohne Zusätze laut Rechnung der Durchsicht rund 202 pt.
+        // Ränder, Status-Punkt, Projekt-Symbol, Konto-Kürzel, vier Knöpfe und Abstände: rund 202 pt ohne Marke.
         XCTAssertLessThanOrEqual(202 + width(.narrow) + ChatTicketMarkView.stackSpacing, TicketTileWidth.hiddenBelow)
         XCTAssertLessThanOrEqual(202 + width(.wide) + ChatTicketMarkView.stackSpacing, TicketTileWidth.narrowBelow)
     }
@@ -850,18 +918,43 @@ final class ChatTicketsTests: XCTestCase {
         }
     }
 
-    /// Der Messweg selbst: Auch wenn der Kopf überläuft, zählt die Breite der Kachel.
+    /// Die Nutzungsgrenze wird nie gekürzt: Ihr Platz reicht auch mit Datum, auf Deutsch und Englisch.
+    func testTheUsageLimitGetsTheRoomItNeeds() throws {
+        var parts = DateComponents()
+        (parts.year, parts.month, parts.day, parts.hour, parts.minute) = (2026, 9, 28, 14, 30)
+        let date = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: parts))
+        for (locale, phrases) in [("de_DE", ["Läuft um %@ weiter", "Limit bis %@"]),
+                                  ("en_US", ["Continues at %@", "Limit until %@"])] {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: locale)
+            formatter.setLocalizedDateFormatFromTemplate("dMMM jj:mm")
+            for phrase in phrases {
+                let text = String(format: phrase, formatter.string(from: date))
+                let shown = NSHostingView(rootView: AgentUsageLimitLabel.Content(text: text)).fittingSize.width
+                let room = TicketTileWidth.usageLimitWidth(text)
+                XCTAssertGreaterThanOrEqual(room, shown + 8, text)
+                XCTAssertLessThanOrEqual(room, shown + 8 + 12, "\(text): nicht viel mehr als nötig")
+            }
+        }
+    }
+
+    /// Der Messweg selbst: Auch wenn der Kopf überläuft, zählt die Breite der Kachel, und schrumpft sie, folgt die Marke.
     func testTheReaderMeasuresTheTileNotTheOverflowingHead() async {
         final class Seen { var tile: TicketTileWidth? }
-        for (tileWidth, expected) in [(CGFloat(240), TicketTileWidth.hidden), (320, .narrow), (420, .wide)] {
-            let seen = Seen()
-            let root = HStack(spacing: 8) {
+        let seen = Seen()
+        func root(_ width: CGFloat) -> some View {
+            HStack(spacing: 8) {
                 Color.clear.frame(width: 360, height: 10)
                 TileProbe { seen.tile = $0 }
             }
             .modifier(TicketTileWidthReader())
-            .frame(width: tileWidth, height: 28)
-            let host = NSHostingView(rootView: root)
+            .frame(width: width, height: 28)
+        }
+        let host = NSHostingView(rootView: root(420))
+        // Erst breit, damit „versteckt“ bei 240 pt nicht bloß der Startwert ist.
+        for (tileWidth, expected) in [(CGFloat(420), TicketTileWidth.wide), (240, .hidden), (320, .narrow), (420, .wide)] {
+            seen.tile = nil
+            host.rootView = root(tileWidth)
             host.frame = CGRect(x: 0, y: 0, width: tileWidth, height: 28)
             for _ in 0..<40 where seen.tile != expected {
                 host.layoutSubtreeIfNeeded()

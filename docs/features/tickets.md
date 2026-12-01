@@ -360,8 +360,9 @@ Nur mit eingeschalteter Ticket-Ansicht. Reiter und Marken ändern nichts in Line
   „Tickets“, sonst „Changes“. Was der Nutzer wählt, gilt je Chat bis zum Neustart. Keine Reiter gibt es bei
   Terminal-Tabs, im Ticket-Modus und beim Detail einer geplanten Aufgabe. Die Spalte sieht dann aus wie früher. Im
   Ticket-Reiter läuft kein Git. Eingeklappte Ordner merkt sich die Spalte je Projekt, solange sie offen ist.
-- **Schalter aus:** `ChatTickets` beobachtet den Schalter app-weit, auch ohne offenes Fenster, und vergisst dann alles,
-  auch Geladenes. Eine Antwort, die danach eintrifft, wird verworfen.
+- **Schalter aus:** `ChatTickets` beobachtet den Schalter app-weit, auch ohne offenes Fenster, und vergisst dann alles
+  Geladene: Verläufe, frühere Tickets, Einrichtung. Reiterwahl, gewähltes Ticket und „So lassen“ bleiben. Eine
+  Antwort, die danach eintrifft, wird verworfen.
 - **Neustart ohne Chatverlust:** Reiterwahl, gewähltes Ticket und „So lassen“ gehen je laufendem Chat ins Manifest
   (`chatTicketsView`). Ohne Übergabe gelten sie bis zum Neustart.
 - **Offen oder zu:** Jedes Fenster führt seinen eigenen Zustand. Der zuletzt vom Nutzer gesetzte ist der Startwert für
@@ -371,11 +372,13 @@ Nur mit eingeschalteter Ticket-Ansicht. Reiter und Marken ändern nichts in Line
   einem Klick. Was geladen ist, gilt für alle Fenster und übersteht einen Reiterwechsel (`ChatTicketsLoaded`, nur im
   Speicher, höchstens 40 fertig geladene Verläufe). Bei Verlauf und früheren Tickets steht, von wann sie sind, wenn nicht von heute, mit Datum. Scheitert ein Neuladen
   des Verlaufs, bleibt er mit dem Grund stehen. „Aktualisieren“ lädt den gezeigten
-  Verlauf neu, wenn er schon geladen war. Frühere Tickets lädt danach wieder erst ein Klick. Diese Klicks beachten
+  Verlauf neu, wenn er schon geladen war und nicht in den letzten zehn Sekunden gefragt wurde. Frühere Tickets lädt
+  danach wieder erst ein Klick, auch er erst zehn Sekunden nach der letzten Anfrage. Diese Klicks beachten
   die gemeinsame Pause und melden ein Limit an sie. Derselbe Klick wirkt frühestens nach zehn Sekunden wieder (je
   Ticket, bei früheren Tickets je Chat und Workspace), der Knopf ist so lange ausgegraut, und daneben steht
   „In ein paar Sekunden wieder möglich“. „Erneut versuchen“ fragt nur
-  die Workspaces, die gescheitert sind. Bei früheren Tickets steht die Uhrzeit der ältesten gezeigten Antwort. „In Linear öffnen“ springt nie ins Board. Frühere Tickets: Linear
+  die Workspaces, die gescheitert sind. Bei früheren Tickets steht die Uhrzeit der ältesten gezeigten Antwort. „In Linear öffnen“ springt nie ins Board.
+  Es öffnet, wie die Zeilen früherer Tickets, nur Adressen von Linear. Frühere Tickets: Linear
   liefert je Workspace höchstens 50 Tickets und je Ticket bis zu 20 Anhänge. Was darüber liegt, fehlt ohne Hinweis.
 - **Vollständig oder nicht:** Der Reiter nennt, wenn der Stand nicht aktuell ist oder Tickets fehlen können. Dazu
   gehören auch andere eingerichtete Workspaces ohne oder mit unvollständigem Stand. Vor der ersten Antwort steht nie
@@ -384,7 +387,8 @@ Nur mit eingeschalteter Ticket-Ansicht. Reiter und Marken ändern nichts in Line
   steht nur ein Symbol mit der Gesamtzahl, in sehr schmalen gar keine Marke: Der Kopf ist dann wie ohne Tickets, sonst
   würden Status-Punkt und Knöpfe abgeschnitten. Maßgeblich ist die Breite der Kachel abzüglich der Zusätze im Kopf
   (Arbeitsordner, Notiz-Pfeil, Nutzungsgrenze): unter 300 pt keine Marke, unter 340 pt die schmale
-  (`TicketTileWidth`). Die Spalte erreicht man dort über den Knopf in der Titelzone. Ein Ausrufezeichen heißt: Titel und Verknüpfung passen nicht zusammen. „So
+  (`TicketTileWidth`). Die Nutzungsgrenze wird nie gekürzt und trägt an einem anderen Tag das Datum; ihren Text misst
+  der Kopf bei aktivem Limit einmal je Auswertung (`NSString.size`, ohne I/O). Die Spalte erreicht man dort über den Knopf in der Titelzone. Ein Ausrufezeichen heißt: Titel und Verknüpfung passen nicht zusammen. „So
   lassen“ blendet den Hinweis für diesen Titel bis zum Neustart aus, auch an der Marke. Ein Klick wählt den Chat,
   öffnet die Spalte in diesem Fenster und zeigt „Tickets“. Das Auge mit Zahl (Tickets „zur Ansicht“) kommt mit
   Paket 5. Modell und Bilder kennen es schon.
@@ -684,7 +688,7 @@ Idee 3.
   das nächste, ungesehene Ticket). Bezug und „→ Jarvis“ beginnen auf einer neuen Zeile, wenn im Feld schon Text
   steht. Bei offener Frage oder Freigabe: Warnton,
   Hinweis, keine Zeile, keine Markierung. Das Board schreibt nichts nach Linear; das tut der Board-Chat nach
-  das Enter des Nutzers (Entscheidung E1).
+  dem Enter des Nutzers (Entscheidung E1).
 - **Kosten:** Öffnen der Tickets hängt das Terminal einmal um (`pane.attach`, gemessen rund 70 ms auf ruhigem
   Rechner), Schließen einmal zurück; im Raster hängt das Schließen wie bisher alle Kacheln wieder ein. Je
   Auswertung des Fensters: Nachschlagen weniger Dutzend Chats über den Index des Workspace (WM8-101). Die Triage beobachtet allein der Breiten-Modifier

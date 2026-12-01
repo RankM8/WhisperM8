@@ -580,7 +580,7 @@ final class TicketLinkIndexTests: XCTestCase {
         XCTAssertEqual(index.lookup("WM8-1"), .unknown)
     }
 
-    /// S2: Nach `done` darf das Ticket nicht ohne Ende als Arbeit am Chat stehen,
+    /// Nach `done` darf das Ticket nicht ohne Ende als Arbeit am Chat stehen,
     /// auch wenn jede eigene Antwort unvollständig bleibt.
     func testAHandedOverTicketLeavesTheChatDespiteIncompleteAnswers() async {
         for fromBoard in [false, true] {
@@ -631,7 +631,7 @@ final class TicketLinkIndexTests: XCTestCase {
         XCTAssertEqual(index.state(workspace: "one")?.standAt, answered)
     }
 
-    /// S3: Auch wenn kein Ticket sich ändert, erfährt die Oberfläche davon.
+    /// Auch wenn kein Ticket sich ändert, erfährt die Oberfläche davon.
     func testStateChangesAreReportedWithoutATicketChange() async {
         let index = await loadedIndex([])
         var states: [TicketLinkIndex.WorkspaceState?] = []

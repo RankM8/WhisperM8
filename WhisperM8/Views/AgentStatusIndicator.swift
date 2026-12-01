@@ -240,20 +240,32 @@ enum AgentUsageLimitText {
 /// Sanduhr plus „Limit until …“ — für Seitenleiste und Kachelkopf.
 struct AgentUsageLimitLabel: View {
     let limit: AgentUsageLimit
+    /// Schon berechnet, wenn der Aufrufer den Text selbst braucht.
+    var text: String?
 
     var body: some View {
-        HStack(spacing: 3) {
-            UsageLimitMark(size: 9)
-            Text(AgentUsageLimitText.short(limit))
-                .font(.system(size: 11, weight: .semibold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(AgentTheme.statusAwaiting)
+        Self.Content(text: text ?? AgentUsageLimitText.short(limit))
+            .help(AgentUsageLimitText.help(limit))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(AgentUsageLimitText.label(limit))
+    }
+
+    /// Was zu sehen ist. Der Kachelkopf hält dafür Platz frei
+    /// (`TicketTileWidth.usageLimitWidth`), ein Test misst beides.
+    struct Content: View {
+        let text: String
+
+        var body: some View {
+            HStack(spacing: 3) {
+                UsageLimitMark(size: 9)
+                Text(verbatim: text)
+                    .font(.system(size: 11, weight: .semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
+                    .foregroundStyle(AgentTheme.statusAwaiting)
+            }
         }
-        .help(AgentUsageLimitText.help(limit))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(AgentUsageLimitText.label(limit))
     }
 }
 

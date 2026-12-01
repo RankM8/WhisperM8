@@ -114,7 +114,7 @@ Alle Zeilenangaben beziehen sich auf `92de20d4`. Beispiele verwenden erfundene T
 - **Ein Klick** wählt den Chat (im Raster zuerst die Kachel), öffnet die Spalte in **diesem** Fenster und zeigt
   „Tickets“. Nötig ist dafür kein Überfahren.
 - **Enge Kacheln** (unter 340 pt, abzüglich Zusätzen im Kopf) zeigen nur ein Ticket-Symbol mit der Gesamtzahl, bei weniger Platz gar keine Marke
-  (Prüfung von Paket 2: Sonst würde der Kopf abgeschnitten). Status-Punkt und Start-Knopf
+  (sonst würde der Kopf abgeschnitten). Status-Punkt und Start-Knopf
   bleiben. Gekürzt wird zuerst der Titel.
 - Weichen Titel und Verknüpfung ab, bekommt die Marke ein Ausrufezeichen, auch im Raster.
 - **„+ Ticket“** steht nur in der Einzelansicht und ab Paket 5: in Projekten mit Team, bei frischem Stand und wenn der
@@ -152,7 +152,7 @@ Linear aus. Text und Verknüpfungen kommen aus dem Verzeichnis. Nur der gemeinsa
 - **Teilt sich die Abfragen mit dem Board:** Jeder vollständige Board-Abruf ersetzt im Verzeichnis den Stand seines
   Teams. Haben alle eingerichteten Teams des Workspaces einen Stand, der jünger als fünf Minuten ist, entfällt der
   Takt. Ein eigener Abruf bleibt nötig, solange noch keiner gelungen ist, im Takt bei Tickets aus nicht
-  eingerichteten Teams und sonst alle 30 Minuten: Solche Tickets sieht kein Board (Befund aus der Prüfung von Paket 1). Wartet für denselben Workspace schon ein Board-Abruf, beginnt der Takt erst danach und prüft dann neu. Je
+  eingerichteten Teams und sonst alle 30 Minuten: Solche Tickets sieht kein Board. Wartet für denselben Workspace schon ein Board-Abruf, beginnt der Takt erst danach und prüft dann neu. Je
   Workspace läuft höchstens ein Abruf des Verzeichnisses. Es zählt der **Beginn** eines Abrufs: Eine alte Antwort
   überschreibt keine neuere. Ein unvollständiger Board-Abruf (500-Ticket-Grenze) ersetzt nichts, ein
   unvollständiger eigener Abruf erst einen überholten Stand (Teil 5).
@@ -413,9 +413,9 @@ Neuer Rahmen `ChatSidePanel` in eigener Datei. Er merkt sich auch die eingeklapp
 
 **Fertig, wenn**
 
-- [x] Befund 10 wird nicht an einer Test-Instanz geprüft (Entscheidung des Supervisors, 30.11.2026): Die alte
-      Speicherung ist ersetzt, das Ergebnis änderte am Code nichts. Den neuen Zustand prüft ein Handtest nach dem
-      Neustart.
+- [x] Befund 10 wird nicht an einer Test-Instanz geprüft: Die alte Speicherung ist ersetzt, ein Ergebnis dort
+      änderte am Code nichts. Den neuen Zustand prüft der Handtest in Teil 8
+      (zwei Fenster, Neustart mit offener und geschlossener Spalte).
 - [ ] Der Zustand der Spalte übersteht den Neustart ohne Sprung, andere Fenster ändern sich nicht (Handtest).
 - [x] Der Schlüssel steht in `PreferenceBedienweg`.
 - [x] E2 ist wie entschieden gebaut (A). Bei B hat jede Ausnahme einen Test.

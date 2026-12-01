@@ -37,6 +37,9 @@ struct ChatTicketsEnvironment {
 
 /// Tickets, an denen der Chat früher saß.
 enum ChatEarlierTickets: Equatable {
+    /// Nach „Aktualisieren“: nichts geladen, aber eben erst gefragt. Bis zum
+    /// Ende des Abstands wirkt der Knopf nicht (`canAsk`).
+    case notLoaded(canAsk: Bool)
     case loading
     /// `at`: die älteste Antwort der gezeigten Workspaces. `problem`: Nicht
     /// alle haben geantwortet. `canAsk`: Ein Klick fragt gerade wirklich nach.
@@ -135,12 +138,16 @@ final class ChatTicketsPanelModel {
     }
 
     /// Lädt das Verzeichnis neu und dazu den gezeigten Verlauf, wenn er schon
-    /// geladen war. Frühere Tickets lädt wieder erst ein Klick. Wirkt ein Klick
-    /// gerade nicht, zeigt der Knopf es und tut nichts.
+    /// geladen war und nicht eben erst gefragt wurde. Frühere Tickets lädt
+    /// wieder erst ein Klick; wann zuletzt gefragt wurde, bleibt, damit auch
+    /// dieser Klick den Abstand einhält. Wirkt ein Klick gerade nicht, zeigt
+    /// der Knopf es und tut nichts.
     func refresh() {
         guard let chat, content.refresh == .ready else { return }
         content.refreshTargets.forEach(tickets.index.refresh(workspace:))
-        if let earlier = tickets.loaded.earlier[chat.id], !earlier.isLoading { tickets.loaded.earlier[chat.id] = nil }
+        if let earlier = tickets.loaded.earlier[chat.id], !earlier.isLoading {
+            tickets.loaded.earlier[chat.id] = ChatTicketsLoaded.Earlier(askedAt: earlier.askedAt)
+        }
         if let id = content.current?.id, tickets.loaded.activities[id]?.load != nil { loadComments() }
         tickets.changes.send()
     }
@@ -301,11 +308,14 @@ final class ChatTicketsPanelModel {
         guard let earlier = tickets.loaded.earlier[chatID] else { return nil }
         if earlier.isLoading { return .loading }
         let workspaces = tickets.index.workspaces
+        let canAsk = !Self.earlierToAsk(earlier, workspaces: workspaces, now: environment.now()).isEmpty
+        // Ohne Workspace gibt es nichts zu fragen und also auch keine Sperre.
+        if earlier.loadedAt.isEmpty, earlier.failed.isEmpty { return .notLoaded(canAsk: canAsk || workspaces.isEmpty) }
         let found = workspaces.flatMap { earlier.tickets[$0] ?? [] }.filter { !working.contains($0.id) }
         return .loaded(found.sorted { TicketBoardBuilder.keyOrder($0.key, $1.key) },
                        at: workspaces.compactMap { earlier.loadedAt[$0] }.min(),
                        problem: workspaces.compactMap { earlier.failed[$0] }.first,
-                       canAsk: !Self.earlierToAsk(earlier, workspaces: workspaces, now: environment.now()).isEmpty)
+                       canAsk: canAsk)
     }
 
     /// Nur solange der Reiter zu sehen, die Ticket-Ansicht an und das Projekt

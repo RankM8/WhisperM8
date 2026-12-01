@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Ticket-Marke am Chat: `ABC-12` oder `ABC-12 +2`, dazu ein Auge mit Zahl für
@@ -108,9 +109,10 @@ enum TicketTileWidth: Equatable {
     /// und Knöpfe abgeschnitten würden. Er sieht dann aus wie ohne Tickets.
     case hidden
 
-    /// Grenzen für einen Kachelkopf ohne Zusätze. Nach der Rechnung der
-    /// Durchsicht braucht er ohne Marke rund 202 pt; die schmale Marke samt
-    /// Abstand bis 52, die breite bis 91.
+    /// Grenzen für einen Kachelkopf ohne Zusätze. Ränder, Status-Punkt,
+    /// Projekt-Symbol, Konto-Kürzel, vier Knöpfe und ihre Abstände brauchen
+    /// ohne Marke rund 202 pt; die schmale Marke samt Abstand bis 52, die
+    /// breite bis 102 („WM8-145 +2“ mit Ausrufezeichen).
     static let narrowBelow: CGFloat = 340
     static let hiddenBelow: CGFloat = 300
 
@@ -121,12 +123,24 @@ enum TicketTileWidth: Equatable {
         return room < narrowBelow ? .narrow : .wide
     }
 
-    /// Mindestbreite der Zusätze im Kachelkopf samt Abstand, geschätzt:
-    /// Arbeitsordner, Notiz-Pfeil (sobald es Notiz-Karten gibt, auch wenn er
-    /// gerade fehlt), Nutzungsgrenze („Läuft um 14:30 weiter“).
-    static func reserved(workingCopy: Bool, noteChevron: Bool, usageLimit: Bool) -> CGFloat {
-        (workingCopy ? 32 : 0) + (noteChevron ? 24 : 0) + (usageLimit ? 140 : 0)
+    /// Mindestbreite der Zusätze im Kachelkopf samt Abstand: Arbeitsordner
+    /// und Notiz-Pfeil (sobald es Notiz-Karten gibt, auch wenn er gerade
+    /// fehlt) geschätzt, die Nutzungsgrenze gemessen. Ihr Text wird nie
+    /// gekürzt und trägt an einem anderen Tag noch das Datum
+    /// („Läuft um 2. Dez., 14:30 weiter“).
+    static func reserved(workingCopy: Bool, noteChevron: Bool, usageLimit: String?) -> CGFloat {
+        (workingCopy ? 32 : 0) + (noteChevron ? 24 : 0) + (usageLimit.map(usageLimitWidth) ?? 0)
     }
+
+    /// Breite von `AgentUsageLimitLabel` samt Abstand davor: Sanduhr, 3 pt,
+    /// Text in derselben Schrift. Rechnet nur, liest nichts.
+    static func usageLimitWidth(_ text: String) -> CGFloat {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width) + usageLimitIconAndGaps
+    }
+
+    /// Sanduhr (rund 10 pt), Abstand zum Text (3) und zum Nachbarn im Kopf (8), mit Luft.
+    static let usageLimitIconAndGaps: CGFloat = 24
 }
 
 private struct TicketTileWidthKey: EnvironmentKey {

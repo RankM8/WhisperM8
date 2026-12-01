@@ -80,6 +80,7 @@ extension UISnapshotGallery {
             column("noch-nicht-geladen", notLoaded, width: 260, height: 420),
             column("gesperrt", ready([export]), width: 260, comments: comment, commentsWait: true,
                    earlier: .loaded([], at: stand, problem: .network("-1009"), canAsk: false)),
+            column("fruehere-gesperrt", ready([export]), width: 260, comments: comment, earlier: .notLoaded(canAsk: false)),
             column("beide-arten", ready([export, folder, contacts]), width: 400),
             column("abweichung", mismatch),
             column("ohne-netz", offline, width: 260),
