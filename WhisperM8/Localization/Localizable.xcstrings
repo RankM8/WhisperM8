@@ -19834,6 +19834,16 @@
         }
       }
     },
+    "agy hasn't reported since the app restarted, and a resting agy stays silent. If agy rests with an empty input field, type a letter in the chat and delete it with Backspace. Don't press Ctrl+C or Enter.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "agy hat sich seit dem Neustart der App nicht gemeldet, und ein ruhender agy meldet sich nicht von selbst. Ruht agy mit leerem Eingabefeld, tippe im Chat einen Buchstaben und lösche ihn mit der Rücktaste. Drück nicht Ctrl+C oder Enter."
+          }
+        }
+      }
+    },
     "agy would quit at the next Ctrl+C. In the chat, type a letter and delete it with Backspace. Don't press Ctrl+C or Enter.": {
       "localizations": {
         "de": {
@@ -19924,22 +19934,62 @@
         }
       }
     },
-    "1 waiting · after restart: if idle and empty, type+delete a letter": {
+    "1 · no Ctrl+C: type+delete a letter": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 wartet · nach Neustart: ruht er leer, Buchstabe tippen+löschen"
+            "value": "1 · kein Ctrl+C: Buchstabe tippen+löschen"
           }
         }
       }
     },
-    "%lld waiting · after restart: if idle and empty, type+delete a letter": {
+    "%lld · no Ctrl+C: type+delete a letter": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld warten · nach Neustart: ruht er leer, Buchstabe tippen+löschen"
+            "value": "%lld · kein Ctrl+C: Buchstabe tippen+löschen"
+          }
+        }
+      }
+    },
+    "1 · type+delete a letter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 · Buchstabe tippen+löschen"
+          }
+        }
+      }
+    },
+    "%lld · type+delete a letter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld · Buchstabe tippen+löschen"
+          }
+        }
+      }
+    },
+    "1 waiting · after restart: if the field is empty, type+delete a letter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 wartet · nach Neustart: bei leerem Feld Buchstabe tippen+löschen"
+          }
+        }
+      }
+    },
+    "%lld waiting · after restart: if the field is empty, type+delete a letter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld warten · nach Neustart: bei leerem Feld Buchstabe tippen+löschen"
           }
         }
       }

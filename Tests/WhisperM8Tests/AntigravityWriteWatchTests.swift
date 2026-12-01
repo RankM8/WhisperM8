@@ -911,34 +911,130 @@ final class AntigravityWriteWatchTests: XCTestCase {
         XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
     }
 
+    /// Ließ sich die Statusdatei beim Start der Beobachtung nicht lesen, gibt
+    /// es keinen Merkpunkt: Dann entscheidet die Zeit (später als die Übernahme).
+    func testUnreadableStatusFileAtAdoptionFallsBackToTime() throws {
+        let store = AgentSessionStore(fileURL: tempDir.appendingPathComponent("workspace.json"))
+        let session = try store.createSession(provider: .antigravity, projectPath: tempDir.path, title: "agy",
+                                              initialPrompt: nil)
+        let id = session.id
+        let (coordinator, bridge) = makeApp(store: store, sessionID: id)
+        try writeStatus(bridge.paths.statusFileURL(localSessionID: id), conversation: nil,
+                        at: Date(timeIntervalSinceNow: -60))
+        // Ordner ohne Rechte: Die Zeit der Datei ist nicht lesbar, aber sie fehlt nicht.
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: bridge.paths.statusDirectory.path)
+        coordinator.apply(.processLaunched, to: id)
+        bridge.startTracking(localSessionID: id)   // setzt die Rechte des Ordners wieder auf 0700
+        XCTAssertNotNil(AntigravityStatusBridge.statusFileModified(bridge.paths.statusFileURL(localSessionID: id)),
+                        "Ordner wieder lesbar")
+        coordinator.antigravityWriteTraceAdopted(sessionID: id, conversationID: nil, trace: nil)
+        bridge.apply([.init(localSessionID: id, modified: Date(timeIntervalSinceNow: -60),
+                            line: idleLine(conversation: nil))])
+        XCTAssertNil(bridge.statusIsNewSinceAdoption(id), "kein Merkpunkt")
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .awaitingStatusAfterRestart, "älter als die Übernahme")
+        bridge.apply([.init(localSessionID: id, modified: Date(), line: idleLine(conversation: nil))])
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id), "später als die Übernahme")
+    }
+
+    /// Fällt die Sperre der Übernahme, stößt die Meldung die Warteschlange an,
+    /// auch wenn agy dann nicht ruht: Dort verschwindet die Pille sofort.
+    func testReleasedAdoptionLockNudgesTheQueue() throws {
+        let (coordinator, bridge, id, oldStatusAt) = try makeAdopted(statusAt: Date(timeIntervalSinceNow: -60),
+                                                                     conversation: nil)
+        var nudged = 0
+        coordinator.deliverQueued = { _ in nudged += 1 }
+        coordinator.antigravityWriteTraceAdopted(sessionID: id, conversationID: nil, trace: nil)
+        bridge.apply([.init(localSessionID: id, modified: oldStatusAt, line: idleLine(conversation: nil))])
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .awaitingStatusAfterRestart)
+        // Der Wechsel nach „bereit“ stößt schon selbst an; gezählt wird ab hier.
+        let before = nudged
+        let working = AntigravityStatusLine(agentState: "working", conversationID: nil, toolConfirmationPending: false,
+                                            taskCount: 0, pendingInputCount: 0)
+        bridge.apply([.init(localSessionID: id, modified: Date(), line: working)])
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .notReady)
+        XCTAssertEqual(nudged, before + 1, "Sperre gefallen, agy arbeitet")
+        bridge.apply([.init(localSessionID: id, modified: Date().addingTimeInterval(0.01), line: working)])
+        XCTAssertEqual(nudged, before + 1, "nur beim Fallen der Sperre")
+    }
+
+    /// Diktat, Cmd+V und Ablage nennen nach dem Neustart den Ausweg.
+    func testDictationNamesTheWayOutAfterARestart() throws {
+        let (coordinator, bridge, id, oldStatusAt) = try makeAdopted(statusAt: Date(timeIntervalSinceNow: -60),
+                                                                     conversation: nil)
+        coordinator.antigravityWriteTraceAdopted(sessionID: id, conversationID: nil, trace: nil)
+        bridge.apply([.init(localSessionID: id, modified: oldStatusAt, line: idleLine(conversation: nil))])
+        XCTAssertEqual(coordinator.antigravityDictationBlock(id), .fieldNotFree(.awaitingStatusAfterRestart))
+        XCTAssertNotEqual(AntigravityFieldProblem.awaitingStatusAfterRestart.message,
+                          AntigravityFieldProblem.exitHint.message)
+        bridge.apply([.init(localSessionID: id, modified: Date(), line: idleLine(conversation: nil))])
+        XCTAssertNil(coordinator.antigravityDictationBlock(id))
+    }
+
+    /// Schmalste Stufe der Pille: nur Gründe mit Ausweg, mit der Handlung vorn.
+    func testTinyPillTextStartsWithTheWayOut() {
+        for reason in [QueueHoldNotices.Reason.exitHint, .awaitingStatusAfterRestart] {
+            for count in [1, 3] {
+                let notice = QueueHoldNotices.Notice(count: count, reason: reason, fieldReadable: false)
+                let tiny = QueueHoldNotices.tinyText(for: notice)
+                XCTAssertEqual(tiny?.hasPrefix("\(count) · "), true, "\(reason)")
+                XCTAssertLessThan(tiny?.count ?? 99, QueueHoldNotices.shortText(for: notice).count)
+                XCTAssertTrue(tiny?.contains("letter") == true, "\(reason)")
+            }
+        }
+        for reason in [QueueHoldNotices.Reason.textInField, .viewOpen, .fieldNotFree, .insertUnseen] {
+            XCTAssertNil(QueueHoldNotices.tinyText(for: .init(count: 1, reason: reason)))
+        }
+    }
+
     /// Nach der Übernahme ohne Meldung zeigt die Warteschlange eine Pille mit
     /// Ausweg; bei den anderen Gründen keine.
     func testQueueShowsTheWayOutAfterARestart() throws {
         let store = AgentPromptQueueStore(fileURL: tempDir.appendingPathComponent("queue.json"))
         let notices = QueueHoldNotices()
         let chat = AgentChatSession(provider: .antigravity, projectID: UUID(), title: "agy")
-        var hold: QueueHoldNotices.Reason? = .awaitingStatusAfterRestart
+        var verdict = AntigravityInputVerdict.awaitingStatusAfterRestart
+        var evaluations = 0
         let delivery = AgentPromptQueueDelivery(
             store: store, settleDelay: 0, notices: notices, sessionLookup: { $0 == chat.id ? chat : nil },
-            antigravityAcceptsInput: { _ in false },
-            antigravityRefusalMessage: { _ in AgentControlRequestHandler.antigravityRestartStatusMessage },
-            antigravityRefusalHold: { _ in hold })
+            antigravityRefusal: { _ in
+                evaluations += 1
+                return AgentPromptQueueDelivery.antigravityRefusal(verdict: verdict)
+            })
         _ = try store.enqueue(sessionID: chat.id, prompt: "weiter", by: "whisperm8/Test")
         delivery.deliverNow(for: chat.id)
+        XCTAssertEqual(evaluations, 1, "ein Urteil je Versuch")
         XCTAssertEqual(notices.notices[chat.id]?.reason, .awaitingStatusAfterRestart)
         XCTAssertEqual(notices.notices[chat.id]?.count, 1)
         XCTAssertEqual(store.all().first?.lastError, AgentControlRequestHandler.antigravityRestartStatusMessage)
         // Die Pille liest das Urteil neu: Sperrt danach ein anderer Grund
         // (oder endet agy), verschwindet sie, ohne Zustellversuch.
-        hold = nil
+        verdict = .writtenSinceReady
         delivery.refreshAntigravityRefusalHold(chat.id)
         XCTAssertNil(notices.notices[chat.id], "anderer Grund: keine Pille mehr")
-        hold = .awaitingStatusAfterRestart
+        XCTAssertEqual(evaluations, 2)
+        XCTAssertEqual(store.all().first?.lastError, AgentControlRequestHandler.antigravityRestartStatusMessage,
+                       "kein Zustellversuch: der Auftrag ist unverändert")
+        verdict = .awaitingStatusAfterRestart
         delivery.refreshAntigravityRefusalHold(chat.id)
         XCTAssertEqual(notices.notices[chat.id]?.reason, .awaitingStatusAfterRestart)
-        hold = nil
+        verdict = .awaitingStatus
         delivery.deliverNow(for: chat.id)
         XCTAssertNil(notices.notices[chat.id], "nach eigenem Enter keine Pille")
+    }
+
+    /// Welches Urteil eine Pille bekommt und welcher Text im Auftrag steht.
+    func testQueueRefusalForEachVerdict() {
+        XCTAssertNil(AgentPromptQueueDelivery.antigravityRefusal(verdict: .ready))
+        XCTAssertEqual(AgentPromptQueueDelivery.antigravityRefusal(verdict: .awaitingStatusAfterRestart),
+                       .init(message: AgentControlRequestHandler.antigravityRestartStatusMessage,
+                             hold: .awaitingStatusAfterRestart))
+        let others: [AntigravityInputVerdict] = [.notReady, .awaitingDecision, .writtenSinceReady,
+                                                 .conversationUnreadable, .clockUnsure, .awaitingStatus]
+        for verdict in others {
+            let refusal = AgentPromptQueueDelivery.antigravityRefusal(verdict: verdict)
+            XCTAssertNil(refusal?.hold, "\(verdict)")
+            XCTAssertEqual(refusal?.message, AgentControlRequestHandler.antigravitySendRefusal(verdict: verdict)?.message)
+        }
     }
 
     /// Ablehnungen wegen der Uhr stehen mit Art im Log, je Art höchstens
@@ -947,6 +1043,9 @@ final class AntigravityWriteWatchTests: XCTestCase {
         let (coordinator, bridge, id) = try make()
         var logged: [String] = []
         bridge.logClockRefusal = { _, line in logged.append(line) }
+        // Gesteuerte Uhr der Drosselung: Eine Pause im Testlauf ändert nichts.
+        var moment = ContinuousClock.now
+        bridge.instant = { moment }
         let idle = Date(timeIntervalSinceNow: -120)
         try setTime(database, idle.addingTimeInterval(-10))
         feedIdle(bridge, id, at: idle)
@@ -976,6 +1075,10 @@ final class AntigravityWriteWatchTests: XCTestCase {
         bridge.steady = { steady += 1; return steady }
         XCTAssertEqual(coordinator.antigravityInputVerdict(id), .clockUnsure)
         XCTAssertEqual(logged.count, 3, "je Art gedrosselt")
+        moment = moment.advanced(by: .seconds(2))
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .clockUnsure)
+        XCTAssertEqual(logged.count, 4, "nach einer Sekunde wieder")
+        XCTAssertEqual(logged.last, "kind=unmeasurable")
     }
 
     /// Die -wal ist bei der ersten Lesung da und bei der dritten weg: Der
@@ -1113,8 +1216,7 @@ final class AntigravityWriteWatchTests: XCTestCase {
         let chat = AgentChatSession(provider: .antigravity, projectID: UUID(), title: "agy")
         let delivery = AgentPromptQueueDelivery(
             store: store, settleDelay: 0, sessionLookup: { $0 == chat.id ? chat : nil },
-            antigravityAcceptsInput: { _ in false },
-            antigravityRefusalMessage: { _ in AgentControlRequestHandler.antigravityWrittenMessage })
+            antigravityRefusal: { _ in AgentPromptQueueDelivery.antigravityRefusal(verdict: .writtenSinceReady) })
         let queued = try store.enqueue(sessionID: chat.id, prompt: "weiter", by: "whisperm8/Test")
         delivery.deliverNow(for: chat.id)
         let after = try XCTUnwrap(store.all().first { $0.id == queued.id })

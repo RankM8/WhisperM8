@@ -121,9 +121,27 @@ final class QueueHoldNotices {
         case (.exitHint, false):
             return String(localized: "\(notice.count) waiting · no Ctrl+C, type and delete a letter")
         case (.awaitingStatusAfterRestart, true):
-            return String(localized: "1 waiting · after restart: if idle and empty, type+delete a letter")
+            return String(localized: "1 waiting · after restart: if the field is empty, type+delete a letter")
         case (.awaitingStatusAfterRestart, false):
-            return String(localized: "\(notice.count) waiting · after restart: if idle and empty, type+delete a letter")
+            return String(localized: "\(notice.count) waiting · after restart: if the field is empty, type+delete a letter")
+        }
+    }
+
+    /// Schmalste Stufe für Gründe mit einem Ausweg im Chat: beginnt mit der
+    /// Handlung, damit sie nie abgeschnitten im Tooltip verschwindet. `nil` =
+    /// die Kurzfassung reicht.
+    nonisolated static func tinyText(for notice: Notice) -> String? {
+        switch (notice.reason, notice.count == 1) {
+        case (.exitHint, true):
+            return String(localized: "1 · no Ctrl+C: type+delete a letter")
+        case (.exitHint, false):
+            return String(localized: "\(notice.count) · no Ctrl+C: type+delete a letter")
+        case (.awaitingStatusAfterRestart, true):
+            return String(localized: "1 · type+delete a letter")
+        case (.awaitingStatusAfterRestart, false):
+            return String(localized: "\(notice.count) · type+delete a letter")
+        case (.textInField, _), (.viewOpen, _), (.fieldNotFree, _), (.insertUnseen, _):
+            return nil
         }
     }
 

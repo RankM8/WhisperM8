@@ -6,7 +6,9 @@ import SwiftUI
 /// (darf frei bleiben), Board-Spalte bei Mindestbreite 280 pt englisch und mit
 /// der längeren deutschen Fassung (Kurzfassung statt Abschneiden), Codex, und
 /// im Raster mit offener Jarvis-Notizkarte: breite Kachel (Pille rechts neben
-/// der Karte) und schmale Kachel (Pille an der Unterkante der Karte).
+/// der Karte) und schmale Kachel (Pille an der Unterkante der Karte). Dazu agys
+/// Gründe mit Ausweg in schmalen Spalten und auf der Karte: Der Ausweg darf
+/// nie abgeschnitten werden.
 extension UISnapshotGallery {
     static let queueHoldLongChat = [
         "⏺ Die Pille liegt jetzt oben rechts im Terminal und verschiebt nichts.",
@@ -25,6 +27,15 @@ extension UISnapshotGallery {
     ]
     static let queueHoldGerman = QueueHoldStripContent.Texts(
         full: "3 Meldungen warten: Eine Ansicht von Claude ist offen", short: "3 warten · Ansicht offen")
+    static let queueHoldRestartGerman = QueueHoldStripContent.Texts(
+        full: "1 Meldung wartet: agy hat sich seit dem Neustart nicht gemeldet. Ruht er mit leerem Feld, einen Buchstaben tippen und wieder löschen",
+        short: "1 wartet · nach Neustart: bei leerem Feld Buchstabe tippen+löschen",
+        tiny: "1 · Buchstabe tippen+löschen")
+    static let queueHoldExitGerman = QueueHoldStripContent.Texts(
+        full: "1 Meldung wartet: agy zeigt den Hinweis zum Beenden. Kein Ctrl+C: einen Buchstaben tippen und wieder löschen",
+        short: "1 wartet · kein Ctrl+C, Buchstabe tippen und löschen",
+        tiny: "1 · kein Ctrl+C: Buchstabe tippen+löschen")
+    static let agyLines = ["> Plan für das Paket", "  ? for shortcuts"]
 
     @MainActor
     static func queueHoldTerminal(_ lines: [String], height: CGFloat) -> some View {
@@ -56,14 +67,15 @@ extension UISnapshotGallery {
     /// Kachel im Raster: Kopf, darunter eingerückt das Terminal, links unter
     /// dem Kopf die offene Notizkarte. Die Pille rechnet wie in der App.
     @MainActor
-    static func queueHoldTile(width: CGFloat, card: CGSize) -> some View {
+    static func queueHoldTile(width: CGFloat, card: CGSize,
+                              notice: QueueHoldNotices.Notice = .init(count: 1, reason: .textInField),
+                              texts: QueueHoldStripContent.Texts? = nil) -> some View {
         let inset = JarvisNoteCardFootprint.terminalInset
         let header: CGFloat = 28
         let footprint = JarvisNoteCardFootprint(trailingEdge: 10 + card.width, bottomEdge: card.height)
         let terminalWidth = width - 2 * inset
         let insets = QueueHoldPlacement.insets(terminalWidth: terminalWidth, card: footprint)
         let onCard = QueueHoldPlacement.sitsOnCard(terminalWidth: terminalWidth, card: footprint)
-        let notice = QueueHoldNotices.Notice(count: 1, reason: .textInField)
         return VStack(spacing: 0) {
             HStack {
                 Text(verbatim: "Ben · WM8-123").font(.system(size: 11, weight: .semibold))
@@ -74,7 +86,7 @@ extension UISnapshotGallery {
             .frame(height: header)
             .background(AgentTheme.header)
             queueHoldTerminal(queueHoldLongChat, height: 190)
-                .overlay { if !onCard { QueueHoldStripPlaced(notice: notice, insets: insets) } }
+                .overlay { if !onCard { QueueHoldStripPlaced(notice: notice, insets: insets, fixedTexts: texts) } }
                 .padding(.top, inset)
                 .padding(.horizontal, inset)
                 .padding(.bottom, 8)
@@ -91,7 +103,8 @@ extension UISnapshotGallery {
             .background(RoundedRectangle(cornerRadius: 7).fill(AgentTheme.header))
             .overlay(alignment: .bottomTrailing) {
                 if onCard {
-                    QueueHoldStripContent(notice: notice).padding(QueueHoldPlacement.insideCardInset)
+                    QueueHoldStripContent(notice: notice, fixedTexts: texts)
+                        .padding(QueueHoldPlacement.insideCardInset)
                 }
             }
             .padding(.leading, 10)
@@ -103,7 +116,7 @@ extension UISnapshotGallery {
 
     @MainActor
     static func queueHoldFixture() -> Fixture {
-        Fixture(name: "warteschlange-hinweis", size: CGSize(width: 820, height: 760)) {
+        Fixture(name: "warteschlange-hinweis", size: CGSize(width: 820, height: 1240)) {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 queueHoldPane(.init(count: 3, reason: .textInField), lines: queueHoldLongChat)
                 HStack(alignment: .top, spacing: 12) {
@@ -118,6 +131,29 @@ extension UISnapshotGallery {
                 HStack(alignment: .top, spacing: 12) {
                     queueHoldTile(width: 500, card: CGSize(width: 240, height: 96))
                     queueHoldTile(width: 290, card: CGSize(width: 200, height: 96))
+                }
+                // agy: Ausweg in schmalen Spalten, englisch und deutsch.
+                let restart = QueueHoldNotices.Notice(count: 1, reason: .awaitingStatusAfterRestart, fieldReadable: false)
+                let exit = QueueHoldNotices.Notice(count: 1, reason: .exitHint, fieldReadable: false)
+                HStack(alignment: .top, spacing: 12) {
+                    queueHoldPane(restart, lines: agyLines, width: 280)
+                    queueHoldPane(restart, lines: agyLines, width: 280, texts: queueHoldRestartGerman)
+                    queueHoldPane(restart, lines: agyLines, width: 180 + 24, texts: queueHoldRestartGerman)
+                }
+                HStack(alignment: .top, spacing: 12) {
+                    queueHoldPane(exit, lines: agyLines, width: 280)
+                    queueHoldPane(exit, lines: agyLines, width: 280, texts: queueHoldExitGerman)
+                    queueHoldPane(exit, lines: agyLines, width: 180 + 24, texts: queueHoldExitGerman)
+                }
+                HStack(alignment: .top, spacing: 12) {
+                    queueHoldTile(width: 290, card: CGSize(width: 200, height: 96), notice: restart)
+                    queueHoldTile(width: 290, card: CGSize(width: 200, height: 96), notice: restart,
+                                  texts: queueHoldRestartGerman)
+                }
+                HStack(alignment: .top, spacing: 12) {
+                    queueHoldTile(width: 290, card: CGSize(width: 200, height: 96), notice: exit)
+                    queueHoldTile(width: 290, card: CGSize(width: 200, height: 96), notice: exit,
+                                  texts: queueHoldExitGerman)
                 }
             }
             .padding(8)

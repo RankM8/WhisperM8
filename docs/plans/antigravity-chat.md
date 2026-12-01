@@ -506,16 +506,20 @@ sich die Datei damals nicht lesen, entscheidet die Zeit (später als Übernahme 
 zur Freigabe sperrt die Regel jede Meldung, die nicht später ist als die Übernahme und die alte
 Datei; liegt die alte Datei in der Zukunft, steht das mit dem Vorlauf als
 `agy_adoption_lock_from_status_file` im Log. Eine Meldung genau in der Lücke der Übergabe gilt noch
-nicht; erst die nächste gibt frei. Grenze: Das Statusskript schreibt in eine Zwischendatei und
-benennt sie um, die Dateizeit ist die der Zwischendatei. Eine Meldung, die Millisekunden vor dem
-Merkpunkt entstand und erst danach an ihren Platz kam, gibt deshalb frei; ihr Inhalt stammt dann aus
-der Lücke der Übergabe, also nach jedem Enter der alten App. Ein ruhender agy meldet von selbst
-nichts: Die Ablehnung nennt dann den Ausweg (ruht agy mit leerem Feld, einen Buchstaben tippen und
-wieder löschen, kein Ctrl+C, kein Enter), und die Warteschlange zeigt ihn als Pille am Chat. Die
-Pille liest alle 30 s das Urteil neu und verschwindet, sobald ein anderer Grund sperrt oder agy
-endet. Nach dem eigenen Enter gibt es keine Pille: Meist meldet sich agy gleich mit „arbeitet“, und
-eine Taste fiele in den Turn. Hält diese Sperre ausnahmsweise lange (siehe „Bekannte Grenzen“),
-steht der Grund nur im Auftrag.
+nicht; erst die nächste gibt frei. Annahme: Kein Statusskript läuft über die Übergabe hinweg. Das
+Skript schreibt in eine Zwischendatei und benennt sie um; ein Umbenennen nach dem Merkpunkt gibt frei,
+unabhängig von der Dateizeit der Zwischendatei. Hinge ein Aufruf mit „ruht“ über den Neustart und
+käme erst nach einer späteren Meldung an seinen Platz, gäbe er frei, obwohl sein Inhalt älter ist.
+Ein ruhender agy meldet von selbst nichts: Die Ablehnung nennt dann den Ausweg (ruht agy mit leerem
+Feld, einen Buchstaben tippen und wieder löschen, kein Ctrl+C, kein Enter). Die Warteschlange zeigt
+ihn als Pille am Chat, an engen Stellen in einer dritten Stufe, die mit der Handlung beginnt
+(„1 · Buchstabe tippen+löschen“) und notfalls umbricht (neben der Notizkarte bis drei Zeilen). Dasselbe gilt für den
+Beenden-Hinweis. Diktat, Cmd+V und Ablage nennen den Ausweg im Hinweis. Fällt die Sperre durch eine
+Meldung, stößt die Statusmeldung die Warteschlange an; die Pille verschwindet dann sofort, auch wenn
+agy gleich arbeitet. Sonst liest die Pille alle 30 s das Urteil neu und verschwindet, wenn ein
+anderer Grund sperrt oder agy endet. Nach dem eigenen Enter gibt es keine Pille: Meist meldet sich
+agy gleich mit „arbeitet“, und eine Taste fiele in den Turn. Hält diese Sperre ausnahmsweise lange
+(siehe „Bekannte Grenzen“), steht der Grund nur im Auftrag.
 
 Nach einer Schreibung nennen `chats send` und die Warteschlange den Grund („agy hat seit
 der letzten Bereit-Meldung in seine Sitzung geschrieben“). Jede solche Ablehnung steht als
