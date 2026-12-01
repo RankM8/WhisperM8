@@ -22,11 +22,13 @@ enum ClaudeLimitResetsText {
         }
     }
 
-    /// Kurzer Hinweis statt leerer Kachel: nicht berechtigt oder alle
-    /// verbraucht. `nil`, wenn Zurücksetzungen da sind.
+    /// Kurzer Hinweis statt leerer Kachel, nur wenn der Server das Konto als
+    /// berechtigt meldet und nichts mehr übrig ist. `eligible: false` heißt
+    /// nicht „keine“: Der Grund kann auch an der Abfrage liegen (`surface`),
+    /// claude.ai zeigt dann trotzdem welche. Dann steht gar nichts da.
     static func hint(_ resets: ClaudeLimitResets, now: Date) -> String? {
-        guard resets.eligible else { return String(localized: "No limit resets for this account") }
-        return resets.availableCount(at: now) > 0 ? nil : String(localized: "No limit resets left")
+        guard resets.eligible, resets.availableCount(at: now) == 0 else { return nil }
+        return String(localized: "No limit resets left")
     }
 
     /// Eine Zeile je Eintrag: „Fable reset · until Dec 10 · usable now“.

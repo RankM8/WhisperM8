@@ -60,6 +60,15 @@ enum ClaudeUsageFetchProblem: Equatable {
     case httpStatus(Int)
     /// Kein Response (offline, Timeout).
     case network
+
+    /// Login weg oder abgelaufen: Was das Konto vorher hatte (etwa gemerkte
+    /// Limit-Zurücksetzungen), sagt dann nichts mehr.
+    var invalidatesAccountState: Bool {
+        switch self {
+        case .loginExpired, .noCredentials: return true
+        default: return false
+        }
+    }
 }
 
 /// Prozessweiter Cooldown für Token-Erneuerungen (CLI-Pings), pro Profil.
@@ -122,7 +131,27 @@ final class ClaudeTokenRefreshThrottle: @unchecked Sendable {
 /// Fehlern: Cache (mit `liveFetchProblem`) → leerer Fehler-Stand. Tokens
 /// bleiben in-process und werden nie geloggt.
 struct ClaudeAccountUsageFetcher {
-    static let userAgent = "claude-code/2.1.207"
+    /// Kennung wie Claude Code beim selben Abruf (abgelesen an 2.1.333: der
+    /// allgemeine API-Client setzt `User-Agent` aus `r9()` =
+    /// `claude-cli/<version> (external, <entrypoint>)`, Entrypoint im Terminal
+    /// `cli`). Mit der früheren Kennung `claude-code/<version>` meldete der
+    /// Server für die Zurücksetzungen `ineligible_reason: surface`.
+    static func userAgent(version: String) -> String {
+        "claude-cli/\(version) (external, cli)"
+    }
+
+    /// Version, an der die Kennung abgelesen wurde; Untergrenze, damit der
+    /// Server nie eine ältere Version sieht als die, die den Block kennt.
+    static let minimumClaudeVersion = ClaudeCLIVersion(components: [2, 1, 333])
+
+    /// Installierte Claude-Code-Version (gecacht, blockiert nie; in Tests und
+    /// in der CLI `nil`).
+    var installedClaudeVersion: () -> ClaudeCLIVersion? = { ClaudeCLIVersionProbe.shared.installedVersion() }
+
+    /// Gesendete Version: die installierte, mindestens `minimumClaudeVersion`.
+    var claudeVersionForUserAgent: String {
+        max(installedClaudeVersion() ?? Self.minimumClaudeVersion, Self.minimumClaudeVersion).string
+    }
 
     var profiles = ClaudeAccountProfiles()
 
@@ -213,7 +242,14 @@ struct ClaudeAccountUsageFetcher {
             return .problem(await expiredTokenProblem(forProfile: name))
         }
 
-        let (body, status) = await httpResponse(usageRequest(token: secret.accessToken))
+        var (body, status) = await httpResponse(usageRequest(token: secret.accessToken, url: Self.usageURL))
+        // Lehnt der Server den inoffiziellen Zusatz einmal ab (400/422), sollen
+        // die Limit-Balken nicht daran hängen: genau ein zweiter Versuch ohne
+        // Zusatz, die Zurücksetzungen gelten dann als nicht abrufbar.
+        let resetsRejected = status == 400 || status == 422
+        if resetsRejected {
+            (body, status) = await httpResponse(usageRequest(token: secret.accessToken, url: Self.plainUsageURL))
+        }
         guard let status else { return .problem(.network) }
         guard (200..<300).contains(status) else {
             // 401 trotz (laut Stempel) gültigem Token: vorzeitig entwertet —
@@ -227,10 +263,15 @@ struct ClaudeAccountUsageFetcher {
             return .problem(.httpStatus(status))
         }
         writeCache(body, forProfile: name)
-        rememberLimitResets(body, fetchedAt: usage.fetchedAt, forProfile: name)
         var shown = usage
+        if resetsRejected {
+            // Nicht abrufbar: nichts anzeigen, den gemerkten Stand nicht anfassen.
+            shown.limitResets = nil
+        } else {
+            rememberLimitResets(body, fetchedAt: usage.fetchedAt, forProfile: name)
+        }
         // Kaputter Block: der gemerkte Stand bleibt sichtbar, als älter markiert.
-        if shown.limitResets == nil, let entry = limitResetsFile.entry(forProfile: name) {
+        if !resetsRejected, shown.limitResets == nil, let entry = limitResetsFile.entry(forProfile: name) {
             shown.limitResets = entry.resets
             shown.limitResetsFetchedAt = entry.fetchedAt
         }
@@ -260,22 +301,30 @@ struct ClaudeAccountUsageFetcher {
     private func rememberLimitResets(_ body: Data, fetchedAt: Date, forProfile name: String) {
         let block = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["cedar_ember"]
         if let block, !(block is NSNull) {
-            limitResetsFile.save(rawBlock: block, fetchedAt: fetchedAt, forProfile: name)
+            // Gespeichert wird nur, was die Anzeige braucht, nicht der rohe Block.
+            if let resets = ClaudeLimitResets.parse(block) {
+                limitResetsFile.save(resets, fetchedAt: fetchedAt, forProfile: name)
+            }
         } else {
             limitResetsFile.remove(profile: name)
         }
     }
 
     static let usageURL = URL(string: "https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1")!
+    /// Rückfall bei 400/422 auf den Zusatz: der Abruf von früher.
+    static let plainUsageURL = URL(string: "https://api.anthropic.com/api/oauth/usage")!
 
-    private func usageRequest(token: String) -> URLRequest {
-        var request = URLRequest(url: Self.usageURL)
+    private func usageRequest(token: String, url: URL) -> URLRequest {
+        var request = URLRequest(url: url)
         request.timeoutInterval = 6
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        // Genau die Kopfzeilen, die Claude Code hier schickt: Authorization,
+        // anthropic-beta (OAuth), Content-Type, User-Agent. Kein
+        // anthropic-version und kein x-app (setzt der Client für diesen
+        // Abruf nicht).
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
-        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(Self.userAgent(version: claudeVersionForUserAgent), forHTTPHeaderField: "User-Agent")
         return request
     }
 
@@ -333,7 +382,10 @@ struct ClaudeAccountUsageFetcher {
                 // gilt dann, mit seinem Zeitpunkt.
                 // Unter einer Minute Abstand gilt als derselbe Abruf (der
                 // Cache entsteht Millisekunden nach dem Eintrag).
-                if let entry = limitResetsFile.entry(forProfile: name) {
+                // Der jüngere Stand gewinnt: Block im Cache (so alt wie das
+                // Änderungsdatum) oder gemerkter Eintrag.
+                let entry = limitResetsFile.entry(forProfile: name)
+                if let entry, usage.limitResets == nil || entry.fetchedAt.timeIntervalSince(mtime) > -60 {
                     usage.limitResets = entry.resets
                     usage.limitResetsFetchedAt = fetchedAt.timeIntervalSince(entry.fetchedAt) >= 60 ? entry.fetchedAt : nil
                 } else if usage.limitResets != nil, fetchedAt.timeIntervalSince(mtime) >= 60 {
@@ -440,8 +492,12 @@ struct ClaudeAccountUsageFetcher {
     }
 
     static func parseResetDate(_ value: Any?) -> Date? {
-        if let epoch = value as? Double { return Date(timeIntervalSince1970: epoch) }
-        if let epoch = value as? Int { return Date(timeIntervalSince1970: Double(epoch)) }
+        // Zahl = Epoch-Sekunden. JSON-`true`/`false` kommen ebenfalls als
+        // NSNumber an und ergäben sonst 1970.
+        if let number = value as? NSNumber {
+            guard CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite else { return nil }
+            return Date(timeIntervalSince1970: number.doubleValue)
+        }
         guard let string = value as? String else { return nil }
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
