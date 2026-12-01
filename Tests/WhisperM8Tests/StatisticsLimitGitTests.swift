@@ -31,6 +31,8 @@ final class StatisticsLimitGitTests: XCTestCase {
     private func makeFetcher() -> ClaudeAccountUsageFetcher {
         var fetcher = ClaudeAccountUsageFetcher()
         fetcher.temporaryDirectory = tempDir.path
+        // Nie die echte Ablage der Limit-Zurücksetzungen lesen.
+        fetcher.limitResetsFileOverride = ClaudeLimitResetsFile(url: tempDir.appendingPathComponent("claude-limit-resets.json"))
         return fetcher
     }
 

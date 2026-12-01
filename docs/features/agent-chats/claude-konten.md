@@ -1,7 +1,7 @@
 ---
 status: aktiv
-updated: 2026-11-30
-description: Claude-Konten in Agent Chats — Konto neuer Chats, Login-Frist und Erneuerung, Hauptkonto tauschen, gemeinsames Memory, Kontowechsel ohne Stoppen, MCP-Angleich.
+updated: 2026-12-01
+description: Claude-Konten in Agent Chats — Konto neuer Chats, Login-Frist und Erneuerung, Limit-Zurücksetzungen, Hauptkonto tauschen, gemeinsames Memory, Kontowechsel ohne Stoppen, MCP-Angleich.
 ---
 
 # Claude-Konten
@@ -165,6 +165,54 @@ MCP-Logins) schreibt `keychainWriter` wie bisher kurz über die Argumente von `s
 jetzt auch die Erneuerung. Den Namen des Keychain-Eintrags
 bildet Claude aus dem unveränderten Wert von `CLAUDE_CONFIG_DIR` (sha256, erste acht Hex-Zeichen), auch mit Leerzeichen
 und Umlauten im Pfad (nachgemessen an 2.1.322 über die `security`-Aufrufe der CLI).
+
+## Limit-Zurücksetzungen
+
+Claude verteilt an manche Konten kostenlose Limit-Zurücksetzungen (auf claude.ai unter Einstellungen → Nutzung „Limit wird
+zurückgesetzt · 2 verfügbar“). WhisperM8 zeigt sie je Konto an und löst nie selbst eine ein (WM8-161, Entscheidung
+01.12.2026: nur anzeigen). Einlösen geht weiter auf claude.ai oder in Claude Code.
+
+**Quelle.** Derselbe Abruf wie die Limit-Balken, `GET api.anthropic.com/api/oauth/usage`, mit dem Zusatz
+`?cedar_ember=1&skip_spend=1`. So fragt Claude Code 2.1.333 dieselbe Adresse ab; ohne den Zusatz ist das Feld
+`cedar_ember` immer `null`. Es gibt keinen zweiten Request: Drosselung, 401-Verhalten und der Verzicht auf eigene
+Token-Erneuerung bleiben wie beim bisherigen Abruf (`ClaudeAccountUsageFetcher`). `skip_spend=1` lässt nur den
+`spend`-Block weg, den WhisperM8 nicht liest.
+
+**Format und Parser** (`ClaudeLimitResets`). Der Block trägt `eligible`, `ineligible_reason`, `at_limit`, `grants[]`,
+`next_grant_id`, `weekly_resets_at` und `cooldown_until`; jeder Eintrag in `grants` `id`, `label`, `resets_total`,
+`resets_left`, `starts_at`, `ends_at`, `type` (`session` · `weekly` · `full`), `clears`, `usable_now`,
+`use_requires_limit`, `gives_back_weekly`, `paused`, `unavailable_reason`. Die Schnittstelle ist inoffiziell. Der Parser
+folgt den Regeln, nach denen Claude Code den Block liest: Pflicht sind nur `eligible` und je Eintrag `id` und eine ganze
+Zahl `resets_left` ≥ 0, alles andere bekommt einen Vorgabewert, unbekannte Gründe werden `unknown` bzw. fallen weg. Ein
+kaputter Eintrag fällt einzeln weg, ein kaputter Block ergibt „unbekannt“, die Limit-Balken bleiben in jedem Fall stehen.
+Die Art leitet sich wie in Claude Code ab: `gives_back_weekly` = Fable, sonst `type`, sonst aus `clears`, nachdem unbekannte Fenster weggefallen sind (nur das
+5-Stunden-Fenster = 5 Stunden, nur andere Fenster = Woche, sonst voll). „Verfügbar“ ist die Summe von `resets_left` über
+alle nicht abgelaufenen Einträge, bei `eligible: false` immer 0. Doppelte IDs: der erste Eintrag gilt.
+
+**Ablage.** Das Statuszeilen-Skript ersetzt den TMPDIR-Cache alle 30 Minuten mit einer Antwort ohne den Zusatz, der
+Block wäre dort meist weg. Deshalb merkt sich die App den letzten Live-Stand je Konto in
+`~/Library/Application Support/WhisperM8/claude-limit-resets.json` (roher Block plus Zeitpunkt, 0600, keine Tokens).
+Eine Live-Antwort ohne Block oder mit `null` löscht den Eintrag, ein kaputter Block lässt ihn stehen. „Als Hauptkonto
+übernehmen“ und „Entfernen“ verwerfen ihn zusammen mit dem Cache, „Umbenennen“ zieht ihn unter den neuen
+Namen um. Geschrieben wird über eine Nachbardatei mit 0600 und `rename(2)`, die Datei hat nie Standardrechte. Scheitert der Live-Abruf oder ist der Block kaputt, zeigt die Ansicht den gemerkten Stand mit
+„Zurücksetzungen, Stand …“ — auch wenn der TMPDIR-Cache fehlt (nach einem Neustart). Unter einer Minute Abstand zum
+Cache gilt als derselbe Abruf. Der Statistik-Sammler liest nur den Cache.
+
+**Anzeige.** In Einstellungen → Konten unter den Limit-Balken (`ClaudeAccountUsageColumn`): eine Kopfzeile
+„2 Limit-Zurücksetzungen · erste gilt bis 10. Dez.“, darunter je Eintrag Art, Ablauf und ob er gerade nutzbar ist, sonst
+der Grund („erst am Limit“, „pausiert“, „Wartezeit läuft“ …). Ohne Zurücksetzungen steht ein kurzer
+Hinweis („Keine Limit-Zurücksetzungen mehr“ bzw. „Für dieses Konto keine Limit-Zurücksetzungen“), ohne Daten gar nichts.
+Snapshot: `make snapshots ONLY=konten-zuruecksetzungen`.
+
+**CLI.** `whisperm8 chats accounts [--json]` listet alle Konten mit letztem Limit-Stand und den Zurücksetzungen
+(Schema `wm8.accounts/1`, Felder `limits` und `limitResets` je Konto; `limits` ist `null`, wenn nur der gemerkte Stand
+der Zurücksetzungen bekannt ist; `kind` je Eintrag: `session` = 5 Stunden, `weekly`, `fable`, `full`). Die CLI liest nur von Disk (Profile, TMPDIR-Cache,
+obige Ablage), ohne Netz und ohne Schlüsselbund. Frischer wird der Stand, sobald die App abruft (Einstellungsseite oder
+Limits-Popover öffnen).
+
+**Offen.** Die Gegenprobe gegen claude.ai an der echten App steht aus. Was `blocked_*` als Grund genau bedeutet, ist
+nicht gemessen; die Ansicht sagt dort nur „gerade nicht nutzbar (…-Limit)“. Pausierte und noch nicht begonnene Einträge
+(`starts_at` in der Zukunft) zählen wie in Claude Code mit — ob claude.ai sie mitzählt, klärt die Gegenprobe.
 
 ## Kontoprofile im Speicher
 

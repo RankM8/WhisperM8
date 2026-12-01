@@ -104,6 +104,8 @@ enum AgentChatsCLICommand {
             return ChatsArchivedCommand.run(rest)
         case "duplicates":
             return ChatsDuplicatesCommand.run(rest)
+        case "accounts":
+            return ChatsAccountsCommand.run(rest)
         case "unarchive":
             return ChatsUnarchiveCommand.run(rest)
         case "workspace":
@@ -910,6 +912,11 @@ enum ChatsCLIHelp {
       whisperm8 chats duplicates [--json]
                                Chats mit derselben externen Sitzung; nennt, welcher
                                bleibt, und schlägt die übrigen zum Archivieren vor
+      whisperm8 chats accounts [--json]
+                               Claude-Konten mit letztem Limit-Stand und freien
+                               Limit-Zurücksetzungen (Anzahl, Art, Ablauf, ob gerade
+                               nutzbar). Nur von Disk, keine Live-Abfrage, kein
+                               Einlösen. JSON: wm8.accounts/1.
 
     HANDELN (App muss laufen — sonst Exit 5)
       whisperm8 chats send <ref> [--] "<prompt>" [--answer] [--no-queue] [--if-status S,S] [--no-submit]

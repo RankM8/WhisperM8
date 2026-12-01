@@ -252,7 +252,7 @@ struct AgentChatsClaudeAccountsTab: View {
     @ViewBuilder
     private func gaugeColumn(for profile: ClaudeAccountProfile) -> some View {
         if profile.isLoggedIn {
-            usageView(for: profile)
+            ClaudeAccountUsageColumn(usage: usageByProfile[profile.name], isLoading: isFetchingUsage)
         } else {
             Button("Log in…") {
                 openLoginTerminal(for: profile)
@@ -312,102 +312,6 @@ struct AgentChatsClaudeAccountsTab: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help(profile.isMain ? String(localized: "Log in with another account") : String(localized: "Make main, rename, log in, remove"))
-    }
-
-    /// Limit-Anzeige pro Account: zwei ausgerichtete Gauge-Zeilen (5h-Fenster
-    /// + Wochen-Limit) mit Kapsel-Balken, farbcodiertem Prozentwert und
-    /// Reset-Zeit. Feste Spaltenbreiten, damit die Balken über alle
-    /// Account-Zeilen hinweg eine vergleichbare Spalte bilden. Dauerhaft
-    /// sichtbar (kein Hover); Cache-Stände sind als solche markiert.
-    @ViewBuilder
-    private func usageView(for profile: ClaudeAccountProfile) -> some View {
-        if let usage = usageByProfile[profile.name] {
-            VStack(alignment: .leading, spacing: 5) {
-                if usage.hasLimitData {
-                    limitGauge(label: "5h", percent: usage.fiveHourPercent, resetsAt: usage.fiveHourResetsAt)
-                    limitGauge(label: "wk", percent: usage.sevenDayPercent, resetsAt: usage.sevenDayResetsAt)
-                    if let modelPercent = usage.modelWeeklyPercent {
-                        limitGauge(
-                            label: usage.modelWeeklyLabel ?? "model",
-                            percent: modelPercent,
-                            resetsAt: usage.modelWeeklyResetsAt
-                        )
-                    }
-                }
-                if !usage.isLive, usage.hasLimitData {
-                    Text(settingsLocalized: cacheAgeText(usage.fetchedAt))
-                        .font(.system(size: 9.5, weight: .regular))
-                        .foregroundStyle(AppTheme.textTertiary)
-                    // Das Modell-Limit frischt die Statuszeile nicht auf.
-                    if usage.modelWeeklyPercent != nil, let modelDate = usage.modelWeeklyFetchedAt,
-                       usage.fetchedAt.timeIntervalSince(modelDate) >= 60 {
-                        Text(verbatim: (usage.modelWeeklyLabel ?? "model") + " · " + cacheAgeText(modelDate))
-                            .font(.system(size: 9.5, weight: .regular))
-                            .foregroundStyle(AppTheme.textTertiary)
-                    }
-                }
-                if let problem = usage.liveFetchProblem {
-                    Text(settingsLocalized: Self.problemText(problem))
-                        .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(AppTheme.statusAwaiting)
-                }
-            }
-        } else if profile.isLoggedIn, isFetchingUsage {
-            Text("loading…")
-                .font(.system(size: 11, weight: .regular, design: .monospaced))
-                .foregroundStyle(AppTheme.textTertiary)
-        }
-    }
-
-    private func limitGauge(label: String, percent: Double?, resetsAt: Date?) -> some View {
-        let color: Color = {
-            guard let percent else { return AppTheme.textTertiary }
-            if percent >= 80 { return AppTheme.statusError }
-            if percent >= 50 { return AppTheme.statusAwaiting }
-            return AppTheme.statusWorking
-        }()
-
-        return HStack(spacing: 7) {
-            Text(settingsLocalized: label)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(AppTheme.textTertiary)
-                .lineLimit(1)
-                .frame(width: 34, alignment: .leading)
-
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(AppTheme.textTertiary.opacity(0.18))
-                    .frame(width: gaugeWidth, height: 5)
-                if let percent {
-                    Capsule()
-                        .fill(color)
-                        .frame(width: max(3, gaugeWidth * min(percent, 100) / 100), height: 5)
-                }
-            }
-
-            Text(settingsLocalized: percent.map { "\(Int($0.rounded())) %" } ?? "—")
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                .foregroundStyle(percent != nil ? color : AppTheme.textTertiary)
-                .frame(width: 38, alignment: .trailing)
-
-            Text(settingsLocalized: resetText(resetsAt))
-                .font(.system(size: 10, weight: .regular).monospacedDigit())
-                .foregroundStyle(AppTheme.textTertiary)
-                .frame(width: 66, alignment: .leading)
-        }
-    }
-
-    private var gaugeWidth: CGFloat { 72 }
-
-    /// „→ 23:09" (5h-Fenster) bzw. „→ Sa 19:00" (Reset liegt > 24 h voraus).
-    private func resetText(_ resetsAt: Date?) -> String {
-        guard let resetsAt else { return "" }
-        return "→ \(UsageResetDateFormat.short(resetsAt))"
-    }
-
-    private func cacheAgeText(_ fetchedAt: Date) -> String {
-        let minutes = Int(Date().timeIntervalSince(fetchedAt) / 60)
-        return minutes < 1 ? String(localized: "cache") : String(localized: "cache · \(minutes) min old")
     }
 
     /// Warum kein Live-Stand geholt werden konnte — sichtbar statt still auf
@@ -657,6 +561,8 @@ struct AgentChatsClaudeAccountsTab: View {
             try profileService.renameProfile(from: profile.name, to: newName)
             try store.renameClaudeSessionProfiles(from: profile.name, to: newName)
             usageByProfile[newName] = usageByProfile.removeValue(forKey: profile.name)
+            // Gleicher Login, also gleiche Zurücksetzungen: Stand zieht mit um.
+            usageFetcher.limitResetsFile.rename(profile: profile.name, to: newName)
             reload()
             showFeedback(String(localized: "Profile renamed to “\(newName)”. Login and chats moved along."), tone: .secondary)
         } catch {
@@ -757,6 +663,10 @@ struct AgentChatsClaudeAccountsTab: View {
             // des Accounts — ein Fehlklick darf sie nicht unwiederbringlich
             // vernichten.
             try FileManager.default.trashItem(at: profile.configDir, resultingItemURL: nil)
+            // Ein neues Konto gleichen Namens zeigte sonst Limits und
+            // Zurücksetzungen des entfernten.
+            usageFetcher.discardCache(forProfile: profile.name)
+            usageByProfile[profile.name] = nil
             reload()
             showFeedback(String(localized: "Profile “\(profile.name)” moved to Trash."), tone: .secondary)
         } catch {

@@ -29023,6 +29023,216 @@
           }
         }
       }
+    },
+    "1 limit reset · valid until %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Limit-Zurücksetzung · gilt bis %@"
+          }
+        }
+      }
+    },
+    "1 limit reset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Limit-Zurücksetzung"
+          }
+        }
+      }
+    },
+    "%lld limit resets · first valid until %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Limit-Zurücksetzungen · erste gilt bis %@"
+          }
+        }
+      }
+    },
+    "%lld limit resets": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Limit-Zurücksetzungen"
+          }
+        }
+      }
+    },
+    "No limit resets for this account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für dieses Konto keine Limit-Zurücksetzungen"
+          }
+        }
+      }
+    },
+    "No limit resets left": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Limit-Zurücksetzungen mehr"
+          }
+        }
+      }
+    },
+    "until %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bis %@"
+          }
+        }
+      }
+    },
+    "5-hour reset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5-Stunden-Zurücksetzung"
+          }
+        }
+      }
+    },
+    "Weekly reset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wochen-Zurücksetzung"
+          }
+        }
+      }
+    },
+    "Fable reset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fable-Zurücksetzung"
+          }
+        }
+      }
+    },
+    "Full reset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volle Zurücksetzung"
+          }
+        }
+      }
+    },
+    "usable now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "jetzt nutzbar"
+          }
+        }
+      }
+    },
+    "waiting period running": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartezeit läuft"
+          }
+        }
+      }
+    },
+    "only when at a limit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "erst am Limit"
+          }
+        }
+      }
+    },
+    "nothing to reset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nichts zurückzusetzen"
+          }
+        }
+      }
+    },
+    "not usable now (5-hour limit)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gerade nicht nutzbar (5-Stunden-Limit)"
+          }
+        }
+      }
+    },
+    "not usable now (weekly limit)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gerade nicht nutzbar (Wochen-Limit)"
+          }
+        }
+      }
+    },
+    "not usable now (Opus limit)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gerade nicht nutzbar (Opus-Limit)"
+          }
+        }
+      }
+    },
+    "not usable now (Sonnet limit)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gerade nicht nutzbar (Sonnet-Limit)"
+          }
+        }
+      }
+    },
+    "not usable now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gerade nicht nutzbar"
+          }
+        }
+      }
+    },
+    "Resets as of %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurücksetzungen, Stand %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
