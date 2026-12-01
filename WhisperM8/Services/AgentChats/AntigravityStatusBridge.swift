@@ -32,7 +32,17 @@ final class AntigravityStatusBridge {
         var lastModified: Date?
         var lastEventAt: Date?
         var line: AntigravityStatusLine?
+        /// Uhren seit der letzten Meldung.
+        var clock: AntigravityClockWatch?
+        /// Zuletzt geloggte Ablehnung wegen der Uhr (Art, Zeitpunkt).
+        var clockRefusalLogged: (kind: String, at: ContinuousClock.Instant)?
     }
+
+    /// Wanduhr, stetige Uhr und Dateizeiten (Tests setzen eigene).
+    var now: () -> Date = { Date() }
+    var steady: () -> TimeInterval = { AntigravityClockReading.steadySeconds() }
+    var readFileTime: (String) -> FileTime = { AntigravityStatusBridge.fileTime($0) }
+    private var clockObserver: NSObjectProtocol?
 
     init(paths: AntigravityStatusPaths = AntigravityStatusPaths()) {
         self.paths = paths
@@ -73,6 +83,7 @@ final class AntigravityStatusBridge {
     func startTracking(localSessionID: UUID, fresh: Bool = false) {
         if fresh || tracked[localSessionID] == nil { tracked[localSessionID] = Entry() }
         ensureSource()
+        ensureClockObserver()
         requestScan()
     }
 
@@ -84,6 +95,8 @@ final class AntigravityStatusBridge {
         if tracked.isEmpty {
             directorySource?.cancel()
             directorySource = nil
+            clockObserver.map(NotificationCenter.default.removeObserver)
+            clockObserver = nil
         }
     }
 
@@ -201,12 +214,18 @@ final class AntigravityStatusBridge {
     nonisolated static func read(known: [UUID: Date?], paths: AntigravityStatusPaths) -> [ReadResult] {
         known.compactMap { id, lastModified in
             let url = paths.statusFileURL(localSessionID: id)
-            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-                  let modified = attributes[.modificationDate] as? Date,
+            guard let modified = statusFileModified(url),
                   modified != lastModified,
                   let data = try? Data(contentsOf: url) else { return nil }
             return ReadResult(localSessionID: id, modified: modified, line: AntigravityStatusLine.parse(data))
         }
+    }
+
+    /// Änderungszeit einer Statusdatei. Wer sie mit einer gelesenen Meldung
+    /// vergleicht, liest sie hierüber: Eine andere Umrechnung (etwa `lstat`)
+    /// kann um Bruchteile einer Mikrosekunde abweichen.
+    nonisolated static func statusFileModified(_ url: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
     }
 
     /// Ergebnisse übernehmen und melden (aus `requestScan`, im Test direkt).
@@ -216,9 +235,85 @@ final class AntigravityStatusBridge {
             // Die Änderungszeit der Datei, nicht die Lesezeit: Nach einer
             // Übernahme wäre ein alter Stand sonst „neuer“ als agys Sitzungsdatei.
             // Nie in der Zukunft (Uhr zurückgestellt): das verlängerte das „frisch“.
-            tracked[result.localSessionID]?.lastEventAt = min(result.modified, Date())
+            tracked[result.localSessionID]?.lastEventAt = min(result.modified, now())
+            let reading = AntigravityClockReading.take(now: now, steady: steady)
+            let clock = AntigravityClockWatch(reading: reading, statusAt: result.modified)
+            tracked[result.localSessionID]?.clock = clock
+            if clock.isUnsure {
+                let reason = reading == nil ? "unmeasurable" : "statusFromFuture"
+                Logger.agentStore.notice(
+                    "agy_clock_unsure session=\(result.localSessionID.uuidString, privacy: .public) reason=\(reason, privacy: .public)")
+            }
             tracked[result.localSessionID]?.line = result.line
             onUpdate?(result.localSessionID, result.line)
+        }
+    }
+
+    enum ClockState: Equatable {
+        case reliable
+        /// Die Uhren ließen sich jetzt nicht zusammen ablesen.
+        case unmeasurable
+        /// Seit der letzten Meldung gemerkt (Rücksprung, Meldung aus der
+        /// Zukunft oder bei der Meldung nicht messbar).
+        case unsureSinceStatus
+    }
+
+    /// Misst die Uhren und merkt sich einen Rücksprung bis zur nächsten
+    /// Meldung (`AntigravityClockWatch`). Gemessen wird bei jeder Prüfung,
+    /// etwa einmal je Minute und bei jeder gemeldeten Uhränderung.
+    func clockIsReliable(for localSessionID: UUID) -> Bool {
+        clockState(for: localSessionID) == .reliable
+    }
+
+    func clockState(for localSessionID: UUID) -> ClockState {
+        guard var clock = tracked[localSessionID]?.clock else { return .reliable }
+        // Nicht messbar: jetzt nicht senden, aber keinen Sprung merken.
+        guard let reading = AntigravityClockReading.take(now: now, steady: steady) else { return .unmeasurable }
+        if let before = clock.note(reading) {
+            let backMs = Int(((before.offset - reading.offset) * 1000).rounded())
+            let seconds = Int(reading.steady - before.steady)
+            Logger.agentStore.notice(
+                "agy_clock_unsure session=\(localSessionID.uuidString, privacy: .public) reason=setBack backMs=\(backMs, privacy: .public) sinceSeconds=\(seconds, privacy: .public)")
+        }
+        tracked[localSessionID]?.clock = clock
+        return clock.isUnsure ? .unsureSinceStatus : .reliable
+    }
+
+    /// Ablehnung wegen der Uhr fürs Log (Test-Naht).
+    var logClockRefusal: (UUID, String) -> Void = { id, line in
+        Logger.agentStore.notice(
+            "agy_clock_refused session=\(id.uuidString, privacy: .public) \(line, privacy: .public)")
+    }
+
+    /// Eine Prüfung mit Absender lehnte wegen der Uhr ab: Art und, bei einer
+    /// Zeit in der Zukunft, ihr Vorlauf in ms. Je Chat und Art höchstens
+    /// einmal je Sekunde (der Vorlauf ändert sich mit jeder Prüfung).
+    /// - Parameter ahead: Vorlauf der spätesten Zeit der Prüfung vor „jetzt“.
+    func noteClockRefusal(_ localSessionID: UUID, clock: ClockState, ahead: TimeInterval?) {
+        guard tracked[localSessionID] != nil else { return }
+        let line: String
+        switch clock {
+        case .unmeasurable: line = "kind=unmeasurable"
+        case .unsureSinceStatus: line = "kind=sinceStatus"
+        case .reliable: line = "kind=future aheadMs=\(Int(((ahead ?? 0) * 1000).rounded()))"
+        }
+        let kind = String(line.prefix { $0 != " " })
+        let instant = ContinuousClock.now
+        if let last = tracked[localSessionID]?.clockRefusalLogged, last.kind == kind,
+           last.at.duration(to: instant) < .seconds(1) { return }
+        tracked[localSessionID]?.clockRefusalLogged = (kind, instant)
+        logClockRefusal(localSessionID, line)
+    }
+
+    func noteClockChange() {
+        for id in tracked.keys { _ = clockIsReliable(for: id) }
+    }
+
+    private func ensureClockObserver() {
+        guard clockObserver == nil else { return }
+        clockObserver = NotificationCenter.default.addObserver(
+            forName: .NSSystemClockDidChange, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.noteClockChange() }
         }
     }
 
@@ -244,17 +339,53 @@ final class AntigravityStatusBridge {
         return now.timeIntervalSince(newest) > staleWorkingSeconds
     }
 
-    /// Änderungszeiten von `<id>.db` und `<id>.db-wal` (nur `stat`).
-    nonisolated static func conversationFiles(conversationID rawID: String,
-                                              home: URL = AntigravityConversationID.agyHome)
-        -> (database: Date?, wal: Date?) {
-        guard let conversationID = AntigravityConversationID.validated(rawID) else { return (nil, nil) }
-        let directory = home.appendingPathComponent(".gemini/antigravity-cli/conversations", isDirectory: true)
-        func modified(_ name: String) -> Date? {
-            (try? FileManager.default.attributesOfItem(
-                atPath: directory.appendingPathComponent(name).path))?[.modificationDate] as? Date
-        }
-        return (modified("\(conversationID).db"), modified("\(conversationID).db-wal"))
+    enum FileTime: Equatable {
+        case modified(Date)
+        case missing
+        /// Jeder andere Fehler (Rechte, Datenträger): nicht „fehlt“.
+        case unreadable
+    }
+
+    struct ConversationFiles: Equatable {
+        var database: Date?
+        var databaseReadable = true
+        var wal: Date?
+        var walReadable = true
+    }
+
+    /// Änderungszeiten von `<id>.db` und `<id>.db-wal` (nur `lstat`). Erst die
+    /// `-wal`: Fehlt sie da, steckt jeder Checkpoint davor schon in der
+    /// `.db`-Zeit. Andersherum verglichen wir eine alte `.db`, wenn der
+    /// Checkpoint zwischen beiden liegt. Danach noch einmal die `-wal`: Legt
+    /// agy sie erst nach der ersten Lesung an, zählt sie trotzdem.
+    nonisolated static func conversationFiles(
+        conversationID rawID: String, home: URL = AntigravityConversationID.agyHome,
+        fileTime: (String) -> FileTime = AntigravityStatusBridge.fileTime
+    ) -> ConversationFiles {
+        guard let conversationID = AntigravityConversationID.validated(rawID) else { return ConversationFiles() }
+        let database = home.appendingPathComponent(
+            ".gemini/antigravity-cli/conversations/\(conversationID).db").path
+        let walBefore = fileTime(database + "-wal")
+        let databaseTime = fileTime(database)
+        let walAfter = fileTime(database + "-wal")
+        // Erst da, dann weg: Der Checkpoint lag zwischen den Lesungen, die
+        // `.db`-Zeit kann davor oder danach stammen. Diese eine Prüfung gilt
+        // als nicht lesbar; die nächste liest neu.
+        var walVanished = false
+        if case .modified = walBefore, walAfter == .missing { walVanished = true }
+        var files = ConversationFiles(databaseReadable: databaseTime != .unreadable,
+                                      walReadable: walBefore != .unreadable && walAfter != .unreadable
+                                          && !walVanished)
+        if case .modified(let date) = databaseTime { files.database = date }
+        for case .modified(let date) in [walBefore, walAfter] { files.wal = max(files.wal ?? date, date) }
+        return files
+    }
+
+    nonisolated static func fileTime(_ path: String) -> FileTime {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return errno == ENOENT ? .missing : .unreadable }
+        return .modified(Date(timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec)
+            + TimeInterval(info.st_mtimespec.tv_nsec) / 1_000_000_000))
     }
 
     /// Letzte Änderung der Sitzungsdatei von agy (nur gelesen, nie geschrieben).

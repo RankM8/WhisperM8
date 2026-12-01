@@ -255,7 +255,7 @@ final class AgentPromptQueueDelivery {
     /// Meldung wartet wegen Text im Feld oder einer Ansicht: Hinweis am Chat
     /// zeigen und in 30 s wieder nachsehen.
     private func hold(_ sessionID: UUID, reason: QueueHoldNotices.Reason, profile: TerminalKeyboardProfile) {
-        let reason = profile == .antigravityChat && reason != .insertUnseen ? .fieldNotFree : reason
+        let reason = Self.shownReason(reason, profile: profile)
         notices.set(.init(count: store.openPrompts(for: sessionID).count, reason: reason,
                           fieldReadable: Self.fieldReadable(profile)), for: sessionID)
         scheduleHeldRetry(sessionID, after: Self.heldRetrySeconds)
@@ -275,8 +275,20 @@ final class AgentPromptQueueDelivery {
         }
     }
 
+    /// Pur: Die Gründe für Claude (Text im Feld, Ansicht offen) heißen bei agy
+    /// „Feld nicht frei“; agys eigene Gründe bleiben.
+    nonisolated static func shownReason(
+        _ reason: QueueHoldNotices.Reason, profile: TerminalKeyboardProfile
+    ) -> QueueHoldNotices.Reason {
+        profile == .antigravityChat && [.textInField, .viewOpen].contains(reason) ? .fieldNotFree : reason
+    }
+
     nonisolated static func antigravityHoldReason(_ problem: AntigravityFieldProblem) -> QueueHoldNotices.Reason {
-        problem == .insertUnseen ? .insertUnseen : .fieldNotFree
+        switch problem {
+        case .insertUnseen: return .insertUnseen
+        case .exitHint: return .exitHint
+        default: return .fieldNotFree
+        }
     }
 
     enum AntigravityWait: Equatable { case turnEnd, retrySoon, hold }

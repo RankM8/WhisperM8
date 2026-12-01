@@ -138,6 +138,10 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
             // Logins starten (SwiftTerm forkt ohne Deskriptoren zu schließen).
             _ = fcntl(outputPipe.fileHandleForReading.fileDescriptor, F_SETFD, FD_CLOEXEC)
             _ = fcntl(inputPipe.fileHandleForWriting.fileDescriptor, F_SETFD, FD_CLOEXEC)
+            // Ein Code für eine schon beendete CLI soll als Fehler zurückkommen
+            // (EPIPE), nicht als SIGPIPE — unabhängig davon, ob der Prozess
+            // dafür einen Handler gesetzt hat (Testläufe haben keinen).
+            _ = fcntl(inputPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
 
             let state = RunState()
             outputPipe.fileHandleForReading.readabilityHandler = { handle in
@@ -242,28 +246,202 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
             if line.hasPrefix("Paste code"), let end = line.range(of: "> ") ?? line.range(of: ">") {
                 line = String(line[end.upperBound...]).trimmingCharacters(in: .whitespaces)
             }
-            guard !line.isEmpty, !mentionsAddress(line) else { return nil }
-            guard !boilerplateLines.contains(line),
+            guard !line.isEmpty,
+                  !boilerplateLines.contains(line),
                   !boilerplatePrefixes.contains(where: { line.hasPrefix($0) }) else { return nil }
-            return String(line.prefix(200))
+            guard let safe = redactingAddresses(in: line) else { return nil }
+            return String(safe.prefix(200))
         }
     }
 
-    /// Dieser Filter ist die einzige Sperre zwischen der Ausgabe der CLI und
-    /// Dialog bzw. Fehlertext; lieber eine Zeile zu viel verwerfen.
-    /// Trifft auch den Rest einer umbrochenen Adresse (`…&state=…`) und eine
-    /// Zeile, die einen eingefügten langen Code wiederholt.
-    private static func mentionsAddress(_ line: String) -> Bool {
-        let lowered = line.lowercased()
-        if addressMarkers.contains(where: { lowered.contains($0) }) { return true }
-        return line.range(of: #"[A-Za-z0-9_-]{20,}#"#, options: .regularExpression) != nil
+    /// Platzhalter für ein geschwärztes Stück einer Zeile.
+    static let redactionMark = "[…]"
+
+    /// Diese Sperre ist die einzige zwischen der Ausgabe der CLI und Dialog
+    /// bzw. Fehlertext. Geschwärzt wird wortweise: jedes Wort, das eine
+    /// Adresse, ein Stück davon oder einen langen Code tragen könnte, und der
+    /// Wert hinter einem Feldnamen wie `code:`, auch wenn er erst im nächsten
+    /// Wort steht. Der Rest der Zeile bleibt stehen — „connect ECONNREFUSED […]“
+    /// sagt dem Nutzer mehr als gar nichts. `nil`, wenn danach nichts
+    /// Lesbares übrig ist (etwa der Rest einer umbrochenen Adresse).
+    static func redactingAddresses(in line: String) -> String? {
+        var redacted = false
+        // Das Wort davor endete mit Feldname und Trenner („code:“): hier steht der Wert.
+        var valueExpected = false
+        // Das Wort davor war ein nackter Feldname („code“), der Trenner kann noch kommen.
+        var fieldNameBefore = false
+        // An jedem Leerraum trennen: ein geschütztes Leerzeichen zwischen
+        // Feldname und Wert hielte beide sonst in einem Wort zusammen.
+        let words = line.split(omittingEmptySubsequences: true, whereSeparator: \.isWhitespace).map { word -> String in
+            let probes = probeForms(of: word)
+            var hide = probes.contains(where: carriesAddressOrCode)
+
+            // Feld und Wert: an der dekodierten Form, ohne Anführungszeichen.
+            let bare = String(probes[probes.count - 1].unicodeScalars.filter { !quoteScalars.contains($0) })
+            var assigned: Substring?
+            let whole = NSRange(bare.startIndex..., in: bare)
+            if let match = fieldAssignment.firstMatch(in: bare, range: whole), let range = Range(match.range, in: bare) {
+                assigned = bare[range.upperBound...]
+            }
+            var value: Substring?
+            if valueExpected {
+                // Steht hier wieder nur ein Feldname („code: state: …“), kommt der Wert erst danach.
+                let onlyAnotherName = assigned.map { $0.trimmingCharacters(in: valuePunctuation).isEmpty } ?? false
+                value = onlyAnotherName ? assigned : bare[...]
+            } else if fieldNameBefore, let first = bare.first, first == ":" || first == "=" {
+                value = bare.dropFirst()
+            } else {
+                value = assigned
+            }
+            valueExpected = false
+            let name = bare.trimmingCharacters(in: valuePunctuation).lowercased()
+            if let value {
+                // Auch Trenner allein („:=“, „::“) sind noch kein Wert.
+                let trimmed = value.trimmingCharacters(in: valuePunctuation)
+                if trimmed.isEmpty || trimmed.lowercased() == "bearer" {
+                    valueExpected = true
+                } else if !isHarmlessValue(trimmed) {
+                    hide = true
+                } else if let last = value.last, last == ":" || last == "=" {
+                    // „code: 401: …“ — hinter dem harmlosen Stück geht es weiter.
+                    valueExpected = true
+                }
+            } else if name == "bearer" {
+                valueExpected = true
+            }
+            fieldNameBefore = secretFieldNames.contains(name)
+
+            guard hide else { return String(word) }
+            redacted = true
+            return redactionMark
+        }
+        guard redacted else { return line }
+        let hasText = words.contains { word in
+            word != redactionMark && word.contains(where: { $0.isLetter || $0.isNumber })
+        }
+        return hasText ? words.joined(separator: " ") : nil
     }
 
-    private static let addressMarkers = [
-        "https://", "http://", "localhost", "127.0.0.1", "[::1]",
-        "claude.ai/", "claude.com/", "anthropic.com",
-        "code=", "state=", "redirect_uri", "code_challenge",
+    /// Die Formen eines Wortes, an denen geprüft wird: ohne unsichtbare
+    /// Formatzeichen (ein Null-Breite-Zeichen mitten in `code=` trennt sonst
+    /// das Muster) und zusätzlich prozent-dekodiert (`%3A%2F%2F` ist `://`).
+    /// Angezeigt wird weiter das Wort, wie es kam.
+    private static func probeForms(of word: Substring) -> [String] {
+        let visible = removingFormatCharacters(String(word))
+        guard visible.contains("%") else { return [visible] }
+        var decoded = visible
+        // Zweimal: eine Adresse als Parameter einer Adresse ist doppelt kodiert.
+        for _ in 0..<2 {
+            decoded = removingFormatCharacters(percentDecoded(decoded))
+        }
+        return decoded == visible ? [visible] : [visible, decoded]
+    }
+
+    private static func removingFormatCharacters(_ text: String) -> String {
+        String(text.unicodeScalars.filter { scalar in
+            // Cf: Null-Breite-Zeichen, weiches Trennzeichen, Richtungsmarken;
+            // dazu Variantenwähler und der Graphem-Verbinder.
+            scalar.properties.generalCategory != .format
+                && !(0xFE00...0xFE0F).contains(scalar.value) && scalar.value != 0x034F
+        })
+    }
+
+    private static func percentDecoded(_ text: String) -> String {
+        guard text.contains("%") else { return text }
+        if let decoded = text.removingPercentEncoding { return decoded }
+        // Ein einzelnes `%` (etwa „100%“) macht die ganze Dekodierung
+        // ungültig; dann wenigstens die Trennzeichen einer Adresse.
+        var result = text
+        for (code, character) in percentEncodedSeparators {
+            result = result.replacingOccurrences(of: code, with: character, options: .caseInsensitive)
+        }
+        return result
+    }
+
+    private static let percentEncodedSeparators = [
+        ("%25", "%"), ("%3A", ":"), ("%2F", "/"), ("%3F", "?"), ("%3D", "="), ("%26", "&"), ("%23", "#"), ("%22", "\""),
     ]
+
+    private static func carriesAddressOrCode(_ word: String) -> Bool {
+        let lowered = word.lowercased()
+        if alwaysRedacted.contains(where: { lowered.contains($0) }) { return true }
+        // Ein nackter Rechnername („api.anthropic.com“) hilft bei Netzfehlern
+        // und verrät nichts; mit Pfad oder Parametern ist es eine Adresse.
+        if knownHosts.contains(where: { lowered.contains($0) }),
+           lowered.contains("/") || lowered.contains("?") || lowered.contains("=") {
+            return true
+        }
+        // Ein eingefügter langer Code, den die CLI wiederholt (viele
+        // Code-Zeichen direkt vor einem `#`), und alles, was nach Token,
+        // State-Wert oder Code ohne `#` aussieht: 32 solche Zeichen am Stück.
+        // Eine Kennung der Anfrage fällt nur mit weg, wenn sie selbst so lang
+        // ist. Namen von Fehlern wie `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`
+        // (nur Großbuchstaben und `_`) sind kein Code und bleiben stehen.
+        var run = 0
+        var constantOnly = true
+        for scalar in word.unicodeScalars {
+            if scalar == "#", run >= 20 { return true }
+            if isCodeCharacter(scalar) {
+                run += 1
+                if !isConstantCharacter(scalar) { constantOnly = false }
+                if run >= 32, !constantOnly { return true }
+            } else {
+                run = 0
+                constantOnly = true
+            }
+        }
+        return false
+    }
+
+    private static func isCodeCharacter(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x30...0x39, 0x41...0x5A, 0x61...0x7A, 0x5F, 0x2D: return true
+        default: return false
+        }
+    }
+
+    /// Großbuchstabe oder `_`: daraus bestehen Fehlernamen, kein Code.
+    private static func isConstantCharacter(_ scalar: Unicode.Scalar) -> Bool {
+        (0x41...0x5A).contains(scalar.value) || scalar.value == 0x5F
+    }
+
+    /// Ein Wert hinter einem Feldnamen, der kein Geheimnis sein kann: eine
+    /// Zahl bis drei Stellen („status code: 401“) oder ein Fehlername
+    /// („code: ENOTFOUND“). Alles andere hinter `code:` wird geschwärzt.
+    private static func isHarmlessValue(_ value: String) -> Bool {
+        let scalars = value.unicodeScalars
+        if scalars.count <= 3, scalars.allSatisfy({ (0x30...0x39).contains($0.value) }) { return true }
+        return scalars.allSatisfy(isConstantCharacter)
+    }
+
+    private static let alwaysRedacted = [
+        "://", ":\\/\\/", "localhost", "127.0.0.1", "[::1]",
+        "code=", "state=", "redirect_uri=", "code_challenge=",
+        // Felder eines Anfrage-Körpers, falls die CLI je einen ausgibt.
+        "\"code\"", "\"state\"", "code_verifier", "access_token", "refresh_token", "sk-ant-",
+    ]
+
+    /// Felder, deren Wert nie in den Dialog gehört.
+    private static let secretFieldNames: Set<String> = [
+        "code", "state", "redirect_uri", "code_challenge", "code_verifier",
+        "access_token", "refresh_token", "id_token", "token", "authorization",
+        "accesstoken", "refreshtoken", "idtoken",
+    ]
+
+    /// Feldname mit `:` oder `=` dahinter; davor darf kein Buchstabe stehen
+    /// („errorCode:“ ist kein Feld `code`).
+    private static let fieldAssignment: NSRegularExpression = {
+        let names = secretFieldNames.sorted().joined(separator: "|")
+        // Das Muster ist fest und gültig.
+        return try! NSRegularExpression(pattern: "(?:^|[^a-z0-9_])(?:\(names))[:=]", options: .caseInsensitive)
+    }()
+
+    private static let quoteScalars: Set<Unicode.Scalar> = ["\"", "'", "`", "“", "”", "‘", "’"]
+
+    /// Was um einen Feldnamen oder Wert herum stehen kann, ohne dazuzugehören.
+    private static let valuePunctuation = CharacterSet(charactersIn: "{}[](),;.:=")
+
+    private static let knownHosts = ["claude.ai", "claude.com", "anthropic.com"]
 
     /// Entfernt Terminal-Steuerung als Ganzes: OSC (`ESC ] … BEL` oder
     /// `ESC \`), CSI (`ESC [ … Buchstabe`), die übrigen Escape-Folgen
@@ -295,7 +473,7 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
         "Signing in…", "Signing in...", "Login successful.", "Login successful",
     ]
 
-    private static let boilerplatePrefixes = ["Paste code", "If the browser didn't open", "Sign in at:"]
+    private static let boilerplatePrefixes = ["Paste code", "If the browser did", "Sign in at:"]
 
     /// Was ein Lese-Block Neues gebracht hat.
     struct OutputNews {

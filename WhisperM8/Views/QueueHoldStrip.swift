@@ -14,7 +14,8 @@ import SwiftUI
 ///
 /// Kein Hover-only: Der Grund steht immer in der Pille, an engen Stellen in
 /// der Kurzfassung. Der Weg, wie die Meldung frei wird, steht in `.help` und
-/// in der Bedienungshilfe. Ein Klick springt im Terminal ans Ende; dort ist
+/// in der Bedienungshilfe; beim Beenden-Hinweis von agy auch in der Pille
+/// selbst, weil dort ein naheliegendes Ctrl+C agy beenden kann. Ein Klick springt im Terminal ans Ende; dort ist
 /// ein leeres Feld ablesbar, und die Warteschlange versucht es gleich neu.
 /// Daneben geht jeder Klick ans Terminal.
 struct QueueHoldStrip: View {

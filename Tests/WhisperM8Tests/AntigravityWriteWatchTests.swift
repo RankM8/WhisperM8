@@ -26,6 +26,13 @@ final class AntigravityLifeSignTests: XCTestCase {
         let unlinked = AntigravityWriteTrace(walUnlinkedAt: idle.addingTimeInterval(29.7))
         XCTAssertTrue(allows(database: 29.699, wal: nil, trace: unlinked), "Checkpoint nach dem Turn")
         XCTAssertFalse(allows(database: 65, wal: nil, trace: unlinked), "verpasster Zyklus: .db jünger als das Löschen")
+        // Das „ruht“ ist später als das Löschen: Danach zählt nur noch das „ruht“.
+        let old = AntigravityWriteTrace(walUnlinkedAt: idle.addingTimeInterval(-900))
+        XCTAssertTrue(allows(database: -300, wal: nil, trace: old), "späteres Löschen verpasst, „ruht“ danach: frei")
+        XCTAssertTrue(allows(database: 3, wal: nil, trace: old), "Toleranz ab dem „ruht“")
+        XCTAssertFalse(allows(database: 3.1, wal: nil, trace: old))
+        XCTAssertFalse(allows(database: 40, wal: nil, trace: old), "verpasster Zyklus ohne neue Meldung bleibt gesperrt")
+        XCTAssertFalse(allows(database: 32.8, wal: nil, trace: unlinked), "Toleranz ab dem späteren Löschen")
         // Seit dem ruht geschrieben, auch wenn die -wal schon weg ist.
         var written = unlinked
         written.lastWriteAt = idle.addingTimeInterval(10)
@@ -45,14 +52,133 @@ final class AntigravityLifeSignTests: XCTestCase {
     func testOwnEnterAndUnknownTraceInTheTable() {
         let sent = AntigravityWriteTrace(lastSentAt: idle)
         XCTAssertEqual(AntigravityLifeSign.check(idleAt: idle, conversationBound: false, database: nil, wal: nil,
-                                                 trace: sent), .awaitingStatus)
+                                                 trace: sent, walReadable: true, clockReliable: true), .awaitingStatus)
         XCTAssertEqual(AntigravityLifeSign.check(idleAt: idle.addingTimeInterval(1), conversationBound: false,
-                                                 database: nil, wal: nil, trace: sent), .ok)
+                                                 database: nil, wal: nil, trace: sent,
+                                                 walReadable: true, clockReliable: true), .ok)
         XCTAssertEqual(AntigravityLifeSign.check(idleAt: idle, conversationBound: true, database: nil, wal: nil,
-                                                 trace: .init()), .unreadable)
+                                                 trace: .init(), walReadable: true, clockReliable: true), .unreadable)
+    }
+
+    /// Das Log nennt, welche Regel griff und was sie verglich, sonst nichts.
+    func testEvidenceNamesTheRuleAndTheTimes() throws {
+        func evidence(database: TimeInterval, wal: TimeInterval? = nil, _ trace: AntigravityWriteTrace = .init())
+            -> AntigravityLifeSign.Evidence? {
+            AntigravityLifeSign.writtenEvidence(idleAt: idle, database: idle.addingTimeInterval(database),
+                                                wal: wal.map { idle.addingTimeInterval($0) }, trace: trace)
+        }
+        let write = AntigravityWriteTrace(lastWriteAt: idle.addingTimeInterval(10))
+        XCTAssertEqual(evidence(database: -5, write),
+                       .init(rule: .observedWrite, found: idle.addingTimeInterval(10), reference: idle))
+        XCTAssertEqual(evidence(database: -5, wal: 10),
+                       .init(rule: .walNewer, found: idle.addingTimeInterval(10), reference: idle))
+        let later = AntigravityWriteTrace(walUnlinkedAt: idle.addingTimeInterval(30))
+        XCTAssertEqual(evidence(database: 65, later),
+                       .init(rule: .databaseNewer, found: idle.addingTimeInterval(65), reference: idle.addingTimeInterval(30)))
+        let earlier = AntigravityWriteTrace(walUnlinkedAt: idle.addingTimeInterval(-30))
+        XCTAssertEqual(evidence(database: 65, earlier)?.reference, idle)
+        XCTAssertNil(evidence(database: 29.7, later))
+
+        let found = try XCTUnwrap(evidence(database: 65.25, later))
+        let line = AntigravityLifeSign.Refusal(evidence: found, idleAt: idle, database: found.found, wal: nil,
+                                               trace: later).logLine
+        XCTAssertTrue(line.hasPrefix("rule=databaseNewer found=1970-01-01T02:47:45.250"), line)
+        XCTAssertTrue(line.contains("lateMs=35250 toleranceMs=3000"), line)
+        XCTAssertTrue(line.contains("wal=none lastWrite=none unlinked=1970-01-01T02:47:10.000"), line)
+    }
+
+    // MARK: Lesefehler und Uhr (bleibt gesperrt)
+
+    private func check(database: TimeInterval?, wal: TimeInterval? = nil, bound: Bool = true,
+                       trace: AntigravityWriteTrace = .init(), walReadable: Bool = true,
+                       clockReliable: Bool = true, now: TimeInterval = 600) -> AntigravityLifeSign.Result {
+        AntigravityLifeSign.check(idleAt: idle, conversationBound: bound,
+                                  database: database.map { idle.addingTimeInterval($0) },
+                                  wal: wal.map { idle.addingTimeInterval($0) }, trace: trace,
+                                  walReadable: walReadable, clockReliable: clockReliable,
+                                  now: idle.addingTimeInterval(now))
+    }
+
+    func testUnreadableWALIsNotAMissingWAL() {
+        XCTAssertEqual(check(database: -10), .ok, "fehlt: frei")
+        XCTAssertEqual(check(database: -10, walReadable: false), .unreadable, "nicht lesbar: gesperrt")
+    }
+
+    func testUnsureClockIsNeverReady() {
+        XCTAssertEqual(check(database: -10, clockReliable: false), .clockUnsure)
+        XCTAssertEqual(check(database: nil, bound: false, clockReliable: false), .clockUnsure, "ohne Konversation")
+        XCTAssertEqual(check(database: -10, now: -1), .clockUnsure, "„ruht“ in der Zukunft")
+        XCTAssertEqual(check(database: nil, bound: false, now: -1), .clockUnsure)
+        // Nur eine Datei- oder Spurzeit in der Zukunft, sonst wäre es frei.
+        XCTAssertEqual(check(database: 2, now: 1), .clockUnsure)
+        XCTAssertEqual(check(database: -10, wal: 2, now: 1), .clockUnsure)
+        XCTAssertEqual(check(database: -10, trace: .init(lastWriteAt: idle.addingTimeInterval(2)), now: 1), .clockUnsure)
+        let unlinked = AntigravityWriteTrace(walUnlinkedAt: idle.addingTimeInterval(700))
+        XCTAssertEqual(check(database: 90, trace: unlinked), .clockUnsure, "Löschzeit in der Zukunft verdeckte den Zyklus")
+        XCTAssertEqual(check(database: -10), .ok)
+    }
+
+    private typealias Clock = AntigravityClockWatch
+
+    private func reading(_ steady: TimeInterval, off: TimeInterval = 0) -> AntigravityClockReading {
+        .init(wall: idle.addingTimeInterval(steady + off), steady: steady)
+    }
+
+    private func clock(_ readings: AntigravityClockReading...) -> Clock {
+        var clock = Clock(reading: reading(0), statusAt: idle)
+        readings.forEach { clock.note($0) }
+        return clock
+    }
+
+    /// Einmal erkannt, bleibt es gemerkt: auch wenn der Spielraum mit der Zeit
+    /// wächst oder die Uhr wieder stimmt.
+    func testBackwardsJumpStaysUntilTheNextStatus() {
+        let halfDay: TimeInterval = 43_200
+        XCTAssertFalse(Clock.fellBack(from: reading(0), to: reading(halfDay, off: -5)),
+                       "ohne Merker wären 5 s nach 12 h wieder erlaubt")
+        XCTAssertTrue(clock(reading(60, off: -5)).isUnsure)
+        XCTAssertTrue(clock(reading(60, off: -5), reading(halfDay, off: -5)).isUnsure, "nach 12 h")
+        XCTAssertTrue(clock(reading(60, off: -600), reading(300)).isUnsure, "zurück und wieder vor")
+        XCTAssertTrue(clock(reading(60, off: 600), reading(120)).isUnsure, "vor und wieder zurück")
+        XCTAssertTrue(clock(reading(halfDay), reading(halfDay + 60, off: -2)).isUnsure, "auch nach langer Ruhe")
+        XCTAssertTrue(clock(reading(60, off: -0.9), reading(120, off: -1.8)).isUnsure, "mehrere kleine Sprünge")
+        // Der höchste Messpunkt ist alt und erlaubt 5,3 s; nur der vorige findet den Sprung.
+        XCTAssertFalse(Clock.fellBack(from: reading(0), to: reading(halfDay + 60, off: -3)))
+        XCTAssertTrue(clock(reading(halfDay, off: -1), reading(halfDay + 60, off: -3)).isUnsure)
+        // Gemeldet (fürs Log) wird nur der Wechsel, mit dem verglichenen Messpunkt.
+        var once = Clock(reading: reading(0), statusAt: idle)
+        XCTAssertNil(once.note(reading(60)))
+        XCTAssertEqual(once.note(reading(120, off: -5)), reading(60))
+        XCTAssertNil(once.note(reading(180, off: -20)))
+    }
+
+    func testNormalClockStaysReliable() {
+        XCTAssertFalse(clock(reading(60), reading(86_400)).isUnsure)
+        XCTAssertFalse(clock(reading(60, off: 600)).isUnsure, "nur vorgestellt: Zeiten werden später, also eher gesperrt")
+        XCTAssertFalse(clock(reading(86_400, off: -5)).isUnsure, "langsames Nachstellen über einen Tag")
+        XCTAssertTrue(Clock(reading: reading(0), statusAt: idle.addingTimeInterval(1)).isUnsure, "Meldung aus der Zukunft")
+        XCTAssertTrue(Clock(reading: nil, statusAt: idle).isUnsure, "nicht messbar")
+    }
+
+    /// Eine Pause zwischen den beiden Uhren ist kein Uhrsprung.
+    func testAPauseBetweenTheClocksIsNoJump() {
+        var steps: [TimeInterval] = [0, 5, 5, 5.01]
+        let taken = AntigravityClockReading.take(now: { self.idle }, steady: { steps.removeFirst() })
+        XCTAssertEqual(taken?.steady, 5, "zweiter Versuch")
+        var hanging: TimeInterval = 0
+        XCTAssertNil(AntigravityClockReading.take(now: { self.idle }, steady: { hanging += 1; return hanging }))
+    }
+
+    func testHandoverDoesNotPassOnAnUnsureTrace() {
+        let trace = AntigravityWriteTrace(walUnlinkedAt: idle)
+        XCTAssertEqual(HandoverManifestFactory.handedOverTrace(trace, clockReliable: true), trace)
+        XCTAssertNil(HandoverManifestFactory.handedOverTrace(trace, clockReliable: false), "Uhrsprung")
+        XCTAssertNil(HandoverManifestFactory.handedOverTrace(.init(blockedUntilStatusAfter: idle), clockReliable: true))
     }
 
     func testRefusalNamesTheReason() {
+        XCTAssertEqual(AgentControlRequestHandler.antigravitySendRefusal(verdict: .clockUnsure)?.message,
+                       AgentControlRequestHandler.antigravityClockMessage)
         XCTAssertEqual(AgentControlRequestHandler.antigravitySendRefusal(verdict: .conversationUnreadable)?.message,
                        AgentControlRequestHandler.antigravityUnreadableMessage)
         XCTAssertEqual(AgentControlRequestHandler.antigravitySendRefusal(verdict: .awaitingStatus)?.message,
@@ -129,6 +255,16 @@ final class AntigravityWriteWatchTests: XCTestCase {
         let store = AgentSessionStore(fileURL: tempDir.appendingPathComponent("workspace.json"))
         let session = try store.createSession(provider: .antigravity, projectPath: tempDir.path, title: "agy",
                                               initialPrompt: nil)
+        let (coordinator, bridge) = makeApp(store: store, sessionID: session.id)
+        coordinator.apply(.processLaunched, to: session.id)
+        bridge.startTracking(localSessionID: session.id)
+        return (coordinator, bridge, session.id)
+    }
+
+    /// Eine App (Koordinator und Brücke) auf diesem Workspace; zwei davon
+    /// stehen für alte und neue App bei einer Übergabe.
+    private func makeApp(store: AgentSessionStore,
+                         sessionID: UUID) -> (AgentSessionStatusCoordinator, AntigravityStatusBridge) {
         let coordinator = AgentSessionStatusCoordinator(
             store: store,
             hookBridge: ClaudeHookBridge(paths: ClaudeHookPaths(rootDirectory: tempDir)),
@@ -145,14 +281,12 @@ final class AntigravityWriteWatchTests: XCTestCase {
         let bridge = AntigravityStatusBridge(paths: AntigravityStatusPaths(rootDirectory: tempDir))
         coordinator.antigravityBridge = bridge
         bridge.onUpdate = { coordinator.handleAntigravityStatus(sessionID: $0, line: $1) }
-        coordinator.apply(.processLaunched, to: session.id)
-        bridge.startTracking(localSessionID: session.id)
         addTeardownBlock { @MainActor in
-            bridge.stopTracking(localSessionID: session.id, removeFiles: true)
-            coordinator.antigravityWriteWatch.stop(sessionID: session.id)
+            bridge.stopTracking(localSessionID: sessionID, removeFiles: true)
+            coordinator.antigravityWriteWatch.stop(sessionID: sessionID)
             AntigravityStaleWorkingCheck.shared.stop()
         }
-        return (coordinator, bridge, session.id)
+        return (coordinator, bridge)
     }
 
     private func idleLine() -> AntigravityStatusLine {
@@ -199,7 +333,7 @@ final class AntigravityWriteWatchTests: XCTestCase {
                                                  trace: withoutWrite), "ohne Spur sähe es bereit aus")
         XCTAssertFalse(coordinator.antigravityAcceptsInput(id), "die Schreibung bleibt sichtbar")
 
-        feedIdle(bridge, id, at: Date().addingTimeInterval(1))
+        feedIdle(bridge, id, at: Date())
         XCTAssertTrue(coordinator.antigravityAcceptsInput(id), "die nächste Bereit-Meldung hebt es auf")
     }
 
@@ -259,6 +393,208 @@ final class AntigravityWriteWatchTests: XCTestCase {
         XCTAssertEqual(coordinator.antigravityInputVerdict(id), .writtenSinceReady)
     }
 
+    /// Mit echten Dateien: Der Beobachter sieht nur das erste Löschen; vom
+    /// zweiten Zyklus bleibt nur die neue Zeit der `.db`. Ohne neue Meldung
+    /// gesperrt (mit Grund im Log), nach einem späteren „ruht“ frei.
+    func testMissedUnlinkIsReleasedByALaterIdle() async throws {
+        let (coordinator, bridge, id) = try make()
+        var logged: [String] = []
+        coordinator.logAntigravityWritten = { _, line in logged.append(line) }
+        let idle = Date(timeIntervalSinceNow: -600)
+        try setTime(database, idle.addingTimeInterval(-60))
+        try setTime(wal, idle.addingTimeInterval(-0.3))
+        feedIdle(bridge, id, at: idle)
+        try FileManager.default.removeItem(at: wal)
+        await settle { coordinator.antigravityWriteWatch.trace(for: id).walUnlinkedAt != nil }
+        let unlinked = try XCTUnwrap(coordinator.antigravityWriteWatch.trace(for: id).walUnlinkedAt)
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+        XCTAssertEqual(logged, [])
+
+        // Zweiter Zyklus, ohne dass der Beobachter etwas davon sieht: übrig
+        // bleibt die neue Zeit der .db (im Test in die Zukunft gelegt).
+        let checkpoint = unlinked.addingTimeInterval(60)
+        try setTime(database, checkpoint)
+        XCTAssertEqual(coordinator.antigravityWriteWatch.trace(for: id).walUnlinkedAt, unlinked)
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .writtenSinceReady)
+        XCTAssertEqual(logged.count, 1)
+        // Merker gesetzt statt gewartet: unabhängig von der Last.
+        coordinator.antigravityLoggedRefusal[id]?.at = .now.advanced(by: .seconds(60))
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .writtenSinceReady)
+        XCTAssertEqual(logged.count, 1, "dieselbe Zeile binnen einer Sekunde nur einmal")
+        coordinator.antigravityLoggedRefusal[id]?.at = .now.advanced(by: .seconds(-2))
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .writtenSinceReady)
+        XCTAssertEqual(logged.count, 2, "danach wieder")
+        XCTAssertTrue(logged[0].hasPrefix("rule=databaseNewer"), logged[0])
+        XCTAssertFalse(logged[0].contains(Self.conversation), "keine Konversations-ID")
+
+        // Anstöße der App ohne Absender schreiben nichts ins Log.
+        coordinator.antigravityLoggedRefusal = [:]
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id, logsRefusal: false), .writtenSinceReady)
+        coordinator.handleAntigravityStatus(sessionID: id, line: idleLine())
+        XCTAssertEqual(logged.count, 2)
+
+        // Ein „ruht“ nach dem Checkpoint gibt frei, obwohl das gesehene
+        // Löschen älter ist. Die Spur und die .db-Zeit sind hier gesetzt, weil
+        // `lastEventAt` nie in der Zukunft liegt.
+        feedIdle(bridge, id, at: Date())
+        try setTime(database, Date(timeIntervalSinceNow: -1))
+        coordinator.antigravityWriteTraceAdopted(
+            sessionID: id, conversationID: Self.conversation,
+            trace: AntigravityWriteTrace(lastWriteAt: idle, walUnlinkedAt: idle.addingTimeInterval(-60)))
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id), "altes Löschen, späteres „ruht“")
+        XCTAssertEqual(logged.count, 2)
+    }
+
+    /// Der Checkpoint fällt genau zwischen die beiden Lesungen. In der
+    /// umgekehrten Reihenfolge sähe die Prüfung die alte `.db` ohne `-wal`
+    /// und gäbe frei.
+    func testCheckpointBetweenTheTwoReadsStaysLocked() throws {
+        let idle = Date(timeIntervalSinceNow: -600)
+        var reads: [String] = []
+        func read() throws -> AntigravityStatusBridge.ConversationFiles {
+            try setTime(database, idle.addingTimeInterval(-100))
+            try setTime(wal, idle.addingTimeInterval(60))
+            reads = []
+            return AntigravityStatusBridge.conversationFiles(conversationID: Self.conversation, home: home) { path in
+                let time = AntigravityStatusBridge.fileTime(path)
+                reads.append(path)
+                if reads.count == 1 {
+                    try? self.setTime(self.database, idle.addingTimeInterval(90))
+                    try? FileManager.default.removeItem(at: self.wal)
+                }
+                return time
+            }
+        }
+        let files = try read()
+        XCTAssertEqual(reads, [wal.path, database.path, wal.path], "erst die -wal, dann .db, dann noch einmal")
+        let result = AntigravityLifeSign.check(idleAt: idle, conversationBound: true, database: files.database,
+                                               wal: files.wal, trace: .init(), walReadable: files.walReadable,
+                                               clockReliable: true)
+        // Die -wal ist bei der dritten Lesung weg: schon deshalb nicht lesbar.
+        XCTAssertEqual(result, .unreadable, "frei trotz Schreibung nach dem „ruht“")
+        // Ohne diese Erkennung sperrte die Reihenfolge allein: Die zuerst gelesene
+        // -wal ist jünger als das „ruht“.
+        let byOrder = AntigravityLifeSign.check(idleAt: idle, conversationBound: true, database: files.database,
+                                                wal: files.wal, trace: .init(), walReadable: true,
+                                                clockReliable: true)
+        guard case .written = byOrder else { return XCTFail("frei trotz Schreibung nach dem „ruht“: \(byOrder)") }
+    }
+
+    /// agy legt die -wal erst nach der ersten Lesung an.
+    func testWALCreatedBetweenTheReadsIsSeen() throws {
+        try setTime(database, Date(timeIntervalSinceNow: -100))
+        let created = Date(timeIntervalSince1970: 1_000_000)
+        var reads = 0
+        let files = AntigravityStatusBridge.conversationFiles(conversationID: Self.conversation, home: home) { path in
+            let time = AntigravityStatusBridge.fileTime(path)
+            reads += 1
+            if reads == 1 { try? self.setTime(self.wal, created) }
+            return time
+        }
+        XCTAssertEqual(files.wal, created)
+    }
+
+    /// Nur „gibt es nicht“ heißt fehlt. Ein anderer Lesefehler sperrt, auch
+    /// wenn die `.db` alt ist.
+    func testOnlyENOENTCountsAsMissing() throws {
+        let (coordinator, bridge, id) = try make()
+        let idle = Date(timeIntervalSinceNow: -60)
+        try setTime(database, idle.addingTimeInterval(-10))
+        feedIdle(bridge, id, at: idle)
+        XCTAssertEqual(AntigravityStatusBridge.fileTime(wal.path), .missing)
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+        // Ein Pfad durch eine Datei hindurch (ENOTDIR): ein Fehler, aber kein ENOENT.
+        XCTAssertEqual(AntigravityStatusBridge.fileTime(database.path + "/x"), .unreadable)
+        // Über den echten Weg: Koordinator, Brücke, Regel.
+        bridge.readFileTime = { $0.hasSuffix("-wal") ? .unreadable : AntigravityStatusBridge.fileTime($0) }
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .conversationUnreadable)
+    }
+
+    /// Nur im Workspace gemerkte ID: Ein Lesefehler an der `.db` heißt nicht,
+    /// dass agy frisch gestartet ist.
+    func testUnreadableDatabaseKeepsTheStoredConversation() throws {
+        let (coordinator, bridge, id) = try make()
+        _ = try coordinator.store.bindAntigravityConversation(localSessionID: id, conversationID: Self.conversation)
+        var line = idleLine()
+        line.conversationID = nil
+        bridge.apply([.init(localSessionID: id, modified: Date(timeIntervalSinceNow: -60), line: line)])
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id), "Datei fehlt: agy startete frisch")
+        bridge.readFileTime = { _ in .unreadable }
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .conversationUnreadable)
+    }
+
+    /// Uhr zurückgestellt: gesperrt bis zur nächsten Meldung, auch wenn die
+    /// Uhr das „ruht“ wieder einholt.
+    func testClockSetBackLocksUntilTheNextStatus() throws {
+        let (coordinator, bridge, id) = try make()
+        // Die Uhr geht beim „ruht“ 60 s vor.
+        bridge.now = { Date().addingTimeInterval(60) }
+        try setTime(database, Date(timeIntervalSinceNow: -60))
+        feedIdle(bridge, id, at: Date().addingTimeInterval(60))
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+        // Zurückgestellt: „ruht“ liegt in der Zukunft.
+        bridge.now = { Date() }
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .clockUnsure)
+        // Kleiner Rücksprung, „ruht“ liegt nicht in der Zukunft: Nur die
+        // stetige Uhr findet ihn.
+        feedIdle(bridge, id, at: Date(timeIntervalSinceNow: -20))
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id), "die nächste Meldung hebt es auf")
+        bridge.now = { Date().addingTimeInterval(-5) }
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .clockUnsure)
+        bridge.now = { Date() }
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .clockUnsure, "wieder vor: bleibt gemerkt")
+        feedIdle(bridge, id, at: Date(timeIntervalSinceNow: -20))
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+    }
+
+    /// Die Meldung des Systems ist ein Messpunkt, auch ohne Prüfung dazwischen.
+    func testClockChangeNoticeIsAMeasuringPoint() async throws {
+        let (coordinator, bridge, id) = try make()
+        try setTime(database, Date(timeIntervalSinceNow: -60))
+        feedIdle(bridge, id, at: Date(timeIntervalSinceNow: -20))
+        var readings = 0
+        bridge.now = { readings += 1; return Date().addingTimeInterval(-5) }
+        NotificationCenter.default.post(name: .NSSystemClockDidChange, object: nil)
+        await settle { readings > 0 }
+        XCTAssertGreaterThan(readings, 0)
+        bridge.now = { Date() }
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .clockUnsure)
+    }
+
+    func testStatusFromTheFutureLocksUntilTheNextStatus() throws {
+        let (coordinator, bridge, id) = try make()
+        try setTime(database, Date(timeIntervalSinceNow: -10))
+        feedIdle(bridge, id, at: Date(timeIntervalSinceNow: 3600))
+        XCTAssertLessThanOrEqual(try XCTUnwrap(bridge.lastEventDate(for: id)), Date(), "gekürzt sähe es frei aus")
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .clockUnsure)
+        feedIdle(bridge, id, at: Date())
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+    }
+
+    /// Die Uhr ging beim Löschen vor. Als späterer Zeitpunkt verdeckte diese
+    /// Löschzeit nach der nächsten Meldung einen verpassten Zyklus.
+    func testFutureUnlinkTimeIsDroppedWithTheNextStatus() throws {
+        let (coordinator, bridge, id) = try make()
+        let idle = Date(timeIntervalSinceNow: -120)
+        try setTime(database, idle.addingTimeInterval(-10))
+        feedIdle(bridge, id, at: idle)
+        let watch = coordinator.antigravityWriteWatch
+        watch.noteUnlink(sessionID: id, conversationID: Self.conversation, modified: idle.addingTimeInterval(-10),
+                         unlinkedAt: Date(timeIntervalSinceNow: 600), source: nil)
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .clockUnsure)
+        feedIdle(bridge, id, at: idle.addingTimeInterval(1))
+        XCTAssertNil(watch.trace(for: id).walUnlinkedAt)
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+        try setTime(database, idle.addingTimeInterval(60))
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .writtenSinceReady, "verpasster Zyklus bleibt sichtbar")
+        // Eine Löschzeit in der Vergangenheit bleibt.
+        let past = Date(timeIntervalSinceNow: -30)
+        watch.noteUnlink(sessionID: id, conversationID: Self.conversation, modified: idle.addingTimeInterval(-10),
+                         unlinkedAt: past, source: nil)
+        feedIdle(bridge, id, at: idle.addingTimeInterval(2))
+        XCTAssertEqual(watch.trace(for: id).walUnlinkedAt, past)
+    }
+
     /// agy ohne WAL (oder nie ein Löschen gesehen): die .db selbst.
     func testWithoutWALTheDatabaseCounts() throws {
         let (coordinator, bridge, id) = try make()
@@ -290,7 +626,7 @@ final class AntigravityWriteWatchTests: XCTestCase {
         feedIdle(bridge, id, at: idle)
         coordinator.antigravityWriteTraceAdopted(sessionID: id, conversationID: Self.conversation, trace: nil)
         XCTAssertFalse(coordinator.antigravityAcceptsInput(id))
-        feedIdle(bridge, id, at: Date().addingTimeInterval(1))
+        feedIdle(bridge, id, at: Date())
         XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
     }
 
@@ -317,7 +653,7 @@ final class AntigravityWriteWatchTests: XCTestCase {
         XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
         coordinator.antigravityInputSent(id)
         XCTAssertEqual(coordinator.antigravityInputVerdict(id), .awaitingStatus)
-        feedIdle(bridge, id, at: Date().addingTimeInterval(1))
+        feedIdle(bridge, id, at: Date())
         XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
         XCTAssertNil(coordinator.antigravityWriteWatch.trace(for: id).lastSentAt, "durch die Statusmeldung erledigt")
     }
@@ -340,8 +676,219 @@ final class AntigravityWriteWatchTests: XCTestCase {
         try setTime(database, Date(timeIntervalSinceNow: -300))
         coordinator.antigravityWriteTraceAdopted(sessionID: id, conversationID: Self.conversation, trace: nil)
         XCTAssertNotNil(coordinator.antigravityWriteWatch.trace(for: id).blockedUntilStatusAfter)
-        feedIdle(bridge, id, at: Date().addingTimeInterval(1))
+        feedIdle(bridge, id, at: Date())
         XCTAssertNil(coordinator.antigravityWriteWatch.trace(for: id).blockedUntilStatusAfter)
+    }
+
+    // MARK: Übernahme ohne Spur, alle Wege
+
+    private func idleLine(conversation: String?) -> AntigravityStatusLine {
+        AntigravityStatusLine(agentState: "idle", conversationID: conversation, toolConfirmationPending: false,
+                              taskCount: 0, pendingInputCount: 0)
+    }
+
+    /// Statusdatei wie vom Skript, mit dieser Änderungszeit.
+    private func writeStatus(_ url: URL, conversation: String?, at date: Date) throws {
+        var object: [String: Any] = ["agent_state": "idle", "tool_confirmation_pending": false,
+                                     "task_count": 0, "pending_input_count": 0]
+        if let conversation { object["conversation_id"] = conversation }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: object).write(to: url)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+    }
+
+    /// Ohne Konversation und ohne Spur (hier ein Manifest ohne das Feld, wie
+    /// von einer älteren App): gesperrt, bis agy nach der Übernahme meldet.
+    func testAdoptionWithoutConversationOrTraceWaitsForAStatusAfterIt() throws {
+        let (coordinator, bridge, id) = try make()
+        let manifest = try JSONDecoder().decode(HandoverManifest.self, from: JSONEncoder().encode(
+            HandoverManifest(chatID: id.uuidString, kind: "antigravity", pid: 1, cols: 80, rows: 24,
+                             sendsInterruptOnStop: true)))
+        coordinator.antigravityWriteTraceAdopted(
+            sessionID: id, conversationID: manifest.antigravityWriteTrace?.conversationID,
+            trace: manifest.antigravityWriteTrace?.trace)
+        bridge.apply([.init(localSessionID: id, modified: Date(timeIntervalSinceNow: -60),
+                            line: idleLine(conversation: nil))])
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .awaitingStatus, "alte Statusdatei")
+        bridge.apply([.init(localSessionID: id, modified: Date(), line: idleLine(conversation: nil))])
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id), "Meldung nach der Übernahme")
+        XCTAssertNil(coordinator.antigravityWriteWatch.trace(for: id).blockedUntilStatusAfter)
+    }
+
+    /// Ohne Konversation, mit Spur: Das Enter der alten App sperrt weiter.
+    func testAdoptionWithoutConversationKeepsTheHandedOverEnter() throws {
+        let (coordinator, bridge, id) = try make()
+        let sent = Date(timeIntervalSinceNow: -30)
+        coordinator.antigravityWriteTraceAdopted(sessionID: id, conversationID: nil,
+                                                 trace: AntigravityWriteTrace(lastSentAt: sent))
+        bridge.apply([.init(localSessionID: id, modified: sent.addingTimeInterval(-60),
+                            line: idleLine(conversation: nil))])
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .awaitingStatus)
+        bridge.apply([.init(localSessionID: id, modified: Date(), line: idleLine(conversation: nil))])
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+    }
+
+    /// Die Statuszeile nennt nach der Übernahme eine andere Konversation: neue
+    /// Spur, die Sperre bleibt bis zu einer Meldung nach der Übernahme.
+    func testAnotherReportedConversationKeepsTheAdoptionLock() throws {
+        let (coordinator, bridge, id) = try make()
+        let next = "6d5c4b3a-2918-4716-8514-131211100908"
+        try setTime(database, Date(timeIntervalSinceNow: -300))
+        try setTime(database.deletingLastPathComponent().appendingPathComponent("\(next).db"),
+                    Date(timeIntervalSinceNow: -300))
+        coordinator.antigravityWriteTraceAdopted(sessionID: id, conversationID: Self.conversation, trace: nil)
+        bridge.apply([.init(localSessionID: id, modified: Date(timeIntervalSinceNow: -60),
+                            line: idleLine(conversation: next))])
+        XCTAssertEqual(coordinator.antigravityWriteWatch.conversationID(for: id), next, "neue Spur")
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .awaitingStatus)
+        bridge.apply([.init(localSessionID: id, modified: Date(), line: idleLine(conversation: next))])
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+    }
+
+    /// Ablauf über die Übergabe: „ruht“ ohne Konversation, Enter der App, die
+    /// Statuszeile fällt aus, die Uhr springt zurück, Neustart. Die neue App
+    /// liest die alte Statusdatei und stellt nichts zu, bis agy meldet; eine
+    /// zweite Übergabe davor gibt ebenfalls keine Spur weiter.
+    func testUnsureClockAtHandoverKeepsTheChatLocked() async throws {
+        let store = AgentSessionStore(fileURL: tempDir.appendingPathComponent("workspace.json"))
+        let session = try store.createSession(provider: .antigravity, projectPath: tempDir.path, title: "agy",
+                                              initialPrompt: nil)
+        let id = session.id
+        let (old, oldBridge) = makeApp(store: store, sessionID: id)
+        old.apply(.processLaunched, to: id)
+        oldBridge.startTracking(localSessionID: id)
+        let statusFile = oldBridge.paths.statusFileURL(localSessionID: id)
+        let idleAt = Date(timeIntervalSinceNow: -360)
+        try writeStatus(statusFile, conversation: nil, at: idleAt)
+        oldBridge.requestScan()
+        await settle { oldBridge.lastEventDate(for: id).map { $0 < idleAt.addingTimeInterval(1) } == true }
+        XCTAssertTrue(old.antigravityAcceptsInput(id), "ruht, keine Konversation")
+        old.antigravityInputSent(id, at: Date(timeIntervalSinceNow: -60))
+        XCTAssertEqual(old.antigravityInputVerdict(id), .awaitingStatus, "Enter, danach keine Meldung")
+        oldBridge.now = { Date().addingTimeInterval(-5) }
+        XCTAssertFalse(oldBridge.clockIsReliable(for: id), "Uhr 5 s zurück")
+
+        // Abgabe wie `HandoverManifestFactory.manifest`.
+        var manifest = HandoverManifest(chatID: id.uuidString, kind: "antigravity", pid: 1, cols: 80, rows: 24,
+                                        sendsInterruptOnStop: true)
+        if let trace = HandoverManifestFactory.handedOverTrace(old.antigravityWriteWatch.trace(for: id),
+                                                               clockReliable: oldBridge.clockIsReliable(for: id)) {
+            manifest.antigravityWriteTrace = HandoverAntigravityWriteTrace(
+                trace, conversationID: old.antigravityWriteWatch.conversationID(for: id))
+        }
+        XCTAssertNil(manifest.antigravityWriteTrace, "keine Spur, auch kein Enter")
+        oldBridge.stopTracking(localSessionID: id, removeFiles: false)
+        old.antigravityWriteWatch.stop(sessionID: id)
+
+        // Übernahme wie `HandoverTakeService+Live`.
+        let handed = try JSONDecoder().decode(HandoverManifest.self, from: JSONEncoder().encode(manifest))
+        let (new, newBridge) = makeApp(store: store, sessionID: id)
+        new.sessionAdopted(sessionID: id, handedOverStatus: .idle)
+        new.antigravityWriteTraceAdopted(
+            sessionID: id, conversationID: handed.antigravityWriteTrace?.conversationID ?? session.externalSessionID,
+            trace: handed.antigravityWriteTrace?.trace)
+        await settle { newBridge.lastLine(for: id) != nil }
+        XCTAssertEqual(newBridge.lastEventDate(for: id).map { $0 < idleAt.addingTimeInterval(1) }, true,
+                       "alte Statusdatei gelesen")
+        XCTAssertEqual(new.antigravityInputVerdict(id), .awaitingStatus)
+        XCTAssertNil(HandoverManifestFactory.handedOverTrace(new.antigravityWriteWatch.trace(for: id),
+                                                             clockReliable: newBridge.clockIsReliable(for: id)),
+                     "zweite Übergabe vor jeder Meldung: wieder keine Spur")
+
+        try writeStatus(statusFile, conversation: nil, at: Date())
+        newBridge.requestScan()
+        await settle { new.antigravityAcceptsInput(id) }
+        XCTAssertTrue(new.antigravityAcceptsInput(id), "agy meldet nach der Übernahme")
+    }
+
+    /// Die Uhr ging zurück: Die Statusdatei, die bei der Übernahme liegt, ist
+    /// jünger als „jetzt“. Als erster Stand gelesen, hebt sie die Sperre nicht
+    /// auf, auch wenn die Uhr sie bis zum Lesen eingeholt hat.
+    func testStatusFileLyingAtAdoptionNeverCountsAsNew() throws {
+        let (coordinator, bridge, id) = try make()
+        try setTime(database, Date(timeIntervalSinceNow: -300))
+        let adoptedAt = Date()
+        let statusFile = bridge.paths.statusFileURL(localSessionID: id)
+        try writeStatus(statusFile, conversation: Self.conversation, at: adoptedAt.addingTimeInterval(1))
+        // So, wie die Brücke die Datei liest (die Platte rundet die gesetzte Zeit).
+        let statusAt = try XCTUnwrap(AntigravityStatusBridge.statusFileModified(statusFile))
+        bridge.now = { adoptedAt }
+        coordinator.antigravityWriteTraceAdopted(sessionID: id, conversationID: Self.conversation, trace: nil)
+        bridge.now = { adoptedAt.addingTimeInterval(2) }
+        feedIdle(bridge, id, at: statusAt)
+        XCTAssertTrue(bridge.clockIsReliable(for: id), "die Uhr fällt hier nicht auf")
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .awaitingStatus)
+        feedIdle(bridge, id, at: statusAt.addingTimeInterval(0.5))
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+    }
+
+    /// Eine Meldung in der Lücke der Übergabe (nach der Abgabe, vor der
+    /// Übernahme) gilt noch nicht; die nächste gibt frei.
+    func testStatusDuringTheHandoverGapDoesNotRelease() throws {
+        let (coordinator, bridge, id) = try make()
+        try setTime(database, Date(timeIntervalSinceNow: -300))
+        let statusFile = bridge.paths.statusFileURL(localSessionID: id)
+        try writeStatus(statusFile, conversation: Self.conversation, at: Date(timeIntervalSinceNow: -0.5))
+        let gap = try XCTUnwrap(AntigravityStatusBridge.statusFileModified(statusFile))
+        coordinator.antigravityWriteTraceAdopted(sessionID: id, conversationID: Self.conversation, trace: nil)
+        feedIdle(bridge, id, at: gap)
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .awaitingStatus)
+        feedIdle(bridge, id, at: Date())
+        XCTAssertTrue(coordinator.antigravityAcceptsInput(id))
+    }
+
+    /// Ablehnungen wegen der Uhr stehen mit Art im Log, je Art höchstens
+    /// einmal je Sekunde und nur bei Prüfungen mit Absender.
+    func testClockRefusalsAreLoggedWithTheirKind() throws {
+        let (coordinator, bridge, id) = try make()
+        var logged: [String] = []
+        bridge.logClockRefusal = { _, line in logged.append(line) }
+        let idle = Date(timeIntervalSinceNow: -120)
+        try setTime(database, idle.addingTimeInterval(-10))
+        feedIdle(bridge, id, at: idle)
+        coordinator.antigravityWriteWatch.noteUnlink(
+            sessionID: id, conversationID: Self.conversation, modified: idle.addingTimeInterval(-10),
+            unlinkedAt: Date(timeIntervalSinceNow: 600), source: nil)
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .clockUnsure)
+        XCTAssertEqual(logged.count, 1)
+        let ahead = Int(try XCTUnwrap(logged.first?.split(separator: "=").last))
+        XCTAssertTrue(logged[0].hasPrefix("kind=future aheadMs="), logged[0])
+        XCTAssertTrue((598_000...600_000).contains(ahead ?? 0), logged[0])
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .clockUnsure)
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id, logsRefusal: false), .clockUnsure)
+        XCTAssertEqual(logged.count, 1, "gedrosselt, Anstöße ohne Absender schreiben nichts")
+
+        var steady: TimeInterval = 0
+        bridge.steady = { steady += 1; return steady }
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .clockUnsure)
+        XCTAssertEqual(logged.last, "kind=unmeasurable")
+        bridge.steady = { AntigravityClockReading.steadySeconds() }
+        bridge.now = { Date().addingTimeInterval(-5) }
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .clockUnsure)
+        XCTAssertEqual(logged.last, "kind=sinceStatus")
+        XCTAssertEqual(logged.count, 3)
+    }
+
+    /// Die -wal ist bei der ersten Lesung da und bei der dritten weg: Der
+    /// Checkpoint lag dazwischen; diese eine Prüfung gilt als nicht lesbar.
+    func testWALGoneBetweenTheReadsIsUnreadableOnce() throws {
+        let idle = Date(timeIntervalSinceNow: -60)
+        try setTime(database, idle.addingTimeInterval(-100))
+        try setTime(wal, idle.addingTimeInterval(-1))
+        var reads = 0
+        let files = AntigravityStatusBridge.conversationFiles(conversationID: Self.conversation, home: home) { path in
+            let time = AntigravityStatusBridge.fileTime(path)
+            reads += 1
+            if reads == 2 { try? FileManager.default.removeItem(at: self.wal) }
+            return time
+        }
+        XCTAssertFalse(files.walReadable)
+        XCTAssertEqual(AntigravityLifeSign.check(idleAt: idle, conversationBound: true, database: files.database,
+                                                 wal: files.wal, trace: .init(), walReadable: files.walReadable,
+                                                 clockReliable: true), .unreadable)
+        let next = AntigravityStatusBridge.conversationFiles(conversationID: Self.conversation, home: home)
+        XCTAssertTrue(next.walReadable, "die nächste Prüfung liest neu")
+        XCTAssertNil(next.wal)
     }
 
     /// Review Befund 5: Ordner fehlt beim ersten `watch()`; ein späteres

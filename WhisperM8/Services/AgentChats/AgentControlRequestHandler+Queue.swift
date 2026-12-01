@@ -22,6 +22,8 @@ extension AgentControlRequestHandler {
         "Der Antigravity-Chat ist nicht bereit: agy hat seit der letzten Bereit-Meldung in seine Sitzung geschrieben (etwa eine Freigabe bei ausgefallener Statuszeile) — im Tab nachsehen; `chats enqueue` stellt zu, sobald agy wieder ruht"
     static let antigravityUnreadableMessage =
         "Der Antigravity-Chat ist nicht bereit: agys Sitzungsdatei ist nicht lesbar — im Tab nachsehen; `chats enqueue` stellt zu, sobald agy wieder ruht"
+    static let antigravityClockMessage =
+        "Der Antigravity-Chat ist nicht bereit: Die Uhr des Macs wurde zurückgestellt oder eine Dateizeit liegt in der Zukunft — im Tab nachsehen. Ein von Hand im Tab gestarteter Turn löst eine neue Meldung aus; `chats enqueue` stellt danach zu, sobald agy ruht und die Zeiten stimmen"
     static let antigravityAwaitingStatusMessage =
         "Der Antigravity-Chat ist nicht bereit: Nach dem letzten Enter oder dem Neustart steht agys nächste Statusmeldung noch aus — `chats enqueue` stellt zu, sobald agy ruht"
     static let antigravityNotReadyMessage =
@@ -43,6 +45,7 @@ extension AgentControlRequestHandler {
         case .notReady: return (.notReady, antigravityNotReadyMessage)
         case .writtenSinceReady: return (.notReady, antigravityWrittenMessage)
         case .conversationUnreadable: return (.notReady, antigravityUnreadableMessage)
+        case .clockUnsure: return (.notReady, antigravityClockMessage)
         case .awaitingStatus: return (.notReady, antigravityAwaitingStatusMessage)
         }
     }

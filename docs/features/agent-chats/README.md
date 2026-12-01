@@ -138,9 +138,11 @@ offenem Dialog) und merkt sich Schreibungen nach dem „ruht“ und die Löschze
 Plan, Paket 3). Die Übergabe beim Neustart gibt die Spur im Manifest mit;
 `chats send` und die Warteschlange nennen den Grund, wenn agy seit der letzten
 Bereit-Meldung geschrieben hat. Ist eine
-Konversation gebunden und ihre `.db` fehlt, gilt der Chat als nicht bereit;
-eine nur im Workspace gemerkte ID ohne Datei (agy startete frisch) bindet
-nicht. Gelesen wird im echten Heimatordner, auch aus der Test-Instanz. Ein
+Konversation gebunden und ihre `.db` fehlt, oder ist die `-wal` nicht lesbar,
+gilt der Chat als nicht bereit, ebenso nach einem Rücksprung der Uhr
+(`AntigravityClockWatch`, bis zur nächsten Meldung) und bei Zeiten in der
+Zukunft. Eine nur im Workspace gemerkte ID ohne Datei (agy startete frisch)
+bindet nicht, ein Lesefehler schon. Gelesen wird im echten Heimatordner, auch aus der Test-Instanz. Ein
 Freigabe-Feld, das kein Wahrheitswert ist, und eine Konversations-ID in
 fremdem Format gelten als unbekannt. Auch Text ohne Enter bringt die App nur bei
 sicher „ruht“ hinein: Eine offene Frage (agys `ask_question`) meldet die
@@ -155,7 +157,8 @@ jeweils ohne ⌘V-Tipp. Abgelegte Dateien lehnt die App mit Ton und Mitteilung a
 frei. Weil `idle` einen offenen Dialog (`/model`, `/skills`) nicht ausschließt,
 muss agys Eingabefeld außerdem am Bildschirm frei und leer sein
 (`AntigravityInputScreen`, vermessen mit agy 1.5.20 in `accept-edits`, `auto` und `plan`;
-unbekannter Aufbau heißt gesperrt, der Hinweis nennt dann die Version) und der
+unbekannter Aufbau heißt gesperrt, der Hinweis nennt dann die Version; zeigt agy im
+leeren Feld „press ctrl+c again to exit“, nennt er stattdessen den Ausweg) und der
 Cursor sichtbar. Text und Enter der App verlangen,
 dass der Nutzer den Tab 0,5 s nicht benutzt hat. Solange ein Enter der App
 aussteht, 0,5 s nach jeder ihrer Einfügungen und solange eine davon nie im Feld zu

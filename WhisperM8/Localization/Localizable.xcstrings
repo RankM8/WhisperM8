@@ -19834,6 +19834,66 @@
         }
       }
     },
+    "agy would quit at the next Ctrl+C. In the chat, type a letter and delete it with Backspace. Don't press Ctrl+C or Enter.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "agy würde sich beim nächsten Ctrl+C beenden. Tippe im Chat einen Buchstaben und lösche ihn mit der Rücktaste. Drück nicht Ctrl+C oder Enter."
+          }
+        }
+      }
+    },
+    "1 message waiting: agy shows its quit hint. No Ctrl+C: type a letter, then delete it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Meldung wartet: agy zeigt den Hinweis zum Beenden. Kein Ctrl+C: einen Buchstaben tippen und wieder löschen"
+          }
+        }
+      }
+    },
+    "%lld messages waiting: agy shows its quit hint. No Ctrl+C: type a letter, then delete it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Meldungen warten: agy zeigt den Hinweis zum Beenden. Kein Ctrl+C: einen Buchstaben tippen und wieder löschen"
+          }
+        }
+      }
+    },
+    "1 waiting · no Ctrl+C, type and delete a letter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 wartet · kein Ctrl+C, Buchstabe tippen und löschen"
+          }
+        }
+      }
+    },
+    "%lld waiting · no Ctrl+C, type and delete a letter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld warten · kein Ctrl+C, Buchstabe tippen und löschen"
+          }
+        }
+      }
+    },
+    "In the terminal, type a letter and delete it with Backspace; messages are sent after that. Don't press Ctrl+C or Enter.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippe im Terminal einen Buchstaben und lösche ihn mit der Rücktaste; danach gehen die Meldungen raus. Drück nicht Ctrl+C oder Enter."
+          }
+        }
+      }
+    },
     "1 waiting · check chat": {
       "localizations": {
         "de": {
@@ -28780,6 +28840,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Code an die Claude-CLI übergeben. Sie schließt die Anmeldung jetzt ab…"
+          }
+        }
+      }
+    },
+    "The login finished, but its organization could not be verified. Nothing was changed. Try again. If it happens again, update Claude Code, or uncheck this account to renew the others.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Login ist durchgelaufen, aber seine Organisation ließ sich nicht prüfen. Am Konto wurde nichts geändert. Versuch es noch einmal. Bleibt es dabei, aktualisiere Claude Code, oder nimm den Haken bei diesem Konto heraus und erneuere die anderen."
+          }
+        }
+      }
+    },
+    "The login finished, but its organization could not be verified. Nothing was changed. Try again. If it happens again, update Claude Code.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Login ist durchgelaufen, aber seine Organisation ließ sich nicht prüfen. Am Konto wurde nichts geändert. Versuch es noch einmal. Bleibt es dabei, aktualisiere Claude Code."
+          }
+        }
+      }
+    },
+    "The account data of this profile could not be read after the login. Nothing was changed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kontodaten dieses Profils ließen sich nach dem Login nicht lesen. Es wurde nichts geändert."
+          }
+        }
+      }
+    },
+    "The account of this profile changed while the new login was being saved. The login now in the profile was left in place.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Konto dieses Profils hat sich geändert, während der neue Login gespeichert wurde. Der Login, der jetzt im Profil steht, bleibt unangetastet."
           }
         }
       }
