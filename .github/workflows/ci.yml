@@ -1,4 +1,8 @@
-# CI für WhisperM8: Debug-Tests + Release-Build auf jedem Push/PR.
+# CI für WhisperM8: Debug-Tests + Release-Build — nur noch manuell.
+#
+# Bewusst KEIN Trigger auf push/pull_request: Die macOS-Runner (Faktor 10)
+# haben im Nov. 2026 ~3.000 Actions-Minuten unbeabsichtigt verbraucht.
+# Starten: `gh workflow run CI --ref <branch>` oder im Actions-Tab „Run workflow“.
 #
 # Xcode-Strategie (bewusst, siehe docs/strategie/2026-06-10-refactor-plan.md P7):
 # Wir bauen mit der Default-Toolchain des macos-26-Images — das ist die Version,
@@ -8,9 +12,7 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
