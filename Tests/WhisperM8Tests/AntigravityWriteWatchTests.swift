@@ -981,6 +981,9 @@ final class AntigravityWriteWatchTests: XCTestCase {
                 XCTAssertTrue(tiny?.contains("letter") == true, "\(reason)")
                 // Der Grund bleibt mit in der Pille, nicht nur im Tooltip.
                 XCTAssertTrue(tiny?.contains(reason == .exitHint ? "Ctrl+C" : "restart") == true, "\(reason)")
+                if reason == .awaitingStatusAfterRestart {
+                    XCTAssertTrue(tiny?.contains("empty field") == true, "Bedingung bleibt sichtbar")
+                }
             }
         }
         for reason in [QueueHoldNotices.Reason.textInField, .viewOpen, .fieldNotFree, .insertUnseen] {

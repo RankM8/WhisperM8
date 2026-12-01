@@ -513,9 +513,11 @@ käme erst nach einer späteren Meldung an seinen Platz, gäbe er frei, obwohl s
 Ein ruhender agy meldet von selbst nichts: Die Ablehnung nennt dann den Ausweg (ruht agy mit leerem
 Feld, einen Buchstaben tippen und wieder löschen, kein Ctrl+C, kein Enter). Die Warteschlange zeigt
 ihn als Pille am Chat, an engen Stellen in einer dritten Stufe, die mit der Handlung beginnt
-(„1 · nach Neustart: Buchstabe tippen+löschen“) und notfalls umbricht (neben der Notizkarte bis
-drei Zeilen). Dasselbe gilt für den Beenden-Hinweis. Diktat, Cmd+V und Ablage nennen den Ausweg im Hinweis. Fällt die Sperre durch eine
-Meldung, stößt die Statusmeldung die Warteschlange an; die Pille verschwindet dann sofort, auch wenn
+(„1 · nach Neustart, Feld leer: Buchstabe tippen+löschen“) und notfalls umbricht (neben der
+Notizkarte bis drei Zeilen; ist sie höher als eine sehr kurze Karte, reicht sie nach unten über das
+Terminal, nie in den Kachelkopf). Dasselbe gilt für den Beenden-Hinweis. Diktat, Cmd+V und Ablage
+nennen den Ausweg im Hinweis. Fällt die Sperre durch eine Meldung, stößt die Statusmeldung die
+Warteschlange an; die Pille verschwindet dann sofort, auch wenn
 agy gleich arbeitet. Sonst liest die Pille alle 30 s das Urteil neu und verschwindet, wenn ein
 anderer Grund sperrt oder agy endet. Nach dem eigenen Enter gibt es keine Pille: Meist meldet sich
 agy gleich mit „arbeitet“, und eine Taste fiele in den Turn. Hält diese Sperre ausnahmsweise lange

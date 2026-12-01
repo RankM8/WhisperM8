@@ -30,7 +30,7 @@ extension UISnapshotGallery {
     static let queueHoldRestartGerman = QueueHoldStripContent.Texts(
         full: "1 Meldung wartet: agy hat sich seit dem Neustart nicht gemeldet. Ruht er mit leerem Feld, einen Buchstaben tippen und wieder löschen",
         short: "1 wartet · nach Neustart: bei leerem Feld Buchstabe tippen+löschen",
-        tiny: "1 · nach Neustart: Buchstabe tippen+löschen")
+        tiny: "1 · nach Neustart, Feld leer: Buchstabe tippen+löschen")
     static let queueHoldExitGerman = QueueHoldStripContent.Texts(
         full: "1 Meldung wartet: agy zeigt den Hinweis zum Beenden. Kein Ctrl+C: einen Buchstaben tippen und wieder löschen",
         short: "1 wartet · kein Ctrl+C, Buchstabe tippen und löschen",
@@ -103,8 +103,7 @@ extension UISnapshotGallery {
             .background(RoundedRectangle(cornerRadius: 7).fill(AgentTheme.header))
             .overlay(alignment: .bottomTrailing) {
                 if onCard {
-                    QueueHoldStripContent(notice: notice, fixedTexts: texts)
-                        .padding(QueueHoldPlacement.insideCardInset)
+                    QueueHoldOnCard { QueueHoldStripContent(notice: notice, fixedTexts: texts) }
                 }
             }
             .padding(.leading, 10)
@@ -116,7 +115,7 @@ extension UISnapshotGallery {
 
     @MainActor
     static func queueHoldFixture() -> Fixture {
-        Fixture(name: "warteschlange-hinweis", size: CGSize(width: 820, height: 1240)) {
+        Fixture(name: "warteschlange-hinweis", size: CGSize(width: 820, height: 1500)) {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 queueHoldPane(.init(count: 3, reason: .textInField), lines: queueHoldLongChat)
                 HStack(alignment: .top, spacing: 12) {
@@ -149,6 +148,15 @@ extension UISnapshotGallery {
                     queueHoldTile(width: 290, card: CGSize(width: 200, height: 96), notice: restart)
                     queueHoldTile(width: 290, card: CGSize(width: 200, height: 96), notice: restart,
                                   texts: queueHoldRestartGerman)
+                }
+                // Sehr kurze Karte und kleinste Kachel (240 pt): Die Pille darf
+                // nicht in den Kachelkopf ragen.
+                HStack(alignment: .top, spacing: 12) {
+                    queueHoldTile(width: 290, card: CGSize(width: 200, height: 50), notice: restart,
+                                  texts: queueHoldRestartGerman)
+                    queueHoldTile(width: 240, card: CGSize(width: 172, height: 50), notice: restart,
+                                  texts: queueHoldRestartGerman)
+                    queueHoldTile(width: 240, card: CGSize(width: 172, height: 50), notice: exit)
                 }
                 HStack(alignment: .top, spacing: 12) {
                     queueHoldTile(width: 290, card: CGSize(width: 200, height: 96), notice: exit)

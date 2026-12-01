@@ -137,9 +137,9 @@ final class QueueHoldNotices {
         case (.exitHint, false):
             return String(localized: "\(notice.count) · no Ctrl+C: type+delete a letter")
         case (.awaitingStatusAfterRestart, true):
-            return String(localized: "1 · after restart: type+delete a letter")
+            return String(localized: "1 · after restart, empty field: type+delete a letter")
         case (.awaitingStatusAfterRestart, false):
-            return String(localized: "\(notice.count) · after restart: type+delete a letter")
+            return String(localized: "\(notice.count) · after restart, empty field: type+delete a letter")
         case (.textInField, _), (.viewOpen, _), (.fieldNotFree, _), (.insertUnseen, _):
             return nil
         }
