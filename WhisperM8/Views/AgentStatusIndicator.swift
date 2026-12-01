@@ -215,6 +215,15 @@ enum AgentUsageLimitText {
         return formatter
     }()
 
+    /// Nur das Datum, für sehr enge Zeilen.
+    static func day(_ date: Date) -> String { dayFormatter.string(from: date) }
+
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("dMMM")
+        return formatter
+    }()
+
     /// Kurz und immer sichtbar: „Continues at 04:20“, wenn Claude von selbst
     /// weitermacht, sonst „Limit until 04:20“ bzw. „Usage limit“.
     static func short(_ limit: AgentUsageLimit, now: Date = Date()) -> String {
@@ -237,7 +246,8 @@ enum AgentUsageLimitText {
     }
 }
 
-/// Sanduhr plus „Limit until …“ — für Seitenleiste und Kachelkopf.
+/// Sanduhr plus „Limit until …“ für den Kachelkopf. In der Seitenleiste steht
+/// `SidebarUsageLimitLabel` mit kürzeren Fassungen.
 struct AgentUsageLimitLabel: View {
     let limit: AgentUsageLimit
     /// Schon berechnet, wenn der Aufrufer den Text selbst braucht.
@@ -266,6 +276,32 @@ struct AgentUsageLimitLabel: View {
                     .foregroundStyle(AgentTheme.statusAwaiting)
             }
         }
+    }
+}
+
+/// Nutzungsgrenze in der Chat-Zeile der Seitenleiste: der ganze Text, wenn er
+/// neben den Titel passt, sonst nur die Uhrzeit (an einem anderen Tag mit
+/// Datum, dann nur das Datum), zuletzt die Sanduhr. Der Tooltip nennt alles.
+struct SidebarUsageLimitLabel: View {
+    /// So viel behält der Titel neben dem Limit, auch in der schmalsten Leiste.
+    static let minimumTitleWidth: CGFloat = 48
+
+    let limit: AgentUsageLimit
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            AgentUsageLimitLabel.Content(text: AgentUsageLimitText.short(limit))
+            if let resetsAt = limit.resetsAt {
+                AgentUsageLimitLabel.Content(text: AgentUsageLimitText.clock(resetsAt))
+                if !Calendar.current.isDateInToday(resetsAt) {
+                    AgentUsageLimitLabel.Content(text: AgentUsageLimitText.day(resetsAt))
+                }
+            }
+            UsageLimitMark(size: 9)
+        }
+        .help(AgentUsageLimitText.help(limit))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(AgentUsageLimitText.label(limit))
     }
 }
 

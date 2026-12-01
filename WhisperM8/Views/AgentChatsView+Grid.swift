@@ -921,7 +921,7 @@ extension AgentChatsView {
                     .help(project.name)
             }
             // Konto und Ort gleichrangig vor dem Spacer (WM8-60).
-            accountBadge(for: session).layoutPriority(0.5)
+            AgentAccountBadge(session: session).layoutPriority(0.5)
             if let limit { AgentUsageLimitLabel(limit: limit, text: limitText).layoutPriority(0.6) }
             if let copy = session.workingCopy { AgentWorkingCopyBadge(copy: copy) }
             if Self.showsNoteCards {

@@ -13,7 +13,7 @@ extension UISnapshotGallery {
             HStack(spacing: 6) {
                 Text(title).font(.system(size: 12)).foregroundStyle(AgentTheme.textPrimary)
                 Spacer(minLength: 6)
-                if let rowLimit { AgentUsageLimitLabel(limit: rowLimit) } else { AgentStatusIndicator(status: status) }
+                if let rowLimit { SidebarUsageLimitLabel(limit: rowLimit) } else { AgentStatusIndicator(status: status) }
             }
             .padding(.horizontal, 10)
             .frame(height: 26)

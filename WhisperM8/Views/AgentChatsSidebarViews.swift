@@ -778,6 +778,12 @@ struct SubagentChildrenChip: View {
     let isChildrenExpanded: Bool
     let onToggle: () -> Void
 
+    /// Nimmt der Chip so viel Platz, dass in einer vollen Zeile nur noch der
+    /// Titel nachgeben kann?
+    static func isWide(running: Int, errored: Int) -> Bool {
+        running > 3 || errored > 9 || (running > 0 && errored > 0)
+    }
+
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: isChildrenExpanded ? "chevron.down" : "chevron.right")
@@ -932,6 +938,7 @@ struct SessionListButton: View {
                         .foregroundStyle(titleColor)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        .frame(minWidth: minimumTitleWidth, alignment: .leading)
                         .layoutPriority(1)
                         // Smooth crossfade wenn der AutoNamer den Titel
                         // austauscht — statt eines harten Pops.
@@ -960,6 +967,8 @@ struct SessionListButton: View {
 
                     trailingIndicator
                         .frame(minWidth: 28, alignment: .trailing)
+                        // Vor dem Titel: Sonst ragen Zeit oder Limit über ihn.
+                        .layoutPriority(2)
                 }
                 .padding(.leading, indentAsSubagent ? 44 : 28)
                 .padding(.trailing, 8)
@@ -1033,7 +1042,7 @@ struct SessionListButton: View {
         } else {
             if AgentStatusIndicator.limitOverlays(resolvedStatus), let limit = session.activeUsageLimit() {
                 // Am Nutzungslimit (WM8-69): Sanduhr und Uhrzeit sichtbar.
-                AgentUsageLimitLabel(limit: limit)
+                SidebarUsageLimitLabel(limit: limit)
             } else {
                 switch resolvedStatus {
                 case .working, .awaitingInput, .idle, .errored:
@@ -1067,6 +1076,15 @@ struct SessionListButton: View {
 
     private var resolvedStatus: AgentSessionRuntimeStatus? {
         liveStatus
+    }
+
+    /// Neben einer Nutzungsgrenze behält der Titel Platz, auch beim Überfahren
+    /// und an der Auswahl (sonst spränge er unter der Maus). Nicht neben einem
+    /// breiten Subagent-Chip: Sonst liefe eine volle Zeile über.
+    private var minimumTitleWidth: CGFloat? {
+        guard !SubagentChildrenChip.isWide(running: runningChildCount, errored: erroredChildCount),
+              AgentStatusIndicator.limitOverlays(resolvedStatus), session.activeUsageLimit() != nil else { return nil }
+        return SidebarUsageLimitLabel.minimumTitleWidth
     }
 
     private var rowBackground: Color {
@@ -1173,6 +1191,7 @@ struct PinnedSessionRow: View {
                     .foregroundStyle(isMissingTranscript ? AgentTheme.textTertiary : AgentTheme.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .frame(minWidth: minimumTitleWidth, alignment: .leading)
                     .help(isMissingTranscript ? MissingTranscriptBadge.hint(for: session) : session.title)
 
                 AgentWorkingCopyMarker(copy: session.workingCopy)
@@ -1196,11 +1215,13 @@ struct PinnedSessionRow: View {
                     Text(slotBadge)
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
                         .foregroundStyle(AgentTheme.textTertiary)
+                        .fixedSize()
                         .help("Slot position in the workspace")
                 }
 
                 trailingIndicator
                     .frame(minWidth: 28, alignment: .trailing)
+                    .layoutPriority(2)
             }
             .padding(.horizontal, 10)
             // 26 statt 28 (WM8-80): ein Zeilenmaß mit den Projektzeilen.
@@ -1248,7 +1269,7 @@ struct PinnedSessionRow: View {
         } else {
             if AgentStatusIndicator.limitOverlays(resolvedStatus), let limit = session.activeUsageLimit() {
                 // Am Nutzungslimit (WM8-69): Sanduhr und Uhrzeit sichtbar.
-                AgentUsageLimitLabel(limit: limit)
+                SidebarUsageLimitLabel(limit: limit)
             } else {
                 switch resolvedStatus {
                 case .working, .awaitingInput, .idle, .errored:
@@ -1268,6 +1289,15 @@ struct PinnedSessionRow: View {
 
     private var resolvedStatus: AgentSessionRuntimeStatus? {
         liveStatus
+    }
+
+    /// Neben einer Nutzungsgrenze behält der Titel Platz, auch beim Überfahren
+    /// und an der Auswahl (sonst spränge er unter der Maus). Nicht neben einem
+    /// breiten Subagent-Chip: Sonst liefe eine volle Zeile über.
+    private var minimumTitleWidth: CGFloat? {
+        guard !SubagentChildrenChip.isWide(running: runningChildCount, errored: erroredChildCount),
+              AgentStatusIndicator.limitOverlays(resolvedStatus), session.activeUsageLimit() != nil else { return nil }
+        return SidebarUsageLimitLabel.minimumTitleWidth
     }
 
     private var rowBackground: Color {
