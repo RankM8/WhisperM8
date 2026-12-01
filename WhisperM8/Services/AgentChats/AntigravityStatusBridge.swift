@@ -159,11 +159,14 @@ final class AntigravityStatusBridge {
     /// Änderungszeit der zuletzt gelesenen Statusdatei.
     func lastEventDate(for localSessionID: UUID) -> Date? { tracked[localSessionID]?.lastEventAt }
 
-    /// Wurde die zuletzt gelesene Statusdatei nach der Übernahme geschrieben?
+    /// Liegt die zuletzt gelesene Statusdatei erst seit der Übernahme da?
     /// Verglichen wird nur, ob ihre Zeit vom Merkpunkt abweicht, nicht mit der
     /// Uhr: Ging die Uhr beim Schreiben der alten Datei vor, wäre eine echte
-    /// neue Meldung sonst eine Weile „älter“. `nil` = kein verlässlicher
-    /// Merkpunkt (frischer Start, oder die Datei war damals nicht lesbar).
+    /// neue Meldung sonst eine Weile „älter“. Das Skript schreibt in eine
+    /// Zwischendatei und benennt sie um; ihr Inhalt kann deshalb Millisekunden
+    /// vor dem Merkpunkt entstanden sein, stammt dann aber aus der Lücke der
+    /// Übergabe. `nil` = kein verlässlicher Merkpunkt (frischer Start, oder
+    /// die Datei war damals nicht lesbar).
     func statusIsNewSinceAdoption(_ localSessionID: UUID) -> Bool? {
         guard let entry = tracked[localSessionID], let mark = entry.adoptedStatus else { return nil }
         guard let modified = entry.lastModified else { return false }

@@ -928,6 +928,14 @@ final class AntigravityWriteWatchTests: XCTestCase {
         XCTAssertEqual(notices.notices[chat.id]?.reason, .awaitingStatusAfterRestart)
         XCTAssertEqual(notices.notices[chat.id]?.count, 1)
         XCTAssertEqual(store.all().first?.lastError, AgentControlRequestHandler.antigravityRestartStatusMessage)
+        // Die Pille liest das Urteil neu: Sperrt danach ein anderer Grund
+        // (oder endet agy), verschwindet sie, ohne Zustellversuch.
+        hold = nil
+        delivery.refreshAntigravityRefusalHold(chat.id)
+        XCTAssertNil(notices.notices[chat.id], "anderer Grund: keine Pille mehr")
+        hold = .awaitingStatusAfterRestart
+        delivery.refreshAntigravityRefusalHold(chat.id)
+        XCTAssertEqual(notices.notices[chat.id]?.reason, .awaitingStatusAfterRestart)
         hold = nil
         delivery.deliverNow(for: chat.id)
         XCTAssertNil(notices.notices[chat.id], "nach eigenem Enter keine Pille")
@@ -963,6 +971,11 @@ final class AntigravityWriteWatchTests: XCTestCase {
         XCTAssertEqual(coordinator.antigravityInputVerdict(id), .clockUnsure)
         XCTAssertEqual(logged.last, "kind=sinceStatus")
         XCTAssertEqual(logged.count, 3)
+        // Wieder nicht messbar binnen einer Sekunde: gedrosselt, auch nach einer anderen Art.
+        steady = 0
+        bridge.steady = { steady += 1; return steady }
+        XCTAssertEqual(coordinator.antigravityInputVerdict(id), .clockUnsure)
+        XCTAssertEqual(logged.count, 3, "je Art gedrosselt")
     }
 
     /// Die -wal ist bei der ersten Lesung da und bei der dritten weg: Der

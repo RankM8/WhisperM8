@@ -90,9 +90,9 @@ final class QueueHoldNotices {
         case (.exitHint, false):
             return String(localized: "\(notice.count) messages waiting: agy shows its quit hint. No Ctrl+C: type a letter, then delete it")
         case (.awaitingStatusAfterRestart, true):
-            return String(localized: "1 message waiting: no word from agy since the restart. If it rests, type a letter and delete it")
+            return String(localized: "1 message waiting: no word from agy since the restart. If it rests with an empty field, type a letter and delete it")
         case (.awaitingStatusAfterRestart, false):
-            return String(localized: "\(notice.count) messages waiting: no word from agy since the restart. If it rests, type a letter and delete it")
+            return String(localized: "\(notice.count) messages waiting: no word from agy since the restart. If it rests with an empty field, type a letter and delete it")
         }
     }
 
@@ -121,9 +121,9 @@ final class QueueHoldNotices {
         case (.exitHint, false):
             return String(localized: "\(notice.count) waiting · no Ctrl+C, type and delete a letter")
         case (.awaitingStatusAfterRestart, true):
-            return String(localized: "1 waiting · after restart: type and delete a letter")
+            return String(localized: "1 waiting · after restart: if idle and empty, type+delete a letter")
         case (.awaitingStatusAfterRestart, false):
-            return String(localized: "\(notice.count) waiting · after restart: type and delete a letter")
+            return String(localized: "\(notice.count) waiting · after restart: if idle and empty, type+delete a letter")
         }
     }
 

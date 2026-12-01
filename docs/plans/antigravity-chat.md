@@ -506,10 +506,18 @@ sich die Datei damals nicht lesen, entscheidet die Zeit (später als Übernahme 
 zur Freigabe sperrt die Regel jede Meldung, die nicht später ist als die Übernahme und die alte
 Datei; liegt die alte Datei in der Zukunft, steht das mit dem Vorlauf als
 `agy_adoption_lock_from_status_file` im Log. Eine Meldung genau in der Lücke der Übergabe gilt noch
-nicht; erst die nächste gibt frei. Ein ruhender agy meldet von selbst nichts: Die Ablehnung nennt
-dann den Ausweg (ruht agy mit leerem Feld, einen Buchstaben tippen und wieder löschen, kein Ctrl+C,
-kein Enter), und die Warteschlange zeigt ihn als Pille am Chat. Nach dem eigenen Enter gibt es keine
-Pille: Dort meldet sich agy gleich mit „arbeitet“, und eine Taste fiele in den Turn. `chats send` und die Warteschlange nennen den Grund („agy hat seit
+nicht; erst die nächste gibt frei. Grenze: Das Statusskript schreibt in eine Zwischendatei und
+benennt sie um, die Dateizeit ist die der Zwischendatei. Eine Meldung, die Millisekunden vor dem
+Merkpunkt entstand und erst danach an ihren Platz kam, gibt deshalb frei; ihr Inhalt stammt dann aus
+der Lücke der Übergabe, also nach jedem Enter der alten App. Ein ruhender agy meldet von selbst
+nichts: Die Ablehnung nennt dann den Ausweg (ruht agy mit leerem Feld, einen Buchstaben tippen und
+wieder löschen, kein Ctrl+C, kein Enter), und die Warteschlange zeigt ihn als Pille am Chat. Die
+Pille liest alle 30 s das Urteil neu und verschwindet, sobald ein anderer Grund sperrt oder agy
+endet. Nach dem eigenen Enter gibt es keine Pille: Meist meldet sich agy gleich mit „arbeitet“, und
+eine Taste fiele in den Turn. Hält diese Sperre ausnahmsweise lange (siehe „Bekannte Grenzen“),
+steht der Grund nur im Auftrag.
+
+Nach einer Schreibung nennen `chats send` und die Warteschlange den Grund („agy hat seit
 der letzten Bereit-Meldung in seine Sitzung geschrieben“). Jede solche Ablehnung steht als
 `agy_written_refused` im Log: Regel (`observedWrite`, `walNewer` oder `databaseNewer`), die zwei
 verglichenen Zeiten, ihr Abstand und alle übrigen Zeiten der Prüfung, ohne Inhalte und ohne

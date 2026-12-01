@@ -114,12 +114,7 @@ final class AgentPromptQueueDelivery {
             // Wieder „ruht“ stößt an; eine Pille vom Feld wäre jetzt falsch.
             // Nach einem Neustart meldet ein ruhender agy aber nichts von
             // selbst: dann eine Pille mit Ausweg, bis er sich meldet.
-            if let reason = antigravityRefusalHold(sessionID) {
-                notices.set(.init(count: store.openPrompts(for: sessionID).count, reason: reason,
-                                  fieldReadable: Self.fieldReadable(.antigravityChat)), for: sessionID)
-            } else {
-                notices.clear(sessionID)
-            }
+            refreshAntigravityRefusalHold(sessionID)
             return
         }
         guard let controller = AgentTerminalRegistry.shared.controller(for: sessionID),
@@ -349,6 +344,9 @@ final class AgentPromptQueueDelivery {
     /// übernehmen die üblichen Anstöße (Turn-Ende, bereit).
     private func retryHeld(_ sessionID: UUID) {
         heldRetryToken[sessionID] = nil
+        if notices.notices[sessionID]?.reason == .awaitingStatusAfterRestart {
+            return refreshAntigravityRefusalHold(sessionID)
+        }
         let controller = AgentTerminalRegistry.shared.controller(for: sessionID)
         let running = controller?.isRunning == true
         if running, !store.openPrompts(for: sessionID).isEmpty, let problem = controller?.antigravityFieldProblem() {
@@ -363,6 +361,22 @@ final class AgentPromptQueueDelivery {
         case .stop:
             notices.clear(sessionID)
         }
+    }
+
+    /// Pille für eine agy-Ablehnung mit Ausweg setzen, sonst räumen. Solange
+    /// sie steht, alle 30 s nur das Urteil neu lesen (ohne zu reservieren):
+    /// Gibt eine Meldung frei, sperrt danach aber ein anderer Grund, oder
+    /// endet agy, bliebe sie sonst mit einem Ausweg stehen, der nichts mehr
+    /// bringt. Zugestellt wird weiter über die Statusmeldung.
+    func refreshAntigravityRefusalHold(_ sessionID: UUID) {
+        let open = store.openPrompts(for: sessionID).count
+        guard open > 0, let reason = antigravityRefusalHold(sessionID) else {
+            notices.clear(sessionID)
+            return
+        }
+        notices.set(.init(count: open, reason: reason, fieldReadable: Self.fieldReadable(.antigravityChat)),
+                    for: sessionID)
+        scheduleHeldRetry(sessionID, after: Self.heldRetrySeconds)
     }
 
     enum HeldRetryAction: Equatable {

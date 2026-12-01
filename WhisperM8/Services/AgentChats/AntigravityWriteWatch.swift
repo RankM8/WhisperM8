@@ -15,8 +15,10 @@ struct AntigravityWriteTrace: Equatable {
     /// beobachteten `-wal`; gemessen gleich der Zeit des Checkpoints.
     var walUnlinkedAt: Date?
     /// Übernahme ohne Spur (ältere App, unsichere Uhr, selbst ohne Spur
-    /// übernommen): gesperrt, bis eine Statusmeldung nach diesem Zeitpunkt
-    /// kommt, auch ohne gebundene Konversation.
+    /// übernommen), auch ohne gebundene Konversation: `check` sperrt jede
+    /// Meldung bis zu diesem Zeitpunkt. Aufgehoben wird die Sperre in
+    /// `noteStatus`, mit Merkpunkt der Brücke durch eine Statusdatei mit
+    /// anderer Zeit, sonst durch eine spätere Meldung.
     var blockedUntilStatusAfter: Date?
     /// Letztes Enter der App in diesen Tab: Bis agy danach eine Statusmeldung
     /// schreibt, gilt nichts als sicher — agys Schritt nach dem Enter fiele
@@ -206,8 +208,9 @@ final class AntigravityWriteWatch {
         openWAL(sessionID: sessionID)
     }
 
-    /// Übernahme ohne Spur: gesperrt bis zu einer Statusmeldung nach `now`,
-    /// mit und ohne gebundene Konversation.
+    /// Übernahme ohne Spur: gesperrt bis zu einer Statusmeldung nach der
+    /// Übernahme (siehe `noteStatus`), mit und ohne gebundene Konversation.
+    /// `now` ist die Sperrzeit für `check`.
     func markUnknown(sessionID: UUID, now: Date = Date()) {
         blockedAt[sessionID] = max(blockedAt[sessionID] ?? .distantPast, now)
     }
