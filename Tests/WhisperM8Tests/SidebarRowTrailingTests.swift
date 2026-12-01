@@ -158,7 +158,7 @@ final class SidebarRowTrailingTests: XCTestCase {
                         XCTAssertTrue(hasInk(image, points: (width - 28)..<(width - 16)), "\(name): rechts steht nichts")
                         guard !SubagentChildrenChip.isWide(running: running, errored: errored) else { continue }
                         // Titel beginnt hinter Symbol und Abstand; die ersten
-                        // rund 30 pt der 48 tragen mindestens zwei Buchstaben.
+                        // rund 30 pt der 44 tragen mindestens zwei Buchstaben.
                         let start: CGFloat = row == .project ? 55 : 37
                         XCTAssertTrue(hasInk(image, points: start..<(start + 8)), "\(name): Titel fehlt")
                         XCTAssertTrue(hasInk(image, points: (start + 18)..<(start + 30)), "\(name): Titel zu kurz")

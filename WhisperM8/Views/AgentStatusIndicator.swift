@@ -199,19 +199,19 @@ private struct StatusAccessibilityModifier: ViewModifier {
 /// Sanduhr für „Konto am Nutzungslimit“ (WM8-69): Amber wie „braucht dich“,
 /// aber eigene Form, damit sie nicht mit der Raute verwechselt wird.
 ///
-/// `continues`: Claude macht nach dem Limit von selbst weiter. Dann ein
-/// Abspielzeichen statt der Sanduhr, damit auch die Kurzform „04:20“ in einer
-/// engen Zeile sagt, dass kein Kontowechsel nötig ist. Kein Kreispfeil: Der
-/// steht im selben Fenster für Neustart und Neu laden.
+/// `continues`: Claude macht nach dem Limit von selbst weiter. Dann eine
+/// Stoppuhr statt der Sanduhr, damit auch die Kurzform „04:20“ in einer engen
+/// Zeile sagt, dass kein Kontowechsel nötig ist. Kein Kreispfeil und kein
+/// Dreieck: Die stehen im selben Fenster für Neustart, Neu laden und Start.
 struct UsageLimitMark: View {
     var size: CGFloat = 10
     var continues = false
 
     var body: some View {
-        // Das Dreieck ist bei gleicher Größe breiter als die Sanduhr; etwas
-        // kleiner wirkt es gleich groß und passt in dieselben engen Zeilen.
-        Image(systemName: continues ? "play.fill" : "hourglass")
-            .font(.system(size: continues ? size - 2 : size, weight: .bold))
+        // Die Stoppuhr ist bei gleicher Größe breiter als die Sanduhr; etwas
+        // kleiner wirkt sie gleich groß.
+        Image(systemName: continues ? "timer" : "hourglass")
+            .font(.system(size: continues ? size - 1 : size, weight: .bold))
             .foregroundStyle(AgentTheme.statusAwaiting)
     }
 }
@@ -272,7 +272,7 @@ enum AgentUsageLimitText {
     }
 }
 
-/// Sanduhr plus „Limit until …“ für den Kachelkopf, bzw. Abspielzeichen plus
+/// Sanduhr plus „Limit until …“ für den Kachelkopf, bzw. Stoppuhr plus
 /// „Continues at …“. In der Seitenleiste steht `SidebarUsageLimitLabel` mit
 /// kürzeren Fassungen.
 struct AgentUsageLimitLabel: View {
@@ -310,7 +310,7 @@ struct AgentUsageLimitLabel: View {
 /// Nutzungsgrenze in der Chat-Zeile der Seitenleiste: der ganze Text, wenn er
 /// neben den Titel passt, sonst nur die Uhrzeit (an einem anderen Tag mit
 /// Datum, dann nur das Datum), zuletzt das Zeichen allein. Macht Claude von
-/// selbst weiter, ist das Zeichen ein Abspielzeichen statt der Sanduhr, so
+/// selbst weiter, ist das Zeichen eine Stoppuhr statt der Sanduhr, so
 /// bleiben die Kurzformen unterscheidbar. Der Tooltip nennt alles.
 struct SidebarUsageLimitLabel: View {
     /// So viel behält der Titel neben dem Limit, auch in der schmalsten Leiste.
@@ -406,6 +406,15 @@ private struct PulsingDot: View {
             guard continuous, !resting else { return }
             // Aus dem Ruhezustand starten, dann unendlich nach außen pulsen.
             animate = false
+            withAnimation(.easeOut(duration: duration).repeatForever(autoreverses: false)) {
+                animate = true
+            }
+        }
+        // Nur mit dem alten Dauer-Puls (continuous): Nach dem Verdecken neu starten.
+        .onChange(of: resting) { _, nowResting in
+            guard continuous else { return }
+            animate = false
+            guard !nowResting else { return }
             withAnimation(.easeOut(duration: duration).repeatForever(autoreverses: false)) {
                 animate = true
             }

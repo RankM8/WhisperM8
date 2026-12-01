@@ -962,7 +962,7 @@ final class ChatTicketsTests: XCTestCase {
             formatter.setLocalizedDateFormatFromTemplate("dMMM jj:mm")
             for (index, phrase) in phrases.enumerated() {
                 let text = String(format: phrase, formatter.string(from: date))
-                // Der erste Satz („macht weiter“) trägt den Pfeil im Kreis statt der Sanduhr.
+                // Der erste Satz („macht weiter“) trägt die Stoppuhr statt der Sanduhr.
                 let shown = NSHostingView(rootView: AgentUsageLimitLabel.Content(text: text, continues: index == 0))
                     .fittingSize.width
                 let room = TicketTileWidth.usageLimitWidth(text)

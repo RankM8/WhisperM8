@@ -151,8 +151,10 @@ final class ProjectIconCache {
             slots[id]?.isWatched = watch
             if let loader = slot.entry.loader { watch ? on.append(loader) : off.append(loader) }
         }
-        // Erst schließen, dann öffnen: Die Queue arbeitet der Reihe nach, so
-        // sind auch kurz nie mehr als `watchLimit` Dateien offen.
+        // Erst schließen, dann öffnen: Eingeschaltet wird erst, wenn die
+        // abgebrochenen Beobachtungen ihre Dateien geschlossen haben
+        // (`ProjectIconLoader.closing`). So sind auch kurz kaum mehr als
+        // `watchLimit` offen.
         off.forEach { $0.setWatching(false) }
         on.forEach { $0.setWatching(true) }
     }
@@ -211,8 +213,17 @@ final class ProjectIconLoader: @unchecked Sendable {
         self.onChange = onChange
     }
 
+    /// Abgebrochene Beobachtungen, deren Datei noch nicht geschlossen ist: Das
+    /// `close` steht im Cancel-Handler und kommt erst nach dem Abbrechen dran.
+    static let closing = DispatchGroup()
+
     deinit {
-        watches.forEach { $0.source.cancel() }
+        watches.forEach { Self.cancel($0.source) }
+    }
+
+    private static func cancel(_ source: DispatchSourceFileSystemObject) {
+        closing.enter()
+        source.cancel()
     }
 
     func refresh() {
@@ -229,8 +240,12 @@ final class ProjectIconLoader: @unchecked Sendable {
             guard let self, self.isWatching != on else { return }
             self.isWatching = on
             if on {
-                self.extraLooks = 0
-                self.reload()
+                // Erst wenn geschlossen ist, was gerade abgebrochen wurde.
+                Self.closing.notify(queue: Self.queue) { [weak self] in
+                    guard let self, self.isWatching else { return }
+                    self.extraLooks = 0
+                    self.reload()
+                }
             } else {
                 self.watch([])
             }
@@ -306,7 +321,7 @@ final class ProjectIconLoader: @unchecked Sendable {
         let kept = watches.filter { watch in
             targets.contains(watch.path) && Stamp(watch.path)?.file == watch.file
         }
-        for watch in watches where !kept.contains(where: { $0.source === watch.source }) { watch.source.cancel() }
+        for watch in watches where !kept.contains(where: { $0.source === watch.source }) { Self.cancel(watch.source) }
         watches = kept
         let missing = targets.filter { path in !kept.contains { $0.path == path } }
         for path in missing {
@@ -344,7 +359,10 @@ final class ProjectIconLoader: @unchecked Sendable {
         // Erst jetzt kommen Ereignisse an. Was seit `open` geschah, auch eine
         // ersetzte Datei, findet dieser zweite Blick.
         source.setRegistrationHandler { [weak self] in self?.lookAgain() }
-        source.setCancelHandler { close(descriptor) }
+        source.setCancelHandler {
+            close(descriptor)
+            ProjectIconLoader.closing.leave()
+        }
         source.resume()
         return Watch(path: path, file: FileID(info), source: source)
     }
