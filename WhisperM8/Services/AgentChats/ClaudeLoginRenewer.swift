@@ -211,6 +211,9 @@ struct ClaudeLoginRenewer {
 
         let service = profiles.keychainService(forProfile: name)
         let overwritten = Outcome.failed(String(localized: "Another Claude process overwrote the new login. Renew this account again."))
+        // Geschrieben, aber danach nicht mehr zu lesen: ob der Login noch im
+        // Eintrag steht, weiß hier niemand. „Überschrieben“ wäre geraten.
+        let unchecked = Outcome.failed(String(localized: "The new login was saved, but the Keychain entry of this account could not be read afterwards to check it. Open a chat with this account; if Claude asks you to sign in, renew this account again."))
 
         // Eintrag lesen, dann mit dem jetzigen Profil abgleichen: der Abgleich
         // steht direkt vor dem Schreiben. `security` hat keine Frist, davor
@@ -250,10 +253,31 @@ struct ClaudeLoginRenewer {
             // draußen — sonst wäre dessen gültiger Login weg.
             switch await entryAndProfileCheck(service: service, name: name, expected: expected, staged: staged) {
             case .entryUnreadable:
-                return overwritten
+                Logger.agentStore.notice("claude_login_renew_entry_unreadable profile=\(name, privacy: .public) stage=2")
+                // Nachgeschrieben wird nicht. Unser Login kann trotzdem noch
+                // im Eintrag stehen: Gehört das Profil inzwischen einem
+                // anderen Konto, soll er dort nicht bleiben.
+                if await profileCheck(name: name, expected: expected, staged: staged) == .changed {
+                    return afterAccountChange(stagedSecret, restoring: replaced, service: service, profile: name, stage: 2)
+                }
+                // Noch einmal nachsehen: Lässt sich der Eintrag jetzt lesen
+                // und trägt etwas anderes (etwa kein JSON), ist es nicht
+                // unser Login; trägt er ihn, entscheidet der letzte Abgleich.
+                switch loginInEntry(stagedSecret, service: service) {
+                case .ours: break
+                case .other: return overwritten
+                case .unreadable: return unchecked
+                }
             case .profileUnreadable:
-                Logger.agentStore.notice("claude_login_renew_profile_unreadable profile=\(name, privacy: .public)")
-                return overwritten
+                Logger.agentStore.notice("claude_login_renew_profile_unreadable profile=\(name, privacy: .public) stage=2")
+                // Ohne Abgleich wird nicht nachgeschrieben. Steht unser Login
+                // doch im Eintrag (die Nachprüfung war nur am Lesen
+                // gescheitert), entscheidet der letzte Abgleich unten.
+                switch loginInEntry(stagedSecret, service: service) {
+                case .ours: break
+                case .other: return overwritten
+                case .unreadable: return unchecked
+                }
             case .profileChanged:
                 // War die Nachprüfung nur am Lesen gescheitert, steht unser
                 // Login noch im Eintrag: dann kommt er wieder heraus.
@@ -274,11 +298,12 @@ struct ClaudeLoginRenewer {
                 // aus dem Terminal getroffen haben: dieselbe Wartezeit, bevor
                 // unten das Profil ein letztes Mal abgeglichen wird.
                 await wait(settleDelay)
-                guard holdsLogin(of: stagedSecret, service: service) else {
+                let login = loginInEntry(stagedSecret, service: service)
+                if login != .ours {
                     if await profileCheck(name: name, expected: expected, staged: staged) == .changed {
                         return afterAccountChange(stagedSecret, restoring: replaced, service: service, profile: name, stage: 2)
                     }
-                    return overwritten
+                    return login == .unreadable ? unchecked : overwritten
                 }
             }
         }
@@ -288,12 +313,31 @@ struct ClaudeLoginRenewer {
         // haben, als die Kontodaten des Profils noch das alte Konto nannten:
         // dann passte der Abgleich oben, und unser Login hat den des anderen
         // Kontos ersetzt. Der steckt in `replaced` und kommt zurück.
-        switch await profileCheck(name: name, expected: expected, staged: staged) {
+        var last = await profileCheck(name: name, expected: expected, staged: staged)
+        if last == .unreadable {
+            // „Nicht lesbar“ heißt auch: Die Kontodaten nennen gerade kein
+            // Konto. Leert ein Login aus dem Terminal sie, bevor er das neue
+            // Konto einträgt, ist das genau der Moment, um den es hier geht.
+            // Deshalb einmal die volle Wartezeit, dann beides noch einmal:
+            // das Profil und der Eintrag.
+            Logger.agentStore.notice("claude_login_renew_profile_unreadable profile=\(name, privacy: .public) stage=3")
+            await wait(settleDelay)
+            last = await profileCheck(name: name, expected: expected, staged: staged)
+            if last != .changed {
+                switch loginInEntry(stagedSecret, service: service) {
+                case .ours: break
+                case .other: return overwritten
+                case .unreadable: return unchecked
+                }
+            }
+        }
+        switch last {
         case .matches:
             break
         case .unreadable:
-            // Kein Hinweis auf ein anderes Konto; der Abgleich vor dem Schreiben passte.
-            Logger.agentStore.notice("claude_login_renew_profile_unreadable profile=\(name, privacy: .public) stage=3")
+            // Auch nach der Wartezeit kein Hinweis auf ein anderes Konto; der
+            // Abgleich vor dem Schreiben passte, und unser Login steht im Eintrag.
+            Logger.agentStore.notice("claude_login_renew_profile_still_unreadable profile=\(name, privacy: .public)")
         case .changed:
             return afterAccountChange(stagedSecret, restoring: replaced, service: service, profile: name, stage: 3)
         }
@@ -451,6 +495,10 @@ struct ClaudeLoginRenewer {
     /// - Nicht lesbar oder gar kein Eintrag: nichts anfassen. `security`
     ///   aktualisiert den Eintrag an Ort und Stelle und löscht ihn nie; fehlt
     ///   er, hat ihn jemand anders entfernt.
+    ///
+    /// Ein Rest bleibt: Zwischen dem Nachsehen und dem Zurückschreiben oder
+    /// Löschen kann ein anderer Prozess den Eintrag noch einmal schreiben.
+    /// Das träfe dann dessen Stand.
     private func write(_ secret: String, service: String, restoring previous: String) -> WriteResult {
         let status = profiles.writeKeychainSecretVerified(
             service: service, account: profiles.keychainAccount, secret: secret)
@@ -522,11 +570,26 @@ struct ClaudeLoginRenewer {
         return written == 0 ? .takenBack : .failed
     }
 
+    private enum EntryLogin {
+        /// Der Eintrag trägt den Refresh-Token des frischen Logins.
+        case ours
+        /// Der Eintrag trägt einen anderen Login, keinen, oder er fehlt.
+        case other
+        /// Der Eintrag ließ sich nicht lesen.
+        case unreadable
+    }
+
+    private func loginInEntry(_ stagedSecret: String, service: String) -> EntryLogin {
+        let (status, raw) = profiles.readKeychainSecret(service: service)
+        if status == Self.keychainItemNotFound { return .other }
+        guard status == 0 else { return .unreadable }
+        guard let fresh = Self.refreshToken(in: stagedSecret) else { return .other }
+        return Self.refreshToken(in: raw) == fresh ? .ours : .other
+    }
+
     /// Trägt der Eintrag den Refresh-Token des frischen Logins?
     private func holdsLogin(of stagedSecret: String, service: String) -> Bool {
-        let (status, raw) = profiles.readKeychainSecret(service: service)
-        guard status == 0, let fresh = Self.refreshToken(in: stagedSecret) else { return false }
-        return Self.refreshToken(in: raw) == fresh
+        loginInEntry(stagedSecret, service: service) == .ours
     }
 
     /// Der Refresh-Token eines Eintrags; `nil` ohne Login oder ohne Token.
