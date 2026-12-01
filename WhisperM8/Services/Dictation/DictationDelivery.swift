@@ -134,7 +134,7 @@ enum DictationDeliveryRouter {
         switch delivery.target {
         case .boardChat(let sessionID):
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .nothing }
-            // Nie an einen Chat, den Giuliano nicht mehr sieht.
+            // Nie an einen Chat, den der Nutzer nicht mehr sieht.
             guard boardChatShown(sessionID) else { return .clipboardOnly(.boardChatHidden) }
             // Dieselbe Prüfung wie „→ Jarvis“: auch Claudes Frage mit Textfeld
             // und eine Freigabe laut Sendeweg der CLI zählen als „wartet“.
