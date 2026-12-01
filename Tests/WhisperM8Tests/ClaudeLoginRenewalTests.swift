@@ -163,6 +163,13 @@ private final class FakeKeychain: @unchecked Sendable {
     var beforeRead: ((String, Int) -> Void)?
     private var readCounts: [String: Int] = [:]
     private(set) var deleted: [String] = []
+    /// Jeder Schreibversuch, auch ein gescheiterter.
+    private(set) var writeAttempts: [String] = []
+
+    /// Zählt das Lesen wieder ab 1 — für Tests, die mehrere Läufe machen.
+    func resetReadCounts() {
+        lock.lock(); readCounts = [:]; lock.unlock()
+    }
 
     subscript(service: String) -> String? {
         get { lock.lock(); defer { lock.unlock() }; return items[service] }
@@ -192,6 +199,7 @@ private final class FakeKeychain: @unchecked Sendable {
             }
         }
         profiles.keychainWriter = { [self] service, _, secret in
+            lock.lock(); writeAttempts.append(service); lock.unlock()
             guard !failWritesFor.contains(service) else { return 1 }
             self[service] = corruptWritesFor.contains(service) ? String(secret.prefix(9)) : secret
             afterWrite?(service)
@@ -410,7 +418,7 @@ final class ClaudeLoginRenewerTests: XCTestCase {
         }
     }
 
-    func testFailedKeychainWriteRestoresThePreviousLogin() async {
+    func testFailedKeychainWriteLeavesThePreviousLogin() async {
         let service = profiles.keychainService(forProfile: "work")
         let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
         keychain.failWritesFor = [service]
@@ -600,20 +608,479 @@ final class ClaudeLoginRenewerTests: XCTestCase {
 
     func testBrieflyUnreadableProfileIsReadOnceMore() async {
         // Ein laufender Chat schreibt die Kontodaten gerade: beim ersten
-        // Lesen sind sie kaputt, kurz danach wieder da.
+        // Lesen sind sie kaputt, beim zweiten Versuch wieder da. Lesen 1 =
+        // Bestand, Lesen 2 = Bestand noch einmal, direkt vor dem zweiten
+        // Blick in die Kontodaten.
         let service = profiles.keychainService(forProfile: "work")
         let jsonURL = profiles.claudeJSONURL(forProfile: "work")
         let intact = try? Data(contentsOf: jsonURL)
         keychain.beforeRead = { read, count in
-            guard read == service, count == 1 else { return }
-            try? Data("{ halb".utf8).write(to: jsonURL)
-            DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { try? intact?.write(to: jsonURL) }
+            guard read == service else { return }
+            if count == 1 { try? Data("{ halb".utf8).write(to: jsonURL) }
+            if count == 2 { try? intact?.write(to: jsonURL) }
         }
         let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
         var renewer = renewer(runner)
-        renewer.profileReadRetryDelay = 0.6
+        renewer.profileReadRetryDelay = 0.01
         let outcome = await renewer.renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
         guard case .renewed = outcome else { return XCTFail("\(outcome)") }
+    }
+
+    func testEntryIsReadAgainAfterWaitingForTheProfile() async throws {
+        // Während der Abgleich auf lesbare Kontodaten wartet, kommt im Eintrag
+        // ein MCP-Login dazu. Er darf beim Zusammenführen nicht verloren gehen.
+        let service = profiles.keychainService(forProfile: "work")
+        let jsonURL = profiles.claudeJSONURL(forProfile: "work")
+        let intact = try Data(contentsOf: jsonURL)
+        let withNewMCP = #"{"claudeAiOauth":{"accessToken":"old-at","refreshToken":"old-rt"},"mcpOAuth":{"slack":{"accessToken":"added-meanwhile"}}}"#
+        keychain.beforeRead = { [keychain] read, count in
+            guard read == service else { return }
+            if count == 1 { try? Data("{ halb".utf8).write(to: jsonURL) }
+            if count == 2 {
+                try? intact.write(to: jsonURL)
+                keychain?[service] = withNewMCP
+            }
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        var renewer = renewer(runner)
+        renewer.profileReadRetryDelay = 0.01
+        let outcome = await renewer.renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        guard case .renewed = outcome else { return XCTFail("\(outcome)") }
+        let object = try entry(service)
+        XCTAssertEqual((object["claudeAiOauth"] as? [String: Any])?["refreshToken"] as? String, "new-rt")
+        XCTAssertNotNil((object["mcpOAuth"] as? [String: Any])?["slack"])
+    }
+
+    // MARK: Abgleich nach dem Schreiben
+
+    private func entry(_ service: String) throws -> [String: Any] {
+        try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try XCTUnwrap(keychain[service]).utf8)) as? [String: Any])
+    }
+
+    private func object(_ secret: String) throws -> NSDictionary {
+        try XCTUnwrap(JSONSerialization.jsonObject(with: Data(secret.utf8)) as? NSDictionary)
+    }
+
+    private let otherAccount: [String: Any] = [
+        "emailAddress": "bob@example.com", "accountUuid": "acct-2", "organizationUuid": "org-9",
+    ]
+    private let otherSecret = #"{"claudeAiOauth":{"accessToken":"b-at","refreshToken":"b-rt","expiresAt":1900000000000},"mcpOAuth":{"linear":{"accessToken":"b-mcp"}}}"#
+
+    private func writeProfileAccount(_ account: [String: Any]) {
+        try? JSONSerialization.data(withJSONObject: ["oauthAccount": account])
+            .write(to: profiles.claudeJSONURL(forProfile: "work"))
+    }
+
+    private let takenOut = ClaudeLoginRenewer.Outcome.failed(String(localized: "The account of this profile changed while the new login was being saved. The new login was removed again. Open a chat with this account; if Claude asks you to sign in, log in there (/login)."))
+    private let leftInPlace = ClaudeLoginRenewer.Outcome.failed(String(localized: "The account of this profile changed while the new login was being saved. The login now in the profile was left in place."))
+
+    func testHalfWrittenTerminalLoginOfAnotherAccountGetsItsEntryBack() async throws {
+        // Konto B meldet sich im Terminal für dieses Profil an. Sein Eintrag
+        // steht schon, die Kontodaten des Profils nennen noch Konto A: der
+        // Abgleich vor dem Schreiben passt, unser Login ersetzt den von B.
+        // Lesen 1 = Bestand, 2 = Rücklesen, 3 = Nachprüfung. Bis dahin hat
+        // der Terminal-Login auch die Kontodaten geschrieben.
+        let service = profiles.keychainService(forProfile: "work")
+        keychain[service] = otherSecret
+        let other = otherAccount
+        keychain.beforeRead = { [self] read, count in
+            guard read == service, count == 3 else { return }
+            writeProfileAccount(other)
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, takenOut)
+        XCTAssertEqual(try object(try XCTUnwrap(keychain[service])), try object(otherSecret), "der Login von B steht wieder im Eintrag")
+    }
+
+    func testTakingTheLoginBackLeavesNoEntryWhereNoneWas() async {
+        let service = profiles.keychainService(forProfile: "work")
+        keychain[service] = nil
+        let other = otherAccount
+        keychain.beforeRead = { [self] read, count in
+            guard read == service, count == 3 else { return }
+            writeProfileAccount(other)
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, takenOut)
+        XCTAssertNil(keychain[service])
+    }
+
+    func testTakingBackKeepsWhatElseChangedInTheEntry() async throws {
+        // Zwischen Nachprüfung (Lesen 3) und Rücknahme (Lesen 4) kam im
+        // Eintrag ein MCP-Login dazu. Getauscht wird nur `claudeAiOauth`.
+        let service = profiles.keychainService(forProfile: "work")
+        keychain[service] = otherSecret
+        let other = otherAccount
+        keychain.beforeRead = { [self, keychain] read, count in
+            guard read == service else { return }
+            if count == 3 { writeProfileAccount(other) }
+            if count == 4, var now = try? entry(service) {
+                now["mcpOAuth"] = ["notion": ["accessToken": "added-late"]]
+                keychain?[service] = String(data: try! JSONSerialization.data(withJSONObject: now), encoding: .utf8)
+            }
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, takenOut)
+        let now = try entry(service)
+        XCTAssertEqual((now["claudeAiOauth"] as? [String: Any])?["refreshToken"] as? String, "b-rt")
+        XCTAssertNotNil((now["mcpOAuth"] as? [String: Any])?["notion"])
+    }
+
+    func testLoginIsNotTakenBackOnceTheEntryHoldsAnotherOne() async {
+        // Vor der Rücknahme (Lesen 4) hat der Terminal-Login seinen Eintrag
+        // noch einmal geschrieben. Der bleibt, wie er ist.
+        let service = profiles.keychainService(forProfile: "work")
+        let other = otherAccount
+        let later = #"{"claudeAiOauth":{"accessToken":"b-at-2","refreshToken":"b-rt-2"}}"#
+        keychain.beforeRead = { [self, keychain] read, count in
+            guard read == service else { return }
+            if count == 3 { writeProfileAccount(other) }
+            if count == 4 { keychain?[service] = later }
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, leftInPlace)
+        XCTAssertEqual(keychain[service], later)
+    }
+
+    func testUnreadableEntryIsNotTouchedWhenTakingBack() async throws {
+        let service = profiles.keychainService(forProfile: "work")
+        let other = otherAccount
+        var writes = 0
+        keychain.afterWrite = { written in if written == service { writes += 1 } }
+        keychain.beforeRead = { [self, keychain] read, count in
+            guard read == service else { return }
+            if count == 3 { writeProfileAccount(other) }
+            if count == 4 { keychain?.unreadable = [service] }
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, .failed(String(localized: "The account of this profile changed while the new login was being saved, and the new login could not be removed again. Open a chat with this account and log in there again (/login).")))
+        XCTAssertEqual(writes, 1, "nur das erste Schreiben")
+        XCTAssertTrue(keychain.deleted.filter { $0 == service }.isEmpty)
+    }
+
+    func testHalfWrittenTerminalLoginIsAlsoCaughtAfterTheSecondWrite() async throws {
+        // In der ersten Wartezeit schreibt der Terminal-Login von Konto B
+        // seinen Eintrag; die Kontodaten nennen noch A. Die Nachprüfung
+        // (Lesen 3) findet unseren Login nicht, der Abgleich passt, also wird
+        // neu zusammengeführt und über B geschrieben (Lesen 4 = Bestand,
+        // 5 = Rücklesen). Erst in der zweiten Wartezeit schreibt der
+        // Terminal-Login auch die Kontodaten. Ohne diese Wartezeit käme der
+        // letzte Abgleich zu früh.
+        let service = profiles.keychainService(forProfile: "work")
+        let other = otherAccount
+        let otherEntry = otherSecret
+        var waits = 0
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        var renewer = renewer(runner)
+        renewer.wait = { [self, keychain] _ in
+            waits += 1
+            if waits == 1 { keychain?[service] = otherEntry }
+            if waits == 2 { writeProfileAccount(other) }
+        }
+        let outcome = await renewer.renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(waits, 2)
+        XCTAssertEqual(outcome, takenOut)
+        XCTAssertEqual(try object(try XCTUnwrap(keychain[service])), try object(otherSecret), "der Login von B steht wieder im Eintrag")
+    }
+
+    func testTakingBackNeverPutsOurOwnLoginBack() async throws {
+        // Die Nachprüfung scheitert nur am Lesen (Lesen 3), unser Login steht
+        // im Eintrag. Lesen 4 liest ihn als Bestand, es wird noch einmal
+        // dasselbe geschrieben. Wechselt danach das Konto des Profils, muss
+        // zurückkommen, was vor dem ERSTEN Schreiben im Eintrag stand.
+        let service = profiles.keychainService(forProfile: "work")
+        let other = otherAccount
+        keychain.beforeRead = { [keychain] read, count in
+            guard read == service else { return }
+            keychain?.unreadable = count == 3 ? [service] : []
+        }
+        var waits = 0
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        var renewer = renewer(runner)
+        renewer.wait = { [self] _ in
+            waits += 1
+            if waits == 2 { writeProfileAccount(other) }
+        }
+        let outcome = await renewer.renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, takenOut)
+        XCTAssertEqual(try object(try XCTUnwrap(keychain[service])), try object(oldSecret))
+    }
+
+    func testLoginIsTakenBackWhenTheCheckOnlyFailedToRead() async throws {
+        // Der Eintrag von Konto B stand schon, wir haben darüber geschrieben.
+        // In der Wartezeit nennen die Kontodaten B, und die Nachprüfung
+        // (Lesen 3) scheitert nur am Lesen: unser Login steht noch im Eintrag
+        // und darf dort nicht bleiben.
+        let service = profiles.keychainService(forProfile: "work")
+        keychain[service] = otherSecret
+        let other = otherAccount
+        keychain.beforeRead = { [keychain] read, count in
+            guard read == service else { return }
+            keychain?.unreadable = count == 3 ? [service] : []
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        var renewer = renewer(runner)
+        renewer.wait = { [self] _ in writeProfileAccount(other) }
+        let outcome = await renewer.renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, takenOut)
+        XCTAssertEqual(try object(try XCTUnwrap(keychain[service])), try object(otherSecret))
+    }
+
+    func testLoginIsTakenBackWhenTheSecondCheckOnlyFailedToRead() async throws {
+        // Vorher gab es keinen Eintrag. Wartezeit 1: ein laufender Chat
+        // schreibt seinen alten Stand, es wird neu zusammengeführt (Lesen 4 =
+        // Bestand, 5 = Rücklesen). Wartezeit 2: die Kontodaten nennen Konto B,
+        // und die Nachprüfung (Lesen 6) scheitert nur am Lesen.
+        let service = profiles.keychainService(forProfile: "work")
+        keychain[service] = nil
+        let other = otherAccount
+        let stale = #"{"claudeAiOauth":{"accessToken":"old-at","refreshToken":"old-rt"}}"#
+        keychain.beforeRead = { [keychain] read, count in
+            guard read == service else { return }
+            keychain?.unreadable = count == 6 ? [service] : []
+        }
+        var waits = 0
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        var renewer = renewer(runner)
+        renewer.wait = { [self, keychain] _ in
+            waits += 1
+            if waits == 1 { keychain?[service] = stale }
+            if waits == 2 { writeProfileAccount(other) }
+        }
+        let outcome = await renewer.renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, takenOut)
+        XCTAssertEqual(try object(try XCTUnwrap(keychain[service])), try object(stale), "zurück kommt, was das zweite Schreiben ersetzt hat")
+    }
+
+    func testLoginOverwrittenAgainAfterTheSecondWriteIsNotWrittenAThirdTime() async {
+        let service = profiles.keychainService(forProfile: "work")
+        let stale = #"{"claudeAiOauth":{"accessToken":"old-at","refreshToken":"old-rt"}}"#
+        var waits = 0
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        var renewer = renewer(runner)
+        renewer.wait = { [keychain] _ in
+            waits += 1
+            keychain?[service] = stale
+        }
+        let outcome = await renewer.renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, .failed(String(localized: "Another Claude process overwrote the new login. Renew this account again.")))
+        XCTAssertEqual(keychain[service], stale)
+        XCTAssertEqual(keychain.writeAttempts.filter { $0 == service }.count, 2)
+    }
+
+    func testProfileUnreadableAfterSavingStillCountsAsRenewed() async throws {
+        // Kein Hinweis auf ein anderes Konto: der Abgleich vor dem Schreiben passte.
+        let service = profiles.keychainService(forProfile: "work")
+        let jsonURL = profiles.claudeJSONURL(forProfile: "work")
+        keychain.beforeRead = { read, count in
+            guard read == service, count == 3 else { return }
+            try? Data("{ halb".utf8).write(to: jsonURL)
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        guard case .renewed = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual((try entry(service)["claudeAiOauth"] as? [String: Any])?["refreshToken"] as? String, "new-rt")
+    }
+
+    // MARK: Gescheitertes Schreiben
+
+    func testFailedWriteDoesNotWriteThePreviousLoginOverAnotherOne() async {
+        // Das Schreiben scheitert (Status 1). Lesen 2 = Nachsehen: inzwischen
+        // steht der Login von Konto B im Eintrag. Der alte Stand darf nicht
+        // darüber zurückgeschrieben werden.
+        let service = profiles.keychainService(forProfile: "work")
+        keychain.failWritesFor = [service]
+        let other = otherSecret
+        keychain.beforeRead = { [keychain] read, count in
+            guard read == service, count == 2 else { return }
+            keychain?[service] = other
+            keychain?.failWritesFor = []
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, .failed(String(localized: "Another Claude process overwrote the new login. Renew this account again.")))
+        XCTAssertEqual(keychain[service], otherSecret)
+        XCTAssertEqual(keychain.writeAttempts.filter { $0 == service }.count, 1, "kein Zurückschreiben")
+    }
+
+    func testFailedWriteTouchesNothingWhenTheEntryCannotBeChecked() async {
+        // Nach dem gescheiterten Schreiben lässt sich der Eintrag nicht lesen:
+        // was darin steht, weiß niemand, also bleibt er, wie er ist.
+        for corrupt in [false, true] {
+            let service = profiles.keychainService(forProfile: "work")
+            keychain[service] = oldSecret
+            keychain.unreadable = []
+            keychain.resetReadCounts()
+            keychain.failWritesFor = corrupt ? [] : [service]
+            keychain.corruptWritesFor = corrupt ? [service] : []
+            // Ohne Verstümmeln: Lesen 2 ist das Nachsehen. Mit: Lesen 2 ist
+            // das Rücklesen (weicht ab, Status 98), Lesen 3 das Nachsehen.
+            let look = corrupt ? 3 : 2
+            keychain.beforeRead = { [keychain] read, count in
+                guard read == service, count == look else { return }
+                keychain?.unreadable = [service]
+            }
+            let attempts = keychain.writeAttempts.count
+            let deletions = keychain.deleted.count
+            let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+            let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+            XCTAssertEqual(outcome, .failed(String(localized: "Could not save the new login to the Keychain (status \(corrupt ? 98 : 1)), and the entry may be damaged. Open a chat with this account; if Claude asks you to sign in, log in there (/login).")))
+            XCTAssertEqual(keychain.writeAttempts.dropFirst(attempts).filter { $0 == service }.count, 1, "kein Zurückschreiben")
+            // Gelöscht wird nur der Zwischen-Eintrag.
+            XCTAssertFalse(keychain.deleted.dropFirst(deletions).contains(service))
+        }
+    }
+
+    func testFailedWriteLeavesAnEntryItCannotParseAlone() async {
+        // Nach dem gescheiterten Schreiben steht etwas im Eintrag, das weder
+        // unser Login noch der alte Stand ist und sich nicht als JSON lesen
+        // lässt (`security` gibt Einträge mit Sonderzeichen als Hex aus). Das
+        // kann der gültige Login eines anderen Prozesses sein.
+        let service = profiles.keychainService(forProfile: "work")
+        keychain.failWritesFor = [service]
+        keychain.beforeRead = { [keychain] read, count in
+            guard read == service, count == 2 else { return }
+            keychain?[service] = "7b22636c61756465"
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, .failed(String(localized: "Another Claude process overwrote the new login. Renew this account again.")))
+        XCTAssertEqual(keychain[service], "7b22636c61756465")
+        XCTAssertEqual(keychain.writeAttempts.filter { $0 == service }.count, 1, "kein Zurückschreiben")
+        XCTAssertFalse(keychain.deleted.contains(service))
+    }
+
+    func testOurLoginWithAnMCPLoginAddedMeanwhileCountsAsWritten() async throws {
+        // Zwischen unserem Schreiben und dem Rücklesen ergänzt ein laufender
+        // Chat einen MCP-Login. Das Rücklesen weicht ab, unser Login steht aber.
+        let service = profiles.keychainService(forProfile: "work")
+        var writes = 0
+        keychain.afterWrite = { [self, keychain] written in
+            guard written == service else { return }
+            writes += 1
+            guard writes == 1, var now = try? entry(service) else { return }
+            now["mcpOAuth"] = ["notion": ["accessToken": "added-meanwhile"]]
+            keychain?[service] = String(data: try! JSONSerialization.data(withJSONObject: now), encoding: .utf8)
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        guard case .renewed = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(writes, 1)
+        let now = try entry(service)
+        XCTAssertEqual((now["claudeAiOauth"] as? [String: Any])?["refreshToken"] as? String, "new-rt")
+        XCTAssertNotNil((now["mcpOAuth"] as? [String: Any])?["notion"])
+    }
+
+    func testFailedWriteLeavesAnEmptiedEntryAlone() async {
+        // Ein leerer Eintrag ist kein abgeschnittenes Stück unseres Logins:
+        // der alte Login kommt nicht zurück.
+        let service = profiles.keychainService(forProfile: "work")
+        keychain.failWritesFor = [service]
+        keychain.beforeRead = { [keychain] read, count in
+            guard read == service, count == 2 else { return }
+            keychain?[service] = ""
+            keychain?.failWritesFor = []
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        guard case .failed = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(keychain[service], "")
+        XCTAssertEqual(keychain.writeAttempts.filter { $0 == service }.count, 1, "kein Zurückschreiben")
+    }
+
+    func testFailedRestoreOfAGarbledWriteAdvisesToCheckTheAccount() async {
+        // Verstümmelt geschrieben, und auch der alte Stand lässt sich nicht
+        // zurückschreiben: der Eintrag ist womöglich beschädigt.
+        let service = profiles.keychainService(forProfile: "work")
+        keychain.corruptWritesFor = [service]
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, .failed(String(localized: "Could not save the new login to the Keychain (status \(98)), and the entry may be damaged. Open a chat with this account; if Claude asks you to sign in, log in there (/login).")))
+        XCTAssertEqual(keychain.writeAttempts.filter { $0 == service }.count, 2)
+    }
+
+    func testFailedWriteDoesNotBringBackAnEntryThatIsGone() async {
+        // Jemand hat sich in der Zwischenzeit abgemeldet: der Eintrag fehlt.
+        let service = profiles.keychainService(forProfile: "work")
+        keychain.failWritesFor = [service]
+        keychain.beforeRead = { [keychain] read, count in
+            guard read == service, count == 2 else { return }
+            keychain?[service] = nil
+            keychain?.failWritesFor = []
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        guard case .failed = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertNil(keychain[service])
+    }
+
+    func testEntryWithoutALoginWrittenByAnotherProcessIsLeftAlone() async {
+        // Zwischen Schreiben und Rücklesen hat ein anderer Prozess den Login
+        // aus dem Eintrag genommen (Abmelden). Weder der alte Stand kommt
+        // zurück, noch wird der Eintrag gelöscht.
+        for previous in [oldSecret, nil] {
+            let service = profiles.keychainService(forProfile: "work")
+            keychain[service] = previous
+            let loggedOut = #"{"mcpOAuth":{"figma":{"accessToken":"keep-me"}}}"#
+            var writes = 0
+            keychain.afterWrite = { [keychain] written in
+                guard written == service else { return }
+                writes += 1
+                if writes == 1 { keychain?[service] = loggedOut }
+            }
+            let before = keychain.deleted.count
+            let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+            let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+            XCTAssertEqual(outcome, .failed(String(localized: "Another Claude process overwrote the new login. Renew this account again.")))
+            XCTAssertEqual(keychain[service], loggedOut)
+            XCTAssertEqual(writes, 1, "kein Zurückschreiben")
+            XCTAssertFalse(keychain.deleted.dropFirst(before).contains(service))
+        }
+    }
+
+    func testSameEntryInAnotherKeyOrderCountsAsWritten() async throws {
+        // Das Rücklesen liefert denselben Inhalt in anderer Schreibweise.
+        let service = profiles.keychainService(forProfile: "work")
+        var writes = 0
+        keychain.afterWrite = { [keychain] written in
+            guard written == service else { return }
+            writes += 1
+            guard writes == 1, let text = keychain?[service],
+                  let parsed = try? JSONSerialization.jsonObject(with: Data(text.utf8)),
+                  let pretty = try? JSONSerialization.data(withJSONObject: parsed, options: [.prettyPrinted, .sortedKeys]) else { return }
+            keychain?[service] = String(data: pretty, encoding: .utf8)
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        guard case .renewed = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(writes, 1)
+        XCTAssertEqual((try entry(service)["claudeAiOauth"] as? [String: Any])?["refreshToken"] as? String, "new-rt")
     }
 
     func testOrganizationLostDuringTheLoginAbortsTheRenewal() async throws {

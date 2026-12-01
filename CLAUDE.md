@@ -123,8 +123,8 @@ Notch: [notch](docs/features/notch.md); Statistik: [statistics](docs/features/st
   (`StatuslineInstaller`: Skripte + `statusLine` in `settings.json`, nutzerausgelöst); geteilte Einträge der
   Profil-Ordner (`ClaudeAccountProfiles+SharedConfig`, Symlinks); lose Skills nach `~/.claude/skills`
   („Install for Terminal…“, nutzerausgelöst) und das Wegsichern alter Kopien nach `skills/.whisperm8-backup/`;
-  `claude mcp add-json` beim MCP-Angleich (schreibt die CLI selbst); die Login-Erneuerung (ersetzt `claudeAiOauth` im Keychain-Eintrag des Kontos durch den geprüften neuen Login,
-  nutzerausgelöst); „Zum Hauptkonto machen“ (Keychain,
+  `claude mcp add-json` beim MCP-Angleich (schreibt die CLI selbst); die Login-Erneuerung (schreibt `claudeAiOauth` im Keychain-Eintrag des Kontos: geprüfter Login oder
+  Rücknahme, nutzerausgelöst); „Zum Hauptkonto machen“ (Keychain,
   `oauthAccount` in `~/.claude.json`, Mischen von `projects/` und `file-history/`); die einmalige
   Memory-Migration (kopiert nach main, mit Backup); Subagent-Retention verschiebt Rollouts aus
   `~/.codex/sessions` ins Archiv. Ein neuer Write kommt in diese Liste. Hook-Settings (`claude-hooks/<id>.json`)

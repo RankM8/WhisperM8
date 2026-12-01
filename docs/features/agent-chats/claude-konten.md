@@ -65,20 +65,46 @@ claude.ai-Sitzung hat. Je Konto (`ClaudeLoginRenewer`):
    dasselbe Konto in derselben Organisation sein wie am Anfang, und der frische Login muss zu diesem jetzigen Stand
    passen. Hat das Profil inzwischen ein anderes Konto, eine andere oder gar keine Organisation mehr, wird nichts
    geschrieben; lassen sich seine Kontodaten auch beim zweiten Versuch kurz darauf nicht lesen, ebenfalls nicht, mit
-   eigenem Text. Lässt sich der bestehende
+   eigenem Text. Musste der Abgleich auf die Kontodaten warten, wird der Eintrag danach neu gelesen, damit ein in
+   der Wartezeit hinzugekommener MCP-Login nicht verloren geht. Lässt sich der bestehende
    Eintrag nicht sicher lesen (Lesefehler, kein JSON), wird nichts geschrieben: ein Lesefehler ist nicht „kein
-   Eintrag“, sonst gingen die MCP-Logins verloren. Schlägt das Schreiben fehl, kommt der alte Eintrag zurück; gab
-   es keinen, wird ein abweichend geschriebener gelöscht. Eine Ausnahme: Weicht nur das Rücklesen ab und steht im
-   Eintrag ein anderer vollständiger Login, hat ein anderer Prozess dazwischen geschrieben. Der bleibt stehen, statt
-   vom alten Stand überschrieben zu werden, und das Konto meldet „überschrieben“.
+   Eintrag“, sonst gingen die MCP-Logins verloren. Scheitert das Schreiben oder weicht das Rücklesen ab (Status 98),
+   sieht die App erst nach, was im Eintrag steht, und fasst ihn nur an, wenn das nötig und sicher ist: Steht dort der
+   neue Login, war nur die Rückmeldung falsch, und er gilt als geschrieben. Verglichen wird der Inhalt, nicht die
+   Schreibweise, und es genügt der Refresh-Token des neuen Logins, falls ein laufender Chat inzwischen nur `mcpOAuth`
+   ergänzt hat. Steht dort der alte Stand, ist nichts zu tun. Steht dort ein abgeschnittenes Stück des neuen Eintrags,
+   wurde verstümmelt geschrieben: Der alte Stand kommt zurück, oder der Eintrag wird gelöscht, wenn es vorher keinen
+   gab. Steht dort etwas anderes, hat ein anderer Prozess dazwischen geschrieben, etwa ein Login oder ein Abmelden im
+   Terminal: Es bleibt stehen, und das Konto meldet „überschrieben“. Das gilt auch für Inhalt, der sich nicht als
+   JSON lesen lässt, weil `security` Einträge mit Sonderzeichen als Hex ausgibt. Ebenso bleibt ein leerer Eintrag
+   stehen. Fehlt der Eintrag ganz, bleibt es dabei; `security` aktualisiert an Ort und Stelle und löscht nie, einen
+   fehlenden Eintrag hat also jemand anders entfernt. Lässt sich der Eintrag nach dem gescheiterten Schreiben nicht
+   lesen, bleibt er unangetastet. Dann, und wenn sich der alte Stand nicht zurückschreiben ließ, rät der Text, in
+   einem Chat dieses Kontos nachzusehen und sich bei Bedarf neu anzumelden.
 4. Nach anderthalb Sekunden wird nachgeprüft, ob der neue Login noch im Eintrag steht. Hat ein laufender Chat desselben
-   Kontos in dem Moment seinen alten Stand zurückgeschrieben, wird einmal neu zusammengeführt und geschrieben. Auch
-   davor steht derselbe Abgleich: Hat sich in der Zwischenzeit jemand im Terminal mit einem anderen Konto für dieses
-   Profil angemeldet, bleibt dessen Login stehen, und der frische wird verworfen. Lassen sich die Kontodaten des
-   Profils nicht lesen (auch nach einem zweiten Versuch kurz darauf), wird ebenfalls nicht nachgeschrieben, und das
-   Konto ist noch einmal zu erneuern. Ein Rest bleibt: Die App hält beim
-   Schreiben Claudes Lock nicht. Meldet sich jemand genau zwischen Abgleich und Schreiben an, oder hat ein Login seinen
-   Eintrag schon geschrieben, die Kontodaten in der `.claude.json` aber noch nicht, wird das nicht erkannt.
+   Kontos in dem Moment seinen alten Stand zurückgeschrieben, wird einmal neu zusammengeführt und geschrieben, und
+   nach weiteren anderthalb Sekunden wird noch einmal nachgeprüft; ein drittes Schreiben gibt es nicht. Auch vor dem
+   Nachschreiben steht derselbe Abgleich: Hat sich in der Zwischenzeit jemand im Terminal mit einem anderen Konto für
+   dieses Profil angemeldet, bleibt dessen Login stehen, und der frische wird verworfen. War die Nachprüfung nur am
+   Lesen gescheitert und steht der frische Login doch noch im Eintrag, wird er wie unten beschrieben wieder
+   herausgenommen. Lassen sich die Kontodaten
+   des Profils nicht lesen (auch nach einem zweiten Versuch kurz darauf), wird ebenfalls nicht nachgeschrieben, und
+   das Konto ist noch einmal zu erneuern. Steht der neue Login im Eintrag, wird das Profil ein letztes Mal
+   abgeglichen. Der Grund ist ein halb geschriebener Login aus dem Terminal: Hatte der seinen Eintrag schon
+   geschrieben, die Kontodaten in der `.claude.json` aber noch nicht, passte der Abgleich vor dem Schreiben, und der
+   neue Login hat den des anderen Kontos ersetzt. Deshalb liegt vor diesem letzten Abgleich nach jedem Schreiben die
+   Wartezeit. Nennt das Profil jetzt ein anderes Konto, nimmt die App ihren Login wieder heraus und setzt das
+   `claudeAiOauth` zurück, das sie ersetzt hat; das Konto meldet dann nicht „erneuert“, und der Text rät, in einem
+   Chat dieses Kontos nachzusehen. Auch hier wird vorher nachgesehen: Trägt der Eintrag den neuen Login nicht mehr,
+   bleibt er, wie er ist. Zurück kommt, was die App vor ihrem Schreiben gelesen hat. Das ist der Login des anderen
+   Kontos, wenn dessen Eintrag da schon stand; hat der Terminal-Login seinen Eintrag erst zwischen diesem Lesen und
+   dem Schreiben abgelegt, ist er verloren, und im Profil steht wieder der alte Login oder, wenn es vorher keinen
+   Eintrag gab, gar keiner. Lassen sich die Kontodaten bei
+   diesem letzten Abgleich auch nach einem zweiten Versuch nicht lesen, gilt der Login als erneuert, denn der
+   Abgleich vor dem Schreiben hatte gepasst. Ein Rest bleibt: Die App hält beim Schreiben Claudes Lock nicht. Meldet
+   sich jemand genau zwischen Abgleich und Schreiben an, oder schreibt ein Login aus dem Terminal seine Kontodaten
+   erst nach dem letzten Abgleich, wird das nicht erkannt. In welcher Reihenfolge und mit welchem Abstand die CLI
+   Eintrag und Kontodaten schreibt, ist nicht gemessen.
 5. Zwischen-Eintrag und Zwischenordner werden gelöscht. Der Login ist damit verschoben, nicht kopiert.
 
 Der Umweg über den Zwischenordner ist der Kern: Ein Login direkt im Profil hätte bei falscher Browser-Sitzung dessen noch
@@ -99,7 +125,10 @@ jetzt in der Zeile des Kontos, sobald sie kommen (`ClaudeLoginProcessControl.onN
 und loggt die App dabei nie. Wörter, die eine Adresse, einen ihrer Parameter, einen langen Code oder ein Token tragen
 könnten, werden geschwärzt (`[…]`), der Rest der Zeile bleibt stehen, damit etwa ein Netzfehler lesbar bleibt. Geprüft
 wird auch die prozent-dekodierte Form eines Wortes und die ohne unsichtbare Formatzeichen; hinter einem Feldnamen wie
-`code:` wird der Wert geschwärzt, auch wenn er erst im nächsten Wort steht. Drei Ausnahmen halten Fehler lesbar: ein
+`code:` wird der Wert geschwärzt, auch wenn er erst im nächsten Wort steht; das gilt auch für mit `_`
+zusammengesetzte Namen wie `authorization_code:` oder `session_token:`. Der Preis: Hinter einem solchen Namen
+verschwindet auch ein harmloser Wert, wenn er nicht unter die Ausnahmen fällt, etwa `error_code: invalid_grant` oder
+eine vierstellige Zahl. Drei Ausnahmen halten Fehler lesbar: ein
 nackter Rechnername ohne Pfad und Parameter (`api.anthropic.com`), Fehlernamen nur aus Großbuchstaben und `_`
 (`UNABLE_TO_GET_ISSUER_CERT_LOCALLY`) und hinter einem Feldnamen eine Zahl bis drei Stellen („status code: 401“). Die
 kopierte Adresse wird als eigener Schreibvorgang beansprucht und landet nicht im Zwischenablage-Verlauf.

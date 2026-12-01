@@ -225,6 +225,31 @@ final class ClaudeLoginCodeInputTests: XCTestCase {
         XCTAssertEqual(redacted("at LOCALHOST:1 UNABLE_TO_VERIFY"), "at […] UNABLE_TO_VERIFY")
     }
 
+    func testComposedFieldNamesAndQuotesInsideAWordAreRecognized() {
+        func redacted(_ line: String) -> String? { ClaudeLoginProcessRunner.redactingAddresses(in: line) }
+        // Mit `_` zusammengesetzte Feldnamen. Alle Werte sind erfunden.
+        XCTAssertEqual(redacted("bad authorization_code: made-up-1 here"), "bad authorization_code: […] here")
+        XCTAssertEqual(redacted("got oauth_token=made-up-2 back"), "got […] back")
+        XCTAssertEqual(redacted("session_token : made-up-3"), "session_token : […]")
+        XCTAssertEqual(redacted("the oauth_state = made-up-4 here"), "the oauth_state = […] here")
+        XCTAssertEqual(redacted("oauth_redirect_uri : made-up-9"), "oauth_redirect_uri : […]")
+        // Ein Anführungszeichen trennt den Feldnamen vom Zeichen davor.
+        XCTAssertEqual(redacted("sent x'token':'made-up-5' twice"), "sent […] twice")
+        XCTAssertEqual(redacted("sent x“token”: made-up-6"), "sent x“token”: […]")
+        XCTAssertEqual(redacted(#"with 'session_token' : "made-up-7" inside"#), #"with 'session_token' : […] inside"#)
+        XCTAssertEqual(redacted(#"sent {""token"":""made-up-10""} twice"#), "sent […] twice")
+        // Weiter kein Feld: Namen in Binnenmajuskeln, und harmlose Werte bleiben lesbar.
+        for plain in [
+            "errorCode: made-up-8",
+            "failed with status_code: 401",
+            "exit_code: 1",
+            "error_code: ENOTFOUND",
+            #"{"grant_type":"authorization_code"} rejected"#,
+        ] {
+            XCTAssertEqual(redacted(plain), plain)
+        }
+    }
+
     func testFailureTextReadsAnAnswerBehindThePrompt() {
         let output = "Opening browser to sign in…\nPaste code here if prompted > Couldn't log in: code expired\n"
         XCTAssertEqual(ClaudeLoginRenewer.failureText(fromOutput: output, exitCode: 1), "Couldn't log in: code expired")
