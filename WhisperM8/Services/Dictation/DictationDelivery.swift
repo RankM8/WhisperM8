@@ -58,6 +58,8 @@ enum DictationChatState: Equatable {
     case inputUncertain
     /// agy ruht laut Statuszeile, aber sein Eingabefeld ist am Bildschirm
     /// nicht frei und leer (Dialog, Vorschläge, Entwurf, unbekannter Aufbau).
+    /// Auch: seit dem Neustart der App keine Meldung von agy; das Problem
+    /// kommt dann aus der Statusprüfung und trägt den Ausweg im Text.
     case fieldNotFree(AntigravityFieldProblem)
     /// Die TUI fährt noch hoch.
     case starting

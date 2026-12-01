@@ -66,7 +66,7 @@ final class AntigravityGuardsTests: XCTestCase {
         var accepts = false
         let delivery = AgentPromptQueueDelivery(store: store, settleDelay: 0,
                                                 sessionLookup: { $0 == chat.id ? chat : nil },
-                                                antigravityRefusal: { _ in
+                                                antigravityRefusal: { _, _ in
                                                     accepts ? nil : AgentPromptQueueDelivery.antigravityRefusal(verdict: .notReady)
                                                 })
         let queued = try store.enqueue(sessionID: chat.id, prompt: "Mach weiter", by: "whisperm8/Test")

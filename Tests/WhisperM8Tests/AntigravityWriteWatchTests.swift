@@ -979,6 +979,8 @@ final class AntigravityWriteWatchTests: XCTestCase {
                 XCTAssertEqual(tiny?.hasPrefix("\(count) · "), true, "\(reason)")
                 XCTAssertLessThan(tiny?.count ?? 99, QueueHoldNotices.shortText(for: notice).count)
                 XCTAssertTrue(tiny?.contains("letter") == true, "\(reason)")
+                // Der Grund bleibt mit in der Pille, nicht nur im Tooltip.
+                XCTAssertTrue(tiny?.contains(reason == .exitHint ? "Ctrl+C" : "restart") == true, "\(reason)")
             }
         }
         for reason in [QueueHoldNotices.Reason.textInField, .viewOpen, .fieldNotFree, .insertUnseen] {
@@ -994,10 +996,12 @@ final class AntigravityWriteWatchTests: XCTestCase {
         let chat = AgentChatSession(provider: .antigravity, projectID: UUID(), title: "agy")
         var verdict = AntigravityInputVerdict.awaitingStatusAfterRestart
         var evaluations = 0
+        var logged: [Bool] = []
         let delivery = AgentPromptQueueDelivery(
             store: store, settleDelay: 0, notices: notices, sessionLookup: { $0 == chat.id ? chat : nil },
-            antigravityRefusal: { _ in
+            antigravityRefusal: { _, logs in
                 evaluations += 1
+                logged.append(logs)
                 return AgentPromptQueueDelivery.antigravityRefusal(verdict: verdict)
             })
         _ = try store.enqueue(sessionID: chat.id, prompt: "weiter", by: "whisperm8/Test")
@@ -1012,6 +1016,7 @@ final class AntigravityWriteWatchTests: XCTestCase {
         delivery.refreshAntigravityRefusalHold(chat.id)
         XCTAssertNil(notices.notices[chat.id], "anderer Grund: keine Pille mehr")
         XCTAssertEqual(evaluations, 2)
+        XCTAssertEqual(logged, [true, false], "nur der Zustellversuch darf ins Log")
         XCTAssertEqual(store.all().first?.lastError, AgentControlRequestHandler.antigravityRestartStatusMessage,
                        "kein Zustellversuch: der Auftrag ist unverändert")
         verdict = .awaitingStatusAfterRestart
@@ -1216,7 +1221,7 @@ final class AntigravityWriteWatchTests: XCTestCase {
         let chat = AgentChatSession(provider: .antigravity, projectID: UUID(), title: "agy")
         let delivery = AgentPromptQueueDelivery(
             store: store, settleDelay: 0, sessionLookup: { $0 == chat.id ? chat : nil },
-            antigravityRefusal: { _ in AgentPromptQueueDelivery.antigravityRefusal(verdict: .writtenSinceReady) })
+            antigravityRefusal: { _, _ in AgentPromptQueueDelivery.antigravityRefusal(verdict: .writtenSinceReady) })
         let queued = try store.enqueue(sessionID: chat.id, prompt: "weiter", by: "whisperm8/Test")
         delivery.deliverNow(for: chat.id)
         let after = try XCTUnwrap(store.all().first { $0.id == queued.id })

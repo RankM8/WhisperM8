@@ -102,9 +102,9 @@ final class HandoverRestartService {
                     AgentCrashRecoveryMarker.shared.endRunCleanly()
                     result = Result(kind: .handedOver, reason: "noChats")
                 case .failed(let reason):
-                    // Gescheiterte Abgabe heißt „heutiger Weg plus
-                    // Fortsetzen“: Kein Chat geht verloren. Das Makefile beendet die
-                    // App gleich per SIGTERM; dabei werden die Chats vorgemerkt.
+                    // Gescheiterte Abgabe heißt „heutiger Weg plus Fortsetzen“:
+                    // Kein Chat geht verloren. Das Makefile beendet die App gleich
+                    // per SIGTERM; dabei werden die Chats vorgemerkt.
                     noteResumeOnSignalQuit()
                     return Result(kind: .failed, reason: reason)
                 case let .handedOver(runID, keeperPID, keeperStartTime, chats, notHandedOver):

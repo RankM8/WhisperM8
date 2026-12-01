@@ -89,8 +89,9 @@ struct QueueHoldStripContent: View {
                 label(text)
                 label(short)
                 if let tiny {
-                    // Neben der Notizkarte ist die Pille mindestens 180 pt breit;
-                    // dort braucht die deutsche Fassung bis zu drei Zeilen.
+                    // Neben der Notizkarte ist die Pille mindestens 180 pt breit,
+                    // auf der Karte etwas schmaler als die Karte; dort braucht
+                    // die deutsche Fassung bis zu drei Zeilen.
                     label(tiny, lines: 3)
                 }
             }
@@ -103,9 +104,7 @@ struct QueueHoldStripContent: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    /// Bei einer Zeile so rund wie eine Kapsel, bei mehr Zeilen ein Rechteck
-    /// mit runden Ecken.
-    private static let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+    private static let shape = QueueHoldPillShape()
 
     private func label(_ text: String, lines: Int = 1) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -128,6 +127,24 @@ struct QueueHoldStripContent: View {
         .compositingGroup()
         .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
         .contentShape(Self.shape)
+    }
+}
+
+/// Form der Pille: bei einer Zeile genau eine Kapsel (Radius = halbe Höhe),
+/// bei mehr Zeilen ein Rechteck mit runden Ecken. Ein fester Radius über der
+/// halben Höhe ließe an den Enden einer Zeile ein gerades Stück stehen.
+struct QueueHoldPillShape: InsettableShape {
+    var inset: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let shrunk = rect.insetBy(dx: inset, dy: inset)
+        return RoundedRectangle(cornerRadius: min(shrunk.height / 2, 11), style: .circular).path(in: shrunk)
+    }
+
+    func inset(by amount: CGFloat) -> QueueHoldPillShape {
+        var shape = self
+        shape.inset += amount
+        return shape
     }
 }
 

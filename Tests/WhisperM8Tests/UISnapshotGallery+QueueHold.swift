@@ -30,7 +30,7 @@ extension UISnapshotGallery {
     static let queueHoldRestartGerman = QueueHoldStripContent.Texts(
         full: "1 Meldung wartet: agy hat sich seit dem Neustart nicht gemeldet. Ruht er mit leerem Feld, einen Buchstaben tippen und wieder löschen",
         short: "1 wartet · nach Neustart: bei leerem Feld Buchstabe tippen+löschen",
-        tiny: "1 · Buchstabe tippen+löschen")
+        tiny: "1 · nach Neustart: Buchstabe tippen+löschen")
     static let queueHoldExitGerman = QueueHoldStripContent.Texts(
         full: "1 Meldung wartet: agy zeigt den Hinweis zum Beenden. Kein Ctrl+C: einen Buchstaben tippen und wieder löschen",
         short: "1 wartet · kein Ctrl+C, Buchstabe tippen und löschen",
