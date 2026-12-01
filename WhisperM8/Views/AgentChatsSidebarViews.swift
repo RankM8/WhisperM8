@@ -1283,7 +1283,8 @@ struct PinnedSessionRow: View {
 /// Rechter Bereich einer Chat-Zeile. Status, Zeit oder Limit bleiben immer im
 /// Layout; beim Überfahren und an der Auswahl liegt der Schließen-Knopf darüber,
 /// und der Inhalt darunter wird nur unsichtbar. So bleibt die Breite gleich, und
-/// der Titel springt nicht, wenn die Maus über die Liste fährt.
+/// der Titel springt nicht, wenn die Maus über die Liste fährt. Ein verdeckter
+/// Status-Punkt ruht (`agentStatusPulseResting`): kein unsichtbarer Puls.
 struct SidebarRowTrailing<Content: View>: View {
     let showsClose: Bool
     let closeIcon: String
@@ -1293,6 +1294,7 @@ struct SidebarRowTrailing<Content: View>: View {
 
     var body: some View {
         content()
+            .environment(\.agentStatusPulseResting, showsClose)
             .opacity(showsClose ? 0 : 1)
             .allowsHitTesting(!showsClose)
             .accessibilityHidden(showsClose)

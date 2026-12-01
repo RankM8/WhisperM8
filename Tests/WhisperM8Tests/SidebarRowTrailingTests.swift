@@ -218,7 +218,8 @@ final class SidebarRowTrailingTests: XCTestCase {
                         let tolerance: CGFloat = pointer == .hover ? 1 : 12
                         XCTAssertEqual(inkEnd(image, before: end - trailing), titleEnd, accuracy: tolerance,
                                        "\(name), \(pointer): Der Titel springt")
-                        XCTAssertTrue(hasInk(image, points: (end - 16)..<end), "\(name), \(pointer): Kein Knopf")
+                        // Gegen die Zeilenfarbe derselben Spalte: Die Zeile ist eingefärbt.
+                        XCTAssertGreaterThan(inkEnd(image, before: end), end - 16, "\(name), \(pointer): Kein Knopf")
                     }
                 }
             }
@@ -240,5 +241,29 @@ final class SidebarRowTrailingTests: XCTestCase {
         let resets = try XCTUnwrap(limit(true).resetsAt)
         XCTAssertNotEqual(AgentUsageLimitText.label(limit(true)), AgentUsageLimitText.label(limit(false)))
         XCTAssertTrue(AgentUsageLimitText.label(limit(true)).contains(AgentUsageLimitText.clock(resets)))
+    }
+
+    /// Unter dem Schließen-Knopf ruht der Status-Punkt: An einer ausgewählten,
+    /// arbeitenden Zeile liefe sonst ein unsichtbarer Puls (Core Animation).
+    func testACoveredStatusDoesNotPulse() throws {
+        try XCTSkipUnless(AgentStatusPulse.softEnabled && !AgentStatusPulse.continuousEnabled, "Sanfter Puls ist aus")
+        func pulses(_ view: some View) -> Int {
+            let host = NSHostingView(rootView: view.frame(width: 60, height: 26))
+            host.frame = CGRect(x: 0, y: 0, width: 60, height: 26)
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            func count(_ view: NSView) -> Int {
+                (view is SoftPulseRingView ? 1 : 0) + view.subviews.reduce(0) { $0 + count($1) }
+            }
+            return count(host)
+        }
+        for status in [AgentSessionRuntimeStatus.working, .awaitingInput] {
+            for covered in [false, true] {
+                let row = SidebarRowTrailing(showsClose: covered, closeIcon: "xmark", closeHelp: "Archive", onClose: {}) {
+                    AgentStatusIndicator(status: status)
+                }
+                XCTAssertEqual(pulses(row), covered ? 0 : 1, "\(status), verdeckt: \(covered)")
+            }
+        }
     }
 }

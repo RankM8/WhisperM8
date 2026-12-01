@@ -144,12 +144,17 @@ final class ProjectIconCache {
     func rebalance() {
         isRebalancePlanned = false
         let ranked = slots.sorted { $0.value.lastUse > $1.value.lastUse }
+        var off: [ProjectIconLoader] = [], on: [ProjectIconLoader] = []
         for (index, (id, slot)) in ranked.enumerated() {
             let watch = index < watchLimit
             guard slot.isWatched != watch else { continue }
             slots[id]?.isWatched = watch
-            slot.entry.loader?.setWatching(watch)
+            if let loader = slot.entry.loader { watch ? on.append(loader) : off.append(loader) }
         }
+        // Erst schließen, dann öffnen: Die Queue arbeitet der Reihe nach, so
+        // sind auch kurz nie mehr als `watchLimit` Dateien offen.
+        off.forEach { $0.setWatching(false) }
+        on.forEach { $0.setWatching(true) }
     }
 }
 

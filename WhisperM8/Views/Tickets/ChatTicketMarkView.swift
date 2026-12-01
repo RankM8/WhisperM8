@@ -139,7 +139,7 @@ enum TicketTileWidth: Equatable {
         return ceil((text as NSString).size(withAttributes: [.font: font]).width) + usageLimitIconAndGaps
     }
 
-    /// Sanduhr oder Pfeil im Kreis (rund 10 pt), Abstand zum Text (3) und zum Nachbarn im Kopf (8), mit Luft.
+    /// Sanduhr oder Abspielzeichen (rund 10 pt), Abstand zum Text (3) und zum Nachbarn im Kopf (8), mit Luft.
     static let usageLimitIconAndGaps: CGFloat = 24
 }
 
