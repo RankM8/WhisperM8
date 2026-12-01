@@ -25,6 +25,12 @@ struct ClaudeAccountUsage: Equatable {
     /// „Login abgelaufen" von „Cache halt alt" unterscheiden, statt Fehler
     /// still als veralteten Cache-Stand auszugeben.
     var liveFetchProblem: ClaudeUsageFetchProblem?
+    /// Kostenlose Limit-Zurücksetzungen (Block `cedar_ember`), `nil` =
+    /// unbekannt (Endpoint lieferte nichts oder der Block war kaputt).
+    var limitResets: ClaudeLimitResets? = nil
+    /// Stand der Zurücksetzungen, falls älter als `fetchedAt` (Cache-Fallback
+    /// aus `ClaudeLimitResetsFile`). `nil` = so frisch wie `fetchedAt`.
+    var limitResetsFetchedAt: Date? = nil
 
     /// `false` = reiner Fehler-Stand ohne ein einziges Limit (kein Cache
     /// vorhanden) — dann lohnen sich keine Gauge-Zeilen.
@@ -97,7 +103,11 @@ final class ClaudeTokenRefreshThrottle: @unchecked Sendable {
 /// Fragt die 5h-/Wochen-Limits eines Account-Profils ab: OAuth-Token aus dem
 /// Keychain (Service-Name deterministisch aus dem Profil berechnet), dann
 /// `GET api.anthropic.com/api/oauth/usage` — derselbe (inoffizielle) Endpoint,
-/// den auch die Statusline und Community-Monitore nutzen.
+/// den auch die Statusline und Community-Monitore nutzen. Der Zusatz
+/// `?cedar_ember=1&skip_spend=1` (wie Claude Code 2.1.333 für dieselbe
+/// Abfrage) bringt im selben Abruf die Limit-Zurücksetzungen mit; einen
+/// zweiten Request gibt es dafür nicht, Drosselung und 401-Verhalten bleiben
+/// dieselben.
 ///
 /// Der Fetcher ist strikt PASSIV: er rotiert nie Tokens. Der frühere eigene
 /// Refresh-POST auf den OAuth-Token-Endpoint ist ausgebaut — er wurde in der
@@ -154,6 +164,17 @@ struct ClaudeAccountUsageFetcher {
     /// prozessweite Singleton koppeln.
     var refreshThrottle: ClaudeTokenRefreshThrottle = .shared
 
+    /// Letzter Live-Stand der Zurücksetzungen. Ohne Vorgabe unter dem Home der
+    /// Profile (`Library/Application Support`), damit Tests mit eigenem Home
+    /// nie die echte Datei lesen oder schreiben.
+    var limitResetsFileOverride: ClaudeLimitResetsFile?
+
+    var limitResetsFile: ClaudeLimitResetsFile {
+        limitResetsFileOverride ?? ClaudeLimitResetsFile(
+            applicationSupport: profiles.homeDirectory
+                .appendingPathComponent("Library/Application Support", isDirectory: true))
+    }
+
     /// Holt Usage ausschließlich mit dem vorhandenen Access-Token;
     /// abgelaufen → Cache + präzises Problem, ohne irgendeinen Token-Endpoint
     /// zu berühren.
@@ -206,6 +227,7 @@ struct ClaudeAccountUsageFetcher {
             return .problem(.httpStatus(status))
         }
         writeCache(body, forProfile: name)
+        rememberLimitResets(body, fetchedAt: usage.fetchedAt, forProfile: name)
         // Statistik: der Live-Stand landet ohne eigene Abfrage im Limit-Verlauf.
         StatisticsLimitRecorder.recordClaude(usage, profile: name) {
             profiles.profile(named: name).planDisplayName
@@ -227,8 +249,21 @@ struct ClaudeAccountUsageFetcher {
         return .tokenExpired
     }
 
+    /// Live-Antwort: Block merken; fehlt er oder ist er `null`, gilt der alte
+    /// Stand nicht mehr. Ein kaputter Block lässt den alten stehen.
+    private func rememberLimitResets(_ body: Data, fetchedAt: Date, forProfile name: String) {
+        let block = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["cedar_ember"]
+        if let block, !(block is NSNull) {
+            limitResetsFile.save(rawBlock: block, fetchedAt: fetchedAt, forProfile: name)
+        } else {
+            limitResetsFile.remove(profile: name)
+        }
+    }
+
+    static let usageURL = URL(string: "https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1")!
+
     private func usageRequest(token: String) -> URLRequest {
-        var request = URLRequest(url: URL(string: "https://api.anthropic.com/api/oauth/usage")!)
+        var request = URLRequest(url: Self.usageURL)
         request.timeoutInterval = 6
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -287,6 +322,15 @@ struct ClaudeAccountUsageFetcher {
                 if usage.modelWeeklyPercent != nil, mtime < fetchedAt {
                     usage.modelWeeklyFetchedAt = mtime
                 }
+                // Die Statuszeile fragt ohne `cedar_ember=1` ab, ihr Cache
+                // trägt den Block meist nicht. Der eigene letzte Live-Stand
+                // gilt dann, mit seinem Zeitpunkt.
+                if let entry = limitResetsFile.entry(forProfile: name) {
+                    usage.limitResets = entry.resets
+                    usage.limitResetsFetchedAt = entry.fetchedAt < fetchedAt ? entry.fetchedAt : nil
+                } else if usage.limitResets != nil, mtime < fetchedAt {
+                    usage.limitResetsFetchedAt = mtime
+                }
                 return usage
             }
         }
@@ -313,6 +357,7 @@ struct ClaudeAccountUsageFetcher {
         for path in [cachePath(forProfile: name), legacyCachePath(forProfile: name)] {
             try? FileManager.default.removeItem(atPath: path)
         }
+        limitResetsFile.remove(profile: name)
     }
 
     private func writeCache(_ body: Data, forProfile name: String) {
@@ -358,7 +403,10 @@ struct ClaudeAccountUsageFetcher {
             modelWeeklyResetsAt: modelReset,
             modelWeeklyLabel: modelLabel,
             fetchedAt: fetchedAt,
-            isLive: isLive
+            isLive: isLive,
+            // Inoffizieller Zusatz: kaputt oder fehlend ergibt `nil`, die
+            // Limits oben bleiben davon unberührt.
+            limitResets: ClaudeLimitResets.parse(obj["cedar_ember"])
         )
     }
 

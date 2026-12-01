@@ -15,6 +15,19 @@ enum UsageResetDateFormat {
         format(date, template: date.timeIntervalSince(now) > 86_400 ? "EEE dMM jmm" : "jmm", locale: locale)
     }
 
+    /// Für Ablaufdaten (Tage bis Wochen voraus): ab mehr als 24 h nur der Tag
+    /// („10. Dez.“ / „Dec 10“), sonst die Uhrzeit.
+    static func day(_ date: Date, now: Date = Date(), locale: Locale = .current) -> String {
+        format(date, template: date.timeIntervalSince(now) > 86_400 ? "dMMM" : "jmm", locale: locale)
+    }
+
+    /// Für vergangene Zeitpunkte („Stand …“): heute nur die Uhrzeit, sonst
+    /// mit Tag.
+    static func past(_ date: Date, now: Date = Date(), locale: Locale = .current) -> String {
+        let sameDay = Calendar.current.isDate(date, inSameDayAs: now)
+        return format(date, template: sameDay ? "jmm" : "dMMM jmm", locale: locale)
+    }
+
     private static func format(_ date: Date, template: String, locale: Locale) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
