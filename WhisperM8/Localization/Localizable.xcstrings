@@ -28474,12 +28474,42 @@
         }
       }
     },
-    "The login finished, but its organization could not be verified. Nothing was changed. The run stops here, because the next account would likely end the same way.": {
+    "The login finished, but its organization could not be verified. Nothing was changed. Try again. If it happens again, update Claude Code, or uncheck this account to renew the others.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Login ist durchgelaufen, aber seine Organisation ließ sich nicht prüfen. Am Konto wurde nichts geändert. Der Lauf hält hier an, weil das nächste Konto vermutlich genauso endet."
+            "value": "Der Login ist durchgelaufen, aber seine Organisation ließ sich nicht prüfen. Am Konto wurde nichts geändert. Versuch es noch einmal. Bleibt es dabei, aktualisiere Claude Code, oder nimm den Haken bei diesem Konto heraus und erneuere die anderen."
+          }
+        }
+      }
+    },
+    "The login finished, but its organization could not be verified. Nothing was changed. Try again. If it happens again, update Claude Code.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Login ist durchgelaufen, aber seine Organisation ließ sich nicht prüfen. Am Konto wurde nichts geändert. Versuch es noch einmal. Bleibt es dabei, aktualisiere Claude Code."
+          }
+        }
+      }
+    },
+    "The account data of this profile could not be read after the login. Nothing was changed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kontodaten dieses Profils ließen sich nach dem Login nicht lesen. Es wurde nichts geändert."
+          }
+        }
+      }
+    },
+    "The account of this profile changed while the new login was being saved. The login now in the profile was left in place.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Konto dieses Profils hat sich geändert, während der neue Login gespeichert wurde. Der Login, der jetzt im Profil steht, bleibt unangetastet."
           }
         }
       }

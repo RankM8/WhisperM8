@@ -265,9 +265,13 @@ final class ClaudeLoginRenewalSession {
                 setStatus(.wrongOrganization(signedInAs: signedInAs), for: name)
                 return
             case .organizationUnverified:
-                // Liegt eher an der CLI als am Konto: das nächste Konto
-                // bestätigte man sonst im Browser, nur um es auch zu verwerfen.
-                setStatus(.failed(String(localized: "The login finished, but its organization could not be verified. Nothing was changed. The run stops here, because the next account would likely end the same way.")), for: name)
+                // Der Lauf hält an. Ob es am Konto, an der Abfrage der
+                // Kontodaten oder an der CLI liegt, ist offen: wer weitermacht,
+                // soll den Fehler vorher gesehen haben.
+                let othersWait = rows.contains { $0.name != name && $0.isSelected && !$0.status.isDone }
+                setStatus(.failed(othersWait
+                    ? String(localized: "The login finished, but its organization could not be verified. Nothing was changed. Try again. If it happens again, update Claude Code, or uncheck this account to renew the others.")
+                    : String(localized: "The login finished, but its organization could not be verified. Nothing was changed. Try again. If it happens again, update Claude Code.")), for: name)
                 return
             case .cancelled:
                 setStatus(.skipped, for: name)

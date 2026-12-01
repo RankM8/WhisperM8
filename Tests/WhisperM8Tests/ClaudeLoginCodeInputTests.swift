@@ -93,8 +93,8 @@ final class ClaudeLoginCodeInputTests: XCTestCase {
             ClaudeLoginProcessRunner.redactingAddresses(in: "request to platform.claude.com/v1/oauth/token failed"),
             "request to […] failed"
         )
-        // Tabulator statt Leerzeichen: das ganze Wort verschwindet.
-        XCTAssertEqual(ClaudeLoginProcessRunner.redactingAddresses(in: "failed\thttps://claude.com/x?state=1 now"), "[…] now")
+        // Auch ein Tabulator trennt Wörter.
+        XCTAssertEqual(ClaudeLoginProcessRunner.redactingAddresses(in: "failed\thttps://claude.com/x?state=1 now"), "failed […] now")
         XCTAssertEqual(ClaudeLoginProcessRunner.redactingAddresses(in: "nothing to hide here"), "nothing to hide here")
     }
 
@@ -106,7 +106,9 @@ final class ClaudeLoginCodeInputTests: XCTestCase {
             ClaudeLoginProcessRunner.redactingAddresses(in: line),
             "[…] and " + String(repeating: "b.", count: 100_000)
         )
-        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+        // Gemessen rund 0,25 s. Die Grenze ist großzügig: es geht um
+        // quadratisches Verhalten, und unter Last wackelte eine knappe.
+        XCTAssertLessThan(Date().timeIntervalSince(started), 10)
     }
 
     func testControlSequencesAreRemovedWhole() {
@@ -164,6 +166,63 @@ final class ClaudeLoginCodeInputTests: XCTestCase {
         // Gewöhnliche Fehlertexte bleiben, wie sie sind.
         let plain = "Token exchange failed (400): Bad Request"
         XCTAssertEqual(ClaudeLoginProcessRunner.redactingAddresses(in: plain), plain)
+    }
+
+    func testValueBehindAFieldNameIsRedactedEvenInTheNextWord() {
+        func redacted(_ line: String) -> String? { ClaudeLoginProcessRunner.redactingAddresses(in: line) }
+        // Feldname und Wert durch ein Leerzeichen getrennt. Alle Werte sind erfunden.
+        XCTAssertEqual(redacted(#"body "code": "made-up-value-1", rejected"#), "body […] […] rejected")
+        XCTAssertEqual(redacted("Invalid code: made-up-1"), "Invalid code: […]")
+        XCTAssertEqual(redacted("bad state = made-up-2 here"), "bad state = […] here")
+        XCTAssertEqual(redacted("got token:made-up-3"), "got […]")
+        XCTAssertEqual(redacted("Authorization: Bearer made-up-4 refused"), "Authorization: Bearer […] refused")
+        XCTAssertEqual(redacted("code: { made-up-5 }"), "code: { […] }")
+        // Trenner allein, ein zweiter Feldname und ein geschütztes Leerzeichen sind noch kein Wert.
+        XCTAssertEqual(redacted("code := made-up-7"), "code := […]")
+        XCTAssertEqual(redacted("token = = made-up-11"), "token = = […]")
+        XCTAssertEqual(redacted("code: 401: made-up-12"), "code: 401: […]")
+        XCTAssertEqual(redacted("code: state: made-up-8"), "code: state: […]")
+        XCTAssertEqual(redacted("bad code:\u{A0}made-up-9 here"), "bad code: […] here")
+        XCTAssertEqual(redacted("accessToken: made-up-10"), "accessToken: […]")
+        XCTAssertEqual(redacted(#"at https:\/\/example.invalid\/cb now"#), "at […] now")
+        // Kein Geheimnis: Statuszahl und Fehlername bleiben lesbar.
+        for plain in [
+            "Request failed with status code: 401",
+            "Error code: ENOTFOUND",
+            "errorCode: made-up-6",
+            "Couldn't log in: code expired",
+            "The state of the request is unknown",
+        ] {
+            XCTAssertEqual(redacted(plain), plain)
+        }
+    }
+
+    func testEncodedAndInvisibleSeparatorsDoNotHideAnAddress() {
+        func redacted(_ line: String) -> String? { ClaudeLoginProcessRunner.redactingAddresses(in: line) }
+        // Prozentkodierte Trennzeichen, einfach und doppelt.
+        XCTAssertEqual(redacted("open https%3A%2F%2Fexample.invalid%2Fcb now"), "open […] now")
+        XCTAssertEqual(redacted("see claude.ai%2Foauth%3Fx%3D1 again"), "see […] again")
+        XCTAssertEqual(redacted("got code%3Dmade-up-1 back"), "got […] back")
+        XCTAssertEqual(redacted("via https%253A%252F%252Fexample.invalid once"), "via […] once")
+        XCTAssertEqual(redacted("with code%3A%20made-up-2 inside"), "with […] inside")
+        // Unsichtbare Formatzeichen mitten im Muster.
+        XCTAssertEqual(redacted("got co\u{200B}de=made-up-3 back"), "got […] back")
+        XCTAssertEqual(redacted("on local\u{200D}host:1 now"), "on […] now")
+        XCTAssertEqual(redacted("key sk-\u{AD}ant-made-up-4 seen"), "key […] seen")
+        XCTAssertEqual(redacted("Invalid co\u{2060}de: made-up-5"), "Invalid co\u{2060}de: […]")
+        // Ein einzelnes Prozentzeichen ist keine Kodierung.
+        XCTAssertEqual(redacted("100% done"), "100% done")
+    }
+
+    func testErrorNamesInCapitalsAreNotALongCode() {
+        func redacted(_ line: String) -> String? { ClaudeLoginProcessRunner.redactingAddresses(in: line) }
+        let certificate = "request failed, reason: UNABLE_TO_GET_ISSUER_CERT_LOCALLY"
+        XCTAssertEqual(redacted(certificate), certificate)
+        // Sobald etwas anderes dazukommt, gilt die Längenregel wieder.
+        XCTAssertEqual(redacted("got UNABLE_TO_GET_ISSUER_CERT_LOCALLY_x1 back"), "got […] back")
+        XCTAssertEqual(redacted("got " + String(repeating: "MADEUP_a", count: 4) + " back"), "got […] back")
+        // Die anderen Regeln bleiben: ein Fehlername schützt keine Adresse.
+        XCTAssertEqual(redacted("at LOCALHOST:1 UNABLE_TO_VERIFY"), "at […] UNABLE_TO_VERIFY")
     }
 
     func testFailureTextReadsAnAnswerBehindThePrompt() {
@@ -429,10 +488,21 @@ final class ClaudeLoginRenewalDialogStateTests: XCTestCase {
         session.start()
         await waitUntil { !session.isRunning }
 
-        // Das nächste Konto endete vermutlich genauso: nicht erst im Browser bestätigen lassen.
+        // Wer weitermacht, soll den Fehler vorher gesehen haben.
         XCTAssertEqual(attempts.values, ["a"])
-        guard case .failed = session.rows[0].status else { return XCTFail("\(session.rows[0].status)") }
+        XCTAssertEqual(session.rows[0].status, .failed(String(localized: "The login finished, but its organization could not be verified. Nothing was changed. Try again. If it happens again, update Claude Code, or uncheck this account to renew the others.")))
         XCTAssertEqual(session.rows[1].status, .pending)
+    }
+
+    func testUnverifiableOrganizationOfTheOnlyAccountDoesNotMentionOthers() async {
+        // Beim einzigen oder letzten Konto gibt es keine anderen zu erneuern.
+        var done = row("b")
+        done.status = .renewed(endsAt: nil)
+        let session = ClaudeLoginRenewalSession(rows: [row("a"), done]) { _, _, _ in .organizationUnverified }
+        session.start()
+        await waitUntil { !session.isRunning }
+
+        XCTAssertEqual(session.rows[0].status, .failed(String(localized: "The login finished, but its organization could not be verified. Nothing was changed. Try again. If it happens again, update Claude Code.")))
     }
 
     func testWrongOrganizationPausesTheRunLikeAWrongAccount() async {

@@ -275,6 +275,7 @@ final class ClaudeLoginRenewerTests: XCTestCase {
         renewer.stagingRoot = home.appendingPathComponent("staging")
         renewer.makeStagingName = { "stage01" }
         renewer.settleDelay = 0
+        renewer.profileReadRetryDelay = 0
         return renewer
     }
 
@@ -336,6 +337,7 @@ final class ClaudeLoginRenewerTests: XCTestCase {
         XCTAssertEqual(keychain[profiles.keychainService(forProfile: "work")], oldSecret)
         let stagingDir = try XCTUnwrap(runner.recorder.stagingDir)
         XCTAssertNil(keychain[ClaudeAccountProfiles.keychainService(forConfigDirPath: stagingDir)], "ungeprüfter Login wird verworfen")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stagingDir), "auch der Zwischenordner ist weg")
     }
 
     func testEmptyOrganizationIDCountsAsMissing() async throws {
@@ -500,6 +502,148 @@ final class ClaudeLoginRenewerTests: XCTestCase {
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try XCTUnwrap(keychain[service]).utf8)) as? [String: Any])
         XCTAssertEqual((object["claudeAiOauth"] as? [String: Any])?["refreshToken"] as? String, "new-rt")
         XCTAssertNotNil((object["mcpOAuth"] as? [String: Any])?["slack"], "was inzwischen dazukam, bleibt erhalten")
+    }
+
+    /// Jemand meldet sich im Terminal für dasselbe Profil mit einem anderen
+    /// Konto an: Eintrag und Kontodaten stehen ab dem `count`-ten Lesen auf B.
+    private func switchProfileToAnotherAccount(atRead count: Int) -> String {
+        let service = profiles.keychainService(forProfile: "work")
+        let jsonURL = profiles.claudeJSONURL(forProfile: "work")
+        let otherSecret = #"{"claudeAiOauth":{"accessToken":"b-at","refreshToken":"b-rt","expiresAt":1900000000000}}"#
+        keychain.beforeRead = { [keychain] read, number in
+            guard read == service, number == count else { return }
+            let other: [String: Any] = ["emailAddress": "bob@example.com", "accountUuid": "acct-2", "organizationUuid": "org-9"]
+            try? JSONSerialization.data(withJSONObject: ["oauthAccount": other]).write(to: jsonURL)
+            keychain?[service] = otherSecret
+        }
+        return otherSecret
+    }
+
+    func testNewLoginOfAnotherAccountDuringTheSettleDelayIsNotOverwritten() async {
+        // Lesen 1 = Bestand, 2 = Rücklesen nach dem Schreiben, 3 = Nachprüfung.
+        // Vor der Nachprüfung hat sich Konto B im Terminal angemeldet: sein
+        // gültiger Login darf nicht mit unserem überschrieben werden.
+        let service = profiles.keychainService(forProfile: "work")
+        let otherSecret = switchProfileToAnotherAccount(atRead: 3)
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, .failed(String(localized: "The account of this profile changed while the new login was being saved. The login now in the profile was left in place.")))
+        XCTAssertEqual(keychain[service], otherSecret)
+    }
+
+    func testNewLoginOfAnotherAccountBeforeTheFirstWriteIsNotOverwritten() async {
+        // Der Abgleich steht hinter dem Lesen des Bestands: was währenddessen
+        // passiert (`security` hat keine Frist), wird noch gesehen.
+        let service = profiles.keychainService(forProfile: "work")
+        let otherSecret = switchProfileToAnotherAccount(atRead: 1)
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, .failed(String(localized: "The account of this profile changed during the login. Nothing was changed.")))
+        XCTAssertEqual(keychain[service], otherSecret)
+    }
+
+    func testOverwrittenLoginIsNotWrittenAgainWhenTheProfileIsUnreadable() async {
+        let service = profiles.keychainService(forProfile: "work")
+        let jsonURL = profiles.claudeJSONURL(forProfile: "work")
+        let stale = #"{"claudeAiOauth":{"accessToken":"old-at","refreshToken":"old-rt"}}"#
+        keychain.beforeRead = { [keychain] read, count in
+            guard read == service, count == 3 else { return }
+            try? FileManager.default.removeItem(at: jsonURL)
+            keychain?[service] = stale
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, .failed(String(localized: "Another Claude process overwrote the new login. Renew this account again.")))
+        XCTAssertEqual(keychain[service], stale, "ohne Abgleich wird nicht nachgeschrieben")
+    }
+
+    func testEntryWrittenByAnotherProcessDuringOurWriteIsLeftAlone() async {
+        // Zwischen unserem Schreiben und dem Rücklesen schreibt Konto B seinen
+        // Login. Das Rücklesen weicht ab, aber der alte Stand darf nicht
+        // darüber zurückgeschrieben und der Eintrag nicht gelöscht werden.
+        for previous in [oldSecret, nil] {
+            let service = profiles.keychainService(forProfile: "work")
+            keychain[service] = previous
+            let otherSecret = #"{"claudeAiOauth":{"accessToken":"b-at","refreshToken":"b-rt","expiresAt":1900000000000}}"#
+            var writes = 0
+            keychain.afterWrite = { [keychain] written in
+                guard written == service else { return }
+                writes += 1
+                if writes == 1 { keychain?[service] = otherSecret }
+            }
+            let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+            let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+            XCTAssertEqual(outcome, .failed(String(localized: "Another Claude process overwrote the new login. Renew this account again.")))
+            XCTAssertEqual(keychain[service], otherSecret)
+            XCTAssertEqual(writes, 1, "kein Zurückschreiben")
+        }
+    }
+
+    func testFailedReadBackOfOurOwnWriteStillCountsAsWritten() async throws {
+        // Lesen 2 ist das Rücklesen nach dem Schreiben: es scheitert einmal,
+        // im Eintrag steht aber unser Login. Das ist kein fremder Überschreiber.
+        let service = profiles.keychainService(forProfile: "work")
+        keychain.beforeRead = { [keychain] read, count in
+            guard read == service else { return }
+            keychain?.unreadable = count == 2 ? [service] : []
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        guard case .renewed = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(ClaudeLoginExpiry.parse(secret: try XCTUnwrap(keychain[service]))?.hasRefreshToken, true)
+    }
+
+    func testBrieflyUnreadableProfileIsReadOnceMore() async {
+        // Ein laufender Chat schreibt die Kontodaten gerade: beim ersten
+        // Lesen sind sie kaputt, kurz danach wieder da.
+        let service = profiles.keychainService(forProfile: "work")
+        let jsonURL = profiles.claudeJSONURL(forProfile: "work")
+        let intact = try? Data(contentsOf: jsonURL)
+        keychain.beforeRead = { read, count in
+            guard read == service, count == 1 else { return }
+            try? Data("{ halb".utf8).write(to: jsonURL)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { try? intact?.write(to: jsonURL) }
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        var renewer = renewer(runner)
+        renewer.profileReadRetryDelay = 0.6
+        let outcome = await renewer.renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+        guard case .renewed = outcome else { return XCTFail("\(outcome)") }
+    }
+
+    func testOrganizationLostDuringTheLoginAbortsTheRenewal() async throws {
+        // Am Anfang nannte das Profil seine Organisation, jetzt nicht mehr:
+        // ob der frische Login noch hierher gehört, lässt sich nicht sagen.
+        var runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let jsonURL = profiles.claudeJSONURL(forProfile: "work")
+        var withoutOrganization = account
+        withoutOrganization.removeValue(forKey: "organizationUuid")
+        let now = withoutOrganization
+        runner.duringLogin = {
+            try? JSONSerialization.data(withJSONObject: ["oauthAccount": now]).write(to: jsonURL)
+        }
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        XCTAssertEqual(outcome, .failed(String(localized: "The account of this profile changed during the login. Nothing was changed.")))
+        XCTAssertEqual(keychain[profiles.keychainService(forProfile: "work")], oldSecret)
+    }
+
+    func testProfileUnreadableAfterTheLoginHasItsOwnText() async throws {
+        var runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        let jsonURL = profiles.claudeJSONURL(forProfile: "work")
+        runner.duringLogin = {
+            try? Data("{ kaputt".utf8).write(to: jsonURL)
+        }
+        let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        // Nicht „das Konto hat sich geändert“: das weiß hier niemand.
+        XCTAssertEqual(outcome, .failed(String(localized: "The account data of this profile could not be read after the login. Nothing was changed.")))
+        XCTAssertEqual(keychain[profiles.keychainService(forProfile: "work")], oldSecret)
     }
 
     func testStaleStagingFoldersAreRemovedOnStart() throws {

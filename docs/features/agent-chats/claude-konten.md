@@ -56,14 +56,29 @@ claude.ai-Sitzung hat. Je Konto (`ClaudeLoginRenewer`):
    einer anderen Organisation ist ein eigener Fall mit eigenem Text: Abmelden hülfe dort nicht, auf der Anmeldeseite
    ist die andere Organisation zu wählen. Nennt der Zwischen-Login gar keine Organisation, obwohl das Profil eine
    erwartet, gilt das nicht als Treffer: Der Login wird verworfen („ließ sich nicht prüfen“), und der Sammel-Lauf hält
-   an, weil die Ursache eher bei der CLI als beim einzelnen Konto liegt. Eine leere Kennung zählt wie eine fehlende.
+   an. Woran es liegt (Konto, Abfrage der Kontodaten, CLI), ist dabei offen; der Text rät, es noch einmal zu versuchen
+   und sonst Claude Code zu aktualisieren oder ohne dieses Konto weiterzumachen. Eine leere Kennung zählt wie eine
+   fehlende.
 3. Passt das Konto, ersetzt der neue Login das `claudeAiOauth` im Keychain-Eintrag des Profils. Alles andere im Eintrag
-   (`mcpOAuth`) bleibt stehen. Vorher wird das Konto des Profils noch einmal abgeglichen (der Login kann zehn Minuten
-   gedauert haben). Lässt sich der bestehende Eintrag nicht sicher lesen (Lesefehler, kein JSON), wird nichts geschrieben:
-   ein Lesefehler ist nicht „kein Eintrag“, sonst gingen die MCP-Logins verloren. Schlägt das Schreiben fehl, kommt der
-   alte Eintrag zurück.
+   (`mcpOAuth`) bleibt stehen. Direkt vor dem Schreiben, nach dem Lesen des bestehenden Eintrags, wird noch einmal mit
+   dem jetzigen Stand des Profils abgeglichen (der Login kann zehn Minuten gedauert haben): Das Profil muss noch
+   dasselbe Konto in derselben Organisation sein wie am Anfang, und der frische Login muss zu diesem jetzigen Stand
+   passen. Hat das Profil inzwischen ein anderes Konto, eine andere oder gar keine Organisation mehr, wird nichts
+   geschrieben; lassen sich seine Kontodaten auch beim zweiten Versuch kurz darauf nicht lesen, ebenfalls nicht, mit
+   eigenem Text. Lässt sich der bestehende
+   Eintrag nicht sicher lesen (Lesefehler, kein JSON), wird nichts geschrieben: ein Lesefehler ist nicht „kein
+   Eintrag“, sonst gingen die MCP-Logins verloren. Schlägt das Schreiben fehl, kommt der alte Eintrag zurück; gab
+   es keinen, wird ein abweichend geschriebener gelöscht. Eine Ausnahme: Weicht nur das Rücklesen ab und steht im
+   Eintrag ein anderer vollständiger Login, hat ein anderer Prozess dazwischen geschrieben. Der bleibt stehen, statt
+   vom alten Stand überschrieben zu werden, und das Konto meldet „überschrieben“.
 4. Nach anderthalb Sekunden wird nachgeprüft, ob der neue Login noch im Eintrag steht. Hat ein laufender Chat desselben
-   Kontos in dem Moment seinen alten Stand zurückgeschrieben, wird einmal neu zusammengeführt und geschrieben.
+   Kontos in dem Moment seinen alten Stand zurückgeschrieben, wird einmal neu zusammengeführt und geschrieben. Auch
+   davor steht derselbe Abgleich: Hat sich in der Zwischenzeit jemand im Terminal mit einem anderen Konto für dieses
+   Profil angemeldet, bleibt dessen Login stehen, und der frische wird verworfen. Lassen sich die Kontodaten des
+   Profils nicht lesen (auch nach einem zweiten Versuch kurz darauf), wird ebenfalls nicht nachgeschrieben, und das
+   Konto ist noch einmal zu erneuern. Ein Rest bleibt: Die App hält beim
+   Schreiben Claudes Lock nicht. Meldet sich jemand genau zwischen Abgleich und Schreiben an, oder hat ein Login seinen
+   Eintrag schon geschrieben, die Kontodaten in der `.claude.json` aber noch nicht, wird das nicht erkannt.
 5. Zwischen-Eintrag und Zwischenordner werden gelöscht. Der Login ist damit verschoben, nicht kopiert.
 
 Der Umweg über den Zwischenordner ist der Kern: Ein Login direkt im Profil hätte bei falscher Browser-Sitzung dessen noch
@@ -81,9 +96,13 @@ lässt einen abgelehnten Code im Feld stehen und sagt, wohin er gehört. Diese R
 eine spätere CLI das Format des langen Codes, muss `ClaudeLoginCodeInput` nachziehen. Vorher ging jede Eingabe an die CLI, das Feld
 leerte sich, die CLI lehnte mit einem Hinweis ab, den niemand sah, und wartete weiter. Hinweise der CLI erscheinen
 jetzt in der Zeile des Kontos, sobald sie kommen (`ClaudeLoginProcessControl.onNotice`); Adressen der Anmeldung zeigt
-und loggt die App dabei nie. Wörter, die eine Adresse, einen ihrer Parameter, einen langen Code oder ein Token tragen könnten,
-werden geschwärzt (`[…]`), der Rest der Zeile bleibt stehen, damit etwa ein Netzfehler lesbar bleibt. Die kopierte Adresse wird als eigener Schreibvorgang beansprucht und landet nicht im
-Zwischenablage-Verlauf.
+und loggt die App dabei nie. Wörter, die eine Adresse, einen ihrer Parameter, einen langen Code oder ein Token tragen
+könnten, werden geschwärzt (`[…]`), der Rest der Zeile bleibt stehen, damit etwa ein Netzfehler lesbar bleibt. Geprüft
+wird auch die prozent-dekodierte Form eines Wortes und die ohne unsichtbare Formatzeichen; hinter einem Feldnamen wie
+`code:` wird der Wert geschwärzt, auch wenn er erst im nächsten Wort steht. Drei Ausnahmen halten Fehler lesbar: ein
+nackter Rechnername ohne Pfad und Parameter (`api.anthropic.com`), Fehlernamen nur aus Großbuchstaben und `_`
+(`UNABLE_TO_GET_ISSUER_CERT_LOCALLY`) und hinter einem Feldnamen eine Zahl bis drei Stellen („status code: 401“). Die
+kopierte Adresse wird als eigener Schreibvorgang beansprucht und landet nicht im Zwischenablage-Verlauf.
 
 Es läuft nie mehr als ein Login, und nie einer ohne sichtbaren Dialog: Verschwindet die Konten-Seite oder wird die App
 beendet, endet der laufende Login. Schließen des Dialogs fragt vorher nach, solange eine Anmeldung wartet, und sagt
