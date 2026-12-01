@@ -6,7 +6,7 @@ import SwiftUI
 extension UISnapshotGallery {
     @MainActor
     static func longTitleFixtures() -> [Fixture] {
-        [sidebarLongTitles(), accountBadges()]
+        [sidebarLongTitles(), sidebarPointer(), accountBadges()]
     }
 
     @MainActor
@@ -72,6 +72,61 @@ extension UISnapshotGallery {
             .background(AppTheme.sidebar)
         }
         return Fixture(name: "sidebar-lange-titel", size: CGSize(width: 680, height: 530)) {
+            AnyView(HStack(alignment: .top, spacing: 16) {
+                column(SidebarWidthResolver.minWidth)
+                column(354)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+        }
+    }
+
+    /// Je Chat drei Zeilen untereinander: ruhig, überfahren, ausgewählt. Der
+    /// Titel endet in allen dreien an derselben Stelle; rechts steht dann der
+    /// Schließen-Knopf, wo vorher Zeit oder Limit standen.
+    @MainActor
+    private static func sidebarPointer() -> Fixture {
+        let statusStore = AgentSessionRuntimeStatusStore()
+        let project = AgentProject(name: "demo", path: "/Users/demo/repos/demo", color: "#3D6DF2")
+        let title = "Export: Spalten prüfen, Fehler beheben und Vorlage anpassen"
+        func chat(_ reset: Date? = nil, continues: Bool = false) -> AgentChatSession {
+            var session = AgentChatSession(provider: .claude, projectID: project.id, title: title)
+            session.createdManually = true
+            session.status = .closed
+            session.lastActivityAt = Date().addingTimeInterval(-3 * 24 * 3600 - 60)
+            if let reset {
+                session.usageLimit = AgentUsageLimit(resetsAt: reset, kind: "five_hour", since: nil, autoContinues: continues)
+                statusStore.setStatus(.idle, for: session.id)
+            }
+            return session
+        }
+        let soon = Date().addingTimeInterval(95 * 60)
+        let chats = [chat(), chat(soon), chat(soon, continues: true)]
+        func column(_ width: CGFloat) -> some View {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(chats) { session in
+                    ForEach(0..<3, id: \.self) { pointer in
+                        SessionListButton(session: session, isSelected: pointer == 2, isOpenTab: pointer == 2,
+                                          accentColorHex: nil, statusStore: statusStore, isAutoRenaming: false,
+                                          onSelect: {}, onClose: {}, isHovered: pointer == 1)
+                    }
+                    Spacer().frame(height: 6)
+                }
+                Divider()
+                ForEach(chats) { session in
+                    ForEach(0..<3, id: \.self) { pointer in
+                        PinnedSessionRow(session: session, project: project, isSelected: pointer == 2,
+                                         statusStore: statusStore, slotBadge: "S2", onSelect: {}, onClose: {},
+                                         isHovered: pointer == 1)
+                    }
+                    Spacer().frame(height: 6)
+                }
+            }
+            .padding(.vertical, 8)
+            .frame(width: width, alignment: .leading)
+            .background(AppTheme.sidebar)
+        }
+        return Fixture(name: "sidebar-hover-auswahl", size: CGSize(width: 680, height: 560)) {
             AnyView(HStack(alignment: .top, spacing: 16) {
                 column(SidebarWidthResolver.minWidth)
                 column(354)

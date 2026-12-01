@@ -1501,6 +1501,16 @@
         }
       }
     },
+    "Account usage limit reached, Claude continues at %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto am Nutzungslimit, Claude macht um %@ weiter"
+          }
+        }
+      }
+    },
     "Account · 5 h · week": {
       "localizations": {
         "de": {

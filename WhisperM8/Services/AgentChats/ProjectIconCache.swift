@@ -4,9 +4,15 @@ import Observation
 /// Projektlogos im Speicher. Seitenleiste, Tabs und Kacheln zeichnen sie oft
 /// neu; gelesen, verkleinert und beobachtet wird abseits des Main Threads.
 /// Bis das erste Bild da ist, zeigt `ProjectAvatar` den Buchstaben.
+///
+/// Beobachtet werden höchstens `watchLimit` Logos, die zuletzt gezeichneten.
+/// Jede Beobachtung hält eine Datei offen, und die App darf ab Werk nur 256
+/// öffnen; die braucht sie vor allem für Chats (`forkpty`). Die übrigen Logos
+/// sieht sie nur nach, wenn sie nach vorn kommt.
 @MainActor
 final class ProjectIconCache {
     static let shared = ProjectIconCache()
+    nonisolated static let defaultWatchLimit = 64
 
     /// Woher ein Logo kommt. Nur gespeicherte Werte, kein Dateizugriff: Der
     /// Schlüssel entsteht bei jeder Auswertung einer Ansicht.
@@ -51,13 +57,23 @@ final class ProjectIconCache {
     private struct Slot {
         let source: Source
         let entry: Entry
+        /// Wann zuletzt gezeichnet, als laufende Nummer.
+        var lastUse: UInt64
+        var isWatched: Bool
     }
 
     /// Je Projekt höchstens ein Logo. Ein neues gibt das alte samt offener Datei frei.
     private var slots: [UUID: Slot] = [:]
+    /// Gelöschte Projekte. Zeichnet eine Ansicht noch das alte Projekt, bekommt
+    /// sie den Buchstaben, und es öffnet sich keine Datei neu.
+    private var removed: Set<UUID> = []
+    private let watchLimit: Int
+    private var useCount: UInt64 = 0
+    private var isRebalancePlanned = false
     private var activation: NSObjectProtocol?
 
-    init(notificationCenter: NotificationCenter = .default) {
+    init(notificationCenter: NotificationCenter = .default, watchLimit: Int = ProjectIconCache.defaultWatchLimit) {
+        self.watchLimit = watchLimit
         // Dateiereignisse fehlen auf manchen Netzlaufwerken und beim Umhängen
         // eines Symlinks. Darum zusätzlich ein Blick, wenn die App nach vorn kommt.
         activation = notificationCenter.addObserver(
@@ -69,15 +85,24 @@ final class ProjectIconCache {
 
     /// Sofort da, ohne Dateizugriff. Der erste Aufruf je Logo stößt das Laden an.
     func entry(for project: AgentProject) -> Entry? {
+        guard !removed.contains(project.id) else { return nil }
         let source = Source(project)
-        if let slot = slots[project.id] {
-            if slot.source == source { return slot.entry }
+        useCount &+= 1
+        if var slot = slots[project.id] {
+            if slot.source == source {
+                slot.lastUse = useCount
+                slots[project.id] = slot
+                if !slot.isWatched { planRebalance() }
+                return slot.entry
+            }
             slots[project.id] = nil
         }
         guard let source else { return nil }
         let entry = Entry()
-        slots[project.id] = Slot(source: source, entry: entry)
-        let loader = ProjectIconLoader(candidates: source.candidates) { [weak entry] icon in
+        let watched = slots.values.filter(\.isWatched).count < watchLimit
+        slots[project.id] = Slot(source: source, entry: entry, lastUse: useCount, isWatched: watched)
+        if !watched { planRebalance() }
+        let loader = ProjectIconLoader(candidates: source.candidates, watching: watched) { [weak entry] icon in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     entry?.image = icon.map { NSImage(cgImage: $0, size: .zero) }
@@ -92,6 +117,39 @@ final class ProjectIconCache {
     /// Nach dem Löschen eines Projekts.
     func forget(_ projectID: UUID) {
         slots[projectID] = nil
+        removed.insert(projectID)
+    }
+
+    /// Abgleich mit den Projekten im Workspace, nach jeder Änderung: Was dort
+    /// fehlt, wird freigegeben, auch wenn es nicht über `forget` ging.
+    func keep(only projectIDs: Set<UUID>) {
+        removed.subtract(projectIDs)
+        for id in slots.keys where !projectIDs.contains(id) { forget(id) }
+    }
+
+    /// Wie viele Logos gerade beobachtet werden (für Tests).
+    var watchedCount: Int { slots.values.filter(\.isWatched).count }
+
+    /// Gebündelt, einmal je Durchlauf: Ein Fenster zeichnet viele Logos auf einmal.
+    private func planRebalance() {
+        guard !isRebalancePlanned else { return }
+        isRebalancePlanned = true
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.rebalance() }
+        }
+    }
+
+    /// Die zuletzt gezeichneten Logos werden beobachtet, die übrigen nicht. Wer
+    /// in derselben Reihenfolge neu zeichnet, ändert daran nichts.
+    func rebalance() {
+        isRebalancePlanned = false
+        let ranked = slots.sorted { $0.value.lastUse > $1.value.lastUse }
+        for (index, (id, slot)) in ranked.enumerated() {
+            let watch = index < watchLimit
+            guard slot.isWatched != watch else { continue }
+            slots[id]?.isWatched = watch
+            slot.entry.loader?.setWatching(watch)
+        }
     }
 }
 
@@ -130,16 +188,19 @@ final class ProjectIconLoader: @unchecked Sendable {
     private var shown: Stamp?
     private var failed: (stamp: Stamp, attempts: Int)?
     private var watches: [Watch] = []
+    /// `false`: nur nachsehen, wenn jemand `refresh()` ruft, keine Datei offen halten.
+    private var isWatching: Bool
     private var extraLooks = 0
     private var isRefreshPlanned = false
 
     /// `settle`: Nach einem Dateiereignis kurz warten, damit Schreiben,
     /// Ersetzen oder ein Branchwechsel fertig ist. `onChange` kommt auf der
     /// eigenen Queue und nur, wenn sich das Gezeigte ändert (`nil` = Buchstabe).
-    init(candidates: [Candidate], settle: DispatchTimeInterval = .milliseconds(300),
+    init(candidates: [Candidate], settle: DispatchTimeInterval = .milliseconds(300), watching: Bool = true,
          read: @escaping @Sendable (String) -> CGImage? = { ProjectIconLoader.thumbnail(at: $0) },
          onChange: @escaping @Sendable (CGImage?) -> Void) {
         self.candidates = candidates
+        isWatching = watching
         self.settle = settle
         self.read = read
         self.onChange = onChange
@@ -156,6 +217,26 @@ final class ProjectIconLoader: @unchecked Sendable {
         }
     }
 
+    /// Beobachten an oder aus. Beim Einschalten ein neuer Blick, denn bis dahin
+    /// kann sich die Datei geändert haben.
+    func setWatching(_ on: Bool) {
+        Self.queue.async { [weak self] in
+            guard let self, self.isWatching != on else { return }
+            self.isWatching = on
+            if on {
+                self.extraLooks = 0
+                self.reload()
+            } else {
+                self.watch([])
+            }
+        }
+    }
+
+    /// Für Tests: kommt zurück, wenn die Queue alles bis hierher erledigt hat.
+    static func drained() async {
+        await withCheckedContinuation { continuation in queue.async { continuation.resume() } }
+    }
+
     private func reload() {
         var targets: [String] = []
         var current: Stamp?
@@ -164,7 +245,7 @@ final class ProjectIconLoader: @unchecked Sendable {
             current = Stamp(candidate.path)
             if current != nil { break }
         }
-        watch(targets)
+        watch(isWatching ? targets : [])
         guard let current else { return show(nil, nil) }
         guard current != shown else { return }
         if current.isRegularFile, let image = read(current.path) { return show(image, current) }

@@ -303,7 +303,12 @@ Status-Fall hätte rund 35 Verzweigungen berührt. Angezeigt wird es als
 ruhenden Punkts (Grün bleibt „arbeitet“ und gewinnt), Seitenleiste und
 Kachelkopf zusätzlich „Limit until 04:20“ (`SidebarUsageLimitLabel` bzw.
 `AgentUsageLimitLabel`; in engen Chat-Zeilen nur die Uhrzeit oder das Datum,
-zuletzt nur die Sanduhr). Senden und
+zuletzt nur das Zeichen). Macht Claude nach dem Limit von selbst weiter
+(„Continues at 04:20“), steht in der Seitenleiste ein Pfeil im Kreis statt der
+Sanduhr, damit auch die Kurzformen zeigen, dass kein Kontowechsel nötig ist.
+Beim Überfahren und an der Auswahl liegt der Schließen-Knopf über Zeit, Status
+oder Limit; deren Platz bleibt, damit der Titel nicht springt
+(`SidebarRowTrailing`). Senden und
 Warteschlange prüfen es (`ChatsSendReadinessGuard.usageLimitMessage`): Ein
 Prompt an einen Chat am Limit wird abgelehnt bzw. bleibt vorgemerkt, statt
 verbraucht zu werden; zum Ende stößt der Koordinator die Zustellung an.

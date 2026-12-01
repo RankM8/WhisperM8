@@ -25,7 +25,8 @@ final class AgentAccountBadgeTests: XCTestCase {
         }.frame(width: proposal, height: 28))
         host.frame = CGRect(x: 0, y: 0, width: proposal, height: 28)
         host.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        // Bis die Breite gemeldet ist, unter Last auch länger, höchstens 2 s.
+        for _ in 0..<200 where seen.width < 0 { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         return seen.width
     }
 

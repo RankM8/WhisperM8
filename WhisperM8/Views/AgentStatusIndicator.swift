@@ -185,11 +185,16 @@ private struct StatusAccessibilityModifier: ViewModifier {
 
 /// Sanduhr für „Konto am Nutzungslimit“ (WM8-69): Amber wie „braucht dich“,
 /// aber eigene Form, damit sie nicht mit der Raute verwechselt wird.
+///
+/// `continues`: Claude macht nach dem Limit von selbst weiter. Dann ein Pfeil im
+/// Kreis statt der Sanduhr, damit auch die Kurzform „04:20“ in einer engen Zeile
+/// sagt, dass kein Kontowechsel nötig ist.
 struct UsageLimitMark: View {
     var size: CGFloat = 10
+    var continues = false
 
     var body: some View {
-        Image(systemName: "hourglass")
+        Image(systemName: continues ? "arrow.clockwise" : "hourglass")
             .font(.system(size: size, weight: .bold))
             .foregroundStyle(AgentTheme.statusAwaiting)
     }
@@ -236,6 +241,9 @@ enum AgentUsageLimitText {
 
     static func label(_ limit: AgentUsageLimit, now: Date = Date()) -> String {
         guard let resetsAt = limit.resetsAt else { return String(localized: "Account usage limit reached") }
+        if limit.autoContinues == true {
+            return String(localized: "Account usage limit reached, Claude continues at \(clock(resetsAt, now: now))")
+        }
         return String(localized: "Account usage limit reached until \(clock(resetsAt, now: now))")
     }
 
@@ -266,10 +274,11 @@ struct AgentUsageLimitLabel: View {
     /// (`TicketTileWidth.usageLimitWidth`), ein Test misst beides.
     struct Content: View {
         let text: String
+        var continues = false
 
         var body: some View {
             HStack(spacing: 3) {
-                UsageLimitMark(size: 9)
+                UsageLimitMark(size: 9, continues: continues)
                 Text(verbatim: text)
                     .font(.system(size: 11, weight: .semibold))
                     .monospacedDigit()
@@ -283,7 +292,9 @@ struct AgentUsageLimitLabel: View {
 
 /// Nutzungsgrenze in der Chat-Zeile der Seitenleiste: der ganze Text, wenn er
 /// neben den Titel passt, sonst nur die Uhrzeit (an einem anderen Tag mit
-/// Datum, dann nur das Datum), zuletzt die Sanduhr. Der Tooltip nennt alles.
+/// Datum, dann nur das Datum), zuletzt das Zeichen allein. Macht Claude von
+/// selbst weiter, ist das Zeichen ein Pfeil im Kreis statt der Sanduhr, so
+/// bleiben die Kurzformen unterscheidbar. Der Tooltip nennt alles.
 struct SidebarUsageLimitLabel: View {
     /// So viel behält der Titel neben dem Limit, auch in der schmalsten Leiste.
     static let minimumTitleWidth: CGFloat = 48
@@ -291,15 +302,16 @@ struct SidebarUsageLimitLabel: View {
     let limit: AgentUsageLimit
 
     var body: some View {
+        let continues = limit.autoContinues == true
         ViewThatFits(in: .horizontal) {
-            AgentUsageLimitLabel.Content(text: AgentUsageLimitText.short(limit))
+            AgentUsageLimitLabel.Content(text: AgentUsageLimitText.short(limit), continues: continues)
             if let resetsAt = limit.resetsAt {
-                AgentUsageLimitLabel.Content(text: AgentUsageLimitText.clock(resetsAt))
+                AgentUsageLimitLabel.Content(text: AgentUsageLimitText.clock(resetsAt), continues: continues)
                 if !Calendar.current.isDateInToday(resetsAt) {
-                    AgentUsageLimitLabel.Content(text: AgentUsageLimitText.day(resetsAt))
+                    AgentUsageLimitLabel.Content(text: AgentUsageLimitText.day(resetsAt), continues: continues)
                 }
             }
-            UsageLimitMark(size: 9)
+            UsageLimitMark(size: 9, continues: continues)
         }
         .help(AgentUsageLimitText.help(limit))
         .accessibilityElement(children: .ignore)

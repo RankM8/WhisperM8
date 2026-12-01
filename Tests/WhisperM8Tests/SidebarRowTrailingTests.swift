@@ -14,6 +14,8 @@ final class SidebarRowTrailingTests: XCTestCase {
     private enum Row: CaseIterable { case project, subagent, pinned }
     /// Subagents am Chip der Zeile.
     private var children = (total: 0, running: 0, errored: 0, unread: 0)
+    /// Platz im Workspace an der angehefteten Zeile.
+    private var slotBadge: String? = "S2"
 
     private func session(_ title: String, limit: AgentUsageLimit? = nil) -> AgentChatSession {
         var session = AgentChatSession(provider: .claude, projectID: UUID(), title: title)
@@ -24,26 +26,32 @@ final class SidebarRowTrailingTests: XCTestCase {
         return session
     }
 
+    /// Überfahren oder ausgewählt: Dann steht rechts der Schließen-Knopf.
+    private enum Pointer { case none, hover, selected }
+
     @ViewBuilder
-    private func view(_ row: Row, _ session: AgentChatSession) -> some View {
+    private func view(_ row: Row, _ session: AgentChatSession, pointer: Pointer = .none) -> some View {
         let store = AgentSessionRuntimeStatusStore()
         switch row {
         case .project, .subagent:
-            SessionListButton(session: session, isSelected: false, isOpenTab: false, accentColorHex: nil,
+            SessionListButton(session: session, isSelected: pointer == .selected, isOpenTab: false, accentColorHex: nil,
                               statusStore: store, isAutoRenaming: false, indentAsSubagent: row == .subagent,
                               runningChildCount: children.running, erroredChildCount: children.errored,
                               unreadChildCount: children.unread, childCount: children.total,
-                              onSelect: {}, onClose: {})
+                              onSelect: {}, onClose: {}, isHovered: pointer == .hover)
         case .pinned:
-            PinnedSessionRow(session: session, project: nil, isSelected: false, statusStore: store,
-                             slotBadge: "S2", runningChildCount: children.running, erroredChildCount: children.errored,
-                             unreadChildCount: children.unread, childCount: children.total, onSelect: {}, onClose: {})
+            PinnedSessionRow(session: session, project: nil, isSelected: pointer == .selected, statusStore: store,
+                             slotBadge: slotBadge, runningChildCount: children.running, erroredChildCount: children.errored,
+                             unreadChildCount: children.unread, childCount: children.total, onSelect: {}, onClose: {},
+                             isHovered: pointer == .hover)
         }
     }
 
-    private func bitmap(_ row: Row, _ session: AgentChatSession, width: CGFloat) throws -> NSBitmapImageRep {
+    private func bitmap(_ row: Row, _ session: AgentChatSession, width: CGFloat,
+                        pointer: Pointer = .none) throws -> NSBitmapImageRep {
         let data = try ViewSnapshotRenderer.pngData(
-            view(row, session), size: CGSize(width: width, height: 26), appearance: .light, scale: 2, settle: 0.02)
+            view(row, session, pointer: pointer), size: CGSize(width: width, height: 26), appearance: .light,
+            scale: 2, settle: 0.02)
         return try XCTUnwrap(NSBitmapImageRep(data: data))
     }
 
@@ -167,5 +175,70 @@ final class SidebarRowTrailingTests: XCTestCase {
         XCTAssertFalse(SubagentChildrenChip.isWide(running: 0, errored: 2))
         XCTAssertTrue(SubagentChildrenChip.isWide(running: 4, errored: 0))
         XCTAssertTrue(SubagentChildrenChip.isWide(running: 1, errored: 1))
+    }
+
+    /// Rechtes Ende des Titels in pt: die letzte Spalte vor `end` mit Schrift.
+    /// Hintergrund ist, was in derselben Spalte ganz oben steht.
+    private func inkEnd(_ image: NSBitmapImageRep, before end: CGFloat) -> CGFloat {
+        var x = Int(end * 2) - 1
+        while x > 0 {
+            let top = image.colorAt(x: x, y: 1)
+            if (2..<(image.pixelsHigh - 2)).contains(where: { image.colorAt(x: x, y: $0) != top }) { break }
+            x -= 1
+        }
+        return CGFloat(x + 1) / 2
+    }
+
+    /// Überfahren und Auswahl zeigen rechts den Schließen-Knopf. Der Titel
+    /// behält dabei seine Breite: Er springt nicht, wenn die Maus über die
+    /// Liste fährt. Wo vorher Zeit oder Limit standen, bleibt es leer.
+    func testHoverAndSelectionKeepTheTitleWidth() throws {
+        // Ohne Platz-Marke: Sie steht zwischen Titel und rechtem Bereich.
+        slotBadge = nil
+        let limits: [AgentUsageLimit?] = [nil, AgentUsageLimit(
+            resetsAt: Date().addingTimeInterval(3600), kind: "five_hour", since: nil, autoContinues: false)]
+        for width in Self.widths {
+            for row in Row.allCases {
+                for limit in limits {
+                    let name = "\(row), \(Int(width)) pt, \(limit == nil ? "Zeit" : "Limit")"
+                    // Rechter Rand: 8 + 8 pt, an der angehefteten Zeile 10 + 8.
+                    let end = width - (row == .pinned ? 18 : 16)
+                    // Mindestens der Knopf; meist breiter („vor 3 Tagen“, Limit).
+                    let trailing = max(17, trailingWidth(
+                        try bitmap(row, session("Ole", limit: limit), width: width), end: end))
+                    let still = try bitmap(row, session(Self.longTitle, limit: limit), width: width)
+                    let titleEnd = inkEnd(still, before: end - trailing)
+                    for pointer in [Pointer.hover, .selected] {
+                        let image = try bitmap(row, session(Self.longTitle, limit: limit), width: width, pointer: pointer)
+                        // Zwischen Titel und Knopf (16 pt am rechten Rand) nur Hintergrund.
+                        XCTAssertEqual(inkEnd(image, before: end - 17), inkEnd(image, before: end - trailing),
+                                       "\(name), \(pointer): Der Titel rückt in den Platz von Zeit oder Limit")
+                        // Fett gesetzt (Auswahl) kürzt der Titel höchstens ein
+                        // Zeichen samt Wortabstand früher („prüfen, F…“ zu „prüfen,…“).
+                        let tolerance: CGFloat = pointer == .hover ? 1 : 12
+                        XCTAssertEqual(inkEnd(image, before: end - trailing), titleEnd, accuracy: tolerance,
+                                       "\(name), \(pointer): Der Titel springt")
+                        XCTAssertTrue(hasInk(image, points: (end - 16)..<end), "\(name), \(pointer): Kein Knopf")
+                    }
+                }
+            }
+        }
+    }
+
+    /// In enger Zeile bleibt unterscheidbar, ob Claude selbst weitermacht:
+    /// anderes Zeichen, und VoiceOver sagt es.
+    func testAContinuingLimitLooksDifferentInTheShortestForm() throws {
+        func limit(_ continues: Bool) -> AgentUsageLimit {
+            AgentUsageLimit(resetsAt: Date().addingTimeInterval(3600), kind: "five_hour", since: nil,
+                            autoContinues: continues)
+        }
+        func image(_ view: some View) throws -> Data {
+            try ViewSnapshotRenderer.pngData(view, size: CGSize(width: 14, height: 14), appearance: .light, scale: 2,
+                                             settle: 0.02)
+        }
+        XCTAssertNotEqual(try image(UsageLimitMark(size: 9, continues: true)), try image(UsageLimitMark(size: 9)))
+        let resets = try XCTUnwrap(limit(true).resetsAt)
+        XCTAssertNotEqual(AgentUsageLimitText.label(limit(true)), AgentUsageLimitText.label(limit(false)))
+        XCTAssertTrue(AgentUsageLimitText.label(limit(true)).contains(AgentUsageLimitText.clock(resets)))
     }
 }

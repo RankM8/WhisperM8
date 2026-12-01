@@ -97,6 +97,20 @@ final class ProjectIconCacheTests: XCTestCase {
         XCTAssertTrue(condition(), message, file: file, line: line)
     }
 
+    /// Bis `value` über drei Wartefenster (je dreimal `settle` und eine leere
+    /// Queue) gleich bleibt. Unter Last länger, statt fest zu schlafen.
+    private func quiet(_ value: () -> Int) async throws -> Int {
+        var last = value(), calm = 0
+        for _ in 0..<60 where calm < 3 {
+            try await Task.sleep(for: .milliseconds(120))
+            await ProjectIconLoader.drained()
+            let now = value()
+            calm = now == last ? calm + 1 : 0
+            last = now
+        }
+        return last
+    }
+
     // MARK: Quelle
 
     func testOnlyProjectsWithAnIconHaveASource() throws {
@@ -169,7 +183,7 @@ final class ProjectIconCacheTests: XCTestCase {
         XCTAssertEqual(tone(received.images[0]), .red)
         XCTAssertFalse(received.sawMainThread)
         for _ in 0..<5 { loader.refresh() }
-        try await Task.sleep(for: .milliseconds(150))
+        _ = try await quiet { reader.attempts }
         XCTAssertEqual(reader.attempts, 1, "Unverändert: kein neuer Leseversuch")
         XCTAssertEqual(received.images.count, 1, "und nichts neu zeichnen")
     }
@@ -228,12 +242,13 @@ final class ProjectIconCacheTests: XCTestCase {
         let reader = Reader()
         let (loader, received) = makeLoader(logo, reader: reader)
         loader.refresh()
-        try await Task.sleep(for: .milliseconds(400))
-        XCTAssertTrue(received.images.isEmpty)
+        try await wait("Erster Versuch") { reader.attempts >= 1 }
         // Auch das Beobachten scheitert hier; trotzdem hört es von selbst auf.
-        let attempts = reader.attempts
+        let attempts = try await quiet { reader.attempts }
+        XCTAssertTrue(received.images.isEmpty)
         XCTAssertTrue((1...5).contains(attempts), "\(attempts) Versuche")
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(200))
+        await ProjectIconLoader.drained()
         XCTAssertEqual(reader.attempts, attempts, "Danach wird nicht weiter versucht")
         XCTAssertEqual(chmod(logo.path, 0o600), 0)
         loader.refresh()
@@ -277,10 +292,10 @@ final class ProjectIconCacheTests: XCTestCase {
             let before = reader.attempts
             try png([.green]).write(to: logo, options: options)
             try await wait("Bleibt es unlesbar, steht dort der Buchstabe") { received.images.last! == nil }
+            let stopped = try await quiet { reader.attempts }
+            XCTAssertLessThanOrEqual(stopped - before, 6, "Danach wird nicht weiter versucht")
             try await Task.sleep(for: .milliseconds(200))
-            XCTAssertLessThanOrEqual(reader.attempts - before, 6, "Danach wird nicht weiter versucht")
-            let stopped = reader.attempts
-            try await Task.sleep(for: .milliseconds(200))
+            await ProjectIconLoader.drained()
             XCTAssertEqual(reader.attempts, stopped)
             withExtendedLifetime(loader) {}
         }
@@ -351,7 +366,7 @@ final class ProjectIconCacheTests: XCTestCase {
         var (loader, received): (ProjectIconLoader?, Received) = makeLoader([logo])
         loader?.refresh()
         try await wait("Geladen") { received.images.count == 1 }
-        try await Task.sleep(for: .milliseconds(50))
+        await ProjectIconLoader.drained()
         let open = try descriptors(logo)
         XCTAssertEqual(open.count, 1)
         for descriptor in open {
@@ -388,5 +403,66 @@ final class ProjectIconCacheTests: XCTestCase {
         try await wait("Wieder da") { isOpen(first) }
         cache.forget(project.id)
         try await wait("Projekt gelöscht") { !isOpen(first) }
+    }
+
+    /// Höchstens `watchLimit` Logos halten eine Datei offen: die zuletzt
+    /// gezeichneten. Die übrigen laden trotzdem, nur ohne Beobachtung. Wer in
+    /// derselben Reihenfolge neu zeichnet, öffnet und schließt nichts.
+    func testOnlyTheMostRecentlyDrawnIconsAreWatched() async throws {
+        let names = ["a", "b", "c", "d"]
+        for (name, color) in zip(names, [NSColor.red, .green, .blue, .red]) {
+            try png([color]).write(to: folder.appendingPathComponent("\(name).png"))
+        }
+        let cache = ProjectIconCache(notificationCenter: NotificationCenter(), watchLimit: 2)
+        let projects = names.map { AgentProject(name: $0, path: folder.path, iconRelativePath: "\($0).png") }
+        func isOpen(_ index: Int) -> Bool {
+            ((try? descriptors(folder.appendingPathComponent("\(names[index]).png"))) ?? []).isEmpty == false
+        }
+        func draw(_ indices: [Int]) -> [ProjectIconCache.Entry] {
+            let entries = indices.compactMap { cache.entry(for: projects[$0]) }
+            cache.rebalance()
+            return entries
+        }
+
+        let entries = draw([0, 1, 2])
+        try await wait("Alle drei laden") { entries.allSatisfy { $0.image != nil } }
+        try await wait("Nur die letzten zwei sind offen") { !isOpen(0) && isOpen(1) && isOpen(2) }
+        XCTAssertEqual(cache.watchedCount, 2)
+
+        for _ in 0..<5 { _ = draw([0, 1, 2]) }
+        await ProjectIconLoader.drained()
+        XCTAssertFalse(isOpen(0), "Gleiche Reihenfolge: nichts wechselt")
+        XCTAssertTrue(isOpen(1) && isOpen(2))
+
+        _ = draw([0])
+        try await wait("Neu gezeichnet: a ist offen, b nicht mehr") { isOpen(0) && !isOpen(1) && isOpen(2) }
+        let late = try XCTUnwrap(draw([3]).first)
+        try await wait("Auch ein neues Logo über der Grenze lädt") { late.image != nil }
+        try await wait("und verdrängt das älteste") { isOpen(3) && isOpen(0) && !isOpen(2) }
+        XCTAssertEqual(cache.watchedCount, 2)
+    }
+
+    /// Ein gelöschtes Projekt gibt seine Datei frei, auch ohne `forget`, und
+    /// eine Ansicht mit dem alten Projekt öffnet sie nicht wieder.
+    func testADeletedProjectStaysClosed() async throws {
+        let logo = folder.appendingPathComponent("a.png")
+        try png([.red]).write(to: logo)
+        let cache = ProjectIconCache(notificationCenter: NotificationCenter())
+        let project = AgentProject(name: "p", path: folder.path, iconRelativePath: "a.png")
+        func isOpen() -> Bool { ((try? descriptors(logo)) ?? []).isEmpty == false }
+
+        _ = cache.entry(for: project)
+        try await wait("Geöffnet") { isOpen() }
+        cache.keep(only: [project.id])
+        await ProjectIconLoader.drained()
+        XCTAssertTrue(isOpen(), "Noch da: bleibt offen")
+        cache.keep(only: [])
+        try await wait("Nicht mehr im Workspace: geschlossen") { !isOpen() }
+        XCTAssertNil(cache.entry(for: project), "Das alte Projekt bekommt den Buchstaben")
+        await ProjectIconLoader.drained()
+        XCTAssertFalse(isOpen())
+        cache.keep(only: [project.id])
+        XCTAssertNotNil(cache.entry(for: project), "Wieder da: wieder ein Logo")
+        try await wait("und wieder beobachtet") { isOpen() }
     }
 }

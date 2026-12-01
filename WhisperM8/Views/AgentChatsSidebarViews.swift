@@ -896,7 +896,8 @@ struct SessionListButton: View {
     /// onSelect/onClose — bewusst NICHT Teil des Equatable-Vergleichs.
     var onToggleChildren: (() -> Void)?
 
-    @State private var isHovered = false
+    /// Nicht privat: Bilder und Tests zeigen damit den Hover-Zustand.
+    @State var isHovered = false
     /// Live-Status via Per-Item-Publisher; umgeht den Equatable-Skip korrekt
     /// (Updates kommen über @State, nicht über Parent-Re-Render).
     @State private var liveStatus: AgentSessionRuntimeStatus?
@@ -965,7 +966,6 @@ struct SessionListButton: View {
                     Spacer(minLength: 0)
 
                     trailingIndicator
-                        .frame(minWidth: 28, alignment: .trailing)
                         // Vor dem Titel: Sonst ragen Zeit oder Limit über ihn.
                         .layoutPriority(2)
                 }
@@ -998,26 +998,14 @@ struct SessionListButton: View {
         return (isSelected || isOpenTab) ? AgentTheme.textPrimary : AgentTheme.textSecondary
     }
 
-    @ViewBuilder
     private var trailingIndicator: some View {
-        if isHovered || isSelected {
-            // Echter Button statt Image + onTapGesture (LR-AU-009); dieselbe
-            // Aktion hängt zusätzlich als accessibilityAction an der Zeile.
-            Button(action: onClose) {
-                Image(systemName: closeIcon)
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(AgentTheme.textSecondary)
-                    .frame(width: 16, height: 16)
-                    .background(AgentTheme.hover, in: RoundedRectangle(cornerRadius: 3))
-                    .contentShape(Rectangle())
+        SidebarRowTrailing(showsClose: isHovered || isSelected, closeIcon: closeIcon, closeHelp: closeHelp,
+                           onClose: onClose) {
+            if isMissingTranscript {
+                MissingTranscriptBadge(session: session)
+            } else {
+                statusIndicator
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(closeHelp)
-            .help(closeHelp)
-        } else if isMissingTranscript {
-            MissingTranscriptBadge(session: session)
-        } else {
-            statusIndicator
         }
     }
 
@@ -1077,9 +1065,9 @@ struct SessionListButton: View {
         liveStatus
     }
 
-    /// Neben einer Nutzungsgrenze behält der Titel Platz, auch beim Überfahren
-    /// und an der Auswahl (sonst spränge er unter der Maus). Nicht neben einem
-    /// breiten Subagent-Chip: Sonst liefe eine volle Zeile über.
+    /// Neben einer Nutzungsgrenze behält der Titel Platz, auch in der
+    /// schmalsten Leiste. Nicht neben einem breiten Subagent-Chip: Sonst liefe
+    /// eine volle Zeile über.
     private var minimumTitleWidth: CGFloat? {
         guard !SubagentChildrenChip.isWide(running: runningChildCount, errored: erroredChildCount),
               AgentStatusIndicator.limitOverlays(resolvedStatus), session.activeUsageLimit() != nil else { return nil }
@@ -1171,7 +1159,8 @@ struct PinnedSessionRow: View {
     var onSelect: () -> Void
     var onClose: () -> Void
 
-    @State private var isHovered = false
+    /// Nicht privat: Bilder und Tests zeigen damit den Hover-Zustand.
+    @State var isHovered = false
     @State private var liveStatus: AgentSessionRuntimeStatus?
 
     var body: some View {
@@ -1219,7 +1208,6 @@ struct PinnedSessionRow: View {
                 }
 
                 trailingIndicator
-                    .frame(minWidth: 28, alignment: .trailing)
                     .layoutPriority(2)
             }
             .padding(.horizontal, 10)
@@ -1247,26 +1235,12 @@ struct PinnedSessionRow: View {
         closeHelp ?? (session.isTerminal ? String(localized: "Close terminal") : String(localized: "Archive"))
     }
 
-    @ViewBuilder
     private var trailingIndicator: some View {
-        if isHovered || isSelected {
-            // Echter Button statt Image + onTapGesture (LR-AU-009); dieselbe
-            // Aktion hängt zusätzlich als accessibilityAction an der Zeile.
-            Button(action: onClose) {
-                Image(systemName: closeIcon)
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(AgentTheme.textSecondary)
-                    .frame(width: 16, height: 16)
-                    .background(AgentTheme.hover, in: RoundedRectangle(cornerRadius: 3))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(resolvedCloseHelp)
-            .help(resolvedCloseHelp)
-        } else if isMissingTranscript {
-            MissingTranscriptBadge(session: session)
-        } else {
-            if AgentStatusIndicator.limitOverlays(resolvedStatus), let limit = session.activeUsageLimit() {
+        SidebarRowTrailing(showsClose: isHovered || isSelected, closeIcon: closeIcon, closeHelp: resolvedCloseHelp,
+                           onClose: onClose) {
+            if isMissingTranscript {
+                MissingTranscriptBadge(session: session)
+            } else if AgentStatusIndicator.limitOverlays(resolvedStatus), let limit = session.activeUsageLimit() {
                 // Am Nutzungslimit (WM8-69): Sanduhr und Uhrzeit sichtbar.
                 SidebarUsageLimitLabel(limit: limit)
             } else {
@@ -1290,9 +1264,9 @@ struct PinnedSessionRow: View {
         liveStatus
     }
 
-    /// Neben einer Nutzungsgrenze behält der Titel Platz, auch beim Überfahren
-    /// und an der Auswahl (sonst spränge er unter der Maus). Nicht neben einem
-    /// breiten Subagent-Chip: Sonst liefe eine volle Zeile über.
+    /// Neben einer Nutzungsgrenze behält der Titel Platz, auch in der
+    /// schmalsten Leiste. Nicht neben einem breiten Subagent-Chip: Sonst liefe
+    /// eine volle Zeile über.
     private var minimumTitleWidth: CGFloat? {
         guard !SubagentChildrenChip.isWide(running: runningChildCount, errored: erroredChildCount),
               AgentStatusIndicator.limitOverlays(resolvedStatus), session.activeUsageLimit() != nil else { return nil }
@@ -1303,6 +1277,43 @@ struct PinnedSessionRow: View {
         if isSelected { return AgentTheme.accentTint }
         if isHovered { return AgentTheme.hover }
         return Color.clear
+    }
+}
+
+/// Rechter Bereich einer Chat-Zeile. Status, Zeit oder Limit bleiben immer im
+/// Layout; beim Überfahren und an der Auswahl liegt der Schließen-Knopf darüber,
+/// und der Inhalt darunter wird nur unsichtbar. So bleibt die Breite gleich, und
+/// der Titel springt nicht, wenn die Maus über die Liste fährt.
+struct SidebarRowTrailing<Content: View>: View {
+    let showsClose: Bool
+    let closeIcon: String
+    let closeHelp: String
+    let onClose: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content()
+            .opacity(showsClose ? 0 : 1)
+            .allowsHitTesting(!showsClose)
+            .accessibilityHidden(showsClose)
+            .frame(minWidth: 28, alignment: .trailing)
+            .overlay(alignment: .trailing) {
+                if showsClose {
+                    // Echter Button statt Image + onTapGesture (LR-AU-009); dieselbe
+                    // Aktion hängt zusätzlich als accessibilityAction an der Zeile.
+                    Button(action: onClose) {
+                        Image(systemName: closeIcon)
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(AgentTheme.textSecondary)
+                            .frame(width: 16, height: 16)
+                            .background(AgentTheme.hover, in: RoundedRectangle(cornerRadius: 3))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(closeHelp)
+                    .help(closeHelp)
+                }
+            }
     }
 }
 
