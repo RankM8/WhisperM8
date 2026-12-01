@@ -5611,6 +5611,16 @@
         }
       }
     },
+    "Could not save the new login to the Keychain (status %lld), and the entry may be damaged. Open a chat with this account; if Claude asks you to sign in, log in there (/login).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der neue Login ließ sich nicht im Schlüsselbund speichern (Status %lld), und der Eintrag ist womöglich beschädigt. Öffne einen Chat mit diesem Konto; fragt Claude nach einer Anmeldung, melde dich dort an (/login)."
+          }
+        }
+      }
+    },
     "Could not save the new login to the Keychain (status %lld).": {
       "localizations": {
         "de": {
@@ -19399,7 +19409,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Konto dieses Profils hat sich während des Logins geändert. Es wurde nichts geändert."
+            "value": "Das Konto dieses Profils wurde während des Logins gewechselt. Es wurde nichts geändert."
           }
         }
       }
@@ -28799,7 +28809,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im Browser war ein anderes Konto angemeldet. Am Konto wurde nichts geändert. Hol das Browser-Fenster mit dem richtigen Konto nach vorn oder melde dich dort ab, dann mach weiter."
+            "value": "Im Browser war ein anderes Konto angemeldet. Es wurde nichts geändert. Hol das Browser-Fenster mit dem richtigen Konto nach vorn oder melde dich dort ab, dann mach weiter."
           }
         }
       }
@@ -28809,7 +28819,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im Browser war %@ angemeldet. Am Konto wurde nichts geändert. Hol das Browser-Fenster mit dem richtigen Konto nach vorn oder melde dich dort ab, dann mach weiter."
+            "value": "Im Browser war %@ angemeldet. Es wurde nichts geändert. Hol das Browser-Fenster mit dem richtigen Konto nach vorn oder melde dich dort ab, dann mach weiter."
           }
         }
       }
@@ -28819,7 +28829,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Richtiges Konto, falsche Organisation. Am Konto wurde nichts geändert. Mach weiter und wähle auf der Anmeldeseite die andere Organisation."
+            "value": "Richtiges Konto, falsche Organisation. Es wurde nichts geändert. Mach weiter und wähle auf der Anmeldeseite die andere Organisation."
           }
         }
       }
@@ -28829,7 +28839,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Angemeldet als %@: richtiges Konto, falsche Organisation. Am Konto wurde nichts geändert. Mach weiter und wähle auf der Anmeldeseite die andere Organisation."
+            "value": "Angemeldet als %@: richtiges Konto, falsche Organisation. Es wurde nichts geändert. Mach weiter und wähle auf der Anmeldeseite die andere Organisation."
           }
         }
       }
@@ -28949,7 +28959,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Login ist durchgelaufen, aber seine Organisation ließ sich nicht prüfen. Am Konto wurde nichts geändert. Versuch es noch einmal. Bleibt es dabei, aktualisiere Claude Code, oder nimm den Haken bei diesem Konto heraus und erneuere die anderen."
+            "value": "Der Login ist durchgelaufen, aber seine Organisation ließ sich nicht prüfen. Es wurde nichts geändert. Versuch es noch einmal. Bleibt es dabei, aktualisiere Claude Code, oder nimm den Haken bei diesem Konto heraus und erneuere die anderen."
           }
         }
       }
@@ -28959,7 +28969,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Login ist durchgelaufen, aber seine Organisation ließ sich nicht prüfen. Am Konto wurde nichts geändert. Versuch es noch einmal. Bleibt es dabei, aktualisiere Claude Code."
+            "value": "Der Login ist durchgelaufen, aber seine Organisation ließ sich nicht prüfen. Es wurde nichts geändert. Versuch es noch einmal. Bleibt es dabei, aktualisiere Claude Code."
           }
         }
       }
@@ -28974,12 +28984,32 @@
         }
       }
     },
+    "The account of this profile changed while the new login was being saved, and the new login could not be removed again. Open a chat with this account and log in there again (/login).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Konto dieses Profils hat sich geändert, während der neue Login gespeichert wurde, und der neue Login ließ sich nicht wieder entfernen. Öffne einen Chat mit diesem Konto und melde dich dort neu an (/login)."
+          }
+        }
+      }
+    },
     "The account of this profile changed while the new login was being saved. The login now in the profile was left in place.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Das Konto dieses Profils hat sich geändert, während der neue Login gespeichert wurde. Der Login, der jetzt im Profil steht, bleibt unangetastet."
+          }
+        }
+      }
+    },
+    "The account of this profile changed while the new login was being saved. The new login was removed again. Open a chat with this account; if Claude asks you to sign in, log in there (/login).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Konto dieses Profils hat sich geändert, während der neue Login gespeichert wurde. Der neue Login wurde wieder entfernt. Öffne einen Chat mit diesem Konto; fragt Claude nach einer Anmeldung, melde dich dort an (/login)."
           }
         }
       }
