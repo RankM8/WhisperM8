@@ -181,6 +181,8 @@ final class ClaudeLimitResetsTests: XCTestCase {
     private final class Recorder: @unchecked Sendable {
         var requests: [URLRequest] = []
         var status = 200
+        /// Abweichender Status nur für den Abruf mit `cedar_ember=1`.
+        var statusWithResets: Int?
         var body = ""
     }
 
@@ -202,7 +204,8 @@ final class ClaudeLimitResetsTests: XCTestCase {
         fetcher.now = { self.now }
         fetcher.httpResponse = { request in
             recorder.requests.append(request)
-            return (Data(recorder.body.utf8), recorder.status)
+            let withResets = request.url?.query?.contains("cedar_ember=1") == true
+            return (Data(recorder.body.utf8), (withResets ? recorder.statusWithResets : nil) ?? recorder.status)
         }
         return (fetcher, tmp)
     }
@@ -394,8 +397,8 @@ final class ClaudeLimitResetsTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("resets-file-\(UUID().uuidString)")
         addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
         let file = ClaudeLimitResetsFile(url: dir.appendingPathComponent("claude-limit-resets.json"))
-        file.save(rawBlock: try block(Self.withResets), fetchedAt: now, forProfile: "old")
-        file.save(rawBlock: try block(Self.ineligible), fetchedAt: now, forProfile: "new")
+        file.save(try XCTUnwrap(ClaudeLimitResets.parse(try block(Self.withResets))), fetchedAt: now, forProfile: "old")
+        file.save(try XCTUnwrap(ClaudeLimitResets.parse(try block(Self.ineligible))), fetchedAt: now, forProfile: "new")
         file.rename(profile: "old", to: "new")
         XCTAssertNil(file.entry(forProfile: "old"))
         XCTAssertEqual(file.entry(forProfile: "new")?.resets.availableCount(at: now), 2, "alter Eintrag unter dem neuen Namen fällt weg")
@@ -436,5 +439,88 @@ final class ClaudeLimitResetsTests: XCTestCase {
         fetcher.installedClaudeVersion = { ClaudeCLIVersion(components: [2, 1, 300]) }
         _ = await fetcher.fetchUsage(forProfile: "work")
         XCTAssertEqual(recorder.requests.last?.value(forHTTPHeaderField: "User-Agent"), "claude-cli/2.1.333 (external, cli)")
+    }
+
+    // MARK: - Abgelehnter Zusatz, Login weg, jüngerer Stand, Grenzwerte
+
+    func testRejectedQueryFallsBackOnceWithoutResets() async throws {
+        let recorder = Recorder()
+        recorder.body = usageBody(cedar: Self.withResets)
+        let (fetcher, _) = try makeFetcher(recorder)
+        _ = await fetcher.fetchUsage(forProfile: "work")
+        XCTAssertNotNil(fetcher.limitResetsFile.entry(forProfile: "work"))
+
+        for rejected in [400, 422] {
+            recorder.requests.removeAll()
+            recorder.statusWithResets = rejected
+            recorder.body = usageBody(cedar: "null")
+            let fetched = await fetcher.fetchUsage(forProfile: "work")
+            let usage = try XCTUnwrap(fetched)
+            XCTAssertEqual(recorder.requests.count, 2, "genau ein zweiter Versuch")
+            XCTAssertEqual(recorder.requests.last?.url, ClaudeAccountUsageFetcher.plainUsageURL)
+            XCTAssertTrue(usage.isLive)
+            XCTAssertEqual(usage.sevenDayPercent, 66, "Balken bleiben live")
+            XCTAssertNil(usage.limitResets, "Zurücksetzungen nicht abrufbar")
+            XCTAssertNotNil(fetcher.limitResetsFile.entry(forProfile: "work"), "gemerkter Stand bleibt unberührt")
+        }
+
+        // Andere Fehler: kein zweiter Versuch.
+        recorder.requests.removeAll()
+        recorder.statusWithResets = 500
+        _ = await fetcher.fetchUsage(forProfile: "work")
+        XCTAssertEqual(recorder.requests.count, 1)
+    }
+
+    func testLoginGoneInvalidatesAccountState() {
+        XCTAssertTrue(ClaudeUsageFetchProblem.loginExpired.invalidatesAccountState)
+        XCTAssertTrue(ClaudeUsageFetchProblem.noCredentials.invalidatesAccountState)
+        XCTAssertFalse(ClaudeUsageFetchProblem.httpStatus(429).invalidatesAccountState)
+        XCTAssertFalse(ClaudeUsageFetchProblem.tokenExpired.invalidatesAccountState)
+    }
+
+    func testNewerCacheBlockWinsOverOlderEntry() async throws {
+        let recorder = Recorder()
+        recorder.body = usageBody(cedar: Self.withResets)
+        let (fetcher, tmp) = try makeFetcher(recorder)
+        _ = await fetcher.fetchUsage(forProfile: "work")
+        // Der Cache trägt später einen neueren Block (ein Konto ohne Zurücksetzungen mehr).
+        let cache = tmp.appendingPathComponent("claude-usage-cache-work.json")
+        try usageBody(cedar: Self.noneLeft).write(to: cache, atomically: true, encoding: .utf8)
+        let later = now.addingTimeInterval(7_200)
+        try FileManager.default.setAttributes([.modificationDate: later], ofItemAtPath: cache.path)
+        let usage = try XCTUnwrap(fetcher.cachedUsage(forProfile: "work"))
+        XCTAssertEqual(usage.limitResets?.availableCount(at: now), 0)
+        XCTAssertNil(usage.limitResetsFetchedAt)
+    }
+
+    func testHugeCountsSaturateInsteadOfOverflowing() throws {
+        let big = Int.max / 2 + 1
+        let json = #"{"eligible": true, "grants": [{"id": "a", "resets_left": \#(big)}, {"id": "b", "resets_left": \#(big)}]}"#
+        let resets = try XCTUnwrap(ClaudeLimitResets.parse(try block(json)))
+        XCTAssertEqual(resets.availableCount(at: now), Int.max)
+    }
+
+    func testResetDateRejectsBooleansAndReadsMicroseconds() throws {
+        XCTAssertNil(ClaudeAccountUsageFetcher.parseResetDate(NSNumber(value: false)))
+        XCTAssertNil(ClaudeAccountUsageFetcher.parseResetDate(NSNumber(value: true)))
+        XCTAssertNil(ClaudeAccountUsageFetcher.parseResetDate(Double.infinity))
+        let parsed = try block(#"{"a": false, "b": 1800000000}"#) as? [String: Any]
+        XCTAssertNil(ClaudeAccountUsageFetcher.parseResetDate(parsed?["a"]))
+        XCTAssertEqual(ClaudeAccountUsageFetcher.parseResetDate(parsed?["b"]), Date(timeIntervalSince1970: 1_800_000_000))
+        let micro = try XCTUnwrap(ClaudeAccountUsageFetcher.parseResetDate("2026-12-02T10:00:00.123456+00:00"))
+        XCTAssertEqual(micro.timeIntervalSince1970, 1_796_205_600.123, accuracy: 0.001)
+    }
+
+    func testStoredStateHasOnlyShownFieldsAndRoundTrips() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("resets-store-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let file = ClaudeLimitResetsFile(url: dir.appendingPathComponent("claude-limit-resets.json"))
+        let parsed = try XCTUnwrap(ClaudeLimitResets.parse(try block(Self.withResets)))
+        file.save(parsed, fetchedAt: now, forProfile: "work")
+        let text = try String(contentsOf: file.url, encoding: .utf8)
+        XCTAssertFalse(text.contains("event_props"))
+        XCTAssertFalse(text.contains("claude_max_20x"))
+        XCTAssertFalse(text.contains("percent_used"))
+        XCTAssertEqual(file.entry(forProfile: "work")?.resets, parsed)
     }
 }

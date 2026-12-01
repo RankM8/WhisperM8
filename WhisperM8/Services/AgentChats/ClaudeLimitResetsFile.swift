@@ -8,7 +8,8 @@ import Foundation
 /// abfragt — der Block wäre dann wieder `null`. Hier bleibt der letzte
 /// bekannte Stand stehen, für den Cache-Fallback der Konten-Ansicht und für
 /// `whisperm8 chats accounts`, das ohne Netz und ohne Schlüsselbund nur von
-/// Disk liest. Gespeichert wird der rohe Block, geparst wird beim Lesen —
+/// Disk liest. Gespeichert werden nur die angezeigten Felder in der Form des
+/// Server-Blocks, geparst wird beim Lesen mit demselben Parser —
 /// eine Parser-Regel, kein zweites Format.
 ///
 /// Inhalt: Anzahl, Art und Ablauf der Zurücksetzungen, keine Tokens.
@@ -43,12 +44,11 @@ struct ClaudeLimitResetsFile {
         return Entry(fetchedAt: Date(timeIntervalSince1970: epoch), resets: resets)
     }
 
-    /// Merkt sich den rohen Block eines Live-Abrufs. Ein Block, den der Parser
-    /// nicht versteht, wird nicht gespeichert (der alte Stand bleibt).
-    func save(rawBlock: Any, fetchedAt: Date, forProfile name: String) {
-        guard ClaudeLimitResets.parse(rawBlock) != nil else { return }
+    /// Merkt sich den Stand eines Live-Abrufs, nur mit den angezeigten Feldern
+    /// (`ClaudeLimitResets.storageBlock`).
+    func save(_ resets: ClaudeLimitResets, fetchedAt: Date, forProfile name: String) {
         update { profiles in
-            profiles[name] = ["fetchedAt": fetchedAt.timeIntervalSince1970, "block": rawBlock]
+            profiles[name] = ["fetchedAt": fetchedAt.timeIntervalSince1970, "block": resets.storageBlock]
         }
     }
 

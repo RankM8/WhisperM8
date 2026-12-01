@@ -78,12 +78,48 @@ struct ClaudeLimitResets: Equatable {
     /// Claude Code), ohne abgelaufene Einträge; nicht berechtigt = 0.
     func availableCount(at now: Date) -> Int {
         guard eligible else { return 0 }
-        return activeGrants(at: now).reduce(0) { $0 + $1.resetsLeft }
+        // Sättigend: absurd große Werte vom Server dürfen nicht überlaufen.
+        return activeGrants(at: now).reduce(0) { sum, grant in
+            let (result, overflow) = sum.addingReportingOverflow(grant.resetsLeft)
+            return overflow ? Int.max : result
+        }
     }
 
     /// Frühester Ablauf unter den verfügbaren Einträgen.
     func nextExpiry(at now: Date) -> Date? {
         activeGrants(at: now).compactMap(\.endsAt).min()
+    }
+
+    // MARK: - Speichern
+
+    /// Nur die angezeigten Felder, in der Form des Server-Blocks, damit
+    /// `parse` sie wieder liest. Die Art steckt in `type` bzw.
+    /// `gives_back_weekly`; `event_props` und unbekannte Felder fallen weg.
+    var storageBlock: [String: Any] {
+        var block: [String: Any] = ["eligible": eligible, "at_limit": atLimit]
+        block["ineligible_reason"] = ineligibleReason
+        block["weekly_resets_at"] = weeklyResetsAt.map(Self.isoString)
+        block["cooldown_until"] = cooldownUntil.map(Self.isoString)
+        block["grants"] = grants.map { grant -> [String: Any] in
+            var dict: [String: Any] = [
+                "id": grant.id, "label": grant.label,
+                "resets_left": grant.resetsLeft, "resets_total": grant.resetsTotal,
+                "usable_now": grant.usableNow, "use_requires_limit": grant.useRequiresLimit,
+                "paused": grant.paused, "gives_back_weekly": grant.kind == .fable,
+            ]
+            if grant.kind != .fable { dict["type"] = grant.kind.rawValue }
+            dict["starts_at"] = grant.startsAt.map(Self.isoString)
+            dict["ends_at"] = grant.endsAt.map(Self.isoString)
+            dict["unavailable_reason"] = grant.unavailableReason
+            return dict
+        }
+        return block
+    }
+
+    private static func isoString(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: date)
     }
 
     // MARK: - Parsen

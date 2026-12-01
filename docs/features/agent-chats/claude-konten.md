@@ -176,7 +176,9 @@ zurückgesetzt · 2 verfügbar“). WhisperM8 zeigt sie je Konto an und löst ni
 `?cedar_ember=1&skip_spend=1`. So fragt Claude Code 2.1.333 dieselbe Adresse ab; ohne den Zusatz ist das Feld
 `cedar_ember` immer `null`. Es gibt keinen zweiten Request: Drosselung, 401-Verhalten und der Verzicht auf eigene
 Token-Erneuerung bleiben wie beim bisherigen Abruf (`ClaudeAccountUsageFetcher`). `skip_spend=1` lässt nur den
-`spend`-Block weg, den WhisperM8 nicht liest.
+`spend`-Block weg, den WhisperM8 nicht liest. Lehnt der Server den Zusatz ab (400 oder 422), fragt der Abruf genau
+einmal ohne Zusatz nach: Die Limit-Balken bleiben live, die Zurücksetzungen gelten als nicht abrufbar, der gemerkte
+Stand bleibt unberührt. Andere Fehler bekommen keinen zweiten Versuch.
 
 **Kennung.** Der Abruf schickt dieselben Kopfzeilen wie Claude Code an dieser Stelle: `Authorization`, `anthropic-beta:
 oauth-2025-04-20`, `Content-Type: application/json` und `User-Agent: claude-cli/<version> (external, cli)`; kein
@@ -200,7 +202,8 @@ alle nicht abgelaufenen Einträge, bei `eligible: false` immer 0. Doppelte IDs: 
 
 **Ablage.** Das Statuszeilen-Skript ersetzt den TMPDIR-Cache alle 30 Minuten mit einer Antwort ohne den Zusatz, der
 Block wäre dort meist weg. Deshalb merkt sich die App den letzten Live-Stand je Konto in
-`~/Library/Application Support/WhisperM8/claude-limit-resets.json` (roher Block plus Zeitpunkt, 0600, keine Tokens).
+`~/Library/Application Support/WhisperM8/claude-limit-resets.json` (nur die angezeigten Felder in der Form des Server-Blocks plus Zeitpunkt, ohne `event_props` und
+unbekannte Felder; 0600, keine Tokens).
 Eine Live-Antwort ohne Block oder mit `null` löscht den Eintrag, ein kaputter Block lässt ihn stehen. „Als Hauptkonto
 übernehmen“ und „Entfernen“ verwerfen ihn zusammen mit dem Cache, „Umbenennen“ zieht ihn unter den neuen
 Namen um. Geschrieben wird über eine Nachbardatei mit 0600 und `rename(2)`, die Datei hat nie Standardrechte. Scheitert der Live-Abruf oder ist der Block kaputt, zeigt die Ansicht den gemerkten Stand mit
@@ -212,7 +215,8 @@ Cache gilt als derselbe Abruf. Der Statistik-Sammler liest nur den Cache.
 der Grund („erst am Limit“, „pausiert“, „Wartezeit läuft“ …). Ohne Zurücksetzungen steht ein kurzer
 Hinweis („Keine Limit-Zurücksetzungen mehr“), aber nur bei `eligible: true`. Bei `eligible: false` steht gar nichts: Das
 heißt nicht „keine“, der Grund kann an der Abfrage liegen (`surface`, siehe Kennung), claude.ai zeigt dann trotzdem
-welche. Ohne Daten steht ebenfalls nichts.
+welche. Ohne Daten steht ebenfalls nichts, und ist der Login weg (`loginExpired`, `noCredentials`), blendet die Karte
+gemerkte Zurücksetzungen aus. Trägt der TMPDIR-Cache einen jüngeren Block als die Ablage, gilt der jüngere.
 Snapshot: `make snapshots ONLY=konten-zuruecksetzungen`.
 
 **CLI.** `whisperm8 chats accounts [--json]` listet alle Konten mit letztem Limit-Stand und den Zurücksetzungen

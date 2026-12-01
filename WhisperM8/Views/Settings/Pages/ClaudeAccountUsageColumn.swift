@@ -40,7 +40,8 @@ struct ClaudeAccountUsageColumn: View {
                             .foregroundStyle(AppTheme.textTertiary)
                     }
                 }
-                if let resets = usage.limitResets {
+                // Ohne gültigen Login keine alten Zurücksetzungen zeigen.
+                if let resets = usage.limitResets, usage.liveFetchProblem?.invalidatesAccountState != true {
                     limitResetsBlock(resets, olderStateAt: usage.limitResetsFetchedAt)
                 }
                 if let problem = usage.liveFetchProblem {
