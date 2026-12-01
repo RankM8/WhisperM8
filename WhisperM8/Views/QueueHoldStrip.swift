@@ -216,29 +216,11 @@ struct QueueHoldCardPill: View {
         let terminalWidth = paneWidth - 2 * JarvisNoteCardFootprint.terminalInset
         if let notice = notices.notices[sessionID],
            QueueHoldPlacement.sitsOnCard(terminalWidth: terminalWidth, card: noteCards.footprints[sessionID]) {
-            QueueHoldOnCard {
-                QueueHoldStripContent(notice: notice, onActivate: { [sessionID] in
-                    AgentTerminalRegistry.shared.controller(for: sessionID)?.scrollHistoryToBottom()
-                    AgentPromptQueueDelivery.shared.noteReturnedToBottom(sessionID)
-                })
-            }
-        }
-    }
-}
-
-/// Pille in der Notizkarte, als Überlagerung der Karte: unten rechts. Ist sie
-/// höher als die Karte (sehr kurze Karte, Pille mit Ausweg auf drei Zeilen),
-/// beginnt sie oben in der Karte und reicht nach unten über das Terminal, nie
-/// nach oben in den Kachelkopf.
-struct QueueHoldOnCard<Content: View>: View {
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        GeometryReader { card in
-            content
-                .padding(QueueHoldPlacement.insideCardInset)
-                .alignmentGuide(.bottom) { min($0[.bottom], card.size.height) }
-                .frame(width: card.size.width, height: card.size.height, alignment: .bottomTrailing)
+            QueueHoldStripContent(notice: notice, onActivate: { [sessionID] in
+                AgentTerminalRegistry.shared.controller(for: sessionID)?.scrollHistoryToBottom()
+                AgentPromptQueueDelivery.shared.noteReturnedToBottom(sessionID)
+            })
+            .padding(QueueHoldPlacement.insideCardInset)
         }
     }
 }

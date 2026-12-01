@@ -103,7 +103,8 @@ extension UISnapshotGallery {
             .background(RoundedRectangle(cornerRadius: 7).fill(AgentTheme.header))
             .overlay(alignment: .bottomTrailing) {
                 if onCard {
-                    QueueHoldOnCard { QueueHoldStripContent(notice: notice, fixedTexts: texts) }
+                    QueueHoldStripContent(notice: notice, fixedTexts: texts)
+                        .padding(QueueHoldPlacement.insideCardInset)
                 }
             }
             .padding(.leading, 10)
@@ -149,8 +150,8 @@ extension UISnapshotGallery {
                     queueHoldTile(width: 290, card: CGSize(width: 200, height: 96), notice: restart,
                                   texts: queueHoldRestartGerman)
                 }
-                // Sehr kurze Karte und kleinste Kachel (240 pt): Die Pille darf
-                // nicht in den Kachelkopf ragen.
+                // Sehr kurze Karte und kleinste Kachel (240 pt): Eine dreizeilige
+                // Pille ragt nach oben über die Karte hinaus (bekannte Grenze).
                 HStack(alignment: .top, spacing: 12) {
                     queueHoldTile(width: 290, card: CGSize(width: 200, height: 50), notice: restart,
                                   texts: queueHoldRestartGerman)
