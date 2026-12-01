@@ -31,30 +31,43 @@ final class AgentPromptQueueDelivery {
 
     /// Chat zur ID aus dem Workspace der App; im Test austauschbar.
     private let sessionLookup: @MainActor (UUID) -> AgentChatSession?
-    /// Freigabe-Prüfung für agy-Chats; im Test austauschbar.
-    private let antigravityAcceptsInput: @MainActor (UUID) -> Bool
-    /// Grund, wenn nicht: steht im Auftrag (`chats queue`).
-    private let antigravityRefusalMessage: @MainActor (UUID) -> String
+    /// Ablehnung eines agy-Chats, `nil` = er ruht sicher; im Test austauschbar.
+    /// Eine Auswertung des Urteils je Versuch (bis zu sechs `lstat`). Der
+    /// zweite Wert sagt, ob eine Ablehnung ins Log darf: beim Zustellversuch
+    /// ja, bei der Nachschau der Pille nicht.
+    private let antigravityRefusal: @MainActor (UUID, Bool) -> AntigravityQueueRefusal?
+
+    /// Warum ein agy-Chat gerade nichts annimmt.
+    struct AntigravityQueueRefusal: Equatable {
+        /// Steht im Auftrag (`chats queue`).
+        var message: String
+        /// Pille, wenn der Grund lange halten kann und einen Ausweg hat; `nil` = keine.
+        var hold: QueueHoldNotices.Reason?
+    }
+
+    /// Pur: Urteil der Prüfung → Ablehnung der Warteschlange.
+    nonisolated static func antigravityRefusal(verdict: AntigravityInputVerdict) -> AntigravityQueueRefusal? {
+        guard verdict != .ready else { return nil }
+        let message = AgentControlRequestHandler.antigravitySendRefusal(verdict: verdict)?.message
+            ?? AgentControlRequestHandler.antigravityNotReadyMessage
+        return AntigravityQueueRefusal(
+            message: message, hold: verdict == .awaitingStatusAfterRestart ? .awaitingStatusAfterRestart : nil)
+    }
 
     init(store: AgentPromptQueueStore = .shared, settleDelay: TimeInterval = 0.6,
          notices: QueueHoldNotices = .shared,
          sessionLookup: @escaping @MainActor (UUID) -> AgentChatSession? = { id in
              AgentWorkspaceUIModel.shared.workspace.sessions.first { $0.id == id }
          },
-         antigravityAcceptsInput: @escaping @MainActor (UUID) -> Bool = { id in
-             AgentSessionStatusCoordinator.shared.antigravityAcceptsInput(id)
-         },
-         antigravityRefusalMessage: @escaping @MainActor (UUID) -> String = { id in
-             AgentControlRequestHandler.antigravitySendRefusal(
-                 verdict: AgentSessionStatusCoordinator.shared.antigravityInputVerdict(id))?.message
-                 ?? AgentControlRequestHandler.antigravityNotReadyMessage
+         antigravityRefusal: @escaping @MainActor (UUID, Bool) -> AntigravityQueueRefusal? = { id, logs in
+             antigravityRefusal(verdict: AgentSessionStatusCoordinator.shared.antigravityInputVerdict(
+                 id, logsRefusal: logs))
          }) {
         self.store = store
         self.settleDelay = settleDelay
         self.notices = notices
         self.sessionLookup = sessionLookup
-        self.antigravityAcceptsInput = antigravityAcceptsInput
-        self.antigravityRefusalMessage = antigravityRefusalMessage
+        self.antigravityRefusal = antigravityRefusal
     }
 
     /// Stellt den nächsten offenen Auftrag der Session zu, falls einer wartet.
@@ -79,7 +92,7 @@ final class AgentPromptQueueDelivery {
             return
         }
         // Fehlt nach dem Start das Eingabefeld, gar nicht erst reservieren:
-        // sonst schriebe jeder Versuch die Queue-Datei zweimal (Vic zu WM8-100).
+        // sonst schriebe jeder Versuch die Queue-Datei zweimal (WM8-100).
         if AgentSessionStatusCoordinator.shared.startupInputPending(sessionID),
            !store.openPrompts(for: sessionID).isEmpty {
             retryAfterStartup(sessionID)
@@ -102,10 +115,12 @@ final class AgentPromptQueueDelivery {
         // Antigravity: nur zustellen, wenn agy laut Statuszeile sicher ruht;
         // sonst bleibt der Auftrag vorgemerkt (Turn-Ende oder „bereit“ stößt
         // erneut an). Eine offene Freigabe bestätigte das Enter (WM8-75).
-        if session.provider == .antigravity, !antigravityAcceptsInput(sessionID) {
+        if session.provider == .antigravity, let refusal = antigravityRefusal(sessionID, true) {
+            store.markFailed(id: reserved.id, error: refusal.message, retry: true)
             // Wieder „ruht“ stößt an; eine Pille vom Feld wäre jetzt falsch.
-            notices.clear(sessionID)
-            store.markFailed(id: reserved.id, error: antigravityRefusalMessage(sessionID), retry: true)
+            // Nach einem Neustart meldet ein ruhender agy aber nichts von
+            // selbst: dann eine Pille mit Ausweg, bis er sich meldet.
+            showAntigravityRefusalHold(sessionID, refusal.hold)
             return
         }
         guard let controller = AgentTerminalRegistry.shared.controller(for: sessionID),
@@ -287,6 +302,7 @@ final class AgentPromptQueueDelivery {
         switch problem {
         case .insertUnseen: return .insertUnseen
         case .exitHint: return .exitHint
+        case .awaitingStatusAfterRestart: return .awaitingStatusAfterRestart
         default: return .fieldNotFree
         }
     }
@@ -335,6 +351,9 @@ final class AgentPromptQueueDelivery {
     /// übernehmen die üblichen Anstöße (Turn-Ende, bereit).
     private func retryHeld(_ sessionID: UUID) {
         heldRetryToken[sessionID] = nil
+        if notices.notices[sessionID]?.reason == .awaitingStatusAfterRestart {
+            return refreshAntigravityRefusalHold(sessionID)
+        }
         let controller = AgentTerminalRegistry.shared.controller(for: sessionID)
         let running = controller?.isRunning == true
         if running, !store.openPrompts(for: sessionID).isEmpty, let problem = controller?.antigravityFieldProblem() {
@@ -349,6 +368,26 @@ final class AgentPromptQueueDelivery {
         case .stop:
             notices.clear(sessionID)
         }
+    }
+
+    /// Pille für eine agy-Ablehnung mit Ausweg setzen, sonst räumen. Solange
+    /// sie steht, alle 30 s nur das Urteil neu lesen (ohne zu reservieren):
+    /// Gibt eine Meldung frei, sperrt danach aber ein anderer Grund, oder
+    /// endet agy, bliebe sie sonst mit einem Ausweg stehen, der nichts mehr
+    /// bringt. Zugestellt wird weiter über die Statusmeldung.
+    func refreshAntigravityRefusalHold(_ sessionID: UUID) {
+        showAntigravityRefusalHold(sessionID, antigravityRefusal(sessionID, false)?.hold)
+    }
+
+    private func showAntigravityRefusalHold(_ sessionID: UUID, _ hold: QueueHoldNotices.Reason?) {
+        let open = store.openPrompts(for: sessionID).count
+        guard open > 0, let reason = hold else {
+            notices.clear(sessionID)
+            return
+        }
+        notices.set(.init(count: open, reason: reason, fieldReadable: Self.fieldReadable(.antigravityChat)),
+                    for: sessionID)
+        scheduleHeldRetry(sessionID, after: Self.heldRetrySeconds)
     }
 
     enum HeldRetryAction: Equatable {
@@ -445,7 +484,7 @@ final class AgentPromptQueueDelivery {
         + "Freigabe schickt `chats submit` ihn ab und verbucht ihn hier als zugestellt"
 
     /// Der Absender erfährt es von selbst, nicht erst über `chats queue`
-    /// (Vic zu WM8-100): Hinter einem stehengebliebenen Auftrag staut sich
+    /// (WM8-100): Hinter einem stehengebliebenen Auftrag staut sich
     /// sonst alles, ohne dass es jemand merkt. Nur an einen belegten Chat,
     /// nie an den Empfänger selbst; die Meldung selbst meldet nichts weiter.
     private func notifySenderOfStuck(_ prompt: QueuedPrompt, targetTitle: String, targetID: UUID) {
@@ -474,7 +513,7 @@ final class AgentPromptQueueDelivery {
     }
 
     nonisolated static func stuckNotice(targetTitle: String, targetID: UUID, at: Date = Date()) -> String {
-        // Mit Uhrzeit: Die Meldung kann erst Tage später ankommen (Vic).
+        // Mit Uhrzeit: Die Meldung kann erst Tage später ankommen.
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "de_DE")
         formatter.dateFormat = "dd.MM. HH:mm"

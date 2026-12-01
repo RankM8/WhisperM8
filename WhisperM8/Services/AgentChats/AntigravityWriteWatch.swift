@@ -15,8 +15,10 @@ struct AntigravityWriteTrace: Equatable {
     /// beobachteten `-wal`; gemessen gleich der Zeit des Checkpoints.
     var walUnlinkedAt: Date?
     /// Übernahme ohne Spur (ältere App, unsichere Uhr, selbst ohne Spur
-    /// übernommen): gesperrt, bis eine Statusmeldung nach diesem Zeitpunkt
-    /// kommt, auch ohne gebundene Konversation.
+    /// übernommen), auch ohne gebundene Konversation: `check` sperrt jede
+    /// Meldung bis zu diesem Zeitpunkt. Aufgehoben wird die Sperre in
+    /// `noteStatus`, mit Merkpunkt der Brücke durch eine Statusdatei mit
+    /// anderer Zeit, sonst durch eine spätere Meldung.
     var blockedUntilStatusAfter: Date?
     /// Letztes Enter der App in diesen Tab: Bis agy danach eine Statusmeldung
     /// schreibt, gilt nichts als sicher — agys Schritt nach dem Enter fiele
@@ -206,8 +208,9 @@ final class AntigravityWriteWatch {
         openWAL(sessionID: sessionID)
     }
 
-    /// Übernahme ohne Spur: gesperrt bis zu einer Statusmeldung nach `now`,
-    /// mit und ohne gebundene Konversation.
+    /// Übernahme ohne Spur: gesperrt bis zu einer Statusmeldung nach der
+    /// Übernahme (siehe `noteStatus`), mit und ohne gebundene Konversation.
+    /// `now` ist die Sperrzeit für `check`.
     func markUnknown(sessionID: UUID, now: Date = Date()) {
         blockedAt[sessionID] = max(blockedAt[sessionID] ?? .distantPast, now)
     }
@@ -221,12 +224,19 @@ final class AntigravityWriteWatch {
     /// bis dahin erledigen sich (auch für die Übergabe beim nächsten Neustart).
     /// Eine Löschzeit in der Zukunft (die Uhr ging beim Löschen vor) fällt weg:
     /// Als späterer Zeitpunkt verdeckte sie sonst einen verpassten Zyklus.
-    func noteStatus(sessionID: UUID, at date: Date, now: Date = Date()) {
+    /// - Parameter newSinceAdoption: Die Statusdatei ist nach der Übernahme
+    ///   geschrieben (Merkpunkt der Brücke, ohne Uhr). Nur ohne Merkpunkt
+    ///   (`nil`) entscheidet für die Übernahme-Sperre die Zeit.
+    /// - Returns: `true`, wenn die Sperre der Übernahme damit aufgehoben ist.
+    @discardableResult
+    func noteStatus(sessionID: UUID, at date: Date, now: Date = Date(), newSinceAdoption: Bool? = nil) -> Bool {
         if let unlinked = watched[sessionID]?.trace.walUnlinkedAt, unlinked > now {
             watched[sessionID]?.trace.walUnlinkedAt = nil
         }
         if let sent = sentAt[sessionID], date > sent { sentAt[sessionID] = nil }
-        if let blocked = blockedAt[sessionID], date > blocked { blockedAt[sessionID] = nil }
+        guard let blocked = blockedAt[sessionID], newSinceAdoption ?? (date > blocked) else { return false }
+        blockedAt[sessionID] = nil
+        return true
     }
 
     func stop(sessionID: UUID) {

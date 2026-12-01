@@ -799,6 +799,34 @@ final class ChatTicketsTests: XCTestCase {
         await settle { if case .loaded(_, _, _, true) = model.earlier { return true } else { return false } }
     }
 
+    /// Auch nach „Aktualisieren“ wird „Frühere Tickets anzeigen“ von selbst wieder frei.
+    func testShowEarlierTicketsFreesItselfAfterRefreshing() async {
+        let tickets = await makeTickets([working(1)])
+        let wake = Hold()
+        var controlled = self.environment()
+        controlled.sleep = { _ in await wake.wait() }
+        source.onLinked = { [unowned self] _ in await MainActor.run { [self.working(9, active: false)] } }
+        let model = ChatTicketsPanelModel(tickets: tickets, environment: controlled)
+        model.show(info(chat))
+        await settle { model.content.refreshTargets == ["one"] }
+        model.loadEarlier()
+        await settle { wake.count == 1 }
+
+        // Das Verzeichnis merkt den Klick nur vor (eigener Mindestabstand), und sein Warten endet im Test
+        // nicht. Meldete es sich doch, würde der Knopf ohne Wecken frei: das prüft `before` unten.
+        now += 3
+        let before = loads
+        model.refresh()
+        await drain()
+        XCTAssertEqual(model.earlier, .notLoaded(canAsk: false))
+        now += ChatTicketsLoaded.minimumGap
+        await drain()
+        XCTAssertEqual(model.earlier, .notLoaded(canAsk: false), "bis zum Wecken zeichnet niemand neu")
+        XCTAssertEqual(loads, before, "das Verzeichnis hat nicht abgerufen und sich nicht gemeldet")
+        wake.releaseAll()
+        await settle { model.earlier == .notLoaded(canAsk: true) }
+    }
+
     /// „Erneut versuchen“ fragt nur, wo es gescheitert ist, und nicht gleich wieder.
     func testRetryingEarlierTicketsAsksOnlyTheFailedWorkspaces() {
         var earlier = ChatTicketsLoaded.Earlier()
@@ -822,6 +850,10 @@ final class ChatTicketsTests: XCTestCase {
         XCTAssertNil(ChatTicketsPanelContent.linearURL(ticket), "fremde https-Adresse")
         ticket.url = "http://linear.app/x/issue/WM8-9"
         XCTAssertNil(ChatTicketsPanelContent.linearURL(ticket), "kein https")
+        ticket.url = "https://linear.app.evil.com/x/issue/WM8-9"
+        XCTAssertNil(ChatTicketsPanelContent.linearURL(ticket), "fremder Host, der mit linear.app beginnt")
+        ticket.url = "https://linear.app@evil.com/x/issue/WM8-9"
+        XCTAssertNil(ChatTicketsPanelContent.linearURL(ticket), "linear.app nur als Benutzername")
     }
 
     /// Die Uhrzeit ist die der ältesten gezeigten Antwort.

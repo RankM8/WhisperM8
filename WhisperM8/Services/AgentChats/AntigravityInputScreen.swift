@@ -184,6 +184,10 @@ enum AntigravityFieldProblem: Equatable {
     case recentInput
     /// agy zeigt „press ctrl+c again to exit“.
     case exitHint
+    /// Kein Lebenszeichen von agy seit dem Neustart der App (Übernahme ohne
+    /// Spur). Kommt aus der Statusprüfung, nicht vom Bildschirm; trägt den
+    /// Ausweg zu Diktat, Cmd+V und Ablage.
+    case awaitingStatusAfterRestart
     /// Die App hat gerade etwas eingefügt: Ein Enter steht noch aus, oder der
     /// Bildschirm zeigt den Text vielleicht noch nicht.
     case insertPending
@@ -237,6 +241,8 @@ enum AntigravityFieldProblem: Equatable {
             return String(localized: "The chat was used a moment ago.")
         case .exitHint:
             return String(localized: "agy would quit at the next Ctrl+C. In the chat, type a letter and delete it with Backspace. Don't press Ctrl+C or Enter.")
+        case .awaitingStatusAfterRestart:
+            return String(localized: "agy hasn't reported since the app restarted, and a resting agy stays silent. If agy rests with an empty input field, type a letter in the chat and delete it with Backspace. Don't press Ctrl+C or Enter.")
         case .insertPending:
             return String(localized: "The app is still inserting text into the chat.")
         case .insertUnseen:

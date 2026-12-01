@@ -28,6 +28,9 @@ final class QueueHoldNotices {
         /// agy zeigt „press ctrl+c again to exit“. Ein Buchstabe und die
         /// Rücktaste im Terminal nehmen das zurück.
         case exitHint
+        /// agy hat seit dem Neustart der App nichts gemeldet (Übernahme ohne
+        /// Spur). Ein ruhender agy meldet sich nach einer Taste im Terminal.
+        case awaitingStatusAfterRestart
     }
 
     struct Notice: Equatable {
@@ -86,6 +89,10 @@ final class QueueHoldNotices {
             return String(localized: "1 message waiting: agy shows its quit hint. No Ctrl+C: type a letter, then delete it")
         case (.exitHint, false):
             return String(localized: "\(notice.count) messages waiting: agy shows its quit hint. No Ctrl+C: type a letter, then delete it")
+        case (.awaitingStatusAfterRestart, true):
+            return String(localized: "1 message waiting: no word from agy since the restart. If it rests with an empty field, type a letter and delete it")
+        case (.awaitingStatusAfterRestart, false):
+            return String(localized: "\(notice.count) messages waiting: no word from agy since the restart. If it rests with an empty field, type a letter and delete it")
         }
     }
 
@@ -113,6 +120,28 @@ final class QueueHoldNotices {
             return String(localized: "1 waiting · no Ctrl+C, type and delete a letter")
         case (.exitHint, false):
             return String(localized: "\(notice.count) waiting · no Ctrl+C, type and delete a letter")
+        case (.awaitingStatusAfterRestart, true):
+            return String(localized: "1 waiting · after restart: if the field is empty, type+delete a letter")
+        case (.awaitingStatusAfterRestart, false):
+            return String(localized: "\(notice.count) waiting · after restart: if the field is empty, type+delete a letter")
+        }
+    }
+
+    /// Schmalste Stufe für Gründe mit einem Ausweg im Chat: beginnt mit der
+    /// Handlung, damit sie nie abgeschnitten im Tooltip verschwindet. `nil` =
+    /// die Kurzfassung reicht.
+    nonisolated static func tinyText(for notice: Notice) -> String? {
+        switch (notice.reason, notice.count == 1) {
+        case (.exitHint, true):
+            return String(localized: "1 · no Ctrl+C: type+delete a letter")
+        case (.exitHint, false):
+            return String(localized: "\(notice.count) · no Ctrl+C: type+delete a letter")
+        case (.awaitingStatusAfterRestart, true):
+            return String(localized: "1 · after restart: type+delete a letter")
+        case (.awaitingStatusAfterRestart, false):
+            return String(localized: "\(notice.count) · after restart: type+delete a letter")
+        case (.textInField, _), (.viewOpen, _), (.fieldNotFree, _), (.insertUnseen, _):
+            return nil
         }
     }
 
@@ -135,7 +164,9 @@ final class QueueHoldNotices {
         case (.insertUnseen, _):
             return String(localized: "Check whether the text is missing or still on its way. Then click or type in the terminal; messages are sent after that.")
         case (.exitHint, _):
-            return String(localized: "In the terminal, type a letter and delete it with Backspace; messages are sent after that. Don't press Ctrl+C or Enter.")
+            return String(localized: "In the terminal, type a letter and delete it with Backspace. Messages are sent once the input field is empty. Don't press Ctrl+C or Enter.")
+        case (.awaitingStatusAfterRestart, _):
+            return String(localized: "A resting agy reports nothing on its own. If agy rests with an empty input field, type a letter in the terminal and delete it with Backspace; messages are sent after that. Don't press Ctrl+C or Enter.")
         }
     }
 }

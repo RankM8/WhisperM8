@@ -302,7 +302,8 @@ final class AntigravityInputScreenTests: XCTestCase {
 
     func testEveryProblemHasItsOwnMessage() {
         let all: [AntigravityFieldProblem] = [.dialog, .suggestions, .draft, .scrolledBack, .busy, .layoutUnknown(version: "1.5.20"),
-                                              .layoutUnknown(version: nil), .notConfirmed, .touched, .notResting, .recentInput, .exitHint, .redrawing, .ended, .tooLate]
+                                              .layoutUnknown(version: nil), .notConfirmed, .touched, .notResting, .recentInput, .exitHint,
+                                              .awaitingStatusAfterRestart, .redrawing, .ended, .tooLate]
         XCTAssertEqual(Set(all.map(\.message)).count, all.count)
     }
 }

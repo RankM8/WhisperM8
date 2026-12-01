@@ -374,7 +374,7 @@ der Sitzungsdatei im Sicherheitsnetz wird abseits des Main Threads gelesen; `pre
 auf dem Main Thread (drei kleine Dateizugriffe, die der Start ohnehin abwartet). `--prompt-interactive=`
 mit einem Auftrag, der mit `-p` beginnt, an agy gemessen: kam als Text an.
 
-Bewusst offen nach dem Review (niedrig): Eine zweite, unabhängige Quelle vor dem Enter (agys
+Bewusst offen (niedrig): Eine zweite, unabhängige Quelle vor dem Enter (agys
 Freigabe-Dialog am Bildschirm erkennen) ist nicht gebaut; erst messen, wie der Dialog aussieht.
 Nicht gemessen: was Shift+Tab in agy der Reihe nach einstellt, und ob agys Freigabe-Dialog
 eingefügten Text ohne Enter ignoriert. Mehrere Chats gemeinsam anhalten und das App-Ende schicken
@@ -403,7 +403,7 @@ keine verschwundenen Dateien); Messung D3 unten. Agys Transcript-Dateien unter `
 ändern sich nur im Turn. `/clear` vergibt sofort eine neue Konversations-ID; agy legt deren
 `.db` 0,3 s vor der ersten „idle“-Zeile mit der neuen ID an. Folge für das Lebenszeichen:
 Mit der `.db` als Quelle nähme ein agy-Chat 30 s nach jedem Turn nichts mehr an, bis zur
-nächsten Statusmeldung. Die Lösung wird vor dem Bau mit dem Supervisor abgestimmt.
+nächsten Statusmeldung. Deshalb wurde vor dem Bau weiter gemessen (D2 bis D5).
 
 Messung D2 (Freigabe-Dialog; Modus `accept-edits`, weil agy im Modus `auto` den Befehl `date`
 ohne Frage ausführte; einen Modus `default` hat agy 1.5.19 nicht): Nach einem „idle“ ein Auftrag
@@ -422,7 +422,7 @@ Messung D3 (zwei Turns, `.db` und `-wal` je 75 s verfolgt, Existenz und Zeit): R
 dem Turn-Ende schreibt agy die `.db` und löscht die `-wal` (Turn 1: +29,8 s, Turn 2 ebenso). Danach
 gibt es keine `-wal`, und die `.db` ist jünger als das letzte „idle“. Die Regel „fehlt die `-wal`,
 ist die `.db` das Lebenszeichen“ sperrte damit jeden agy-Chat 30 s nach jedem Turn dauerhaft.
-Sie ist deshalb nicht gebaut; Rückmeldung an den Supervisor.
+Sie ist deshalb nicht gebaut.
 
 Messung D4 (Dialog bzw. Plan-Durchsicht 95 s offen, `.db` und `-wal` alle 0,25 s verfolgt):
 
@@ -478,10 +478,11 @@ wenn
   später gilt das nur für die eine Prüfung. Der Wechsel auf „unsicher“ steht als `agy_clock_unsure`
   im Log; jede Ablehnung einer Prüfung mit Absender wegen der Uhr als `agy_clock_refused` mit der Art
   (`future` mit Vorlauf in ms, `unmeasurable`, `sinceStatus`), je Chat und Art höchstens einmal je
-  Sekunde. Eine Löschzeit in der Zukunft
-  fällt mit der nächsten Meldung weg. Nach einem erkannten Sprung gibt die Übergabe beim
-  Neustart keine Spur weiter, auch kein eigenes Enter; der Chat bleibt dann bis zu einer
-  Statusmeldung nach der Übernahme gesperrt, mit und ohne gebundene Konversation. Nicht
+  Sekunde, auch wenn sich die Arten abwechseln. Eine Löschzeit in der Zukunft
+  fällt mit der nächsten Meldung weg. Nach einem erkannten Sprung, und wenn sich die Uhren bei
+  der Abgabe nicht zusammen ablesen lassen, gibt die Übergabe beim Neustart keine Spur weiter,
+  auch kein eigenes Enter; der Chat bleibt dann bis zu einer Statusmeldung nach der Übernahme
+  gesperrt, mit und ohne gebundene Konversation. Nicht
   erkannt werden Sprünge, bevor die App die Meldung liest, und ein Hin- und Rücksprung ohne
   Messpunkt dazwischen. Liegen Schreib- oder Enter-Zeit nach einer Korrektur in der Zukunft, kann
   die Ablehnung statt der Uhr eine Schreibung oder ein Enter nennen und hält, bis ein „ruht“ spät
@@ -497,10 +498,30 @@ gemerkter Konversation nicht ungebunden. Die nächste Bereit-Meldung hebt eine S
 letzte Schreibung, Löschzeit und eigenes Enter im Manifest mit (optional). Ohne diese Felder (älteres
 Manifest, Uhrsprung, selbst ohne Spur übernommen) ist der Chat bis zu einer Statusmeldung nach der
 Übernahme gesperrt, auch ohne gebundene Konversation und wenn die Statuszeile danach eine andere
-Konversation nennt. Als „nach der Übernahme“ zählt eine Meldung erst, wenn sie später ist als die
-Übernahme und als die Statusdatei, die dabei lag: Die neue App liest diese Datei als ersten Stand,
-und nach einem Rücksprung der Uhr läge sie sonst scheinbar danach. Eine Meldung genau in der Lücke
-der Übergabe gilt deshalb noch nicht; erst die nächste gibt frei. `chats send` und die Warteschlange nennen den Grund („agy hat seit
+Konversation nennt. Als „nach der Übernahme“ zählt eine Meldung, deren Statusdatei eine andere
+Zeit hat als beim Start der Beobachtung, bevor die neue App sie zum ersten Mal las. Verglichen wird
+nur auf Gleichheit, nicht mit der Uhr: Ging die Uhr beim Schreiben der alten Datei vor, wäre eine
+echte neue Meldung sonst eine Weile „älter“ und gäbe nicht frei, auch nicht nach einer Taste. Ließ
+sich die Datei damals nicht lesen, entscheidet die Zeit (später als Übernahme und alte Datei). Bis
+zur Freigabe sperrt die Regel jede Meldung, die nicht später ist als die Übernahme und die alte
+Datei; liegt die alte Datei in der Zukunft, steht das mit dem Vorlauf als
+`agy_adoption_lock_from_status_file` im Log. Eine Meldung genau in der Lücke der Übergabe gilt noch
+nicht; erst die nächste gibt frei. Annahme: Kein Statusskript läuft über die Übergabe hinweg. Das
+Skript schreibt in eine Zwischendatei und benennt sie um; ein Umbenennen nach dem Merkpunkt gibt frei,
+unabhängig von der Dateizeit der Zwischendatei. Hinge ein Aufruf mit „ruht“ über den Neustart und
+käme erst nach einer späteren Meldung an seinen Platz, gäbe er frei, obwohl sein Inhalt älter ist.
+Ein ruhender agy meldet von selbst nichts: Die Ablehnung nennt dann den Ausweg (ruht agy mit leerem
+Feld, einen Buchstaben tippen und wieder löschen, kein Ctrl+C, kein Enter). Die Warteschlange zeigt
+ihn als Pille am Chat, an engen Stellen in einer dritten Stufe, die mit der Handlung beginnt
+(„1 · nach Neustart: Buchstabe tippen+löschen“) und notfalls umbricht (neben der Notizkarte bis
+drei Zeilen). Dasselbe gilt für den Beenden-Hinweis. Diktat, Cmd+V und Ablage nennen den Ausweg im Hinweis. Fällt die Sperre durch eine
+Meldung, stößt die Statusmeldung die Warteschlange an; die Pille verschwindet dann sofort, auch wenn
+agy gleich arbeitet. Sonst liest die Pille alle 30 s das Urteil neu und verschwindet, wenn ein
+anderer Grund sperrt oder agy endet. Nach dem eigenen Enter gibt es keine Pille: Meist meldet sich
+agy gleich mit „arbeitet“, und eine Taste fiele in den Turn. Hält diese Sperre ausnahmsweise lange
+(siehe „Bekannte Grenzen“), steht der Grund nur im Auftrag.
+
+Nach einer Schreibung nennen `chats send` und die Warteschlange den Grund („agy hat seit
 der letzten Bereit-Meldung in seine Sitzung geschrieben“). Jede solche Ablehnung steht als
 `agy_written_refused` im Log: Regel (`observedWrite`, `walNewer` oder `databaseNewer`), die zwei
 verglichenen Zeiten, ihr Abstand und alle übrigen Zeiten der Prüfung, ohne Inhalte und ohne

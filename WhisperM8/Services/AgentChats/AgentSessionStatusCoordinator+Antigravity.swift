@@ -18,9 +18,11 @@ enum AntigravityInputVerdict: Equatable {
     case conversationUnreadable
     /// Uhr zurückgestellt oder eine Zeit in der Zukunft.
     case clockUnsure
-    /// Nach eigenem Enter oder einer Übernahme ohne Spur: agys nächste
-    /// Statusmeldung steht aus.
+    /// Nach eigenem Enter: agys nächste Statusmeldung steht aus.
     case awaitingStatus
+    /// Übernahme ohne Spur beim Neustart: Seitdem hat agy nichts gemeldet. Ein
+    /// ruhender agy meldet von selbst nichts; dann braucht es eine Taste im Tab.
+    case awaitingStatusAfterRestart
 }
 
 extension AgentSessionStatusCoordinator {
@@ -81,7 +83,8 @@ extension AgentSessionStatusCoordinator {
             }
             return .clockUnsure
         case .unreadable: return .conversationUnreadable
-        case .awaitingStatus: return .awaitingStatus
+        case .awaitingStatus:
+            return trace.blockedUntilStatusAfter == nil ? .awaitingStatus : .awaitingStatusAfterRestart
         }
     }
 
@@ -119,8 +122,11 @@ extension AgentSessionStatusCoordinator {
     /// hinein (nur bei sicher „ruht“), sonst der Zustand, unter dem er in der
     /// Zwischenablage landet.
     func antigravityDictationBlock(_ sessionID: UUID) -> DictationChatState? {
-        Self.antigravityDictationBlock(
-            acceptsInput: antigravityAcceptsInput(sessionID),
+        let verdict = antigravityInputVerdict(sessionID)
+        // Seit dem Neustart still: Der Hinweis nennt den Ausweg im Chat.
+        if verdict == .awaitingStatusAfterRestart { return .fieldNotFree(.awaitingStatusAfterRestart) }
+        return Self.antigravityDictationBlock(
+            acceptsInput: verdict == .ready,
             observation: antigravityBridge.isTracking(sessionID)
                 ? antigravityBridge.lastLine(for: sessionID)?.observation : nil,
             lifecycle: lifecycleState(for: sessionID))
@@ -211,10 +217,17 @@ extension AgentSessionStatusCoordinator {
     /// aber die Zeit der Statusdatei, wie sie jetzt liegt. Die neue App liest
     /// diese Datei als ersten Stand; ging die Uhr zurück, läge ihre Zeit sonst
     /// nach „jetzt“ und höbe die Sperre auf, ohne dass agy etwas meldete.
+    /// Freigeben kann die Sperre trotzdem jede spätere Meldung mit anderer
+    /// Dateizeit (`AntigravityStatusBridge.statusIsNewSinceAdoption`).
     private func antigravityAdoptionBlockTime(_ sessionID: UUID) -> Date {
         let now = antigravityBridge.now()
         let statusFile = antigravityBridge.paths.statusFileURL(localSessionID: sessionID)
         guard let statusAt = AntigravityStatusBridge.statusFileModified(statusFile) else { return now }
+        if statusAt > now {
+            let aheadMs = Int((statusAt.timeIntervalSince(now) * 1000).rounded())
+            Logger.agentStore.notice(
+                "agy_adoption_lock_from_status_file session=\(sessionID.uuidString, privacy: .public) aheadMs=\(aheadMs, privacy: .public)")
+        }
         return max(now, statusAt)
     }
 
@@ -233,8 +246,11 @@ extension AgentSessionStatusCoordinator {
         if let line, let conversation = antigravityBoundConversation(sessionID, line: line) {
             antigravityWriteWatch.watch(sessionID: sessionID, conversationID: conversation)
         }
+        var adoptionLockReleased = false
         if let statusAt = antigravityBridge.lastEventDate(for: sessionID) {
-            antigravityWriteWatch.noteStatus(sessionID: sessionID, at: statusAt, now: antigravityBridge.now())
+            adoptionLockReleased = antigravityWriteWatch.noteStatus(
+                sessionID: sessionID, at: statusAt, now: antigravityBridge.now(),
+                newSinceAdoption: antigravityBridge.statusIsNewSinceAdoption(sessionID))
             if let observation = line?.observation,
                [.busy, .waitingForPermission, .waitingForPlanReview].contains(observation) {
                 antigravityLastWorkAt[sessionID] = statusAt
@@ -248,8 +264,12 @@ extension AgentSessionStatusCoordinator {
         }
         // Ruht agy jetzt sicher, Vorgemerktes zustellen. Sonst stieße nur ein
         // Turn-Ende an, und nach einer abgelehnten Freigabe, der Startfrist
-        // oder dem Sicherheitsnetz käme keins.
-        if antigravityInputVerdict(sessionID, logsRefusal: false) == .ready { deliverQueued(sessionID) }
+        // oder dem Sicherheitsnetz käme keins. Fiel eben die Sperre der
+        // Übernahme, auch sonst: Die Warteschlange räumt dann sofort die
+        // Pille mit dem Ausweg oder nennt den neuen Grund.
+        if adoptionLockReleased || antigravityInputVerdict(sessionID, logsRefusal: false) == .ready {
+            deliverQueued(sessionID)
+        }
     }
 
     /// Pur: Zustand → Signal. `nil` = nichts tun (agy startet noch). Eine
