@@ -206,6 +206,12 @@ final class AgentSessionStatusCoordinator {
     lazy var antigravityWriteWatch = AntigravityWriteWatch(home: { [weak self] in
         self?.antigravityHome ?? AntigravityConversationID.agyHome
     })
+    /// Log der Ablehnungen wegen „geschrieben“ (Tests setzen ein eigenes) und
+    /// die letzte Ablehnung je Chat.
+    var logAntigravityWritten: (UUID, String) -> Void = { id, line in
+        Logger.agentStore.notice("agy_written_refused session=\(id.uuidString, privacy: .public) \(line, privacy: .public)")
+    }
+    var antigravityLoggedRefusal: [UUID: (refusal: AntigravityLifeSign.Refusal, at: ContinuousClock.Instant)] = [:]
     nonisolated static let interruptWindowSeconds: TimeInterval = 10
     /// Prozessende je Session — späte Registry-Events danach ignorieren.
     private var terminatedAt: [UUID: Date] = [:]

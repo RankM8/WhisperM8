@@ -53,7 +53,8 @@ struct AntigravityInputMarks {
 /// sichtbar frei ist. Gelesen wird nur der Speicher des Terminals: je Einfügen,
 /// solange ein Enter oder der Start noch aussteht (alle 0,1 bzw. 0,2 s,
 /// höchstens rund 7 s), je bestätigender oder Editier-Taste am Controller und je
-/// Stoß beim Leeren (dort nach bis zu zwei `stat` der Statusprüfung). Nie in einem Body.
+/// Stoß beim Leeren (dort nach den `lstat` der Statusprüfung: drei, mit nur gemerkter
+/// Konversation sechs). Nie in einem Body.
 extension AgentTerminalController {
     /// So lange nach einer Taste oder einem Klick des Nutzers in diesem Tab geht
     /// weder Text noch Enter der App hinaus: Der Bildschirm zeigt die Folge erst verzögert
@@ -204,7 +205,9 @@ extension AgentTerminalController {
     static func antigravityClickCounts(hit: NSView?, terminal: NSView) -> Bool {
         var view = hit
         while let current = view, current !== terminal {
-            // SwiftTerms Suchleiste ist eine `NSVisualEffectView`.
+            // SwiftTerms Suchleiste ist eine `NSVisualEffectView` und intern, also
+            // nicht am Typ zu erkennen. Das gilt nur, solange unter dem Terminal
+            // keine andere liegt: Klicks darauf zählten sonst nicht mehr.
             if current is NSScroller || current is NSVisualEffectView { return false }
             view = current.superview
         }

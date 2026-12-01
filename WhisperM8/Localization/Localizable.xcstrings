@@ -19834,6 +19834,66 @@
         }
       }
     },
+    "agy would quit at the next Ctrl+C. In the chat, type a letter and delete it with Backspace. Don't press Ctrl+C or Enter.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "agy würde sich beim nächsten Ctrl+C beenden. Tippe im Chat einen Buchstaben und lösche ihn mit der Rücktaste. Drück nicht Ctrl+C oder Enter."
+          }
+        }
+      }
+    },
+    "1 message waiting: agy shows its quit hint. No Ctrl+C: type a letter, then delete it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Meldung wartet: agy zeigt den Hinweis zum Beenden. Kein Ctrl+C: einen Buchstaben tippen und wieder löschen"
+          }
+        }
+      }
+    },
+    "%lld messages waiting: agy shows its quit hint. No Ctrl+C: type a letter, then delete it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Meldungen warten: agy zeigt den Hinweis zum Beenden. Kein Ctrl+C: einen Buchstaben tippen und wieder löschen"
+          }
+        }
+      }
+    },
+    "1 waiting · no Ctrl+C, type and delete a letter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 wartet · kein Ctrl+C, Buchstabe tippen und löschen"
+          }
+        }
+      }
+    },
+    "%lld waiting · no Ctrl+C, type and delete a letter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld warten · kein Ctrl+C, Buchstabe tippen und löschen"
+          }
+        }
+      }
+    },
+    "In the terminal, type a letter and delete it with Backspace; messages are sent after that. Don't press Ctrl+C or Enter.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippe im Terminal einen Buchstaben und lösche ihn mit der Rücktaste; danach gehen die Meldungen raus. Drück nicht Ctrl+C oder Enter."
+          }
+        }
+      }
+    },
     "1 waiting · check chat": {
       "localizations": {
         "de": {

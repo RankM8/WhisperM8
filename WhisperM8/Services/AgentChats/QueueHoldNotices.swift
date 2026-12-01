@@ -25,6 +25,9 @@ final class QueueHoldNotices {
         /// agy: Ein eingefügter Text war nie zu sehen. Das Feld sieht leer aus;
         /// frei macht es erst eine Taste oder ein Klick im Terminal.
         case insertUnseen
+        /// agy zeigt „press ctrl+c again to exit“. Ein Buchstabe und die
+        /// Rücktaste im Terminal nehmen das zurück.
+        case exitHint
     }
 
     struct Notice: Equatable {
@@ -79,6 +82,10 @@ final class QueueHoldNotices {
             return String(localized: "1 message waiting: inserted text never showed up")
         case (.insertUnseen, false):
             return String(localized: "\(notice.count) messages waiting: inserted text never showed up")
+        case (.exitHint, true):
+            return String(localized: "1 message waiting: agy shows its quit hint. No Ctrl+C: type a letter, then delete it")
+        case (.exitHint, false):
+            return String(localized: "\(notice.count) messages waiting: agy shows its quit hint. No Ctrl+C: type a letter, then delete it")
         }
     }
 
@@ -102,6 +109,10 @@ final class QueueHoldNotices {
             return String(localized: "1 waiting · check chat")
         case (.insertUnseen, false):
             return String(localized: "\(notice.count) waiting · check chat")
+        case (.exitHint, true):
+            return String(localized: "1 waiting · no Ctrl+C, type and delete a letter")
+        case (.exitHint, false):
+            return String(localized: "\(notice.count) waiting · no Ctrl+C, type and delete a letter")
         }
     }
 
@@ -123,6 +134,8 @@ final class QueueHoldNotices {
             return String(localized: "Sent once the chat's input field is empty and free: close dialogs, send or delete your draft, and scroll to the bottom.")
         case (.insertUnseen, _):
             return String(localized: "Check whether the text is missing or still on its way. Then click or type in the terminal; messages are sent after that.")
+        case (.exitHint, _):
+            return String(localized: "In the terminal, type a letter and delete it with Backspace; messages are sent after that. Don't press Ctrl+C or Enter.")
         }
     }
 }
