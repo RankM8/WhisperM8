@@ -14,10 +14,13 @@ import SwiftUI
 ///
 /// Kein Hover-only: Der Grund steht immer in der Pille, an engen Stellen in
 /// der Kurzfassung. Der Weg, wie die Meldung frei wird, steht in `.help` und
-/// in der Bedienungshilfe. Bei agys Beenden-Hinweis (ein naheliegendes Ctrl+C
-/// beendete agy) und nach einem Neustart ohne Meldung von agy steht er auch
-/// in der Pille selbst. Ein Klick springt im Terminal ans Ende; dort ist ein
-/// leeres Feld ablesbar, und die Warteschlange versucht es gleich neu.
+/// in der Bedienungshilfe. Hat der Grund einen Ausweg im Chat (agys
+/// Beenden-Hinweis, bei dem ein naheliegendes Ctrl+C agy beendete, oder kein
+/// Lebenszeichen von agy seit dem Neustart), steht er auch in der Pille, an
+/// engen Stellen in einer dritten Stufe, die mit der Handlung beginnt und
+/// notfalls umbricht statt sie abzuschneiden. Ein Klick springt im Terminal
+/// ans Ende; dort ist ein leeres Feld ablesbar, und die Warteschlange
+/// versucht es gleich neu.
 /// Daneben geht jeder Klick ans Terminal.
 struct QueueHoldStrip: View {
     let sessionID: UUID
@@ -62,11 +65,13 @@ struct QueueHoldStripPlaced: View {
 
 /// Der gezeichnete Teil, ohne Zustand (Snapshot-Fixture). Eine Zeile: Passt
 /// der volle Text nicht, kommt die Kurzfassung („1 wartet · Text im Feld“),
-/// passt auch die nicht, wird sie gekürzt statt umgebrochen.
+/// passt auch die nicht, wird sie gekürzt statt umgebrochen. Gründe mit
+/// Ausweg haben eine dritte Stufe, die als letzte umbricht (bis drei Zeilen).
 struct QueueHoldStripContent: View {
     struct Texts: Equatable {
         var full: String
         var short: String
+        var tiny: String?
     }
 
     let notice: QueueHoldNotices.Notice
@@ -77,11 +82,18 @@ struct QueueHoldStripContent: View {
     var body: some View {
         let text = fixedTexts?.full ?? QueueHoldNotices.text(for: notice)
         let short = fixedTexts?.short ?? QueueHoldNotices.shortText(for: notice)
+        let tiny = fixedTexts.map(\.tiny) ?? QueueHoldNotices.tinyText(for: notice)
         let hint = QueueHoldNotices.hint(for: notice) + " " + QueueHoldNotices.clickHint
         Button(action: onActivate) {
             ViewThatFits(in: .horizontal) {
                 label(text)
                 label(short)
+                if let tiny {
+                    // Neben der Notizkarte ist die Pille mindestens 180 pt breit,
+                    // auf der Karte etwas schmaler als die Karte; dort braucht
+                    // die deutsche Fassung bis zu drei Zeilen.
+                    label(tiny, lines: 3)
+                }
             }
         }
         .buttonStyle(.plain)
@@ -92,26 +104,47 @@ struct QueueHoldStripContent: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    private func label(_ text: String) -> some View {
-        HStack(spacing: 5) {
+    private static let shape = QueueHoldPillShape()
+
+    private func label(_ text: String, lines: Int = 1) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
             Image(systemName: "tray.full")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.orange)
             Text(verbatim: text)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(AgentTheme.textPrimary)
-                .lineLimit(1)
+                .lineLimit(lines)
                 .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: lines > 1)
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
         // Deckend: Darunter läuft Terminal-Text, der sonst durchschiene.
-        .background(Capsule().fill(Color.orange.opacity(0.14)))
-        .background(Capsule().fill(AgentTheme.panel))
-        .overlay(Capsule().strokeBorder(Color.orange.opacity(0.45), lineWidth: 1))
+        .background(Self.shape.fill(Color.orange.opacity(0.14)))
+        .background(Self.shape.fill(AgentTheme.panel))
+        .overlay(Self.shape.strokeBorder(Color.orange.opacity(0.45), lineWidth: 1))
         .compositingGroup()
         .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
-        .contentShape(Capsule())
+        .contentShape(Self.shape)
+    }
+}
+
+/// Form der Pille: bei einer Zeile genau eine Kapsel (Radius = halbe Höhe),
+/// bei mehr Zeilen ein Rechteck mit runden Ecken. Ein fester Radius über der
+/// halben Höhe ließe an den Enden einer Zeile ein gerades Stück stehen.
+struct QueueHoldPillShape: InsettableShape {
+    var inset: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let shrunk = rect.insetBy(dx: inset, dy: inset)
+        return RoundedRectangle(cornerRadius: min(shrunk.height / 2, 11), style: .circular).path(in: shrunk)
+    }
+
+    func inset(by amount: CGFloat) -> QueueHoldPillShape {
+        var shape = self
+        shape.inset += amount
+        return shape
     }
 }
 

@@ -227,12 +227,16 @@ final class AntigravityWriteWatch {
     /// - Parameter newSinceAdoption: Die Statusdatei ist nach der Übernahme
     ///   geschrieben (Merkpunkt der Brücke, ohne Uhr). Nur ohne Merkpunkt
     ///   (`nil`) entscheidet für die Übernahme-Sperre die Zeit.
-    func noteStatus(sessionID: UUID, at date: Date, now: Date = Date(), newSinceAdoption: Bool? = nil) {
+    /// - Returns: `true`, wenn die Sperre der Übernahme damit aufgehoben ist.
+    @discardableResult
+    func noteStatus(sessionID: UUID, at date: Date, now: Date = Date(), newSinceAdoption: Bool? = nil) -> Bool {
         if let unlinked = watched[sessionID]?.trace.walUnlinkedAt, unlinked > now {
             watched[sessionID]?.trace.walUnlinkedAt = nil
         }
         if let sent = sentAt[sessionID], date > sent { sentAt[sessionID] = nil }
-        if let blocked = blockedAt[sessionID], newSinceAdoption ?? (date > blocked) { blockedAt[sessionID] = nil }
+        guard let blocked = blockedAt[sessionID], newSinceAdoption ?? (date > blocked) else { return false }
+        blockedAt[sessionID] = nil
+        return true
     }
 
     func stop(sessionID: UUID) {

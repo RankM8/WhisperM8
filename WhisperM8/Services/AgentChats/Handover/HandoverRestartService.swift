@@ -102,9 +102,9 @@ final class HandoverRestartService {
                     AgentCrashRecoveryMarker.shared.endRunCleanly()
                     result = Result(kind: .handedOver, reason: "noChats")
                 case .failed(let reason):
-                    // Review Paket 4, Befund 3: Gescheiterte Abgabe heißt
-                    // „heutiger Weg plus Fortsetzen“. Das Makefile beendet die
-                    // App gleich per SIGTERM; dabei werden die Chats vorgemerkt.
+                    // Gescheiterte Abgabe heißt „heutiger Weg plus Fortsetzen“:
+                    // Kein Chat geht verloren. Das Makefile beendet die App gleich
+                    // per SIGTERM; dabei werden die Chats vorgemerkt.
                     noteResumeOnSignalQuit()
                     return Result(kind: .failed, reason: reason)
                 case let .handedOver(runID, keeperPID, keeperStartTime, chats, notHandedOver):
@@ -220,8 +220,8 @@ enum HandoverManifestFactory {
             manifest.composerWithheldQueueID = withheld.queuedPromptID?.uuidString
             manifest.composerWithheldText = withheld.text
         }
-        // „Arbeitet seit“ (Review Paket 4, Befund 7): Arbeitet der Chat, zählt
-        // die neue App ab der Abgabe weiter; bis dahin zählt die alte App.
+        // „Arbeitet seit“ läuft über den Neustart weiter: Arbeitet der Chat,
+        // zählt die neue App ab der Abgabe weiter; bis dahin zählt die alte App.
         let coordinator = AgentSessionStatusCoordinator.shared
         let runtime = coordinator.statusStore.status(for: session.id)
         if runtime == .working {
@@ -242,9 +242,9 @@ enum HandoverManifestFactory {
         manifest.chatTicketsView = ChatTickets.shared.handoverState(chatID: session.id)
         // Eine unklare Spur (selbst übernommen ohne Spur) oder eine nach einem
         // Uhrsprung (auch: Uhren gerade nicht zusammen ablesbar) gibt es nicht
-        // weiter, auch kein eigenes Enter: Die neue App
-        // sperrt dann bis zu einer Statusmeldung nach der Übernahme, auch ohne
-        // gebundene Konversation. Sie läse sonst die alte Statusdatei wie neu.
+        // weiter, auch kein eigenes Enter: Die neue App sperrt dann bis zu einer
+        // Statusmeldung nach der Übernahme, auch ohne gebundene Konversation.
+        // Sie läse sonst die alte Statusdatei wie neu.
         if session.provider == .antigravity {
             if controller.antigravityMarks.insertUnseen { manifest.antigravityInsertUnseen = true }
             let watch = AgentSessionStatusCoordinator.shared.antigravityWriteWatch

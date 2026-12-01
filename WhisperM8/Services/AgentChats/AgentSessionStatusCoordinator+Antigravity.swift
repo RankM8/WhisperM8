@@ -122,8 +122,11 @@ extension AgentSessionStatusCoordinator {
     /// hinein (nur bei sicher „ruht“), sonst der Zustand, unter dem er in der
     /// Zwischenablage landet.
     func antigravityDictationBlock(_ sessionID: UUID) -> DictationChatState? {
-        Self.antigravityDictationBlock(
-            acceptsInput: antigravityAcceptsInput(sessionID),
+        let verdict = antigravityInputVerdict(sessionID)
+        // Seit dem Neustart still: Der Hinweis nennt den Ausweg im Chat.
+        if verdict == .awaitingStatusAfterRestart { return .fieldNotFree(.awaitingStatusAfterRestart) }
+        return Self.antigravityDictationBlock(
+            acceptsInput: verdict == .ready,
             observation: antigravityBridge.isTracking(sessionID)
                 ? antigravityBridge.lastLine(for: sessionID)?.observation : nil,
             lifecycle: lifecycleState(for: sessionID))
@@ -243,9 +246,11 @@ extension AgentSessionStatusCoordinator {
         if let line, let conversation = antigravityBoundConversation(sessionID, line: line) {
             antigravityWriteWatch.watch(sessionID: sessionID, conversationID: conversation)
         }
+        var adoptionLockReleased = false
         if let statusAt = antigravityBridge.lastEventDate(for: sessionID) {
-            antigravityWriteWatch.noteStatus(sessionID: sessionID, at: statusAt, now: antigravityBridge.now(),
-                                             newSinceAdoption: antigravityBridge.statusIsNewSinceAdoption(sessionID))
+            adoptionLockReleased = antigravityWriteWatch.noteStatus(
+                sessionID: sessionID, at: statusAt, now: antigravityBridge.now(),
+                newSinceAdoption: antigravityBridge.statusIsNewSinceAdoption(sessionID))
             if let observation = line?.observation,
                [.busy, .waitingForPermission, .waitingForPlanReview].contains(observation) {
                 antigravityLastWorkAt[sessionID] = statusAt
@@ -259,8 +264,12 @@ extension AgentSessionStatusCoordinator {
         }
         // Ruht agy jetzt sicher, Vorgemerktes zustellen. Sonst stieße nur ein
         // Turn-Ende an, und nach einer abgelehnten Freigabe, der Startfrist
-        // oder dem Sicherheitsnetz käme keins.
-        if antigravityInputVerdict(sessionID, logsRefusal: false) == .ready { deliverQueued(sessionID) }
+        // oder dem Sicherheitsnetz käme keins. Fiel eben die Sperre der
+        // Übernahme, auch sonst: Die Warteschlange räumt dann sofort die
+        // Pille mit dem Ausweg oder nennt den neuen Grund.
+        if adoptionLockReleased || antigravityInputVerdict(sessionID, logsRefusal: false) == .ready {
+            deliverQueued(sessionID)
+        }
     }
 
     /// Pur: Zustand → Signal. `nil` = nichts tun (agy startet noch). Eine

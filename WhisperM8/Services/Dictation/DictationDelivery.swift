@@ -58,6 +58,8 @@ enum DictationChatState: Equatable {
     case inputUncertain
     /// agy ruht laut Statuszeile, aber sein Eingabefeld ist am Bildschirm
     /// nicht frei und leer (Dialog, Vorschläge, Entwurf, unbekannter Aufbau).
+    /// Auch: seit dem Neustart der App keine Meldung von agy; das Problem
+    /// kommt dann aus der Statusprüfung und trägt den Ausweg im Text.
     case fieldNotFree(AntigravityFieldProblem)
     /// Die TUI fährt noch hoch.
     case starting
@@ -132,7 +134,7 @@ enum DictationDeliveryRouter {
         switch delivery.target {
         case .boardChat(let sessionID):
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .nothing }
-            // Nie an einen Chat, den Giuliano nicht mehr sieht.
+            // Nie an einen Chat, den der Nutzer nicht mehr sieht.
             guard boardChatShown(sessionID) else { return .clipboardOnly(.boardChatHidden) }
             // Dieselbe Prüfung wie „→ Jarvis“: auch Claudes Frage mit Textfeld
             // und eine Freigabe laut Sendeweg der CLI zählen als „wartet“.

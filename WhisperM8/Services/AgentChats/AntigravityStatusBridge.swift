@@ -318,6 +318,9 @@ final class AntigravityStatusBridge {
         return clock.isUnsure ? .unsureSinceStatus : .reliable
     }
 
+    /// Stetige Uhr der Log-Drosselung (Test-Naht).
+    var instant: () -> ContinuousClock.Instant = { .now }
+
     /// Ablehnung wegen der Uhr fürs Log (Test-Naht).
     var logClockRefusal: (UUID, String) -> Void = { id, line in
         Logger.agentStore.notice(
@@ -338,11 +341,11 @@ final class AntigravityStatusBridge {
         case .reliable: line = "kind=future aheadMs=\(Int(((ahead ?? 0) * 1000).rounded()))"
         }
         let kind = String(line.prefix { $0 != " " })
-        let instant = ContinuousClock.now
-        if let last = tracked[localSessionID]?.clockRefusalLogged[kind], last.duration(to: instant) < .seconds(1) {
+        let moment = instant()
+        if let last = tracked[localSessionID]?.clockRefusalLogged[kind], last.duration(to: moment) < .seconds(1) {
             return
         }
-        tracked[localSessionID]?.clockRefusalLogged[kind] = instant
+        tracked[localSessionID]?.clockRefusalLogged[kind] = moment
         logClockRefusal(localSessionID, line)
     }
 
