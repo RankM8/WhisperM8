@@ -19964,22 +19964,22 @@
         }
       }
     },
-    "1 · after restart: type+delete a letter": {
+    "1 · after restart, empty field: type+delete a letter": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 · nach Neustart: Buchstabe tippen+löschen"
+            "value": "1 · nach Neustart, Feld leer: Buchstabe tippen+löschen"
           }
         }
       }
     },
-    "%lld · after restart: type+delete a letter": {
+    "%lld · after restart, empty field: type+delete a letter": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld · nach Neustart: Buchstabe tippen+löschen"
+            "value": "%lld · nach Neustart, Feld leer: Buchstabe tippen+löschen"
           }
         }
       }
