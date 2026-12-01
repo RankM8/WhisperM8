@@ -10,13 +10,14 @@ import SwiftUI
 /// Höhe des Terminals, Claude zeichnete neu und das Bild sprang, oft mitten
 /// beim Tippen. Oben rechts, weil Claudes Feld und Ausgabe links beginnen; ein
 /// Streifen über die ganze Breite verdeckte in einem kurzen Chat genau das
-/// Eingabefeld (Entscheidung Giuliano 16.11.2026).
+/// Eingabefeld (Entscheidung 16.11.2026).
 ///
 /// Kein Hover-only: Der Grund steht immer in der Pille, an engen Stellen in
 /// der Kurzfassung. Der Weg, wie die Meldung frei wird, steht in `.help` und
-/// in der Bedienungshilfe; beim Beenden-Hinweis von agy auch in der Pille
-/// selbst, weil dort ein naheliegendes Ctrl+C agy beenden kann. Ein Klick springt im Terminal ans Ende; dort ist
-/// ein leeres Feld ablesbar, und die Warteschlange versucht es gleich neu.
+/// in der Bedienungshilfe. Bei agys Beenden-Hinweis (ein naheliegendes Ctrl+C
+/// beendete agy) und nach einem Neustart ohne Meldung von agy steht er auch
+/// in der Pille selbst. Ein Klick springt im Terminal ans Ende; dort ist ein
+/// leeres Feld ablesbar, und die Warteschlange versucht es gleich neu.
 /// Daneben geht jeder Klick ans Terminal.
 struct QueueHoldStrip: View {
     let sessionID: UUID

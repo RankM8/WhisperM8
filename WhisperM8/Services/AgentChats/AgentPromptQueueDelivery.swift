@@ -35,6 +35,8 @@ final class AgentPromptQueueDelivery {
     private let antigravityAcceptsInput: @MainActor (UUID) -> Bool
     /// Grund, wenn nicht: steht im Auftrag (`chats queue`).
     private let antigravityRefusalMessage: @MainActor (UUID) -> String
+    /// Pille, wenn der Grund lange halten kann und einen Ausweg hat; `nil` = keine.
+    private let antigravityRefusalHold: @MainActor (UUID) -> QueueHoldNotices.Reason?
 
     init(store: AgentPromptQueueStore = .shared, settleDelay: TimeInterval = 0.6,
          notices: QueueHoldNotices = .shared,
@@ -48,6 +50,10 @@ final class AgentPromptQueueDelivery {
              AgentControlRequestHandler.antigravitySendRefusal(
                  verdict: AgentSessionStatusCoordinator.shared.antigravityInputVerdict(id))?.message
                  ?? AgentControlRequestHandler.antigravityNotReadyMessage
+         },
+         antigravityRefusalHold: @escaping @MainActor (UUID) -> QueueHoldNotices.Reason? = { id in
+             AgentSessionStatusCoordinator.shared.antigravityInputVerdict(id, logsRefusal: false)
+                 == .awaitingStatusAfterRestart ? .awaitingStatusAfterRestart : nil
          }) {
         self.store = store
         self.settleDelay = settleDelay
@@ -55,6 +61,7 @@ final class AgentPromptQueueDelivery {
         self.sessionLookup = sessionLookup
         self.antigravityAcceptsInput = antigravityAcceptsInput
         self.antigravityRefusalMessage = antigravityRefusalMessage
+        self.antigravityRefusalHold = antigravityRefusalHold
     }
 
     /// Stellt den nächsten offenen Auftrag der Session zu, falls einer wartet.
@@ -103,9 +110,11 @@ final class AgentPromptQueueDelivery {
         // sonst bleibt der Auftrag vorgemerkt (Turn-Ende oder „bereit“ stößt
         // erneut an). Eine offene Freigabe bestätigte das Enter (WM8-75).
         if session.provider == .antigravity, !antigravityAcceptsInput(sessionID) {
-            // Wieder „ruht“ stößt an; eine Pille vom Feld wäre jetzt falsch.
-            notices.clear(sessionID)
             store.markFailed(id: reserved.id, error: antigravityRefusalMessage(sessionID), retry: true)
+            // Wieder „ruht“ stößt an; eine Pille vom Feld wäre jetzt falsch.
+            // Nach einem Neustart meldet ein ruhender agy aber nichts von
+            // selbst: dann eine Pille mit Ausweg, bis er sich meldet.
+            refreshAntigravityRefusalHold(sessionID)
             return
         }
         guard let controller = AgentTerminalRegistry.shared.controller(for: sessionID),
@@ -335,6 +344,9 @@ final class AgentPromptQueueDelivery {
     /// übernehmen die üblichen Anstöße (Turn-Ende, bereit).
     private func retryHeld(_ sessionID: UUID) {
         heldRetryToken[sessionID] = nil
+        if notices.notices[sessionID]?.reason == .awaitingStatusAfterRestart {
+            return refreshAntigravityRefusalHold(sessionID)
+        }
         let controller = AgentTerminalRegistry.shared.controller(for: sessionID)
         let running = controller?.isRunning == true
         if running, !store.openPrompts(for: sessionID).isEmpty, let problem = controller?.antigravityFieldProblem() {
@@ -349,6 +361,22 @@ final class AgentPromptQueueDelivery {
         case .stop:
             notices.clear(sessionID)
         }
+    }
+
+    /// Pille für eine agy-Ablehnung mit Ausweg setzen, sonst räumen. Solange
+    /// sie steht, alle 30 s nur das Urteil neu lesen (ohne zu reservieren):
+    /// Gibt eine Meldung frei, sperrt danach aber ein anderer Grund, oder
+    /// endet agy, bliebe sie sonst mit einem Ausweg stehen, der nichts mehr
+    /// bringt. Zugestellt wird weiter über die Statusmeldung.
+    func refreshAntigravityRefusalHold(_ sessionID: UUID) {
+        let open = store.openPrompts(for: sessionID).count
+        guard open > 0, let reason = antigravityRefusalHold(sessionID) else {
+            notices.clear(sessionID)
+            return
+        }
+        notices.set(.init(count: open, reason: reason, fieldReadable: Self.fieldReadable(.antigravityChat)),
+                    for: sessionID)
+        scheduleHeldRetry(sessionID, after: Self.heldRetrySeconds)
     }
 
     enum HeldRetryAction: Equatable {

@@ -241,7 +241,8 @@ enum HandoverManifestFactory {
         manifest.terminalColors = detached.colors
         manifest.chatTicketsView = ChatTickets.shared.handoverState(chatID: session.id)
         // Eine unklare Spur (selbst übernommen ohne Spur) oder eine nach einem
-        // Uhrsprung gibt es nicht weiter, auch kein eigenes Enter: Die neue App
+        // Uhrsprung (auch: Uhren gerade nicht zusammen ablesbar) gibt es nicht
+        // weiter, auch kein eigenes Enter: Die neue App
         // sperrt dann bis zu einer Statusmeldung nach der Übernahme, auch ohne
         // gebundene Konversation. Sie läse sonst die alte Statusdatei wie neu.
         if session.provider == .antigravity {
