@@ -276,8 +276,14 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
             let probes = probeForms(of: word)
             var hide = probes.contains(where: carriesAddressOrCode)
 
-            // Feld und Wert: an der dekodierten Form, ohne Anführungszeichen.
-            let bare = String(probes[probes.count - 1].unicodeScalars.filter { !quoteScalars.contains($0) })
+            // Feld und Wert: an der dekodierten Form. Jedes Anführungszeichen
+            // wird zu `"` und bleibt als Trenner stehen: gelöscht klebte in
+            // `x'token':…` der Feldname am Zeichen davor und fiele durch.
+            var normalized = String.UnicodeScalarView()
+            for scalar in probes[probes.count - 1].unicodeScalars {
+                normalized.append(quoteScalars.contains(scalar) ? "\"" : scalar)
+            }
+            let bare = String(normalized)
             var assigned: Substring?
             let whole = NSRange(bare.startIndex..., in: bare)
             if let match = fieldAssignment.firstMatch(in: bare, range: whole), let range = Range(match.range, in: bare) {
@@ -288,8 +294,8 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
                 // Steht hier wieder nur ein Feldname („code: state: …“), kommt der Wert erst danach.
                 let onlyAnotherName = assigned.map { $0.trimmingCharacters(in: valuePunctuation).isEmpty } ?? false
                 value = onlyAnotherName ? assigned : bare[...]
-            } else if fieldNameBefore, let first = bare.first, first == ":" || first == "=" {
-                value = bare.dropFirst()
+            } else if fieldNameBefore, let first = bare.drop(while: { $0 == "\"" }).first, first == ":" || first == "=" {
+                value = bare.drop(while: { $0 == "\"" }).dropFirst()
             } else {
                 value = assigned
             }
@@ -302,14 +308,14 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
                     valueExpected = true
                 } else if !isHarmlessValue(trimmed) {
                     hide = true
-                } else if let last = value.last, last == ":" || last == "=" {
+                } else if let last = value.last(where: { $0 != "\"" }), last == ":" || last == "=" {
                     // „code: 401: …“ — hinter dem harmlosen Stück geht es weiter.
                     valueExpected = true
                 }
             } else if name == "bearer" {
                 valueExpected = true
             }
-            fieldNameBefore = secretFieldNames.contains(name)
+            fieldNameBefore = isSecretFieldName(name)
 
             guard hide else { return String(word) }
             redacted = true
@@ -428,18 +434,29 @@ struct ClaudeLoginProcessRunner: ClaudeLoginProcessRunning {
         "accesstoken", "refreshtoken", "idtoken",
     ]
 
-    /// Feldname mit `:` oder `=` dahinter; davor darf kein Buchstabe stehen
-    /// („errorCode:“ ist kein Feld `code`).
+    /// Feldname mit `:` oder `=` dahinter, dazwischen höchstens
+    /// Anführungszeichen. Davor darf kein Buchstabe stehen („errorCode:“ ist
+    /// kein Feld `code`), wohl aber mit `_` angehängte Teile:
+    /// `authorization_code:`, `oauth_token:`, `session_token:`.
     private static let fieldAssignment: NSRegularExpression = {
         let names = secretFieldNames.sorted().joined(separator: "|")
         // Das Muster ist fest und gültig.
-        return try! NSRegularExpression(pattern: "(?:^|[^a-z0-9_])(?:\(names))[:=]", options: .caseInsensitive)
+        return try! NSRegularExpression(
+            pattern: "(?:^|[^a-z0-9_])(?:[a-z0-9]+_)*(?:\(names))\"*[:=]", options: .caseInsensitive)
     }()
+
+    /// Ein Feldname allein, auch zusammengesetzt: `oauth_token` endet auf
+    /// `_token`, `pkce_code_verifier` auf `_code_verifier`.
+    private static func isSecretFieldName(_ name: String) -> Bool {
+        if secretFieldNames.contains(name) { return true }
+        guard name.unicodeScalars.allSatisfy(isCodeCharacter), !name.contains("-") else { return false }
+        return secretFieldNames.contains { name.hasSuffix("_" + $0) }
+    }
 
     private static let quoteScalars: Set<Unicode.Scalar> = ["\"", "'", "`", "“", "”", "‘", "’"]
 
     /// Was um einen Feldnamen oder Wert herum stehen kann, ohne dazuzugehören.
-    private static let valuePunctuation = CharacterSet(charactersIn: "{}[](),;.:=")
+    private static let valuePunctuation = CharacterSet(charactersIn: "{}[](),;.:=\"")
 
     private static let knownHosts = ["claude.ai", "claude.com", "anthropic.com"]
 
