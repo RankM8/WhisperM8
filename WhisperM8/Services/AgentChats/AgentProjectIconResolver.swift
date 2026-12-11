@@ -106,7 +106,7 @@ enum AgentProjectIconResolver {
     ]
 
     /// Prüft die häufigen Web-Root-Orte direkt (ohne Verzeichnis-Walk). Deckt
-    /// Standard-Layouts und einfache Monorepos (client/, frontend/, podomedica/
+    /// Standard-Layouts und einfache Monorepos (client/, frontend/, web/
     /// …) ab. Liefert `nil`, wenn dort nichts liegt → dann übernimmt der
     /// rekursive Scan die ungewöhnlichen Fälle (verschachtelte Icon-Ordner).
     static func quickProbe(projectURL: URL) -> String? {
