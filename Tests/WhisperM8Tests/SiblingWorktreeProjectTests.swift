@@ -8,7 +8,7 @@ final class SiblingWorktreeProjectTests: XCTestCase {
         GitLocation(root: root, gitDir: gitDir, branch: "feat/x")
     }
 
-    private func mainRepo(_ path: String, root: String, gitDir: String, existing: Set<String> = ["/r/akquise-ai", "/r/ListM8", "/r/sindy-deluxe"]) -> String? {
+    private func mainRepo(_ path: String, root: String, gitDir: String, existing: Set<String> = ["/r/akquise-ai", "/r/ListM8", "/r/shop-beispiel"]) -> String? {
         AgentProjectPath.siblingWorktreeMainRepo(
             path: path,
             git: location(root: root, gitDir: gitDir),
@@ -35,8 +35,8 @@ final class SiblingWorktreeProjectTests: XCTestCase {
 
     func testWorktreeWithOwnNameStaysOwnProject() {
         XCTAssertNil(
-            mainRepo("/r/kunden/podomedica", root: "/r/kunden/podomedica",
-                     gitDir: "/r/sindy-deluxe/.git/worktrees/podomedica"))
+            mainRepo("/r/kunden/praxis-beispiel", root: "/r/kunden/praxis-beispiel",
+                     gitDir: "/r/shop-beispiel/.git/worktrees/praxis-beispiel"))
     }
 
     func testNormalRepoIsNoWorktree() {

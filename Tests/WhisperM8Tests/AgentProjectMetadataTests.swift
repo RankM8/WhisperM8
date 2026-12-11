@@ -49,7 +49,7 @@ final class AgentProjectMetadataTests: XCTestCase {
 
     // MARK: - Project icon resolver · browser-like (manifest)
 
-    /// Wie podomedica/360Web-Manager: das Manifest deklariert das Icon, der
+    /// Wie bei einer typischen Web-App: das Manifest deklariert das Icon, der
     /// `src` (root-absolut `/…`) liegt neben dem Manifest. Wir lösen relativ
     /// zum Manifest-Ordner auf und nehmen das größte existierende Icon — auch
     /// wenn der Dateiname allein (brand-mark) kein Icon-Kandidat wäre.

@@ -245,7 +245,7 @@ Arbeitsordners trägt `parentProjectID`, und Seitenleiste, Tab-Gruppen, Projekt-
 (`AgentProjectPath.siblingWorktreeMainRepo`, Entscheidung Giuliano 15.11.2026): Die Datei
 `.git` des Ordners zeigt auf `<Haupt-Repo>/.git/worktrees/…`, das Haupt-Repo existiert,
 und der Ordnername beginnt mit dem Namen des Haupt-Repos. Arbeitsordner mit eigenem
-Namen (etwa `kunden-webseiten/podomedica` aus `sindy-deluxe`) bleiben eigene Projekte.
+Namen (etwa `kunden-webseiten/praxis-beispiel` aus `shop-beispiel`) bleiben eigene Projekte.
 Gelesen wird nie im View-Body und nie unter dem Store-Lock: Der Scan liest vorab und
 setzt die Verweise nach dem Merge (`applyWorktreeProjectLinks`), neue Chats und von
 Hand hinzugefügte Ordner setzen ihren Verweis beim Anlegen (`linkWorktreeProject`);
