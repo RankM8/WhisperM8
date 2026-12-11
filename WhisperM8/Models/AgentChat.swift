@@ -228,25 +228,6 @@ struct AgentProject: Identifiable, Codable, Equatable, Hashable {
     }
 
     var isManuallyAdded: Bool { createdManually == true }
-
-    /// Effektiver Icon-Pfad in Vorrang-Reihenfolge: User-gewähltes File >
-    /// Auto-erkanntes Repo-Icon > nichts. Liefert `nil`, wenn beide Felder
-    /// leer sind oder der File auf der Disk verschwunden ist.
-    var resolvedIconURL: URL? {
-        if let custom = customIconAbsolutePath, !custom.isEmpty {
-            let url = URL(fileURLWithPath: custom)
-            if FileManager.default.fileExists(atPath: url.path) {
-                return url
-            }
-        }
-        if let relative = iconRelativePath, !relative.isEmpty {
-            let url = URL(fileURLWithPath: path).appendingPathComponent(relative)
-            if FileManager.default.fileExists(atPath: url.path) {
-                return url
-            }
-        }
-        return nil
-    }
 }
 
 struct AgentChatSession: Identifiable, Codable, Equatable, Hashable {

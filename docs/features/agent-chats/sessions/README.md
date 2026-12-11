@@ -189,6 +189,27 @@ und einem Score gegen dekorative oder tief verschachtelte Bilder. Ein manuell
 gewähltes Icon hat Vorrang. Steigt die Resolver-Version, werden nur Projekte
 ohne manuellen Override erneut zur Auto-Erkennung freigegeben.
 
+Gezeichnet werden die Logos aus `ProjectIconCache`: je Projekt höchstens ein
+Eintrag im Speicher, auf 72 × 72 Pixel zugeschnitten. Ein anderes Logo oder ein
+gelöschtes Projekt gibt den alten frei; nach jeder Änderung der Projektliste
+gleicht die App den Speicher mit ihr ab, und ein gelöschtes Projekt bekommt auch
+in einer noch offenen Ansicht nur den Buchstaben. `ProjectAvatar` greift im Body nur darauf
+zu. Lesen, Verkleinern und Beobachten laufen auf einer eigenen Queue; bis das
+Bild da ist und wenn es fehlt, steht dort der Buchstabe. Ändert sich die Datei,
+lädt `ProjectIconLoader` sie nach kurzer Wartezeit neu. Ist sie unlesbar, bleibt
+das alte Bild für bis zu drei Versuche stehen, und ein späterer Blick versucht es
+wieder. Im Normalfall ist je beobachtetem Logo eine Datei offen (close-on-exec),
+und sie bleibt es über jeden neuen Blick hinweg. Beobachtet werden höchstens 64
+Logos, die zuletzt gezeichneten: Die App darf ab Werk nur 256 Dateien öffnen und
+braucht sie vor allem für Chats. Die übrigen laden trotzdem und werden geprüft,
+wenn die App aktiv wird. Zeichnet ein Fenster in derselben Reihenfolge neu (etwa
+die Projektauswahl mit allen Logos), wechselt dabei nichts. Fehlt ein Logo aus dem Projekt, wird der
+nächste vorhandene Ordner darüber beobachtet, nie oberhalb des Projektordners.
+Bei einem selbst gewählten Bild wird kein Ordner geöffnet. Wird die App aktiv,
+prüft sie alle Logos (Netzlaufwerke, umgehängte Symlinks, umbenannte Ordner,
+wieder aufgetauchte Bilder). Der Zähler `projectIcon.loaded` nennt Anzahl und Zeit der Versuche, ein
+Bild zu lesen.
+
 ## Archiv und Retention
 
 Archivieren ist eine User-Aktion auf der lokalen Session. Sie setzt den
@@ -246,6 +267,7 @@ gelten nach einem Drag alle verschobenen Chats als frisch und tauchen in der
 - `WhisperM8/Services/AgentChats/AgentSessionRetentionService.swift` entfernt verwaiste Hook-Dateien im App-Support-Verzeichnis.
 - `WhisperM8/Services/AgentChats/GitProjectStatus.swift` liest Branch, Dateianzahl und unstaged Numstat-Summen eines Projekts.
 - `WhisperM8/Services/AgentChats/AgentProjectIconResolver.swift` findet lokal und begrenzt ein geeignetes Repo-Icon.
+- `WhisperM8/Services/AgentChats/ProjectIconCache.swift` lädt Projektlogos abseits des Main Threads, hält sie im Speicher und aktuell.
 - `WhisperM8/Services/AgentChats/AgentChatLaunchService.swift` erzeugt neue Codex-Chat-Sessions aus App-Flows.
 - `WhisperM8/Services/AgentChats/AgentCommandBuilder.swift` baut Claude-, Codex-, Background-, Agent-View- und Terminal-Launch-Kommandos.
 - `WhisperM8/Services/AgentChats/BackgroundAgentSpawner.swift` spawnt `claude --bg` und parst die Short-ID aus dem externen Claude-Output.

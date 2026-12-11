@@ -50,6 +50,13 @@ extension AgentChatsView {
 
     // MARK: - Project metadata actions
 
+    /// Die Projektliste hat sich geändert: Neue Projekte (z.B. nach dem Scan)
+    /// bekommen ggf. ein Logo, gelöschte geben ihres samt offener Datei frei.
+    func projectIDsChanged(_ ids: [UUID]) {
+        ProjectIconCache.shared.keep(only: Set(ids))
+        attemptAutoDetectProjectIcons()
+    }
+
     /// Löscht ein Projekt (nach Bestätigung): beendet laufende Terminals
     /// seiner Sessions, entfernt Projekt + Sessions aus dem Workspace und
     /// räumt den UI-State (offene Tabs, Pins, Selektion) auf. Repo und
@@ -63,6 +70,7 @@ extension AgentChatsView {
         }
         do {
             try store.deleteProject(id: project.id)
+            ProjectIconCache.shared.forget(project.id)
         } catch {
             errorMessage = error.localizedDescription
             return

@@ -258,34 +258,4 @@ final class AgentProjectMetadataTests: XCTestCase {
         XCTAssertNil(updated?.customIconAbsolutePath)
         XCTAssertNil(updated?.iconAutoLookupAttempted)
     }
-
-    func testProjectResolvedIconURLPrefersCustomOverRelative() throws {
-        let projectURL = try makeTempProjectDirectory()
-        defer { try? FileManager.default.removeItem(at: projectURL) }
-        let custom = projectURL.appendingPathComponent("custom.png")
-        try Data([0x89]).write(to: custom)
-        try Data([0x89]).write(to: projectURL.appendingPathComponent("logo.png"))
-
-        let project = AgentProject(
-            name: "p",
-            path: projectURL.path,
-            iconRelativePath: "logo.png",
-            customIconAbsolutePath: custom.path
-        )
-        XCTAssertEqual(project.resolvedIconURL?.lastPathComponent, "custom.png")
-    }
-
-    func testProjectResolvedIconURLFallsBackToRelativeWhenCustomMissing() throws {
-        let projectURL = try makeTempProjectDirectory()
-        defer { try? FileManager.default.removeItem(at: projectURL) }
-        try Data([0x89]).write(to: projectURL.appendingPathComponent("logo.png"))
-
-        let project = AgentProject(
-            name: "p",
-            path: projectURL.path,
-            iconRelativePath: "logo.png",
-            customIconAbsolutePath: "/nonexistent/path.png"
-        )
-        XCTAssertEqual(project.resolvedIconURL?.lastPathComponent, "logo.png")
-    }
 }

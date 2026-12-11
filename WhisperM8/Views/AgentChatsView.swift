@@ -809,10 +809,7 @@ struct AgentChatsView: View {
             pendingAmbiguousRebind = request
             Logger.claudeRecovery.info("recovery_picker_shown localID=\(request.localSessionID.uuidString, privacy: .public) candidates=\(request.candidates.count)")
         }
-        .onChange(of: workspace.projects.map(\.id)) { _, _ in
-            // Neue Projekte (z.B. nach Sessions-Scan) → ggf. Icon resolven.
-            attemptAutoDetectProjectIcons()
-        }
+        .onChange(of: workspace.projects.map(\.id), initial: true) { _, ids in projectIDsChanged(ids) }
         .onDisappear {
             activeBackgroundTracker.stop()
             removeCloseTabShortcut()
@@ -2078,7 +2075,7 @@ struct AgentChatsView: View {
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(AgentTheme.textTertiary)
                 if let stateLabel = active.state, !stateLabel.isEmpty {
-                    kindBadge(stateLabel.uppercased(), color: stateColor(for: stateLabel))
+                    AgentKindBadge(text: stateLabel.uppercased(), color: stateColor(for: stateLabel))
                 }
                 // Relative-Zeit-Anzeige fuer "vor wie lange". Bindet auf
                 // `currentTimeForRelativeLabels`, damit der Text sich pro
@@ -2145,7 +2142,7 @@ struct AgentChatsView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if selectedSession.isBackgroundChat {
-                    kindBadge("BG", color: .indigo)
+                    AgentKindBadge(text: "BG", color: .indigo)
                         .help("Background agent — runs independently of this window")
                     if let shortID = selectedSession.backgroundShortID, !shortID.isEmpty {
                         Text(shortID)
@@ -2154,10 +2151,10 @@ struct AgentChatsView: View {
                             .help("Background agent short ID")
                     }
                 } else if selectedSession.isAgentView {
-                    kindBadge("VIEW", color: .orange)
+                    AgentKindBadge(text: "VIEW", color: .orange)
                         .help("Agent overview — Claude’s dashboard of all sessions. WhisperM8 cannot tell which sub-chat is active inside the TUI.")
                 } else if selectedSession.isTerminal {
-                    kindBadge("TERM", color: .teal)
+                    AgentKindBadge(text: "TERM", color: .teal)
                         .help("Plain terminal — login shell in the project folder, no agent")
                 }
             } else if let selectedProject {
@@ -2205,46 +2202,12 @@ struct AgentChatsView: View {
                     .truncationMode(.middle)
                     .help(selectedSession?.workingCopy?.displayPath ?? project.path)
                 if let selectedSession {
-                    accountBadge(for: selectedSession)
+                    AgentAccountBadge(session: selectedSession)
                 }
             }
         } else {
             Color.clear.frame(height: 12)
         }
-    }
-
-    @ViewBuilder
-    func accountBadge(for session: AgentChatSession) -> some View {
-        if session.provider == .claude {
-            let profileName = session.claudeProfileName ?? "main"
-            let color = session.claudeProfileName == nil
-                ? AgentTheme.textTertiary
-                : AgentTheme.statusAwaiting
-            kindBadge(profileName, color: color, maximumTextWidth: 88)
-                .help("Claude account profile of this session")
-        }
-    }
-
-    @ViewBuilder
-    private func kindBadge(
-        _ text: String,
-        color: Color,
-        maximumTextWidth: CGFloat? = nil
-    ) -> some View {
-        Text(text)
-            .font(.system(size: 11, weight: .bold))
-            .tracking(0.04)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .frame(maxWidth: maximumTextWidth)
-            .foregroundStyle(color)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 1)
-            .background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: 3))
-            .overlay(
-                RoundedRectangle(cornerRadius: 3).stroke(color.opacity(0.30), lineWidth: 0.5)
-            )
-            .fixedSize(horizontal: maximumTextWidth == nil, vertical: true)
     }
 
     /// „＋ Claude" / „＋ Codex" — öffnet direkt einen neuen Tab mit diesem

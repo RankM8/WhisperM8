@@ -960,9 +960,11 @@ final class ChatTicketsTests: XCTestCase {
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: locale)
             formatter.setLocalizedDateFormatFromTemplate("dMMM jj:mm")
-            for phrase in phrases {
+            for (index, phrase) in phrases.enumerated() {
                 let text = String(format: phrase, formatter.string(from: date))
-                let shown = NSHostingView(rootView: AgentUsageLimitLabel.Content(text: text)).fittingSize.width
+                // Der erste Satz („macht weiter“) trägt die Stoppuhr statt der Sanduhr.
+                let shown = NSHostingView(rootView: AgentUsageLimitLabel.Content(text: text, continues: index == 0))
+                    .fittingSize.width
                 let room = TicketTileWidth.usageLimitWidth(text)
                 XCTAssertGreaterThanOrEqual(room, shown + 8, text)
                 XCTAssertLessThanOrEqual(room, shown + 8 + 12, "\(text): nicht viel mehr als nötig")

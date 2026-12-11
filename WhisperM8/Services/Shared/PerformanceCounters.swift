@@ -68,6 +68,9 @@ final class PerformanceCounters: Sendable {
         case bodyChatSidePanel
         case bodyChatTicketsPanel
         case bodyChatTicketMark
+        /// Ein Versuch, ein Projektlogo von der Platte zu lesen und zu verkleinern
+        /// (`ProjectIconCache`), abseits des Main Threads. Menge in µs.
+        case projectIconLoaded
 
         var label: String {
             switch self {
@@ -91,13 +94,14 @@ final class PerformanceCounters: Sendable {
             case .bodyChatSidePanel: return "body.chatSidePanel"
             case .bodyChatTicketsPanel: return "body.chatTicketsPanel"
             case .bodyChatTicketMark: return "body.chatTicketMark"
+            case .projectIconLoaded: return "projectIcon.loaded"
             }
         }
 
         /// Einheit der mitgezählten Menge in der Log-Zeile.
         var amountLabel: String {
             switch self {
-            case .activityExtracted: return "us"
+            case .activityExtracted, .projectIconLoaded: return "us"
             default: return "bytes"
             }
         }
