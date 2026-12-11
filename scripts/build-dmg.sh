@@ -62,7 +62,8 @@ if [[ -z "${DEVELOPER_ID_APPLICATION}" ]]; then
     fi
 fi
 # Das Homebrew-Paket setzt Apple Silicon voraus.
-lipo -verify_arch arm64 "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
+# lipo erwartet die Datei vor dem Befehl, sonst bricht es mit dem Hilfetext ab.
+lipo "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}" -verify_arch arm64
 
 # Create staging directory
 echo "4. Preparing DMG contents..."
