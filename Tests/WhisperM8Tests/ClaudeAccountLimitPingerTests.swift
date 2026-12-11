@@ -264,6 +264,14 @@ final class ClaudeUsageUpdateFlowTests: XCTestCase {
         pinger.busyProfileNames = { [] }
         pinger.workDirectory = tmp.appendingPathComponent("ping", isDirectory: true)
 
+        let passive = await ClaudeUsageUpdateFlow.run(
+            profileNames: ["stale"], renewExpired: false, fetcher: fetcher, pinger: pinger
+        ) { _, usage in
+            XCTAssertEqual(usage.liveFetchProblem, .tokenExpired)
+        }
+        XCTAssertTrue(passive.isEmpty)
+        XCTAssertEqual(runner.launchCount, 0, "Öffnen darf keinen Ping auslösen")
+
         var updates: [String] = []
         let summary = await ClaudeUsageUpdateFlow.run(
             profileNames: ["main", "stale"],

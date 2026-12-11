@@ -213,7 +213,23 @@ table.t td, table.t th { border-bottom:1px solid rgba(127,127,127,.25); padding:
 /* Fußleiste */
 .sb-foot { flex:none; display:flex; align-items:center; gap:2px; padding:7px 8px 7px 8px; border-top:1px solid var(--border); color:var(--t2); }
 .sb-foot .fb { width:28px; height:28px; display:grid; place-items:center; border-radius:6px; }
-.sb-foot .use { margin-left:auto; font-size:11px; color:var(--t3); display:flex; gap:8px; }
+#limitsButton, #limitsRefresh { display:flex; align-items:center; gap:5px; color:var(--t1); background:var(--selection); border:0; border-radius:6px; font:inherit;font-weight:600;font-size:12px; padding:5px 7px; cursor:pointer; }
+#limitsButton { margin-left:auto; height:28px; }
+#limitsPanel { position:fixed; inset:auto; margin:0; width:min(460px, 96vw); max-height: min(520px, 80vh); padding:0; border:1px solid var(--borderStrong); border-radius:14px; color:var(--t1); background:var(--panel); box-shadow:0 6px 25px #0004; font-size:12px; }
+#limitsPanel:popover-open { display:flex; flex-direction:column; }
+#limitsPanel header, .limit-account { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+#limitsPanel header { padding:12px 16px 8px; font-size:15px; }
+#limitsRefresh, .limit-account small { margin-left:auto; font-size:12px; }
+.limit-account { margin:10px 0 4px; overflow-wrap:anywhere; }
+.limit-account small, .limit-account span, .limit-columns { color:var(--t2); }
+.limit-list { overflow:auto; padding:0 16px 14px; }
+.limit-list h3 { font-size:13px; margin:0; padding:10px 0 0; border-top:1px solid var(--borderStrong); }
+.limit-list section + section { margin-top:12px; }
+.limit-line { display:grid; grid-template-columns:108px 1fr 55px 108px; gap:8px; align-items:center; font-variant-numeric:tabular-nums; min-height:20px; }
+.limit-line :nth-child(n+3) { text-align:right; }
+.limit-columns { padding:0 16px 6px; font-size:11px; }
+.limit-line i { height:5px; border-radius:3px; background:var(--selStrong); }
+.limit-line i b { display:block; height:100%; border-radius:inherit; }
 
 /* ---------- Tab-Leiste: 34 hoch, Tabs 28, Abstand 6 ---------- */
 .tabbar { height:34px; flex:none; display:flex; align-items:flex-end; gap:5px; padding:0 6px 0 8px; background:var(--tabBar); position:relative; }
@@ -664,6 +680,44 @@ function scopeCounts(){
   for (const s of Object.values(st.data.S)){ if (pinned.has(s.id)) continue; const act = isLive(s)||s.open; if (act) { c.active++; c.recent++; } else if (s.ago<=7*24*60) c.recent++; }
   c.all = TOTAL_CHATS; return c;
 }
+// Nur Beispieldaten. Dasselbe Kontingent für zwei Einsatzzwecke bekommt nur eine Zeile je Fenster.
+function limitsPanel(){
+  const line = ([name, used, reset]) => {
+    const color = used >= 80 ? 'error' : used >= 50 ? 'awaiting' : 'working';
+    const value = used == null ? '—' : `${used} %`;
+    return `<div class="limit-line" title="${name}: ${used == null ? 'unbekannt' : value + ' verbraucht'}"><span>${name}</span><i>${used == null ? '' : `<b style="width:${used}%;background:var(--${color})"></b>`}</i><strong>${value}</strong><span>${reset || '—'}</span></div>`;
+  };
+  const account = (name, plan, email, active, rows) => `<div class="limit-account"><b>${name}</b><span>${plan}</span>${active ? '<b>✓ Aktiv</b>' : ''}<small>${email}@example.invalid</small></div>${rows.map(line).join('')}`;
+  const params = new URLSearchParams(location.search);
+  const gemini = params.get('gemini');
+  const groups = `<div class="limit-account"><b>Gemini Models</b></div>${line(['5 Stunden',35,'20:15'])}${line(['Woche',null,'Mi. 11:00'])}
+    <div class="limit-account"><b>Claude and GPT models</b></div>${line(['5 Stunden',0])}${line(['Woche',78,'Mo. 16:30'])}`;
+  const agy = gemini ? `<section><h3>Gemini · Antigravity</h3>${gemini==='out' ? 'Nicht angemeldet' : `
+    <div>demo@example.invalid</div>${gemini==='stale' ? '<div>⚠ Abruf fehlgeschlagen · letzter Stand vor 24 Min.</div>' : ''}${groups}`}</section>` : '';
+  const extra = params.has('many') ? Array.from({length:16}, (_,i) => account(`Demo ${i+1}`, 'Pro', `demo-${i+1}`, false, [['5 Stunden',i,'18:00'],['Woche',42,'Sa. 14:00']])).join('') : '';
+  return `<div popover id="limitsPanel" role="dialog" aria-label="Kontolimits">
+    <header><b>Kontolimits</b><button id="limitsRefresh">${I.reload} Aktualisieren</button></header>
+    <div class="limit-line limit-columns"><span>Zeitraum</span><span></span><span>Verbraucht</span><span>Zurücksetzung</span></div>
+    <div class="limit-list" tabindex="0" autofocus><section><h3>Claude</h3>
+    ${account('main','Max 5×','nord',true,[['5 Stunden',0,'15:00'],['Woche',64,'Fr. 10:30'],['Fable · Woche',100,'Fr. 10:30']])}
+    ${account('Atelier','Pro','atelier',false,[['5 Stunden',null],['Woche',26,'Mo. 18:30']])}${extra}</section>
+    <section><h3>GPT-Backend</h3>${account('Studio','Pro','studio',true,[['Woche',32,'Di. 09:00']])}<div>Auch für Codex-CLI / Diktat</div>
+    ${account('main','Plus','post',false,[['5 Stunden',12,'16:30'],['Woche',84,'Mi. 11:00']])}</section>${agy}</div></div>`;
+}
+document.addEventListener('beforetoggle', e => {
+  if (e.target.id !== 'limitsPanel' || e.newState !== 'open') return;
+  const r = $('#limitsButton').getBoundingClientRect();
+  e.target.style.left = Math.max(8, Math.min(r.left - 200, innerWidth - 470)) + 'px';
+  e.target.style.bottom = Math.max(8, innerHeight - r.top + 6) + 'px';
+  e.target.style.maxHeight = Math.min(520, r.top - 16) + 'px';
+}, true);
+document.addEventListener('click', e => {
+  const button = e.target.closest('#limitsRefresh');
+  if (!button) return;
+  const label = button.innerHTML;
+  button.disabled = true; button.textContent = 'Wird aktualisiert …';
+  setTimeout(() => { button.disabled = false; button.innerHTML = label; }, 800);
+});
 function sidebarHTML(){
   const c = scopeCounts();
   const selP = sess(st.sel)?.p || 'wm8';
@@ -682,7 +736,7 @@ function sidebarHTML(){
       ${st.sb==='ist'?`<span class="laybtn" id="layBtn" title="${st.layout==='grouped'?'Flach anzeigen (nach Aktivität sortiert)':'Nach Projekt gruppieren'}">${I.list}</span>`:''}</div>
       ${(!st.x && st.scope!=='all') ? `<div class="cap"><span>${vis} von ${c.all} Chats</span><b data-scope="all">Alle zeigen</b></div>` : ''}</div>
     <div class="list" id="sbList">${list}</div>
-    <div class="sb-foot"><span class="fb">${I.gear}</span><span class="fb">${I.box}</span><span class="fb">${I.sun}</span><span class="fb">${I.bell}</span><span class="use"><span>Claude 4 %</span><span>GPT 21 %</span></span></div>
+    <div class="sb-foot"><span class="fb">${I.gear}</span><span class="fb">${I.box}</span><span class="fb">${I.sun}</span><span class="fb">${I.bell}</span><button id="limitsButton" popovertarget="limitsPanel" aria-label="Kontolimits"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 12a6.5 6.5 0 1 1 12 0M8 10l3-4"/><circle cx="8" cy="10" r="1"/></svg>Limits</button>${limitsPanel()}</div>
     <div class="sb-div" id="sbDiv" title="Breite ziehen"></div>
   </aside>`;
 }

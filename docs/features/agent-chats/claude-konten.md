@@ -33,7 +33,7 @@ prüft beim App-Start und danach stündlich alle Konten mit Kontodaten (ein `sec
 und hält das Ergebnis für die Oberfläche bereit; Ansichten lesen nie selbst den Keychain. Sichtbar wird die Frist an drei Stellen:
 
 - Konten-Seite: unter jedem Konto steht, bis wann der Login gilt. Ab sieben Tagen Rest wird die Zeile farbig.
-- Seitenleiste: Punkt am Claude-Symbol, sobald ein Login in drei Tagen endet oder beendet ist. Das Usage-Popover nennt die
+- Seitenleiste: Punkt am Knopf „Limits“, sobald ein Login in drei Tagen endet oder beendet ist. Die gemeinsame [Limit-Übersicht](ui/README.md#kontolimits-in-der-fußzeile) nennt die
   betroffenen Konten und führt zur Konten-Seite.
 - Mitteilung: einmal je Frist, wenn ein Login in drei Tagen endet, und einmal, wenn er beendet ist
   (`ClaudeLoginExpiryWarningPlanner`, Merker in `claudeLoginExpiryNotifiedMarkers`). Ein Klick öffnet die Konten-Seite.

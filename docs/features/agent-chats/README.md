@@ -187,6 +187,22 @@ wie Gos `flag`-Paket, ohne Bündel. Der Startauftrag der App gewinnt. Ein eigene
 `statusLine`-Skript in agys Einstellungen wird in WhisperM8-Tabs überdeckt.
 Verlauf und Skills: [Plan](../../plans/antigravity-chat.md).
 
+**Gemini-Limits.** Ist „Antigravity chats“ aktiviert, zeigt die gemeinsame
+[Limit-Übersicht](ui/README.md#kontolimits-in-der-fußzeile) unten in der Seitenleiste auch das
+Antigravity-Konto an. Der `GeminiUsageFetcher` prüft nur den Anmeldestatus (`agy login --status`)
+und liest `agy usage --json` abseits des Main Threads. Ist der Schalter aus, startet dafür kein
+Prozess. Die Abfragen starten weder einen Login noch einen Modellaufruf und lesen keine Tokens.
+
+Google meldet den **Rest** je Fenster und Modellgruppe. Die Übersicht zeigt wie bei den anderen
+Konten den **Verbrauch**: `(1 − remaining_fraction) × 100`. Fehlt der Anteil, bleiben Fenster und
+Rücksetzzeit stehen, der Verbrauch ist unbekannt. „Claude and GPT models“ innerhalb von Gemini
+ist ein eigenes Google-Kontingent, nicht das der anderen Anbieter.
+
+Ein Fehlerstatus zählt auch bei Exit 0. Bei einem vorübergehenden Abruffehler bleibt der letzte
+Stand mit Zeitangabe sichtbar. Bei gemeldeter Abmeldung, geänderter Adresse oder fehlender CLI
+entfallen die alten Werte. Es gibt nur das eine von agy verwaltete Konto. Die Übersicht speichert
+weder Adresse noch Kontingente auf der Festplatte.
+
 Ein Workspace mit Chats eines unbekannten Providers (aus einer neueren
 App-Version) wird nicht mehr verworfen: Solche Einträge bleiben als rohes
 JSON erhalten (`AgentWorkspace.unknownProviderSessions`) und werden

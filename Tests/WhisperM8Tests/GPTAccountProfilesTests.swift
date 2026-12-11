@@ -336,6 +336,7 @@ final class GPTAccountProfilesTests: XCTestCase {
 
         XCTAssertEqual(captured?.value(forHTTPHeaderField: "Authorization"), "Bearer access-placeholder")
         XCTAssertEqual(captured?.value(forHTTPHeaderField: "ChatGPT-Account-ID"), "acct-usage")
+        XCTAssertEqual(usage?.accountID, "acct-usage")
         XCTAssertEqual(usage?.planType, "prolite")
         XCTAssertEqual(usage?.emailAddress, "ai@example.com")
         XCTAssertEqual(usage?.primary?.usedPercent, 4)

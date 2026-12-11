@@ -16,12 +16,7 @@ extension UISnapshotGallery {
                 .foregroundStyle(symbol == "arrow.down.circle.fill" ? AgentTheme.accent : AgentTheme.textSecondary)
                 .frame(width: 28, height: 28)
         }
-        HStack(spacing: 0) {
-            ProviderIcon(provider: .claude, size: 13, tint: AgentTheme.textSecondary)
-                .frame(width: 26, height: 28)
-            ProviderIcon(provider: .codex, size: 13, tint: AgentTheme.textSecondary)
-                .frame(width: 26, height: 28)
-        }
+        SidebarUsageButton(attentionNames: { ["Demo"] })
     }
 
     @MainActor

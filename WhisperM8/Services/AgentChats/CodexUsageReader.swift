@@ -43,6 +43,8 @@ struct CodexUsage: Equatable {
     var capturedAt: Date?
     /// `true` = frisch vom wham/usage-Endpoint, `false` = JSONL-Snapshot.
     var isLive = false
+    /// ID des tatsächlich abgefragten Kontos. Lokale Sitzungsstände haben keine gesicherte Zuordnung.
+    var accountID: String?
 }
 
 struct CodexUsageReader {
@@ -237,7 +239,8 @@ struct CodexUsageFetcher {
         }
 
         guard let body = await httpBody(request),
-              let usage = Self.parseWhamUsage(body, fetchedAt: Date()) else { return nil }
+              var usage = Self.parseWhamUsage(body, fetchedAt: Date()) else { return nil }
+        usage.accountID = credentials.accountID
         // Statistik: Live-Stand ohne eigene Abfrage mitschreiben.
         StatisticsLimitRecorder.recordCodex(usage, account: statisticsAccount)
         return usage
