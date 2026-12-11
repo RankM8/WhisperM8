@@ -275,6 +275,11 @@ struct WindowRequestHandler: View {
                 // Primaerfenster) → ohne value oeffnen/fokussieren.
                 openWindow(id: request.targetWindowID)
                 WindowActivationService.activateApp()
+                // `openWindow` allein holt ein bereits offenes Fenster nicht
+                // verlässlich nach vorn (der Handler hängt am Menüleisten-
+                // Symbol, die App ist beim Klick in der Seitenleiste schon
+                // aktiv): Einstellungen blieben hinter Agent Chats liegen.
+                WindowActivationService.bringToFront(sceneID: request.targetWindowID)
             }
             .onReceive(requestCenter.$sessionFocusRequest.compactMap { $0 }.removeDuplicates()) { request in
                 // Notification-Klick: Ziel-Fenster öffnen bzw. fokussieren —
@@ -333,5 +338,34 @@ enum WindowActivationService {
     @MainActor
     static func activateApp() {
         AppActivation.activate()
+    }
+
+    /// Gehört das AppKit-Fenster zur SwiftUI-Szene `sceneID`? Eine
+    /// `Window`-Szene trägt ihre ID unverändert, SwiftUI hängt je nach
+    /// Version `-AppWindow-<n>` an. Exakt statt per Präfix: `agent-chats`
+    /// darf nicht für `agent-chat-window` gelten.
+    static func windowIdentifier(_ identifier: String?, belongsTo sceneID: String) -> Bool {
+        guard let identifier else { return false }
+        return identifier == sceneID || identifier.hasPrefix(sceneID + "-AppWindow")
+    }
+
+    /// Holt das Fenster der Szene nach vorn und macht es zum Tastaturfenster.
+    /// Ein neu geöffnetes Fenster legt SwiftUI erst im nächsten Durchlauf an,
+    /// deshalb zwei weitere Versuche.
+    @MainActor
+    static func bringToFront(sceneID: String, attempt: Int = 0) {
+        // Die Test-Instanz parkt ihre Fenster und nimmt nie den Fokus.
+        guard !AppInstance.isTestInstance else { return }
+        if let window = NSApp.windows.first(where: { windowIdentifier($0.identifier?.rawValue, belongsTo: sceneID) }) {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+            // SwiftUI ordnet nach `openWindow` im selben Durchlauf noch einmal:
+            // einmal nachfassen, falls ein anderes Fenster wieder vorn liegt.
+            guard attempt == 0 else { return }
+        }
+        guard attempt < 2 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (attempt == 0 ? 0.05 : 0.25)) {
+            bringToFront(sceneID: sceneID, attempt: attempt + 1)
+        }
     }
 }
