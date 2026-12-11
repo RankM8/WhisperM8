@@ -83,7 +83,7 @@ final class AgentControlRequestHandler: AgentControlRequestHandling, @unchecked 
             return await gridWorkspaceMembership(request)
         case "session.resume":
             return await sessionResume(request)
-        case "session.new":
+        case "session.new", "session.newWithModel":
             return await sessionNew(request)
         case "workspace.rename", "workspace.group", "workspace.archive":
             return await workspaceMutation(request)

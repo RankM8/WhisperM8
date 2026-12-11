@@ -733,6 +733,10 @@ struct AgentSessionDetailView: View {
                 hasGPTModelStamp: hasGPTModelStamp,
                 hasGPTSubagentModel: hasGPTSubagentModel
             )
+            if !launchSession.hasLaunchedInitialPrompt, launchSession.claudeStartModel?.hasPrefix("gpt-") == true,
+               !launchDecision.usesRouter {
+                throw ClaudeStartModel.Problem.unavailable
+            }
             if launchDecision.presentsGPTFallbackAlert {
                 presentGPTBackendFallbackAlert()
             }

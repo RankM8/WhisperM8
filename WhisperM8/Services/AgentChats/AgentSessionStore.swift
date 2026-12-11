@@ -625,6 +625,7 @@ struct AgentSessionStore {
         forkSourceSessionID: String? = nil,
         claudeProfile: ClaudeProfileSelection = .activeDefault,
         claudeBackendModel: String? = nil,
+        claudeStartModel: String? = nil,
         gptProfile: GPTProfileSelection = .activeDefault,
         terminalCommand: String? = nil
     ) throws -> AgentChatSession {
@@ -673,6 +674,7 @@ struct AgentSessionStore {
             claudeBackendModel: claudeBackendModel,
             gptProfileName: gptProfileName
         )
+        session.claudeStartModel = provider == .claude ? claudeStartModel : nil
         session.terminalCommand = kind == .terminal ? terminalCommand : nil
         let stored = try upsertSession(session)
         StatisticsCollectors.noteChatCreated(stored, projectPath: project.path)

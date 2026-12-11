@@ -322,6 +322,8 @@ struct AgentChatSession: Identifiable, Codable, Equatable, Hashable {
     /// direkten Anthropic-Pfad; ein GPT-Modell wird nur bei aktivem globalem
     /// Kill-Switch an den lokalen Proxy geroutet.
     var claudeBackendModel: String?
+    /// Expliziter CLI-Erststart. Anders als der optionale GPT-Stempel nie durch ein Ersatzmodell ersetzen.
+    var claudeStartModel: String?
     /// GPT-Konto-Profil des GPT-Backends (`~/.gpt-profiles/<name>`, eigene
     /// Proxy-Instanz). `nil` = Default-Store (main). Beim Erstellen aus dem
     /// aktiven Profil gestempelt und session-stabil: der Router ordnet jeden
@@ -374,6 +376,7 @@ struct AgentChatSession: Identifiable, Codable, Equatable, Hashable {
         case subagentCwd
         case claudeProfileName
         case claudeBackendModel
+        case claudeStartModel
         case gptProfileName
         case workingCopy
         case usageLimit
@@ -490,6 +493,7 @@ struct AgentChatSession: Identifiable, Codable, Equatable, Hashable {
         subagentCwd = try container.decodeIfPresent(String.self, forKey: .subagentCwd)
         claudeProfileName = try container.decodeIfPresent(String.self, forKey: .claudeProfileName)
         claudeBackendModel = try container.decodeIfPresent(String.self, forKey: .claudeBackendModel)
+        claudeStartModel = try container.decodeIfPresent(String.self, forKey: .claudeStartModel)
         gptProfileName = try container.decodeIfPresent(String.self, forKey: .gptProfileName)
         // Lenient: eine neuere App-Version mit unbekannter Art darf den
         // Workspace-Decode nicht scheitern lassen.

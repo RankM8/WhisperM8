@@ -522,11 +522,13 @@ struct ChatsNewArguments: Equatable {
     /// Ausdrueckliches Claude-Konto. `nil` = das Konto, das in WhisperM8 unter
     /// Einstellungen → Konten aktiv ist (siehe docs/features/agent-chats-cli.md).
     var account: String?
+    var model: String? = nil
     var json: Bool
     /// Nur `--provider terminal`: Befehl für `/bin/sh -c` im Projektordner.
     var command: String? = nil
 
-    static let usage = "Usage: whisperm8 chats new --project <pfad|name> [--provider claude|codex|antigravity|terminal] [--title T] [--prompt \"…\"] [--command \"…\"] [--account <profil>]\n"
+    static let usage = "Usage: whisperm8 chats new --project <pfad|name> [--provider claude|codex|antigravity|terminal] [--title T] [--prompt \"…\"] [--command \"…\"] [--account <profil>] [--model <id>] [--json]\n"
+        + "  --model gilt nur beim Erststart eines Claude-Code-Chats, ohne die Standardauswahl zu ändern.\n"
         + "  --provider antigravity startet Googles agy (Labs-Schalter „Antigravity chats“ muss an sein).\n"
         + "  --provider terminal legt einen Terminal-Tab an; mit --command führt er den Befehl per /bin/sh -c im Projektordner aus.\n"
         + "  --command ist nur für Tests und braucht debugControlEnabled; keine Geheimnisse hineinschreiben (steht im Klartext im Workspace).\n"
@@ -538,6 +540,7 @@ struct ChatsNewArguments: Equatable {
         case unknownOption(String)
         case projectMissing
         case invalidProvider(String)
+        case invalidModel
         case accountRequiresClaude
         case commandRequiresTerminal
         case optionNotForTerminal(String)
@@ -548,6 +551,7 @@ struct ChatsNewArguments: Equatable {
             case .unknownOption(let option): return "Unbekannte Option: \(option)"
             case .projectMissing: return ChatsNewArguments.usage
             case .invalidProvider: return "--provider muss claude, codex, antigravity oder terminal sein."
+            case .invalidModel: return ClaudeStartModel.Problem.invalid.localizedDescription
             case .accountRequiresClaude: return "--account gilt nur für Claude-Chats (Codex und Antigravity kennen keine Claude-Konten)."
             case .commandRequiresTerminal: return "--command gilt nur mit --provider terminal."
             case .optionNotForTerminal(let flag): return "\(flag) gilt nicht für Terminal-Tabs."
@@ -561,6 +565,7 @@ struct ChatsNewArguments: Equatable {
         var title: String?
         var prompt: String?
         var account: String?
+        var model: String?
         var command: String?
         var json = false
         var index = 0
@@ -587,6 +592,10 @@ struct ChatsNewArguments: Equatable {
             case "--account":
                 guard let v = value() else { return .failure(.missingValue(arg)) }
                 account = v
+            case "--model":
+                guard let v = value() else { return .failure(.missingValue(arg)) }
+                guard model == nil, ClaudeStartModel.validName(v) else { return .failure(.invalidModel) }
+                model = v
             case "--command":
                 guard let v = value() else { return .failure(.missingValue(arg)) }
                 command = v
@@ -602,6 +611,7 @@ struct ChatsNewArguments: Equatable {
             return .failure(.invalidProvider(provider))
         }
         if ["codex", "antigravity"].contains(provider), account != nil { return .failure(.accountRequiresClaude) }
+        if model != nil, provider != "claude" { return .failure(.invalidModel) }
         if provider != "terminal", command != nil { return .failure(.commandRequiresTerminal) }
         if provider == "terminal" {
             if prompt != nil { return .failure(.optionNotForTerminal("--prompt")) }
@@ -609,7 +619,7 @@ struct ChatsNewArguments: Equatable {
         }
         return .success(ChatsNewArguments(
             project: project, provider: provider, title: title,
-            prompt: prompt, account: account, json: json, command: command))
+            prompt: prompt, account: account, model: model, json: json, command: command))
     }
 
     /// Konto-Teil der Erfolgsmeldung, z. B. `, Konto: RankM8 (aktiv in den
@@ -626,6 +636,9 @@ struct ChatsNewArguments: Equatable {
         return ", Konto: \(account)\(origin)"
     }
 
+    // Ältere Apps dürfen die Modellwahl nicht ignorieren und den Auftrag trotzdem starten.
+    var controlMethod: String { model == nil ? "session.new" : "session.newWithModel" }
+
     /// Params fuer `session.new`. Leere Optionalwerte bleiben weg, damit der
     /// Handler „nicht angegeben" von „ausdruecklich leer" unterscheiden kann.
     var controlParams: [String: Any] {
@@ -633,6 +646,7 @@ struct ChatsNewArguments: Equatable {
         if let title { params["title"] = title }
         if let prompt { params["prompt"] = prompt }
         if let account { params["account"] = account }
+        if let model { params["model"] = model }
         if let command { params["command"] = command }
         return params
     }
@@ -651,7 +665,7 @@ enum ChatsNewCommand {
         let project = parsed.project
         let json = parsed.json
         let params = parsed.controlParams
-        switch ChatsLiveSupport.perform(method: "session.new", params: params) {
+        switch ChatsLiveSupport.perform(method: parsed.controlMethod, params: params) {
         case .failed(let code): return code
         case .ok(let response):
             guard response.ok else { return ChatsLiveSupport.mapError(response) }
@@ -671,7 +685,8 @@ enum ChatsNewCommand {
                 let account = ChatsNewArguments.accountText(
                     account: session?["account"]?.stringValue,
                     source: session?["accountSource"]?.stringValue)
-                return "✓ Neue Session \(name)/\(sessionTitle) gestartet (\(ref)\(account))"
+                let model = session?["startModel"]?.stringValue.map { ", Startmodell: \($0)" } ?? ""
+                return "✓ Neue Session \(name)/\(sessionTitle) gestartet (\(ref)\(account)\(model))"
             }
             if parsed.provider == "terminal",
                let id = response.result?["session"]?["id"]?.stringValue.flatMap(UUID.init(uuidString:)) {
