@@ -20394,6 +20394,36 @@
         }
       }
     },
+    "Use a specific GPT or Claude model ID for a new Claude Code chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--model braucht eine konkrete GPT- oder Claude-Modellkennung für einen neuen Claude-Code-Chat."
+          }
+        }
+      }
+    },
+    "The selected GPT model is unavailable for this backend or context window. The chat did not start.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das gewählte GPT-Modell ist im aktuellen Backend oder Kontextprofil nicht verfügbar. Kein Start mit einem Ersatzmodell."
+          }
+        }
+      }
+    },
+    "The extra Claude arguments already specify a model or resume a conversation.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die zusätzlichen Claude-Argumente enthalten bereits eine Modellwahl oder einen Fortsetzungsbefehl."
+          }
+        }
+      }
+    },
     "The chat starts with the default Claude model. Details in Settings > GPT Backend.": {
       "localizations": {
         "de": {

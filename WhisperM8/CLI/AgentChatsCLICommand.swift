@@ -1018,7 +1018,8 @@ enum ChatsCLIHelp {
                                geschlossenen Chat wieder hochfahren; mit Auftrag
                                geht er raus, sobald das Eingabefeld steht
       whisperm8 chats new --project <pfad|name> [--provider claude|codex|antigravity|terminal] [--title T] [--prompt "…"] [--command "…"]
-                          [--account <profil>] [--json]
+                          [--account <profil>] [--model <id>] [--json]
+                               --model: nur Claude Code, nur beim Erststart. Kein Wechsel des Standards.
                                Claude-Konto: ohne --account das in WhisperM8 unter
                                Einstellungen → Konten aktive Konto. Abgemeldet,
                                abgelaufen oder verschwunden → Abbruch (Exit 3),

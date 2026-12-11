@@ -101,6 +101,17 @@ extension AgentControlRequestHandler {
         let title = request.params["title"]?.stringValue
         let prompt = request.params["prompt"]?.stringValue
         let requestedAccount = request.params["account"]?.stringValue
+        let model = request.params["model"]?.stringValue
+        if request.method == "session.newWithModel" || request.params["model"] != nil {
+            guard let model else {
+                return .failure(requestID: request.requestID, code: .invalid, message: "model fehlt")
+            }
+            do {
+                try ClaudeStartModel.validate(model, provider: providerRaw, builder: AgentCommandBuilder())
+            } catch {
+                return .failure(requestID: request.requestID, code: .invalid, message: error.localizedDescription)
+            }
+        }
         if providerRaw == "terminal" {
             return await terminalNew(request, projectRef: projectRef, title: title)
         }
@@ -118,7 +129,7 @@ extension AgentControlRequestHandler {
                     if request.isExpired() { return .failure(ControlLaunchError(message: Self.expiredMessage, expired: true)) }
                     return AgentChatLaunchService().openChatViaControl(
                         provider: provider, projectRef: projectRef, title: title, prompt: prompt,
-                        claudeProfile: selection)
+                        claudeProfile: selection, startModel: model)
                 }
             })
         let account: ClaudeAccountProfiles.NewChatAccount?
@@ -139,9 +150,10 @@ extension AgentControlRequestHandler {
             if error.expired { await audit(request.actor, method: "new", target: projectRef, outcome: "expired", prompt: nil) }
             return .failure(requestID: request.requestID, code: error.expired ? .expired : .notFound, message: error.message)
         case .success(let launch):
-            let session = Self.sessionNewPayload(
+            var session = Self.sessionNewPayload(
                 id: launch.id, title: launch.title, projectName: launch.projectName,
                 provider: provider, storedProfile: launch.profileName, account: account)
+            if let model = launch.startModel { session["startModel"] = model }
             var auditTarget = "\(launch.projectName)/\(launch.title)"
             if let label = session["account"] as? String { auditTarget += " [\(label)]" }
             await audit(request.actor, method: "new", target: auditTarget, outcome: "ok", prompt: prompt)

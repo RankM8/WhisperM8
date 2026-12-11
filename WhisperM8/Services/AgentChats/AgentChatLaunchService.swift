@@ -49,6 +49,7 @@ struct AgentChatLaunchService {
         /// die CLI-Antwort, damit der Aufrufer nie raten muss, wo sein Chat
         /// gelandet ist.
         var profileName: String?
+        var startModel: String? = nil
     }
 
     /// - Parameter claudeProfile: das schon geprüfte Konto des neuen
@@ -63,6 +64,7 @@ struct AgentChatLaunchService {
         title: String?,
         prompt: String?,
         claudeProfile: ClaudeProfileSelection,
+        startModel: String? = nil,
         terminalCommand: String? = nil,
         asTerminal: Bool = false
     ) -> Result<ControlLaunchResult, ControlLaunchError> {
@@ -109,7 +111,9 @@ struct AgentChatLaunchService {
                 session = try store.createSession(
                     provider: .claude, projectPath: project.path, title: effectiveTitle,
                     initialPrompt: prompt, shouldLaunchOnOpen: true,
-                    claudeProfile: claudeProfile)
+                    claudeProfile: claudeProfile,
+                    claudeBackendModel: startModel?.hasPrefix("gpt-") == true ? startModel : nil,
+                    claudeStartModel: startModel)
             case .antigravity:
                 session = try store.createSession(
                     provider: .antigravity, projectPath: project.path, title: effectiveTitle,
@@ -121,7 +125,7 @@ struct AgentChatLaunchService {
                 id: session.id,
                 title: session.title,
                 projectName: project.name,
-                profileName: session.claudeProfileName
+                profileName: session.claudeProfileName, startModel: session.claudeStartModel
             ))
         } catch {
             return .failure(ControlLaunchError(message: error.localizedDescription))

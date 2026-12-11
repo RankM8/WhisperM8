@@ -138,6 +138,7 @@ struct AgentCommandBuilder {
         ClaudeAccountProfiles().environmentOverrides(forProfile: profileName)
     }
 
+    var proxyModelsResolver: () -> Set<String>? = { ClaudeCodeProxyModelRegistry.shared.knownModels }
     var gptBackendEnabledResolver: () -> Bool = {
         AppPreferences.shared.claudeGPTBackendEnabled
     }
@@ -971,7 +972,13 @@ struct AgentCommandBuilder {
             || Self.argumentsContainResumeFlag(arguments)
             || Self.argumentsContainResumeFlag(userArguments)
         let shouldApplyGPTModelStamp = !hasResumeArgument && gptBackendModel != nil
-        if shouldApplyGPTModelStamp, let gptBackendModel {
+        if !session.hasLaunchedInitialPrompt, let model = session.claudeStartModel {
+            // Zwischen Anlage und PTY-Start kann der Router ausgefallen sein.
+            guard !hasResumeArgument else { throw ClaudeStartModel.Problem.conflictingArguments }
+            try ClaudeStartModel.validate(model, provider: "claude", builder: self, proxyModels: proxyModelsResolver())
+            try ClaudeStartModel.checkArguments(arguments)
+            arguments.append(contentsOf: ["--model", model])
+        } else if shouldApplyGPTModelStamp, let gptBackendModel {
             arguments.append(contentsOf: ["--model", gptBackendModel])
         } else if hasResumeArgument, let legacyResumeModel {
             arguments.append(contentsOf: ["--model", legacyResumeModel])
@@ -1085,6 +1092,7 @@ struct AgentCommandBuilder {
         if !session.hasLaunchedInitialPrompt,
            let initialPrompt = session.initialPrompt,
            !initialPrompt.isEmpty {
+            if session.claudeStartModel != nil && initialPrompt.hasPrefix("-") { arguments.append("--") }
             arguments.append(initialPrompt)
         }
 

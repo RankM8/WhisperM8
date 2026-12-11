@@ -1,6 +1,6 @@
 ---
 status: aktiv
-stand: 2026-12-01
+stand: 2026-12-11
 feature: whisperm8 chats (Agent-Chats-CLI / Jarvis)
 ---
 
@@ -45,6 +45,12 @@ whisperm8 chats new --project whisperm8 --title "Analyse"            # aktives P
 whisperm8 chats new --project whisperm8 --title "Analyse" --account main      # ausdrücklich Haupt-Account
 whisperm8 chats new --project whisperm8 --title "Analyse" --account PowerUser # ausdrücklich Zusatzkonto
 ```
+
+**Startmodell für Claude Code:** `whisperm8 chats new --project /pfad/zur/arbeitskopie --provider claude --model gpt-6.3-astra --prompt "Prüfe das Layout"` startet Claude Code, nicht die Codex-CLI. Die Modell-ID ist ein Beispiel. `--account` bezeichnet weiterhin das Claude-Profil, das GPT-Konto wird wie beim Start aus der Oberfläche gewählt.
+
+`--model` gilt nur beim Erststart. Ohne diese Option entscheidet wie bisher Claude Code. Eine explizite GPT-ID muss im Katalog und beim Proxy verfügbar sein und zum Kontextfenster passen. Ein ausgeschaltetes Backend, eine noch unbekannte Modellliste oder widersprüchliche Zusatzargumente verhindern den Start. Bei nativen Claude-IDs entscheidet Claude Code über die Verfügbarkeit. Kein Schreiben in die Modelleinstellungen, kein `/model` und kein Wechsel eines laufenden Chats.
+
+Der eigene Socket-Aufruf `session.newWithModel` verhindert, dass eine ältere App die Modellwahl ignoriert. `result.session.startModel` bestätigt die gespeicherte Wahl, nicht die erste Antwort. Das tatsächliche Modell nach der ersten Antwort mit `whisperm8 chats show <ref> --json` im Feld `detail.observedModel` prüfen (`null`, solange keine Modellangabe im Verlauf vorliegt). Bei einem Resume zählt der Verlauf.
 
 **Antigravity-Chat:** `whisperm8 chats new --project <ordner> --provider antigravity [--title T] [--prompt "…"]`
 startet Googles `agy` im Tab (Labs-Schalter „Antigravity chats“; ist er aus, lehnt der Befehl mit Exit 1 und Hinweis

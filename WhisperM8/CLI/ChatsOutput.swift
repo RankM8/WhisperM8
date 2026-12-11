@@ -335,6 +335,10 @@ enum ChatsOutput {
             "model": model.model ?? NSNull(),
             "modelSource": model.source.rawValue,
             "lastTranscriptModel": model.lastTranscriptModel ?? NSNull(),
+            // lastTranscriptModel lässt Übereinstimmungen mit dem GPT-Stempel weg.
+            // Für die Startkontrolle Wunsch und tatsächlich beobachtete Antwort trennen.
+            "startModel": session.claudeStartModel ?? NSNull(),
+            "observedModel": transcriptModel ?? NSNull(),
             "reasoningEffort": session.reasoningEffort,
             "createdAt": iso(session.createdAt),
             "lastTurnAt": session.lastTurnAt.map(iso) ?? NSNull(),

@@ -101,7 +101,10 @@ whisperm8 chats resume <ref> [--prompt "…"]          # geschlossenen Chat wied
                                                      # (oder -- "…") geht der Auftrag raus, sobald Claudes
                                                      # Eingabefeld steht. Statt `resume` + sofort `send`
 whisperm8 chats new --project <pfad|name> [--provider claude|codex|antigravity|terminal] [--title T]
-                    [--prompt "…"] [--command "…"] [--account <profil>]
+                    [--prompt "…"] [--command "…"] [--account <profil>] [--model <id>]
+                                                     # --model nur für einen ausdrücklich gewählten Claude-Code-Erststart.
+                                                     # GPT-Modell mit --provider claude, nicht codex. Keinen Standard ändern.
+                                                     # startModel = Wunsch; nach erster Antwort detail.observedModel prüfen.
                                                      # antigravity = Googles agy (Labs-Schalter muss an sein,
                                                      # kein --account). Aufträge gehen nur rein, wenn agy sicher
                                                      # ruht; sonst approvalPending (Freigabe/Plan offen, im Tab
