@@ -31,9 +31,12 @@ sich leicht verwechseln:
 Ein `codex login` stellt also **nicht** das GPT-Backend um, und ein Login in
 den GPT-Backend-Einstellungen **nicht** die Codex-CLI. Die Trennung ist
 gewollt (keine Token-Kollision zwischen Proxy und CLI, keine rotierende
-Refresh-Familie in einem gemeinsamen Verzeichnis). Genau deshalb zeigt das
-Usage-Popover beide Spuren getrennt an — einmal je GPT-Konto, darunter ein
-eigener Block „Codex-CLI / Diktat".
+Refresh-Familie in einem gemeinsamen Verzeichnis). Die [Limit-Übersicht](ui/README.md#kontolimits-in-der-fußzeile) fragt jeden Login einmal separat ab:
+Ein gültiger CLI-Login darf einen fehlgeschlagenen Proxy-Abruf nicht verdecken. Nur wenn die live
+abgefragte Konto-ID **und** die vom Dienst gelieferte Adresse übereinstimmen, zeigt sie die
+Limits einmal mit allen Profilnamen und gegebenenfalls „Auch für Codex-CLI / Diktat“.
+Eine Adresse kann zu mehreren Arbeitsbereichen gehören, ein Arbeitsbereich zu mehreren Personen.
+Ein lokaler Sitzungsstand ohne sichere Zuordnung bleibt immer unter „Codex-CLI / Diktat“.
 
 ## Was ein Konto ist
 
@@ -138,10 +141,9 @@ Login gleichzeitig.
   erschöpftem Kontingent „Gesperrt — Kontingent erschöpft · frei ab …" (Reset
   des vollen Fensters). Der Knopf **„Limits aktualisieren"** holt die Werte
   aller angemeldeten Konten parallel neu.
-- **Usage-Popover** (Kopfzeile der Sidebar) — Überschrift
-  „ChatGPT · GPT-Backend" mit Aktualisieren-Knopf, darunter ein Block je
-  angemeldetem Konto mit Aktiv-Marker und Limits, dann getrennt der Block
-  „Codex-CLI / Diktat" mit dem Konto aus `~/.codex/auth.json`.
+- **Limits** (Fußzeile der Sidebar) — eine Liste mit Claude, GPT-Backend und
+  Codex-CLI / Diktat. Ist das Backend aus, gibt es keinen Proxy-Abruf. Ist nur
+  die Profilfunktion aus, kommt vom Backend ausschließlich `main` infrage.
 - **Statuszeile im Terminal** — solange ein GPT-Modell läuft, steht hinter dem
   Claude-Konto das GPT-Konto der Session als gelbes `⇄gpt:<name>`, für das
   Hauptkonto dezent `⇄gpt:main`. Bei Claude-Modellen erscheint der Zusatz
@@ -289,7 +291,7 @@ gerade kein GPT-Chat arbeitet).
 - `WhisperM8/Views/Settings/Pages/GPTAccountsSection.swift` rendert Kontoliste, Gauges, Device-Login und Verwaltungsmenü auf der GPT-Backend-Seite.
 - `WhisperM8/Views/Settings/Pages/GPTBackendSettingsPage.swift` bindet die Sektion ein und hält Status, geführte Einrichtung und Konfiguration des Backends.
 - `WhisperM8/Views/AgentChatsView+GPTAccount.swift` baut das Kontextmenü „GPT-Konto" für Einzel- und Mehrfachauswahl.
-- `WhisperM8/Views/AgentUsagePopovers.swift` zeigt je GPT-Konto einen Block und darunter das Codex-CLI-Konto.
+- `WhisperM8/Views/AgentUsagePopovers.swift` zeigt die Konten aus `WhisperM8/Services/AgentChats/AccountUsageOverview.swift`.
 - `WhisperM8/Services/AgentChats/CodexUsageReader.swift` enthält den `CodexUsageFetcher`, der Plan, E-Mail und Wochenlimits holt — wahlweise aus dem Codex-Home oder aus dem Store eines Profils.
 - `WhisperM8/Resources/whisperm8-statusline.sh` liest den Konto-Header aus dem Environment und zeigt `⇄gpt:<name>`.
 - `Tests/WhisperM8Tests/GPTAccountProfilesTests.swift` und `Tests/WhisperM8Tests/GPTAccountRoutingTests.swift` decken Discovery, Validierung, Header-Injektion und Routing ab.

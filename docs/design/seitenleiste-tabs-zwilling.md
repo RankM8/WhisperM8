@@ -10,6 +10,12 @@ Adresse: `?sb=a&tab=1&x=1&scn=all&w=1100&theme=light&scope=recent`.
 Bilder: `seitenleiste-tabs-zwilling/` (Bildschirmfoto des Ist-Stands vom 14.11., Zwilling heute,
 Zwilling mit Empfehlung).
 
+## Kontolimits im Footer (11.12.2026)
+
+**Limits** öffnet die gemeinsame Übersicht. `?many=1` ergänzt 16 erfundene Konten zum Prüfen der
+Scrollgrenze. `?gemini=1`, `?gemini=stale` und `?gemini=out` zeigen Antigravity mit zwei
+Modellgruppen, einem fehlgeschlagenen Abruf oder ohne Anmeldung. Die Beispieldaten bleiben lokal; „Aktualisieren“ simuliert nur die Wartezeit.
+
 ## Ergebnis in Kürze
 
 - **Warum laufende Chats mittendrin stehen:** Innerhalb eines Projekts sortiert die App nach der

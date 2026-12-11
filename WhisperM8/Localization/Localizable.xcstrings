@@ -661,6 +661,16 @@
         }
       }
     },
+    "%lld h": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Std."
+          }
+        }
+      }
+    },
     "%lld h old": {
       "localizations": {
         "de": {
@@ -717,6 +727,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld Logins erneuert."
+          }
+        }
+      }
+    },
+    "%lld min": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Min."
           }
         }
       }
@@ -1271,6 +1291,26 @@
         }
       }
     },
+    "Account limits": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontolimits"
+          }
+        }
+      }
+    },
+    "Account limits — login needs renewal: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontolimits – Anmeldung erneuern: %@"
+          }
+        }
+      }
+    },
     "Activity could not be reloaded: %@": {
       "localizations": {
         "de": {
@@ -1297,6 +1337,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fügt „Neuer Antigravity-Chat“ ins Plus-Menü ein. Im Tab läuft Googles eigenes Programm agy mit dem Login, den agy selbst verwaltet; WhisperM8 liest kein Token und spricht nie mit Googles Servern. Der Status-Punkt folgt agys eigener Statuszeile, und ein wieder geöffneter Chat setzt seine Antigravity-Konversation fort."
+          }
+        }
+      }
+    },
+    "Gemini · Antigravity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemini · Antigravity"
+          }
+        }
+      }
+    },
+    "Antigravity CLI (agy) not found": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity-CLI (agy) nicht gefunden"
+          }
+        }
+      }
+    },
+    "Limits unavailable (agy usage failed)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limits nicht verfügbar (agy usage fehlgeschlagen)"
+          }
+        }
+      }
+    },
+    "Refresh failed — last known limits from %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abruf fehlgeschlagen – letzter Stand: %@"
+          }
+        }
+      }
+    },
+    "Used": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbraucht"
+          }
+        }
+      }
+    },
+    "Resets": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurücksetzung"
+          }
+        }
+      }
+    },
+    "Claude": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude"
+          }
+        }
+      }
+    },
+    "Cache · %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache · %@"
+          }
+        }
+      }
+    },
+    "Last Codex session · age unknown": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Codex-Sitzung · Alter unbekannt"
+          }
+        }
+      }
+    },
+    "Also used by Codex CLI / dictation": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch für Codex-CLI / Diktat"
+          }
+        }
+      }
+    },
+    "Used: %@. Resets: %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbraucht: %@. Zurücksetzung: %@."
           }
         }
       }
@@ -1537,6 +1687,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Konto ›"
+          }
+        }
+      }
+    },
+    "Account settings…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontoeinstellungen …"
           }
         }
       }

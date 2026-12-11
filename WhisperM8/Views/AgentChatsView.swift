@@ -1596,8 +1596,7 @@ struct AgentChatsView: View {
             // Ruhe-Stufe: Fertig-Ton / Mitteilungen per Klick dämpfen
             SidebarAlertLevelButton()
 
-            // Usage-Limits der verbundenen Claude-/ChatGPT-Accounts
-            SidebarUsageButtons()
+            SidebarUsageButton()
         }
     }
 

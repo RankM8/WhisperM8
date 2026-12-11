@@ -204,6 +204,7 @@ enum ClaudeUsageUpdateFlow {
 
     static func run(
         profileNames: [String],
+        renewExpired: Bool = true,
         fetcher: ClaudeAccountUsageFetcher = ClaudeAccountUsageFetcher(),
         pinger: ClaudeAccountLimitPinger = ClaudeAccountLimitPinger(),
         onUsage: @MainActor @escaping (String, ClaudeAccountUsage) -> Void
@@ -224,6 +225,7 @@ enum ClaudeUsageUpdateFlow {
         // Phase 2: nur abgelaufene Tokens, seriell (nie ein Ping-Burst) und
         // in stabiler Reihenfolge.
         var summary = Summary()
+        guard renewExpired else { return summary }
         let stale = profileNames.filter { problems[$0] == .tokenExpired }
         for name in stale {
             switch await pinger.ping(profileNamed: name) {

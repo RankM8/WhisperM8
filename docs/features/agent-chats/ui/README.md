@@ -134,10 +134,32 @@ Stufe bleibt über Neustarts (`agentAlertLevel`); die Notifications-Seite
 zeigt einen Hinweis, solange sie nicht auf `all` steht. Hooks und
 Status-Erkennung bleiben in jeder Stufe unberührt. Log: `alert_level_changed`.
 
+### Kontolimits in der Fußzeile
+
+Unten links öffnet **Limits** mit einem Klick die Übersicht für alle verbundenen Konten.
+Unter **Claude** und **GPT-Backend** steht „Aktiv“ am jeweiligen Standardprofil für neue Chats.
+**Codex-CLI / Diktat** hat einen eigenen Login. Nutzt er dasselbe Kontingent wie ein GPT-Profil,
+steht das direkt am Profil. Bei aktiviertem [Antigravity](../README.md#antigravity-chats-labs)
+folgt **Gemini** mit den getrennten Modellgruppen. Es gibt keine Summe über Fenster oder Konten.
+
+Die Balken zeigen den **verbrauchten** Anteil. „—“ heißt unbekannt, `0 %` ist ein gemessener Wert.
+Die letzte Spalte nennt die nächste Zurücksetzung pro Fenster. Ältere Werte sind als Cache oder
+letzte Codex-Sitzung gekennzeichnet. Bei langen Listen scrollt nur der Inhalt. Mit Tab erreicht
+man die Knöpfe und die Liste, mit der Leertaste öffnet man die Übersicht, mit Escape schließt man sie.
+Pos1 und Ende springen in der Liste zum ersten oder letzten Eintrag.
+VoiceOver liest Zeitraum, Verbrauch und Zurücksetzung zusammen.
+
+`SidebarUsageButton` öffnet das `AccountUsagePanel` in `AgentUsagePopovers.swift`.
+`AccountUsageOverview` liest die Profile aus dem Speicher, ermittelt die aktiven Namen abseits des
+Main Threads und lädt die Konten parallel. Die Zeilen selbst lösen keine Abrufe aus. Mehrere Fenster
+teilen einen laufenden Abruf. Beim erneuten Öffnen innerhalb einer Minute verwendet die Liste
+frische Live-Werte unveränderter Konten weiter. Öffnen liest nur; **Aktualisieren** nutzt wie bisher für abgelaufene
+Claude-Tokens den seriellen CLI-Ping. Dieser kann ein neues 5-Stunden-Fenster beginnen.
+Die Übersicht startet keinen Browser-Login und wechselt kein Konto.
+
 ### Wach-Knopf im Footer (Mac wach halten)
 
-Die Fußzeile heißt von links: Archiv, Wach-Knopf, Glocke, Claude- und
-ChatGPT-Limits. Das Fragezeichen, das nur das Onboarding öffnete, ist am
+Neben den Einstellungen stehen Archiv, Wach-Knopf, Glocke und Limits. Das Fragezeichen, das nur das Onboarding öffnete, ist am
 25.10.2026 rausgeflogen. Den Einrichtungsassistenten gibt es jetzt unter
 Einstellungen › Allgemein › Setup und weiter im Menüleisten-Menü.
 

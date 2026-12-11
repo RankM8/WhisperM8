@@ -1,575 +1,358 @@
 import SwiftUI
 
-/// Zwei Footer-Icons in der Agent-Chats-Sidebar (Claude + ChatGPT/Codex):
-/// Klick öffnet ein Popover mit den Usage-Limits aller verbundenen Accounts.
-/// Claude speist sich aus den Account-Profilen (`ClaudeAccountProfiles` +
-/// Live-Fetch), Codex aus `wham/usage` mit JSONL-Snapshot-Fallback.
-struct SidebarUsageButtons: View {
-    @State private var showClaudePopover = false
-    @State private var showCodexPopover = false
+struct SidebarUsageButton: View {
+    @State private var isPresented = false
     @AppStorage(PreferenceKeys.claudeLoginExpiryWarningEnabled) private var expiryWarningEnabled = true
-
-    /// Konten, deren Login in drei Tagen endet oder beendet ist. Kommt fertig
-    /// aus dem Store, der stündlich nachprüft — kein Keychain-Zugriff hier.
-    private var expiringLogins: [String] {
-        expiryWarningEnabled ? ClaudeLoginExpiryStore.shared.attentionNames : []
-    }
+    var attentionNames: () -> [String] = { ClaudeLoginExpiryStore.shared.attentionNames }
 
     var body: some View {
-        HStack(spacing: 0) {
-            Button {
-                showClaudePopover.toggle()
-            } label: {
-                // Offizielles Provider-Logo — dieselben Assets wie in
-                // Sidebar-Rows und Tab-Chips (ProviderIcon).
-                ProviderIcon(
-                    provider: .claude,
-                    size: 13,
-                    tint: showClaudePopover ? AgentTheme.accent : AgentTheme.textSecondary
-                )
-                .frame(width: 26, height: 28)
-                .overlay(alignment: .topTrailing) {
-                    // Dauerhaft sichtbare Markierung: ein Login braucht Erneuerung.
-                    if !expiringLogins.isEmpty {
-                        Circle()
-                            .fill(AppTheme.statusAwaiting)
-                            .frame(width: 6, height: 6)
-                            .offset(x: -4, y: 6)
-                    }
+        let names = expiryWarningEnabled ? attentionNames() : []
+        let help = names.isEmpty ? String(localized: "Account limits")
+            : String(localized: "Account limits — login needs renewal: \(names.joined(separator: ", "))")
+        Button {
+            isPresented.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "gauge.with.dots.needle.67percent")
+                Text("Limits")
+            }
+            .font(.system(size: 12, weight: .medium))
+            .fixedSize()
+            .foregroundStyle(AppTheme.textPrimary)
+            .padding(.horizontal, 6)
+            .frame(height: 28)
+            .background(isPresented ? AppTheme.accentTint : AppTheme.selection, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(alignment: .topTrailing) {
+                if !names.isEmpty {
+                    Circle().fill(AppTheme.statusAwaiting).frame(width: 6, height: 6)
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .help(claudeButtonHelp)
-            .accessibilityLabel(Text(verbatim: claudeButtonHelp))
-            .popover(isPresented: $showClaudePopover, arrowEdge: .bottom) {
-                ClaudeUsagePopoverView()
-            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(Text(verbatim: help))
+        .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+            AccountUsagePopover()
+        }
+    }
+}
 
-            Button {
-                showCodexPopover.toggle()
-            } label: {
-                ProviderIcon(
-                    provider: .codex,
-                    size: 13,
-                    tint: showCodexPopover ? AgentTheme.accent : AgentTheme.textSecondary
-                )
-                .frame(width: 26, height: 28)
-                .contentShape(Rectangle())
+private struct AccountUsagePopover: View {
+    private let overview = AccountUsageOverview.shared
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        AccountUsagePanel(snapshot: overview.snapshot, expiries: ClaudeLoginExpiryStore.shared.entries,
+                          refresh: { Task { await overview.load(renewExpired: true) } },
+                          showAccounts: { WindowRequestCenter.shared.request(.settingsClaudeAccounts) })
+            .onExitCommand { dismiss() }
+            .onAppear { Task { await overview.load(renewExpired: false) } }
+    }
+}
+
+/// Reine Ansicht: kein Abruf aus einer Kontenzeile oder aus einer Snapshot-Fixture.
+struct AccountUsagePanel: View {
+    let snapshot: AccountUsageSnapshot
+    var expiries: [String: ClaudeLoginExpiry] = [:]
+    let refresh: () -> Void
+    let showAccounts: () -> Void
+    @State private var contentHeight: CGFloat = 454
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(spacing: 8) {
+                HStack {
+                    Text("Account limits")
+                        .font(.system(size: 15, weight: .semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    if snapshot.isLoading {
+                        Text("Loading limits…").foregroundStyle(AppTheme.textSecondary)
+                    }
+                    Button(action: refresh) {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(snapshot.isLoading)
+                    .accessibilityLabel(Text("Refresh limits"))
+                    .help("Live refresh — renews expired tokens via Claude CLI ping")
+                }
+                HStack(spacing: 8) {
+                    Text("Period")
+                    Spacer()
+                    Text("Used").frame(width: UsageGaugeLine.valueWidth, alignment: .trailing)
+                    Text("Resets").frame(width: UsageGaugeLine.resetWidth, alignment: .trailing)
+                }
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(AppTheme.textSecondary)
+                .accessibilityHidden(true)
             }
-            .buttonStyle(.plain)
-            .help("ChatGPT/Codex: usage limits")
-            .popover(isPresented: $showCodexPopover, arrowEdge: .bottom) {
-                CodexUsagePopoverView()
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 7)
+            Divider()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    listContent
+                        .id("account-list")
+                        .overlayScrollers()
+                        .onGeometryChange(for: CGFloat.self, of: { $0.size.height.rounded(.up) }) { contentHeight = $0 }
+                }
+                .frame(height: min(contentHeight, 454))
+                .focusable()
+                .onKeyPress(keys: [.home, .end]) { press in
+                    proxy.scrollTo("account-list", anchor: press.key == .home ? .top : .bottom)
+                    return .handled
+                }
+            }
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(AppTheme.textPrimary)
+        .frame(width: 460)
+    }
+
+    var listContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            heading("Claude")
+            if snapshot.claude.isEmpty {
+                Text("No account signed in")
+            }
+            ForEach(snapshot.claude) { profile in
+                claudeAccount(profile)
+            }
+            if expiries.values.contains(where: { $0.urgency(now: Date()) >= .soon }) {
+                Button("Account settings…", action: showAccounts).buttonStyle(.link)
+            }
+            let accounts = snapshot.chatGPTAccounts
+            if snapshot.backendEnabled {
+                Divider()
+                heading("GPT Backend")
+                if snapshot.gpt.isEmpty {
+                    Text("No GPT account signed in — Settings → GPT Backend.")
+                }
+            }
+            ForEach(accounts) { account in
+                if account.id == .cli {
+                    Divider()
+                    heading("Codex CLI / dictation")
+                }
+                chatGPTAccount(account)
+            }
+            if let gemini = snapshot.gemini {
+                Divider()
+                geminiSection(gemini)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func heading(_ title: LocalizedStringKey) -> some View {
+        Text(title).font(.system(size: 13, weight: .bold)).accessibilityAddTraits(.isHeader)
+    }
+
+    private func accountHeader(name: String?, active: Bool, plan: String?, email: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            if let name { Text(verbatim: name).fontWeight(.semibold) }
+            if active {
+                Label("Active", systemImage: "checkmark.circle.fill")
+                    .labelStyle(.titleAndIcon).fontWeight(.medium).fixedSize()
+            }
+            if let plan { Text(verbatim: plan).foregroundStyle(AppTheme.textSecondary) }
+            Spacer(minLength: 0)
+            if let email { Text(verbatim: email).foregroundStyle(AppTheme.textSecondary) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func claudeAccount(_ profile: ClaudeAccountProfile) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            accountHeader(name: profile.name, active: profile.name == snapshot.activeClaude,
+                          plan: profile.planDisplayName, email: profile.emailAddress)
+            if let usage = snapshot.claudeUsage[profile.name] {
+                if usage.hasLimitData {
+                    UsageGaugeLine(label: String(localized: "5 hours"), percent: usage.fiveHourPercent, resetsAt: usage.fiveHourResetsAt)
+                    UsageGaugeLine(label: String(localized: "Week"), percent: usage.sevenDayPercent, resetsAt: usage.sevenDayResetsAt)
+                    if usage.modelWeeklyPercent != nil || usage.modelWeeklyLabel != nil {
+                        let model = usage.modelWeeklyLabel ?? String(localized: "Model")
+                        UsageGaugeLine(label: model + " · " + String(localized: "Week"),
+                                       percent: usage.modelWeeklyPercent, resetsAt: usage.modelWeeklyResetsAt)
+                        if let date = usage.modelWeeklyFetchedAt, usage.fetchedAt.timeIntervalSince(date) >= 60 {
+                            Text(verbatim: model + " · " + age(date)).foregroundStyle(AppTheme.textSecondary)
+                        }
+                    }
+                    if !usage.isLive {
+                        Text("Cache · \(age(usage.fetchedAt))").foregroundStyle(AppTheme.textSecondary)
+                    }
+                } else if usage.liveFetchProblem == nil {
+                    Text("No data")
+                }
+                if let problem = usage.liveFetchProblem { warning(problem.displayText) }
+            } else {
+                if snapshot.isLoading { Text("Loading limits…") } else { Text("No data") }
+            }
+            if let expiry = expiries[profile.name], expiry.urgency(now: Date()) >= .soon {
+                warning(expiry.summary(now: Date()))
             }
         }
     }
 
-    private var claudeButtonHelp: String {
-        let names = expiringLogins
-        guard !names.isEmpty else { return String(localized: "Claude accounts: usage limits") }
-        return String(localized: "Claude accounts: usage limits — login needs renewal: \(names.joined(separator: ", "))")
+    private func chatGPTAccount(_ account: AccountUsageSnapshot.ChatGPTAccount) -> some View {
+        let usage = account.usage
+        return VStack(alignment: .leading, spacing: 4) {
+            ForEach(account.profiles) { profile in
+                accountHeader(name: profile.name, active: profile.name == snapshot.activeGPT,
+                              plan: GPTAccountProfiles.planDisplayName(usage?.planType) ?? profile.planDisplayName,
+                              email: usage?.emailAddress ?? profile.emailAddress)
+            }
+            if account.id == .cli, let usage, usage.planType != nil || usage.emailAddress != nil {
+                accountHeader(name: nil, active: false, plan: GPTAccountProfiles.planDisplayName(usage.planType),
+                              email: usage.emailAddress)
+            }
+            if let usage {
+                let windows = [usage.primary, usage.secondary].compactMap { $0 }
+                ForEach(windows.indices, id: \.self) { i in
+                    UsageGaugeLine(window: windows[i])
+                }
+                ForEach(usage.scopedLimits.indices, id: \.self) { i in
+                    let scoped = usage.scopedLimits[i]
+                    UsageGaugeLine(window: scoped.window, model: scoped.name)
+                }
+                if usage.isLimitReached { warning(String(localized: "Blocked — quota exhausted")) }
+                if !usage.isLive {
+                    if let date = usage.capturedAt {
+                        Text("Snapshot of the last Codex session · \(age(date))")
+                    } else {
+                        Text("Last Codex session · age unknown")
+                    }
+                }
+                if account.includesCLI && account.id != .cli {
+                    Text("Also used by Codex CLI / dictation").fontWeight(.medium)
+                }
+            } else if snapshot.pending.contains(account.id) {
+                Text("Loading limits…")
+            } else if account.id == .cli {
+                Text("No data — Codex is not signed in or no session has run yet.")
+            } else {
+                warning(AccountLimitsStore.Problem.gptFetchFailedText(hasNumbers: false))
+            }
+        }
+    }
+
+    private func geminiSection(_ state: GeminiUsageState) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                heading("Gemini · Antigravity")
+                if let email = state.email { Text(verbatim: email).foregroundStyle(AppTheme.textSecondary) }
+                if let problem = state.problem {
+                    if let usage = state.usage {
+                        let timestamp = UsageResetDateFormat.past(usage.fetchedAt)
+                        warning(String(localized: "Refresh failed — last known limits from \(timestamp)"))
+                    } else {
+                        warning(problem.displayText)
+                    }
+                } else if state.usage == nil {
+                    Text("Loading limits…")
+                }
+            }
+            if let usage = state.usage {
+                ForEach(usage.groups.indices, id: \.self) { index in
+                    let group = usage.groups[index]
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: group.name).fontWeight(.semibold).accessibilityAddTraits(.isHeader)
+                        let buckets = group.orderedBuckets
+                        ForEach(buckets.indices, id: \.self) { i in
+                            let bucket = buckets[i]
+                            UsageGaugeLine(label: bucket.period, percent: bucket.usedPercent, resetsAt: bucket.resetsAt)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func warning(_ text: String) -> some View {
+        Label { Text(verbatim: text) } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(AppTheme.statusAwaiting)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func age(_ date: Date) -> String {
+        let minutes = max(0, Int(Date().timeIntervalSince(date) / 60))
+        if minutes < 60 { return String(localized: "\(minutes) min old") }
+        return String(localized: "\(minutes / 60) h old")
     }
 }
 
-// MARK: - Gemeinsame Gauge-Zeile
+struct UsageGaugeLine: View {
+    let label: String
+    let percent: Double?
+    let resetsAt: Date?
+    static let valueWidth: CGFloat = 66
+    static let resetWidth: CGFloat = 108
 
-/// Kompakte Limit-Zeile für die Popovers: Label · Kapsel-Balken · Prozent ·
-/// Reset — dieselbe Lesart wie im Claude-Accounts-Settings-Tab.
-private struct UsageGaugeLine: View {
-    var label: String
-    var percent: Double?
-    var resetsAt: Date?
-    var labelWidth: CGFloat = 40
+    init(label: String, percent: Double?, resetsAt: Date?) {
+        self.label = label
+        self.percent = percent.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+        self.resetsAt = resetsAt
+    }
 
-    private var color: Color {
-        guard let percent else { return AppTheme.textTertiary }
-        if percent >= 80 { return AppTheme.statusError }
-        if percent >= 50 { return AppTheme.statusAwaiting }
+    init(window: CodexUsage.Window, model: String? = nil) {
+        let period: String
+        switch window.windowMinutes {
+        case 300: period = String(localized: "5 hours")
+        case 10080: period = String(localized: "Week")
+        case let minutes where minutes.isMultiple(of: 60): period = String(localized: "\(minutes / 60) h")
+        default: period = String(localized: "\(window.windowMinutes) min")
+        }
+        self.init(label: (model.map { $0 + " · " } ?? "") + period,
+                  percent: window.usedPercent, resetsAt: window.resetsAt)
+    }
+
+    private func color(_ value: Double) -> Color {
+        if value >= 80 { return AppTheme.statusError }
+        if value >= 50 { return AppTheme.statusAwaiting }
         return AppTheme.statusWorking
     }
 
-    var body: some View {
-        HStack(spacing: 7) {
-            Text(label)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(AppTheme.textTertiary)
-                .lineLimit(1)
-                .frame(width: labelWidth, alignment: .leading)
-
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(AppTheme.textTertiary.opacity(0.18))
-                    .frame(width: 88, height: 5)
-                if let percent {
-                    Capsule()
-                        .fill(color)
-                        .frame(width: max(3, 88 * min(percent, 100) / 100), height: 5)
-                }
-            }
-
-            Text(percent.map { "\(Int($0.rounded())) %" } ?? "—")
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                .foregroundStyle(percent != nil ? color : AppTheme.textTertiary)
-                .frame(width: 38, alignment: .trailing)
-
-            Text(Self.resetText(resetsAt))
-                .font(.system(size: 11, weight: .regular).monospacedDigit())
-                .foregroundStyle(AppTheme.textTertiary)
-                .frame(width: 66, alignment: .leading)
-        }
+    var valueText: String? {
+        percent.map { ($0 / 100).formatted(.percent.precision(.fractionLength(0))) }
     }
 
-    static func resetText(_ resetsAt: Date?) -> String {
-        guard let resetsAt else { return "" }
-        return "→ \(UsageResetDateFormat.short(resetsAt))"
+    var spokenValue: String {
+        let used = valueText ?? String(localized: "Unknown")
+        let reset = resetsAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? String(localized: "Unknown")
+        return String(localized: "Used: \(used). Resets: \(reset).")
     }
-}
-
-private struct PopoverHeader: View {
-    var title: LocalizedStringKey
-    var subtitle: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(AppTheme.textPrimary)
-            if let subtitle {
-                Text(verbatim: subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(AppTheme.textTertiary)
+        HStack(spacing: 8) {
+            Text(verbatim: label).frame(width: 108, alignment: .leading)
+            GeometryReader { geometry in
+                Capsule().fill(AppTheme.selectionStrong)
+                if let percent, percent > 0 {
+                    Capsule().fill(color(percent)).frame(width: geometry.size.width * min(percent, 100) / 100)
+                }
             }
+            .frame(height: 5)
+            Text(verbatim: valueText ?? "—").fontWeight(.semibold)
+                .frame(width: Self.valueWidth, alignment: .trailing)
+            Text(verbatim: resetsAt.map { date in
+                if Calendar.current.isDateInToday(date) { return date.formatted(date: .omitted, time: .shortened) }
+                return date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+            } ?? "—")
+                .frame(width: Self.resetWidth, alignment: .trailing)
         }
-    }
-}
-
-// MARK: - Claude
-
-private struct ClaudeUsagePopoverView: View {
-    private let profileService = ClaudeAccountProfiles()
-    private let fetcher = ClaudeAccountUsageFetcher()
-
-    @State private var profiles: [ClaudeAccountProfile] = []
-    @State private var activeProfileName = ClaudeAccountProfiles.mainProfileName
-    @State private var usageByProfile: [String: ClaudeAccountUsage] = [:]
-    @State private var isLoading = true
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 8) {
-                PopoverHeader(title: "Claude · Usage limits", subtitle: String(localized: "All connected accounts"))
-                Spacer(minLength: 0)
-                // Manuelles Update: einziger Weg, abgelaufene Tokens zu
-                // erneuern (CLI-Ping) — onAppear bleibt passiv.
-                Button {
-                    update()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .frame(width: 20, height: 20)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(isLoading)
-                .help("Live refresh — renews expired tokens via Claude CLI ping")
-            }
-
-            if isLoading, usageByProfile.isEmpty {
-                Text("Loading limits…")
-                    .font(.system(size: 11))
-                    .foregroundStyle(AppTheme.textTertiary)
-            }
-
-            ForEach(profiles.filter(\.isLoggedIn)) { profile in
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 6) {
-                        Text(profile.name)
-                            .font(.system(size: 11.5, weight: profile.name == activeProfileName ? .semibold : .medium))
-                            .foregroundStyle(profile.name == activeProfileName ? AppTheme.statusWorking : AppTheme.textPrimary)
-                        if let plan = profile.planDisplayName {
-                            Text(plan)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(AppTheme.textSecondary)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(AppTheme.textTertiary.opacity(0.12), in: Capsule())
-                        }
-                        Spacer(minLength: 0)
-                        if let email = profile.emailAddress {
-                            Text(email)
-                                .font(.system(size: 11))
-                                .foregroundStyle(AppTheme.textTertiary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                    }
-
-                    if let usage = usageByProfile[profile.name] {
-                        if usage.hasLimitData {
-                            UsageGaugeLine(label: "5h", percent: usage.fiveHourPercent, resetsAt: usage.fiveHourResetsAt)
-                            UsageGaugeLine(label: "wk", percent: usage.sevenDayPercent, resetsAt: usage.sevenDayResetsAt)
-                            if let model = usage.modelWeeklyPercent {
-                                UsageGaugeLine(
-                                    label: usage.modelWeeklyLabel ?? "model",
-                                    percent: model,
-                                    resetsAt: usage.modelWeeklyResetsAt
-                                )
-                            }
-                        }
-                        if !usage.isLive, usage.hasLimitData {
-                            Text("Cache · \(Self.age(usage.fetchedAt))")
-                                .font(.system(size: 11))
-                                .foregroundStyle(AppTheme.textTertiary)
-                            // Das Modell-Limit frischt die Statuszeile nicht auf.
-                            if let modelAge = Self.olderModelAge(usage) {
-                                Text(verbatim: modelAge)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(AppTheme.textTertiary)
-                            }
-                        }
-                        if let problem = usage.liveFetchProblem {
-                            Text(verbatim: problem.displayText)
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(AppTheme.statusAwaiting)
-                        }
-                    } else if !isLoading {
-                        Text("No data")
-                            .font(.system(size: 11))
-                            .foregroundStyle(AppTheme.textTertiary)
-                    }
-
-                    if let expiryText = expiryWarning(for: profile.name) {
-                        Text(verbatim: expiryText.text)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(AgentChatsClaudeAccountsTab.expiryColor(expiryText.urgency))
-                    }
-                }
-            }
-
-            if needsRenewal {
-                Button("Renew logins…") {
-                    WindowRequestCenter.shared.request(.settingsClaudeAccounts)
-                }
-                .buttonStyle(.link)
-                .font(.system(size: 11.5, weight: .medium))
-            }
-        }
-        .padding(14)
-        .frame(width: 300, alignment: .leading)
-        .onAppear { load() }
-    }
-
-    private static func age(_ date: Date) -> String {
-        let minutes = Int(Date().timeIntervalSince(date) / 60)
-        if minutes < 60 { return String(localized: "\(minutes) min old") }
-        return String(localized: "\(minutes / 60) h old")
-    }
-
-    /// Ablaufzeile nur, wenn es etwas zu tun gibt (endet in sieben Tagen oder
-    /// ist beendet) — sonst bleibt das Popover bei den Limits.
-    private func expiryWarning(for name: String) -> (text: String, urgency: ClaudeLoginExpiry.Urgency)? {
-        guard let expiry = ClaudeLoginExpiryStore.shared.entries[name] else { return nil }
-        let now = Date()
-        let urgency = expiry.urgency(now: now)
-        guard urgency >= .soon else { return nil }
-        return (expiry.summary(now: now), urgency)
-    }
-
-    private var needsRenewal: Bool {
-        ClaudeLoginExpiryStore.shared.urgencies.values.contains { $0 >= .soon }
-    }
-
-    /// „Fable · 25 min old“, wenn das Modell-Limit merklich älter ist als 5h/Woche.
-    private static func olderModelAge(_ usage: ClaudeAccountUsage) -> String? {
-        guard usage.modelWeeklyPercent != nil, let modelDate = usage.modelWeeklyFetchedAt,
-              usage.fetchedAt.timeIntervalSince(modelDate) >= 60 else { return nil }
-        return (usage.modelWeeklyLabel ?? "model") + " · " + age(modelDate)
-    }
-
-    /// Passiv (onAppear): nur lesen, nie Tokens anfassen.
-    private func load() {
-        isLoading = true
-        profiles = profileService.profiles()
-        activeProfileName = profileService.activeProfileName()
-        let loggedIn = profiles.filter(\.isLoggedIn).map(\.name)
-        Task {
-            var results: [String: ClaudeAccountUsage] = [:]
-            await withTaskGroup(of: (String, ClaudeAccountUsage?).self) { group in
-                for name in loggedIn {
-                    group.addTask {
-                        (name, await fetcher.fetchUsage(forProfile: name))
-                    }
-                }
-                for await (name, usage) in group {
-                    if let usage { results[name] = usage }
-                }
-            }
-            let finalResults = results
-            await MainActor.run {
-                usageByProfile = finalResults
-                isLoading = false
-                for (name, usage) in finalResults { AccountLimitsStore.shared.record(claude: name, usage: usage) }
-            }
-        }
-    }
-
-    /// ↻-Button: gemeinsamer Update-Flow mit dem Accounts-Tab — abgelaufene
-    /// Tokens werden seriell per CLI-Ping erneuert, Zeilen aktualisieren
-    /// einzeln.
-    private func update() {
-        guard !isLoading else { return }
-        isLoading = true
-        profiles = profileService.profiles()
-        activeProfileName = profileService.activeProfileName()
-        let loggedIn = profiles.filter(\.isLoggedIn).map(\.name)
-        Task {
-            _ = await ClaudeUsageUpdateFlow.run(profileNames: loggedIn) { name, usage in
-                usageByProfile[name] = usage
-                AccountLimitsStore.shared.record(claude: name, usage: usage)
-            }
-            await MainActor.run { isLoading = false }
-        }
-    }
-}
-
-// MARK: - ChatGPT / Codex
-
-/// Zwei Bloecke: die Konten des GPT-Backends (Proxy-Logins, je eigener
-/// Store — das sind die Konten, die GPT-Chats tatsaechlich belasten) und
-/// darunter das Konto der Codex-CLI (`~/.codex/auth.json`: Diktat,
-/// `whisperm8 agent`, ChatGPT-App). Die Trennung ist Absicht: am 16.09.2026
-/// zeigte das Popover das frisch umgeloggte CLI-Konto mit freiem Kontingent,
-/// waehrend jede GPT-Session weiter gegen das gesperrte Proxy-Konto lief.
-/// Welche GPT-Backend-Konten das Popover zeigt und live abfragt (pur, testbar).
-/// Ausgeschaltetes Backend = keine Proxy-Konten und keine authentisierten
-/// Abrufe bei chatgpt.com, auch wenn auf Disk noch ein alter Login liegt
-/// (LR-GPT-007). Das Codex-CLI-Konto fragt das Popover unabhängig davon ab.
-enum CodexUsagePopoverTargets {
-    static func displayedProfiles(
-        backendEnabled: Bool,
-        profilesEnabled: Bool,
-        all: () -> [GPTAccountProfile],
-        main: () -> GPTAccountProfile
-    ) -> [GPTAccountProfile] {
-        guard backendEnabled else { return [] }
-        // Kill-Switch aus → nur das Hauptkonto, sonst listete das Popover
-        // Zusatzkonten, die kein Chat nutzen kann.
-        return profilesEnabled ? all() : [main()]
-    }
-
-    static func fetchTargets(_ profiles: [GPTAccountProfile]) -> [GPTAccountProfile] {
-        profiles.filter(\.isLoggedIn)
-    }
-}
-
-private struct CodexUsagePopoverView: View {
-    private let profileService = GPTAccountProfiles()
-
-    @State private var profiles: [GPTAccountProfile] = []
-    @State private var activeProfileName = GPTAccountProfiles.mainProfileName
-    @State private var usageByProfile: [String: CodexUsage] = [:]
-    @State private var failedProfiles: Set<String> = []
-    @State private var cliUsage: CodexUsage?
-    @State private var isLoading = true
-
-    private var profilesEnabled: Bool { AppPreferences.shared.isGPTAccountProfilesEnabled }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
-                PopoverHeader(
-                    title: "ChatGPT · GPT Backend",
-                    subtitle: profilesEnabled ? String(localized: "Accounts of the GPT backend (proxy login)") : String(localized: "Connected account (proxy login)")
-                )
-                Spacer(minLength: 0)
-                Button {
-                    load()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(AppTheme.textSecondary)
-                }
-                .buttonStyle(.plain)
-                .disabled(isLoading)
-                .help("Fetch limits again")
-            }
-
-            if isLoading, usageByProfile.isEmpty {
-                Text("Loading limits…")
-                    .font(.system(size: 11))
-                    .foregroundStyle(AppTheme.textTertiary)
-            }
-
-            let loggedIn = profiles.filter(\.isLoggedIn)
-            if loggedIn.isEmpty, !isLoading {
-                Text("No GPT account signed in — Settings → GPT Backend.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(AppTheme.textTertiary)
-            }
-
-            ForEach(loggedIn) { profile in
-                accountBlock(profile)
-            }
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Codex CLI / dictation")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(AppTheme.textPrimary)
-                if let usage = cliUsage {
-                    usageRows(usage, showEmail: true)
-                } else if !isLoading {
-                    Text("No data — Codex is not signed in or no session has run yet.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(AppTheme.textTertiary)
-                }
-            }
-        }
-        .padding(14)
-        .frame(width: 320, alignment: .leading)
-        .onAppear(perform: load)
-    }
-
-    @ViewBuilder
-    private func accountBlock(_ profile: GPTAccountProfile) -> some View {
-        let isActive = profile.name == activeProfileName
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-                Text(profile.name)
-                    .font(.system(size: 11.5, weight: isActive ? .semibold : .medium))
-                    .foregroundStyle(isActive ? AppTheme.statusWorking : AppTheme.textPrimary)
-                if let plan = profile.planDisplayName
-                    ?? usageByProfile[profile.name]?.planType.flatMap(GPTAccountProfiles.planDisplayName) {
-                    Text(plan)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(AppTheme.textTertiary.opacity(0.12), in: Capsule())
-                }
-                if isActive, profilesEnabled {
-                    Text("Active")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(AppTheme.statusWorking)
-                }
-                Spacer(minLength: 0)
-                if let email = profile.emailAddress ?? usageByProfile[profile.name]?.emailAddress {
-                    Text(email)
-                        .font(.system(size: 11))
-                        .foregroundStyle(AppTheme.textTertiary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-            }
-
-            if let usage = usageByProfile[profile.name] {
-                usageRows(usage, showEmail: false)
-            } else if failedProfiles.contains(profile.name) {
-                Text(verbatim: AccountLimitsStore.Problem.gptFetchFailedText(hasNumbers: false))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(AppTheme.statusAwaiting)
-            } else if !isLoading {
-                Text("No data")
-                    .font(.system(size: 11))
-                    .foregroundStyle(AppTheme.textTertiary)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func usageRows(_ usage: CodexUsage, showEmail: Bool) -> some View {
-        if showEmail {
-            HStack(spacing: 6) {
-                if let plan = GPTAccountProfiles.planDisplayName(usage.planType) {
-                    Text(plan)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(AppTheme.textTertiary.opacity(0.12), in: Capsule())
-                }
-                Spacer(minLength: 0)
-                if let email = usage.emailAddress {
-                    Text(email)
-                        .font(.system(size: 11))
-                        .foregroundStyle(AppTheme.textTertiary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-            }
-        }
-        if let primary = usage.primary {
-            UsageGaugeLine(label: primary.label, percent: primary.usedPercent, resetsAt: primary.resetsAt)
-        }
-        if let secondary = usage.secondary {
-            UsageGaugeLine(label: secondary.label, percent: secondary.usedPercent, resetsAt: secondary.resetsAt)
-        }
-        ForEach(usage.scopedLimits, id: \.name) { scoped in
-            UsageGaugeLine(label: scoped.name, percent: scoped.window.usedPercent, resetsAt: scoped.window.resetsAt, labelWidth: 88)
-        }
-        if usage.isLimitReached {
-            Text("Blocked — quota exhausted")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(AppTheme.statusError)
-        }
-        if !usage.isLive, let capturedAt = usage.capturedAt {
-            Text("Snapshot of the last Codex session · \(Self.age(capturedAt))")
-                .font(.system(size: 11))
-                .foregroundStyle(AppTheme.textTertiary)
-        }
-    }
-
-    private static func age(_ date: Date) -> String {
-        let minutes = Int(Date().timeIntervalSince(date) / 60)
-        if minutes < 60 { return String(localized: "\(minutes) min old") }
-        return String(localized: "\(minutes / 60) h old")
-    }
-
-    private func load() {
-        profiles = CodexUsagePopoverTargets.displayedProfiles(
-            backendEnabled: AppPreferences.shared.claudeGPTBackendEnabled,
-            profilesEnabled: profilesEnabled,
-            all: { profileService.profiles() },
-            main: { profileService.profile(named: GPTAccountProfiles.mainProfileName) }
-        )
-        activeProfileName = profileService.activeProfileName()
-        isLoading = true
-        failedProfiles = []
-        let service = profileService
-        let targets = CodexUsagePopoverTargets.fetchTargets(profiles)
-        Task {
-            // Parallel: ein Konto im Timeout (6 s) darf die anderen nicht aufhalten.
-            let results = await withTaskGroup(of: (String, CodexUsage?).self) { group in
-                for profile in targets {
-                    group.addTask {
-                        let usage = await CodexUsageFetcher(
-                            proxyAuthFile: service.authFileURL(forProfile: profile.name)
-                        ).fetchLiveUsage()
-                        return (profile.name, usage)
-                    }
-                }
-                var collected: [(String, CodexUsage?)] = []
-                for await result in group { collected.append(result) }
-                return collected
-            }
-            let cli = await CodexUsageFetcher().fetchUsage()
-            await MainActor.run {
-                for (name, usage) in results {
-                    if let usage {
-                        usageByProfile[name] = usage
-                        AccountLimitsStore.shared.record(gpt: name, usage: usage)
-                    } else {
-                        usageByProfile[name] = nil
-                        failedProfiles.insert(name)
-                        AccountLimitsStore.shared.recordFailure(gpt: name)
-                    }
-                }
-                cliUsage = cli
-                isLoading = false
-            }
-        }
+        .monospacedDigit()
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: label + ". " + spokenValue))
+        .accessibilityAddTraits(.isStaticText)
+        .help(spokenValue)
     }
 }
