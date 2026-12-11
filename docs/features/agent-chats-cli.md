@@ -1,6 +1,6 @@
 ---
 status: aktiv
-stand: 2026-11-15
+stand: 2026-12-01
 feature: whisperm8 chats (Agent-Chats-CLI / Jarvis)
 ---
 
@@ -31,6 +31,7 @@ umgesetzt als CLI + Skill statt als UI. Plan-Dokumentation (Konzept, Mockups):
 | Befehl | Klasse | Pfad |
 |---|---|---|
 | `list`, `overview`, `show`, `tail`, `wait`, `audit`, `archived`, `duplicates`, `address` | Lesen | Disk (+ optionaler Live-Merge; `address`: Claudes Registry) |
+| `accounts` | Lesen | Disk: Profile, TMPDIR-Limit-Cache, `claude-limit-resets.json` ([Limit-Zurücksetzungen](agent-chats/claude-konten.md#limit-zurücksetzungen)) |
 | `send`, `interrupt`, `open`, `close`, `reopen`, `pin`/`unpin`, `order`, `move`, `move-account`, `window list`, `resume`, `new`, `rename`, `group`, `archive`, `unarchive`, `workspace …` | Handeln | Socket → App |
 
 ### Claude-Account-Profil neuer Chats

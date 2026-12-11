@@ -78,6 +78,8 @@ final class LocalizationCatalogTests: XCTestCase {
         "WhisperM8/Views/Settings/Pages/AIOutputTestLabTab.swift",
         "WhisperM8/Views/Settings/Pages/AboutSettingsPage.swift",
         "WhisperM8/Views/Settings/Pages/AgentChatsClaudeAccountsTab.swift",
+        "WhisperM8/Views/Settings/Pages/ClaudeAccountUsageColumn.swift",
+        "WhisperM8/Views/Settings/Models/ClaudeLimitResetsText.swift",
         "WhisperM8/Views/Settings/Pages/ClaudeLoginRenewalSheet.swift",
         "WhisperM8/Views/Settings/Pages/AgentChatsSettingsPage.swift",
         "WhisperM8/Views/Settings/Pages/AgentChatsVoiceAgentTab.swift",

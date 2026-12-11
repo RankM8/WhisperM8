@@ -586,6 +586,8 @@ extension ClaudeAccountUsageFetcherTests {
         var fetcher = ClaudeAccountUsageFetcher(profiles: profiles)
         fetcher.temporaryDirectory = tmp.path
         fetcher.busyProfileNames = { busy }
+        // Nie die echte Ablage der Limit-Zurücksetzungen (Profile mit echtem Home).
+        fetcher.limitResetsFileOverride = ClaudeLimitResetsFile(url: tmp.appendingPathComponent("claude-limit-resets.json"))
         // Frischer Cooldown-Store pro Test — nie das prozessweite Singleton,
         // sonst koppeln Tests ueber Profilnamen aneinander.
         fetcher.refreshThrottle = ClaudeTokenRefreshThrottle()

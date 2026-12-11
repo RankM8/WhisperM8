@@ -5621,6 +5621,16 @@
         }
       }
     },
+    "Could not save the new login to the Keychain (status %lld), and the entry may be damaged. Open a chat with this account; if Claude asks you to sign in, log in there (/login).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der neue Login ließ sich nicht im Schlüsselbund speichern (Status %lld), und der Eintrag ist womöglich beschädigt. Öffne einen Chat mit diesem Konto; fragt Claude nach einer Anmeldung, melde dich dort an (/login)."
+          }
+        }
+      }
+    },
     "Could not save the new login to the Keychain (status %lld).": {
       "localizations": {
         "de": {
@@ -19409,7 +19419,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Konto dieses Profils hat sich während des Logins geändert. Es wurde nichts geändert."
+            "value": "Das Konto dieses Profils wurde während des Logins gewechselt. Es wurde nichts geändert."
           }
         }
       }
@@ -19964,22 +19974,22 @@
         }
       }
     },
-    "1 · after restart: type+delete a letter": {
+    "1 · after restart, empty field: type+delete a letter": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 · nach Neustart: Buchstabe tippen+löschen"
+            "value": "1 · nach Neustart, Feld leer: Buchstabe tippen+löschen"
           }
         }
       }
     },
-    "%lld · after restart: type+delete a letter": {
+    "%lld · after restart, empty field: type+delete a letter": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld · nach Neustart: Buchstabe tippen+löschen"
+            "value": "%lld · nach Neustart, Feld leer: Buchstabe tippen+löschen"
           }
         }
       }
@@ -28809,7 +28819,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im Browser war ein anderes Konto angemeldet. Am Konto wurde nichts geändert. Hol das Browser-Fenster mit dem richtigen Konto nach vorn oder melde dich dort ab, dann mach weiter."
+            "value": "Im Browser war ein anderes Konto angemeldet. Es wurde nichts geändert. Hol das Browser-Fenster mit dem richtigen Konto nach vorn oder melde dich dort ab, dann mach weiter."
           }
         }
       }
@@ -28819,7 +28829,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Im Browser war %@ angemeldet. Am Konto wurde nichts geändert. Hol das Browser-Fenster mit dem richtigen Konto nach vorn oder melde dich dort ab, dann mach weiter."
+            "value": "Im Browser war %@ angemeldet. Es wurde nichts geändert. Hol das Browser-Fenster mit dem richtigen Konto nach vorn oder melde dich dort ab, dann mach weiter."
           }
         }
       }
@@ -28829,7 +28839,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Richtiges Konto, falsche Organisation. Am Konto wurde nichts geändert. Mach weiter und wähle auf der Anmeldeseite die andere Organisation."
+            "value": "Richtiges Konto, falsche Organisation. Es wurde nichts geändert. Mach weiter und wähle auf der Anmeldeseite die andere Organisation."
           }
         }
       }
@@ -28839,7 +28849,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Angemeldet als %@: richtiges Konto, falsche Organisation. Am Konto wurde nichts geändert. Mach weiter und wähle auf der Anmeldeseite die andere Organisation."
+            "value": "Angemeldet als %@: richtiges Konto, falsche Organisation. Es wurde nichts geändert. Mach weiter und wähle auf der Anmeldeseite die andere Organisation."
           }
         }
       }
@@ -28959,7 +28969,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Login ist durchgelaufen, aber seine Organisation ließ sich nicht prüfen. Am Konto wurde nichts geändert. Versuch es noch einmal. Bleibt es dabei, aktualisiere Claude Code, oder nimm den Haken bei diesem Konto heraus und erneuere die anderen."
+            "value": "Der Login ist durchgelaufen, aber seine Organisation ließ sich nicht prüfen. Es wurde nichts geändert. Versuch es noch einmal. Bleibt es dabei, aktualisiere Claude Code, oder nimm den Haken bei diesem Konto heraus und erneuere die anderen."
           }
         }
       }
@@ -28969,7 +28979,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Login ist durchgelaufen, aber seine Organisation ließ sich nicht prüfen. Am Konto wurde nichts geändert. Versuch es noch einmal. Bleibt es dabei, aktualisiere Claude Code."
+            "value": "Der Login ist durchgelaufen, aber seine Organisation ließ sich nicht prüfen. Es wurde nichts geändert. Versuch es noch einmal. Bleibt es dabei, aktualisiere Claude Code."
           }
         }
       }
@@ -28984,12 +28994,242 @@
         }
       }
     },
+    "The account of this profile changed while the new login was being saved, and the new login could not be removed again. Open a chat with this account and log in there again (/login).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Konto dieses Profils wurde gewechselt, während der neue Login gespeichert wurde, und der neue Login ließ sich nicht wieder entfernen. Öffne einen Chat mit diesem Konto und melde dich dort neu an (/login)."
+          }
+        }
+      }
+    },
     "The account of this profile changed while the new login was being saved. The login now in the profile was left in place.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Konto dieses Profils hat sich geändert, während der neue Login gespeichert wurde. Der Login, der jetzt im Profil steht, bleibt unangetastet."
+            "value": "Das Konto dieses Profils wurde gewechselt, während der neue Login gespeichert wurde. Der Login, der jetzt im Profil steht, bleibt unangetastet."
+          }
+        }
+      }
+    },
+    "The account of this profile changed while the new login was being saved. The new login was removed again. Open a chat with this account; if Claude asks you to sign in, log in there (/login).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Konto dieses Profils wurde gewechselt, während der neue Login gespeichert wurde. Der neue Login wurde wieder entfernt. Öffne einen Chat mit diesem Konto; fragt Claude nach einer Anmeldung, melde dich dort an (/login)."
+          }
+        }
+      }
+    },
+    "The new login was saved, but the Keychain entry of this account could not be read afterwards to check it. Open a chat with this account; if Claude asks you to sign in, renew this account again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der neue Login wurde gespeichert, aber der Schlüsselbund-Eintrag dieses Kontos ließ sich danach nicht lesen, um das nachzuprüfen. Öffne einen Chat mit diesem Konto; fragt Claude nach einer Anmeldung, erneuere dieses Konto noch einmal."
+          }
+        }
+      }
+    },
+    "1 limit reset · valid until %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Limit-Zurücksetzung · gilt bis %@"
+          }
+        }
+      }
+    },
+    "1 limit reset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Limit-Zurücksetzung"
+          }
+        }
+      }
+    },
+    "%lld limit resets · first valid until %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Limit-Zurücksetzungen · erste gilt bis %@"
+          }
+        }
+      }
+    },
+    "%lld limit resets": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Limit-Zurücksetzungen"
+          }
+        }
+      }
+    },
+    "No limit resets left": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Limit-Zurücksetzungen mehr"
+          }
+        }
+      }
+    },
+    "until %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bis %@"
+          }
+        }
+      }
+    },
+    "5-hour reset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5-Stunden-Zurücksetzung"
+          }
+        }
+      }
+    },
+    "Weekly reset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wochen-Zurücksetzung"
+          }
+        }
+      }
+    },
+    "Fable reset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fable-Zurücksetzung"
+          }
+        }
+      }
+    },
+    "Full reset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volle Zurücksetzung"
+          }
+        }
+      }
+    },
+    "usable now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "jetzt nutzbar"
+          }
+        }
+      }
+    },
+    "waiting period running": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartezeit läuft"
+          }
+        }
+      }
+    },
+    "only when at a limit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "erst am Limit"
+          }
+        }
+      }
+    },
+    "nothing to reset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nichts zurückzusetzen"
+          }
+        }
+      }
+    },
+    "not usable now (5-hour limit)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gerade nicht nutzbar (5-Stunden-Limit)"
+          }
+        }
+      }
+    },
+    "not usable now (weekly limit)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gerade nicht nutzbar (Wochen-Limit)"
+          }
+        }
+      }
+    },
+    "not usable now (Opus limit)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gerade nicht nutzbar (Opus-Limit)"
+          }
+        }
+      }
+    },
+    "not usable now (Sonnet limit)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gerade nicht nutzbar (Sonnet-Limit)"
+          }
+        }
+      }
+    },
+    "not usable now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gerade nicht nutzbar"
+          }
+        }
+      }
+    },
+    "Resets as of %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurücksetzungen, Stand %@"
           }
         }
       }

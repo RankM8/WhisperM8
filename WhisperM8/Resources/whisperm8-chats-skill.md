@@ -123,6 +123,10 @@ whisperm8 chats move-account <ref>… --to <profil> --stop-and-resume [--force]
                                                      # anhalten noch vormerken (stopBlocked trustMissing);
                                                      # --dry-run zeigt Vormerken als wouldSchedule. Konto je Chat: list/show --json
                                                      # Feld "account" ("main" fürs Hauptkonto, null bei Codex)
+whisperm8 chats accounts [--json]                    # Claude-Konten: letzter Limit-Stand + freie Limit-Zurücksetzungen
+                                                     # (Anzahl, Art, Ablauf, jetzt nutzbar?). Nur von Disk, nie live,
+                                                     # löst nichts ein. Konto am Limit: Wechsel oder Zurücksetzung
+                                                     # abwägen, Einlösen macht der User auf claude.ai.
 whisperm8 chats rename <ref> "<titel>"               # benennt immer um (auch manuelle Titel).
 whisperm8 chats rename <ref> --reset                  # hebt den Namen auf → nativer Titel des CLI (Claudes /rename bzw. generierter Titel, sonst erster Prompt)
                                                      # Titel-Schema: Skill jarvis, Abschnitt „Benennung“

@@ -1,7 +1,7 @@
 ---
 status: aktiv
-updated: 2026-11-30
-description: Claude-Konten in Agent Chats — Konto neuer Chats, Login-Frist und Erneuerung, Hauptkonto tauschen, gemeinsames Memory, Kontowechsel ohne Stoppen, MCP-Angleich.
+updated: 2026-12-01
+description: Claude-Konten in Agent Chats — Konto neuer Chats, Login-Frist und Erneuerung, Limit-Zurücksetzungen, Hauptkonto tauschen, gemeinsames Memory, Kontowechsel ohne Stoppen, MCP-Angleich.
 ---
 
 # Claude-Konten
@@ -65,20 +65,61 @@ claude.ai-Sitzung hat. Je Konto (`ClaudeLoginRenewer`):
    dasselbe Konto in derselben Organisation sein wie am Anfang, und der frische Login muss zu diesem jetzigen Stand
    passen. Hat das Profil inzwischen ein anderes Konto, eine andere oder gar keine Organisation mehr, wird nichts
    geschrieben; lassen sich seine Kontodaten auch beim zweiten Versuch kurz darauf nicht lesen, ebenfalls nicht, mit
-   eigenem Text. Lässt sich der bestehende
+   eigenem Text. Musste der Abgleich auf die Kontodaten warten, wird der Eintrag danach neu gelesen, damit ein in
+   der Wartezeit hinzugekommener MCP-Login nicht verloren geht. Lässt sich der bestehende
    Eintrag nicht sicher lesen (Lesefehler, kein JSON), wird nichts geschrieben: ein Lesefehler ist nicht „kein
-   Eintrag“, sonst gingen die MCP-Logins verloren. Schlägt das Schreiben fehl, kommt der alte Eintrag zurück; gab
-   es keinen, wird ein abweichend geschriebener gelöscht. Eine Ausnahme: Weicht nur das Rücklesen ab und steht im
-   Eintrag ein anderer vollständiger Login, hat ein anderer Prozess dazwischen geschrieben. Der bleibt stehen, statt
-   vom alten Stand überschrieben zu werden, und das Konto meldet „überschrieben“.
+   Eintrag“, sonst gingen die MCP-Logins verloren. Scheitert das Schreiben oder weicht das Rücklesen ab (Status 98),
+   sieht die App erst nach, was im Eintrag steht, und fasst ihn nur an, wenn das nötig und sicher ist: Steht dort der
+   neue Login, war nur die Rückmeldung falsch, und er gilt als geschrieben. Verglichen wird der Inhalt, nicht die
+   Schreibweise, und es genügt der Refresh-Token des neuen Logins, falls ein laufender Chat inzwischen nur `mcpOAuth`
+   ergänzt hat. Steht dort der alte Stand, ist nichts zu tun. Steht dort ein abgeschnittenes Stück des neuen Eintrags,
+   wurde verstümmelt geschrieben: Der alte Stand kommt zurück, oder der Eintrag wird gelöscht, wenn es vorher keinen
+   gab. Steht dort etwas anderes, hat ein anderer Prozess dazwischen geschrieben, etwa ein Login oder ein Abmelden im
+   Terminal: Es bleibt stehen, und das Konto meldet „überschrieben“. Das gilt auch für Inhalt, der sich nicht als
+   JSON lesen lässt, weil `security` Einträge mit Sonderzeichen als Hex ausgibt. Ebenso bleibt ein leerer Eintrag
+   stehen. Fehlt der Eintrag ganz, bleibt es dabei; `security` aktualisiert an Ort und Stelle und löscht nie, einen
+   fehlenden Eintrag hat also jemand anders entfernt. Lässt sich der Eintrag nach dem gescheiterten Schreiben nicht
+   lesen, bleibt er unangetastet. Dann, und wenn sich der alte Stand nicht zurückschreiben ließ, rät der Text, in
+   einem Chat dieses Kontos nachzusehen und sich bei Bedarf neu anzumelden. Auch hier bleibt ein Rest: Zwischen dem
+   Nachsehen und dem Zurückschreiben oder Löschen kann ein anderer Prozess den Eintrag noch einmal schreiben; das
+   träfe dann dessen Stand.
 4. Nach anderthalb Sekunden wird nachgeprüft, ob der neue Login noch im Eintrag steht. Hat ein laufender Chat desselben
-   Kontos in dem Moment seinen alten Stand zurückgeschrieben, wird einmal neu zusammengeführt und geschrieben. Auch
-   davor steht derselbe Abgleich: Hat sich in der Zwischenzeit jemand im Terminal mit einem anderen Konto für dieses
-   Profil angemeldet, bleibt dessen Login stehen, und der frische wird verworfen. Lassen sich die Kontodaten des
-   Profils nicht lesen (auch nach einem zweiten Versuch kurz darauf), wird ebenfalls nicht nachgeschrieben, und das
-   Konto ist noch einmal zu erneuern. Ein Rest bleibt: Die App hält beim
-   Schreiben Claudes Lock nicht. Meldet sich jemand genau zwischen Abgleich und Schreiben an, oder hat ein Login seinen
-   Eintrag schon geschrieben, die Kontodaten in der `.claude.json` aber noch nicht, wird das nicht erkannt.
+   Kontos in dem Moment seinen alten Stand zurückgeschrieben, wird einmal neu zusammengeführt und geschrieben, und
+   nach weiteren anderthalb Sekunden wird noch einmal nachgeprüft; ein drittes Schreiben gibt es nicht. Auch vor dem
+   Nachschreiben steht derselbe Abgleich: Hat sich in der Zwischenzeit jemand im Terminal mit einem anderen Konto für
+   dieses Profil angemeldet, bleibt dessen Login stehen, und der frische wird verworfen. War die Nachprüfung nur am
+   Lesen gescheitert und steht der frische Login doch noch im Eintrag, wird er wie unten beschrieben wieder
+   herausgenommen. Lassen sich die Kontodaten
+   des Profils nicht lesen (auch nach einem zweiten Versuch kurz darauf), wird ebenfalls nicht nachgeschrieben. Steht
+   der frische Login dabei doch noch im Eintrag, entscheidet der letzte Abgleich unten; sonst ist das Konto noch
+   einmal zu erneuern. Lässt sich der Eintrag selbst nach dem Schreiben auch beim erneuten Lesen nicht lesen, wird
+   ebenfalls nicht nachgeschrieben, aber das Profil abgeglichen: Nennt es ein anderes Konto, greift die Rücknahme.
+   Sonst sieht die App ein letztes Mal nach. Steht der neue Login darin, entscheidet der letzte Abgleich unten; steht
+   dort etwas anderes (auch Inhalt, der kein JSON ist), heißt es „überschrieben“. Lässt sich der Eintrag wieder nicht
+   lesen, meldet das Konto, dass der Login gespeichert wurde, sich aber nicht nachprüfen ließ; ob er noch im Eintrag
+   steht, weiß dann niemand. Steht der neue Login im Eintrag, wird das Profil ein letztes Mal
+   abgeglichen. Der Grund ist ein halb geschriebener Login aus dem Terminal: Hatte der seinen Eintrag schon
+   geschrieben, die Kontodaten in der `.claude.json` aber noch nicht, passte der Abgleich vor dem Schreiben, und der
+   neue Login hat den des anderen Kontos ersetzt. Deshalb liegt vor diesem letzten Abgleich nach jedem Schreiben die
+   Wartezeit. Nennt das Profil jetzt ein anderes Konto, nimmt die App ihren Login wieder heraus und setzt das
+   `claudeAiOauth` zurück, das sie ersetzt hat; das Konto meldet dann nicht „erneuert“, und der Text rät, in einem
+   Chat dieses Kontos nachzusehen. Auch hier wird vorher nachgesehen: Trägt der Eintrag den neuen Login nicht mehr,
+   bleibt er, wie er ist. Zurück kommt, was die App vor ihrem Schreiben gelesen hat. Das ist der Login des anderen
+   Kontos, wenn dessen Eintrag da schon stand; hat der Terminal-Login seinen Eintrag erst zwischen diesem Lesen und
+   dem Schreiben abgelegt, ist er verloren, und im Profil steht wieder der alte Login oder, wenn es vorher keinen
+   Eintrag gab, gar keiner. Scheitert die Rücknahme, weil sich der Eintrag nicht lesen oder nicht schreiben
+   lässt, bleibt es bei dem einen Versuch, und der Text rät, sich in einem Chat dieses Kontos neu anzumelden.
+   Lassen sich die Kontodaten bei diesem letzten Abgleich auch nach einem zweiten Versuch nicht lesen, wartet die App noch einmal die vollen
+   anderthalb Sekunden und gleicht neu ab. „Nicht lesbar“ heißt nämlich auch, dass die Datei gerade kein Konto nennt:
+   Leert ein Login aus dem Terminal die Kontodaten, bevor er das neue Konto einträgt, wäre das genau der Moment, um
+   den es hier geht (ob die CLI so vorgeht, ist nicht gemessen). Nennt das Profil danach ein anderes Konto, greift
+   die Rücknahme. Sonst sieht die App noch einmal nach, ob der neue Login im Eintrag steht; erst dann gilt er als
+   erneuert, auch wenn die Kontodaten weiter nicht lesbar sind, denn der Abgleich vor dem Schreiben hatte gepasst.
+   Steht er nicht mehr darin, heißt es „überschrieben“; lässt sich der Eintrag nicht lesen, „nicht nachprüfbar“.
+   Ein Rest bleibt: Die App hält beim Schreiben Claudes Lock nicht. Meldet
+   sich jemand genau zwischen Abgleich und Schreiben an, oder schreibt ein Login aus dem Terminal seine Kontodaten
+   erst nach dem letzten Abgleich, wird das nicht erkannt. In welcher Reihenfolge und mit welchem Abstand die CLI
+   Eintrag und Kontodaten schreibt, ist nicht gemessen.
 5. Zwischen-Eintrag und Zwischenordner werden gelöscht. Der Login ist damit verschoben, nicht kopiert.
 
 Der Umweg über den Zwischenordner ist der Kern: Ein Login direkt im Profil hätte bei falscher Browser-Sitzung dessen noch
@@ -99,7 +140,10 @@ jetzt in der Zeile des Kontos, sobald sie kommen (`ClaudeLoginProcessControl.onN
 und loggt die App dabei nie. Wörter, die eine Adresse, einen ihrer Parameter, einen langen Code oder ein Token tragen
 könnten, werden geschwärzt (`[…]`), der Rest der Zeile bleibt stehen, damit etwa ein Netzfehler lesbar bleibt. Geprüft
 wird auch die prozent-dekodierte Form eines Wortes und die ohne unsichtbare Formatzeichen; hinter einem Feldnamen wie
-`code:` wird der Wert geschwärzt, auch wenn er erst im nächsten Wort steht. Drei Ausnahmen halten Fehler lesbar: ein
+`code:` wird der Wert geschwärzt, auch wenn er erst im nächsten Wort steht; das gilt auch für mit `_`
+zusammengesetzte Namen wie `authorization_code:` oder `session_token:`. Der Preis: Hinter einem solchen Namen
+verschwindet auch ein harmloser Wert, wenn er nicht unter die Ausnahmen fällt, etwa `error_code: invalid_grant` oder
+eine vierstellige Zahl. Drei Ausnahmen halten Fehler lesbar: ein
 nackter Rechnername ohne Pfad und Parameter (`api.anthropic.com`), Fehlernamen nur aus Großbuchstaben und `_`
 (`UNABLE_TO_GET_ISSUER_CERT_LOCALLY`) und hinter einem Feldnamen eine Zahl bis drei Stellen („status code: 401“). Die
 kopierte Adresse wird als eigener Schreibvorgang beansprucht und landet nicht im Zwischenablage-Verlauf.
@@ -121,6 +165,70 @@ MCP-Logins) schreibt `keychainWriter` wie bisher kurz über die Argumente von `s
 jetzt auch die Erneuerung. Den Namen des Keychain-Eintrags
 bildet Claude aus dem unveränderten Wert von `CLAUDE_CONFIG_DIR` (sha256, erste acht Hex-Zeichen), auch mit Leerzeichen
 und Umlauten im Pfad (nachgemessen an 2.1.322 über die `security`-Aufrufe der CLI).
+
+## Limit-Zurücksetzungen
+
+Claude verteilt an manche Konten kostenlose Limit-Zurücksetzungen (auf claude.ai unter Einstellungen → Nutzung „Limit wird
+zurückgesetzt · 2 verfügbar“). WhisperM8 zeigt sie je Konto an und löst nie selbst eine ein (WM8-161, Entscheidung
+01.12.2026: nur anzeigen). Einlösen geht weiter auf claude.ai oder in Claude Code.
+
+**Quelle.** Derselbe Abruf wie die Limit-Balken, `GET api.anthropic.com/api/oauth/usage`, mit dem Zusatz
+`?cedar_ember=1&skip_spend=1`. So fragt Claude Code 2.1.333 dieselbe Adresse ab; ohne den Zusatz ist das Feld
+`cedar_ember` immer `null`. Es gibt keinen zweiten Request: Drosselung, 401-Verhalten und der Verzicht auf eigene
+Token-Erneuerung bleiben wie beim bisherigen Abruf (`ClaudeAccountUsageFetcher`). `skip_spend=1` lässt nur den
+`spend`-Block weg, den WhisperM8 nicht liest. Lehnt der Server den Zusatz ab (400 oder 422), fragt der Abruf genau
+einmal ohne Zusatz nach: Die Limit-Balken bleiben live, die Zurücksetzungen gelten als nicht abrufbar, der gemerkte
+Stand bleibt unberührt. Andere Fehler bekommen keinen zweiten Versuch.
+
+**Kennung.** Der Abruf schickt dieselben Kopfzeilen wie Claude Code an dieser Stelle: `Authorization`, `anthropic-beta:
+oauth-2025-04-20`, `Content-Type: application/json` und `User-Agent: claude-cli/<version> (external, cli)`; kein
+`anthropic-version`, kein `x-app`. Abgelesen an 2.1.333: Der Usage-Abruf läuft über den allgemeinen API-Client
+(`Qt.get` → `Tr`), der `User-Agent` aus `r9()` setzt und für OAuth-Logins `Authorization` plus `anthropic-beta` aus
+`KU()` ergänzt. Die Version ist die installierte (`ClaudeCLIVersionProbe`), mindestens 2.1.333. Mit der früheren
+Kennung `claude-code/2.1.207` lieferte der Server bei allen Konten `eligible: false, ineligible_reason: "surface"`
+(Gegenprobe 01.12.2026), obwohl claude.ai Zurücksetzungen zeigte. Dass die neue Kennung das behebt, ist eine Annahme,
+bis die Cache-Dateien `eligible: true` zeigen.
+
+**Format und Parser** (`ClaudeLimitResets`). Der Block trägt `eligible`, `ineligible_reason`, `at_limit`, `grants[]`,
+`next_grant_id`, `weekly_resets_at` und `cooldown_until`; jeder Eintrag in `grants` `id`, `label`, `resets_total`,
+`resets_left`, `starts_at`, `ends_at`, `type` (`session` · `weekly` · `full`), `clears`, `usable_now`,
+`use_requires_limit`, `gives_back_weekly`, `paused`, `unavailable_reason`. Die Schnittstelle ist inoffiziell. Der Parser
+folgt den Regeln, nach denen Claude Code den Block liest: Pflicht sind nur `eligible` und je Eintrag `id` und eine ganze
+Zahl `resets_left` ≥ 0, alles andere bekommt einen Vorgabewert, unbekannte Gründe werden `unknown` bzw. fallen weg. Ein
+kaputter Eintrag fällt einzeln weg, ein kaputter Block ergibt „unbekannt“, die Limit-Balken bleiben in jedem Fall stehen.
+Die Art leitet sich wie in Claude Code ab: `gives_back_weekly` = Fable, sonst `type`, sonst aus `clears`, nachdem unbekannte Fenster weggefallen sind (nur das
+5-Stunden-Fenster = 5 Stunden, nur andere Fenster = Woche, sonst voll). „Verfügbar“ ist die Summe von `resets_left` über
+alle nicht abgelaufenen Einträge, bei `eligible: false` immer 0. Doppelte IDs: der erste Eintrag gilt.
+
+**Ablage.** Das Statuszeilen-Skript ersetzt den TMPDIR-Cache alle 30 Minuten mit einer Antwort ohne den Zusatz, der
+Block wäre dort meist weg. Deshalb merkt sich die App den letzten Live-Stand je Konto in
+`~/Library/Application Support/WhisperM8/claude-limit-resets.json` (nur die angezeigten Felder in der Form des Server-Blocks plus Zeitpunkt, ohne `event_props` und
+unbekannte Felder; 0600, keine Tokens).
+Eine Live-Antwort ohne Block oder mit `null` löscht den Eintrag, ein kaputter Block lässt ihn stehen. „Als Hauptkonto
+übernehmen“ und „Entfernen“ verwerfen ihn zusammen mit dem Cache, „Umbenennen“ zieht ihn unter den neuen
+Namen um. Geschrieben wird über eine Nachbardatei mit 0600 und `rename(2)`, die Datei hat nie Standardrechte. Scheitert der Live-Abruf oder ist der Block kaputt, zeigt die Ansicht den gemerkten Stand mit
+„Zurücksetzungen, Stand …“ — auch wenn der TMPDIR-Cache fehlt (nach einem Neustart). Unter einer Minute Abstand zum
+Cache gilt als derselbe Abruf. Der Statistik-Sammler liest nur den Cache.
+
+**Anzeige.** In Einstellungen → Konten unter den Limit-Balken (`ClaudeAccountUsageColumn`): eine Kopfzeile
+„2 Limit-Zurücksetzungen · erste gilt bis 10. Dez.“, darunter je Eintrag Art, Ablauf und ob er gerade nutzbar ist, sonst
+der Grund („erst am Limit“, „pausiert“, „Wartezeit läuft“ …). Ohne Zurücksetzungen steht ein kurzer
+Hinweis („Keine Limit-Zurücksetzungen mehr“), aber nur bei `eligible: true`. Bei `eligible: false` steht gar nichts: Das
+heißt nicht „keine“, der Grund kann an der Abfrage liegen (`surface`, siehe Kennung), claude.ai zeigt dann trotzdem
+welche. Ohne Daten steht ebenfalls nichts, und ist der Login weg (`loginExpired`, `noCredentials`), blendet die Karte
+gemerkte Zurücksetzungen aus. Trägt der TMPDIR-Cache einen jüngeren Block als die Ablage, gilt der jüngere.
+Snapshot: `make snapshots ONLY=konten-zuruecksetzungen`.
+
+**CLI.** `whisperm8 chats accounts [--json]` listet alle Konten mit letztem Limit-Stand und den Zurücksetzungen
+(Schema `wm8.accounts/1`, Felder `limits` und `limitResets` je Konto; `limits` ist `null`, wenn nur der gemerkte Stand
+der Zurücksetzungen bekannt ist; `kind` je Eintrag: `session` = 5 Stunden, `weekly`, `fable`, `full`; bei `eligible: false` sind `available` und
+`nextExpiresAt` `null`, der Text sagt „nicht abrufbar (<Grund>)“). Die CLI liest nur von Disk (Profile, TMPDIR-Cache,
+obige Ablage), ohne Netz und ohne Schlüsselbund. Frischer wird der Stand, sobald die App abruft (Einstellungsseite oder
+Limits-Popover öffnen).
+
+**Offen.** Die erste Gegenprobe scheiterte an `surface` (siehe Kennung); die zweite mit neuer Kennung steht aus. Was `blocked_*` als Grund genau bedeutet, ist
+nicht gemessen; die Ansicht sagt dort nur „gerade nicht nutzbar (…-Limit)“. Pausierte und noch nicht begonnene Einträge
+(`starts_at` in der Zukunft) zählen wie in Claude Code mit — ob claude.ai sie mitzählt, klärt die Gegenprobe.
 
 ## Kontoprofile im Speicher
 

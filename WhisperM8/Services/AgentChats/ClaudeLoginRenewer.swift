@@ -52,6 +52,12 @@ struct ClaudeLoginRenewer {
     /// nach dieser Zeit einmal neu gelesen.
     var profileReadRetryDelay: TimeInterval = 0.2
 
+    /// Wartet. In Tests ersetzbar, damit währenddessen etwas geschehen kann.
+    var wait: (TimeInterval) async -> Void = { seconds in
+        guard seconds > 0 else { return }
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
+
     /// `security find-generic-password` meldet einen fehlenden Eintrag so.
     static let keychainItemNotFound: Int32 = 44
 
@@ -204,72 +210,176 @@ struct ClaudeLoginRenewer {
         }
 
         let service = profiles.keychainService(forProfile: name)
-        guard let existing = readExistingSecret(service: service) else {
+        let overwritten = Outcome.failed(String(localized: "Another Claude process overwrote the new login. Renew this account again."))
+        // Geschrieben, aber danach nicht mehr zu lesen: ob der Login noch im
+        // Eintrag steht, weiß hier niemand. „Überschrieben“ wäre geraten.
+        let unchecked = Outcome.failed(String(localized: "The new login was saved, but the Keychain entry of this account could not be read afterwards to check it. Open a chat with this account; if Claude asks you to sign in, renew this account again."))
+
+        // Eintrag lesen, dann mit dem jetzigen Profil abgleichen: der Abgleich
+        // steht direkt vor dem Schreiben. `security` hat keine Frist, davor
+        // läge sonst beliebig viel Zeit zwischen Prüfen und Schreiben.
+        let existing: String
+        switch await entryAndProfileCheck(service: service, name: name, expected: expected, staged: staged) {
+        case .entryUnreadable:
             Logger.agentStore.error("claude_login_renew_existing_unreadable profile=\(name, privacy: .public)")
             return .failed(String(localized: "The current Keychain entry of this account could not be read. Nothing was changed."))
-        }
-        // Der Abgleich mit dem jetzigen Profil steht direkt vor dem Schreiben,
-        // hinter dem Lesen des Eintrags: `security` hat keine Frist, davor
-        // läge sonst beliebig viel Zeit zwischen Prüfen und Schreiben.
-        switch await profileCheck(name: name, expected: expected, staged: staged) {
-        case .matches:
-            break
-        case .unreadable:
+        case .profileUnreadable:
             Logger.agentStore.notice("claude_login_renew_profile_unreadable profile=\(name, privacy: .public)")
             return .failed(String(localized: "The account data of this profile could not be read after the login. Nothing was changed."))
-        case .changed:
+        case .profileChanged:
             Logger.agentStore.notice("claude_login_renew_profile_changed profile=\(name, privacy: .public) stage=1")
             return .failed(String(localized: "The account of this profile changed during the login. Nothing was changed."))
+        case .ready(let entry):
+            existing = entry
         }
         guard let merged = Self.mergedSecret(existing: existing, staged: stagedSecret) else {
             return .failed(String(localized: "The new login has an unexpected format."))
         }
 
-        let overwritten = Outcome.failed(String(localized: "Another Claude process overwrote the new login. Renew this account again."))
-        switch write(merged, service: service, restoring: existing) {
-        case .written:
-            break
-        case .overtaken:
-            Logger.agentStore.notice("claude_login_renew_overwritten profile=\(name, privacy: .public) stage=write")
-            return overwritten
-        case .failed(let writeStatus):
-            Logger.agentStore.error("claude_login_renew_keychain_failed profile=\(name, privacy: .public) status=\(writeStatus)")
-            return .failed(String(localized: "Could not save the new login to the Keychain (status \(Int(writeStatus)))."))
+        if let failure = failure(of: write(merged, service: service, restoring: existing), profile: name, overwritten: overwritten) {
+            return failure
         }
+        // Der Stand, den unser Schreiben ersetzt hat — für die Rücknahme.
+        var replaced = existing
 
         // Nachprüfen: steht nach kurzer Zeit noch unser Login im Eintrag?
-        if settleDelay > 0 {
-            try? await Task.sleep(nanoseconds: UInt64(settleDelay * 1_000_000_000))
-        }
+        await wait(settleDelay)
         if !holdsLogin(of: stagedSecret, service: service) {
             Logger.agentStore.notice("claude_login_renew_overwritten profile=\(name, privacy: .public)")
-            guard let current = readExistingSecret(service: service) else { return overwritten }
             // Wer hat überschrieben? Ein laufender Chat desselben Kontos mit
             // seinem alten Stand: dann wird einmal neu zusammengeführt. Ein
             // neuer Login aus dem Terminal mit einem anderen Konto: dann
             // gehört der Eintrag jetzt diesem Konto, und unser Login bleibt
             // draußen — sonst wäre dessen gültiger Login weg.
-            switch await profileCheck(name: name, expected: expected, staged: staged) {
-            case .matches:
-                break
-            case .unreadable:
-                Logger.agentStore.notice("claude_login_renew_profile_unreadable profile=\(name, privacy: .public)")
-                return overwritten
-            case .changed:
-                Logger.agentStore.notice("claude_login_renew_profile_changed profile=\(name, privacy: .public) stage=2")
-                return .failed(String(localized: "The account of this profile changed while the new login was being saved. The login now in the profile was left in place."))
+            switch await entryAndProfileCheck(service: service, name: name, expected: expected, staged: staged) {
+            case .entryUnreadable:
+                Logger.agentStore.notice("claude_login_renew_entry_unreadable profile=\(name, privacy: .public) stage=2")
+                // Nachgeschrieben wird nicht. Unser Login kann trotzdem noch
+                // im Eintrag stehen: Gehört das Profil inzwischen einem
+                // anderen Konto, soll er dort nicht bleiben.
+                if await profileCheck(name: name, expected: expected, staged: staged) == .changed {
+                    return afterAccountChange(stagedSecret, restoring: replaced, service: service, profile: name, stage: 2)
+                }
+                // Noch einmal nachsehen: Lässt sich der Eintrag jetzt lesen
+                // und trägt etwas anderes (etwa kein JSON), ist es nicht
+                // unser Login; trägt er ihn, entscheidet der letzte Abgleich.
+                switch loginInEntry(stagedSecret, service: service) {
+                case .ours: break
+                case .other: return overwritten
+                case .unreadable: return unchecked
+                }
+            case .profileUnreadable:
+                Logger.agentStore.notice("claude_login_renew_profile_unreadable profile=\(name, privacy: .public) stage=2")
+                // Ohne Abgleich wird nicht nachgeschrieben. Steht unser Login
+                // doch im Eintrag (die Nachprüfung war nur am Lesen
+                // gescheitert), entscheidet der letzte Abgleich unten.
+                switch loginInEntry(stagedSecret, service: service) {
+                case .ours: break
+                case .other: return overwritten
+                case .unreadable: return unchecked
+                }
+            case .profileChanged:
+                // War die Nachprüfung nur am Lesen gescheitert, steht unser
+                // Login noch im Eintrag: dann kommt er wieder heraus.
+                return afterAccountChange(stagedSecret, restoring: replaced, service: service, profile: name, stage: 2)
+            case .ready(let current):
+                // Ein inzwischen geändertes `mcpOAuth` bleibt erhalten.
+                guard let again = Self.mergedSecret(existing: current, staged: stagedSecret) else { return overwritten }
+                if let failure = failure(of: write(again, service: service, restoring: current), profile: name, overwritten: overwritten) {
+                    return failure
+                }
+                // Trägt `current` schon unseren Login (die Nachprüfung war
+                // nur am Lesen gescheitert), hat dieses Schreiben nichts
+                // ersetzt: zurück käme sonst unser eigener Login.
+                if Self.refreshToken(in: current) != Self.refreshToken(in: stagedSecret) {
+                    replaced = current
+                }
+                // Auch dieses Schreiben kann einen halb geschriebenen Login
+                // aus dem Terminal getroffen haben: dieselbe Wartezeit, bevor
+                // unten das Profil ein letztes Mal abgeglichen wird.
+                await wait(settleDelay)
+                let login = loginInEntry(stagedSecret, service: service)
+                if login != .ours {
+                    if await profileCheck(name: name, expected: expected, staged: staged) == .changed {
+                        return afterAccountChange(stagedSecret, restoring: replaced, service: service, profile: name, stage: 2)
+                    }
+                    return login == .unreadable ? unchecked : overwritten
+                }
             }
-            // Ein inzwischen geändertes `mcpOAuth` bleibt erhalten.
-            guard let again = Self.mergedSecret(existing: current, staged: stagedSecret),
-                  write(again, service: service, restoring: current) == .written,
-                  holdsLogin(of: stagedSecret, service: service) else {
-                return overwritten
+        }
+
+        // Unser Login steht im Eintrag. Gehört das Profil noch demselben Konto?
+        // Ein Login aus dem Terminal kann seinen Eintrag schon geschrieben
+        // haben, als die Kontodaten des Profils noch das alte Konto nannten:
+        // dann passte der Abgleich oben, und unser Login hat den des anderen
+        // Kontos ersetzt. Der steckt in `replaced` und kommt zurück.
+        var last = await profileCheck(name: name, expected: expected, staged: staged)
+        if last == .unreadable {
+            // „Nicht lesbar“ heißt auch: Die Kontodaten nennen gerade kein
+            // Konto. Leert ein Login aus dem Terminal sie, bevor er das neue
+            // Konto einträgt, ist das genau der Moment, um den es hier geht.
+            // Deshalb einmal die volle Wartezeit, dann beides noch einmal:
+            // das Profil und der Eintrag.
+            Logger.agentStore.notice("claude_login_renew_profile_unreadable profile=\(name, privacy: .public) stage=3")
+            await wait(settleDelay)
+            last = await profileCheck(name: name, expected: expected, staged: staged)
+            if last != .changed {
+                switch loginInEntry(stagedSecret, service: service) {
+                case .ours: break
+                case .other: return overwritten
+                case .unreadable: return unchecked
+                }
             }
+        }
+        switch last {
+        case .matches:
+            break
+        case .unreadable:
+            // Auch nach der Wartezeit kein Hinweis auf ein anderes Konto; der
+            // Abgleich vor dem Schreiben passte, und unser Login steht im Eintrag.
+            Logger.agentStore.notice("claude_login_renew_profile_still_unreadable profile=\(name, privacy: .public)")
+        case .changed:
+            return afterAccountChange(stagedSecret, restoring: replaced, service: service, profile: name, stage: 3)
         }
 
         let endsAt = ClaudeLoginExpiry.parse(secret: merged)?.endsAt
         Logger.agentStore.notice("claude_login_renewed profile=\(name, privacy: .public)")
         return .renewed(endsAt: endsAt)
+    }
+
+    /// Der Fehlertext zu einem gescheiterten Schreiben; `nil`, wenn geschrieben wurde.
+    private func failure(of result: WriteResult, profile name: String, overwritten: Outcome) -> Outcome? {
+        switch result {
+        case .written:
+            return nil
+        case .overtaken:
+            Logger.agentStore.notice("claude_login_renew_overwritten profile=\(name, privacy: .public) stage=write")
+            return overwritten
+        case .failed(let status):
+            Logger.agentStore.error("claude_login_renew_keychain_failed profile=\(name, privacy: .public) status=\(status)")
+            return .failed(String(localized: "Could not save the new login to the Keychain (status \(Int(status)))."))
+        case .uncertain(let status):
+            Logger.agentStore.error("claude_login_renew_keychain_uncertain profile=\(name, privacy: .public) status=\(status)")
+            return .failed(String(localized: "Could not save the new login to the Keychain (status \(Int(status))), and the entry may be damaged. Open a chat with this account; if Claude asks you to sign in, log in there (/login)."))
+        }
+    }
+
+    /// Das Profil gehört nicht mehr dem Konto des frischen Logins. Steht der
+    /// noch im Eintrag, kommt er wieder heraus; steht dort schon ein anderer,
+    /// bleibt der, wie er ist.
+    private func afterAccountChange(
+        _ stagedSecret: String, restoring replaced: String, service: String, profile name: String, stage: Int
+    ) -> Outcome {
+        let result = takeBack(stagedSecret, restoring: replaced, service: service)
+        Logger.agentStore.notice("claude_login_renew_profile_changed profile=\(name, privacy: .public) stage=\(stage) takeback=\(String(describing: result), privacy: .public)")
+        switch result {
+        case .takenBack:
+            return .failed(String(localized: "The account of this profile changed while the new login was being saved. The new login was removed again. Open a chat with this account; if Claude asks you to sign in, log in there (/login)."))
+        case .notOurs:
+            return .failed(String(localized: "The account of this profile changed while the new login was being saved. The login now in the profile was left in place."))
+        case .failed:
+            return .failed(String(localized: "The account of this profile changed while the new login was being saved, and the new login could not be removed again. Open a chat with this account and log in there again (/login)."))
+        }
     }
 
     private enum ProfileCheck {
@@ -287,21 +397,57 @@ struct ClaudeLoginRenewer {
     /// machen“), gehört der neue Login nicht mehr hierher. Auch der frische
     /// Login muss zum jetzigen Stand passen: ein Profil, das erst während des
     /// Logins eine Organisation bekam, hat sie am Anfang noch nicht verglichen.
-    ///
-    /// Gilt vor JEDEM Schreiben in den Eintrag des Profils, auch vor dem
-    /// Nachschreiben. Ein Rest bleibt: Die App hält dabei Claudes Lock nicht,
-    /// zwischen diesem Abgleich und dem Schreiben kann sich noch jemand anmelden.
-    private func profileCheck(name: String, expected: Identity, staged: Identity) async -> ProfileCheck {
-        let url = profiles.claudeJSONURL(forProfile: name)
-        var current = Self.identity(inClaudeJSON: url)
-        if current == nil, profileReadRetryDelay > 0 {
-            // Laufende Chats schreiben diese Datei oft; ein halb geschriebener
-            // Stand soll nicht die ganze Anmeldung im Browser kosten.
-            try? await Task.sleep(nanoseconds: UInt64(profileReadRetryDelay * 1_000_000_000))
-            current = Self.identity(inClaudeJSON: url)
+    private func profileState(name: String, expected: Identity, staged: Identity) -> ProfileCheck {
+        guard let current = Self.identity(inClaudeJSON: profiles.claudeJSONURL(forProfile: name)) else {
+            return .unreadable
         }
-        guard let current else { return .unreadable }
         return expected.matches(current) && current.matches(staged) ? .matches : .changed
+    }
+
+    /// Wie `profileState`, mit einem zweiten Leseversuch: Laufende Chats
+    /// schreiben die Kontodaten oft, und ein halb geschriebener Stand soll
+    /// nicht die ganze Anmeldung im Browser kosten.
+    private func profileCheck(name: String, expected: Identity, staged: Identity) async -> ProfileCheck {
+        let first = profileState(name: name, expected: expected, staged: staged)
+        guard first == .unreadable, profileReadRetryDelay > 0 else { return first }
+        await wait(profileReadRetryDelay)
+        return profileState(name: name, expected: expected, staged: staged)
+    }
+
+    private enum EntryAndProfile {
+        /// Der Eintrag des Profils lässt sich nicht verlässlich lesen.
+        case entryUnreadable
+        case profileUnreadable
+        case profileChanged
+        /// Das Profil passt; der Eintrag, wie er direkt davor gelesen wurde.
+        case ready(String)
+    }
+
+    /// Liest den Eintrag des Profils und gleicht direkt danach das Profil ab.
+    /// Gilt vor JEDEM Schreiben in den Eintrag, auch vor dem Nachschreiben.
+    ///
+    /// Musste der Abgleich warten (zweiter Leseversuch), wird der Eintrag
+    /// danach neu gelesen: sonst ginge verloren, was in der Wartezeit
+    /// dazukam, etwa ein MCP-Login.
+    ///
+    /// Ein Rest bleibt: Die App hält dabei Claudes Lock nicht, zwischen diesem
+    /// Abgleich und dem Schreiben kann sich noch jemand anmelden.
+    private func entryAndProfileCheck(
+        service: String, name: String, expected: Identity, staged: Identity
+    ) async -> EntryAndProfile {
+        guard var entry = readExistingSecret(service: service) else { return .entryUnreadable }
+        var check = profileState(name: name, expected: expected, staged: staged)
+        if check == .unreadable, profileReadRetryDelay > 0 {
+            await wait(profileReadRetryDelay)
+            guard let again = readExistingSecret(service: service) else { return .entryUnreadable }
+            entry = again
+            check = profileState(name: name, expected: expected, staged: staged)
+        }
+        switch check {
+        case .matches: return .ready(entry)
+        case .unreadable: return .profileUnreadable
+        case .changed: return .profileChanged
+        }
     }
 
     /// Der bestehende Eintrag des Profils: `""`, wenn es keinen gibt, `nil`,
@@ -319,54 +465,138 @@ struct ClaudeLoginRenewer {
 
     private enum WriteResult: Equatable {
         case written
-        /// Nicht geschrieben; der vorherige Stand steht wieder im Eintrag.
+        /// Nicht geschrieben; im Eintrag steht der vorherige Stand, oder es
+        /// gibt keinen Eintrag.
         case failed(Int32)
-        /// Ein anderer Prozess hat dazwischen einen vollständigen Eintrag
+        /// Nicht geschrieben, und der Eintrag ist womöglich beschädigt: Er
+        /// ließ sich danach nicht lesen (und blieb unangetastet), oder der
+        /// vorherige Stand ließ sich nicht zurückschreiben.
+        case uncertain(Int32)
+        /// Ein anderer Prozess hat dazwischen einen eigenen Eintrag
         /// geschrieben. Der bleibt stehen.
         case overtaken
     }
 
-    /// Schreibt mit Rücklesen. Scheitert es, kommt der vorherige Stand zurück;
-    /// gab es keinen, wird ein abweichend geschriebener Eintrag entfernt.
+    /// Schreibt mit Rücklesen. Scheitert das Schreiben oder weicht das
+    /// Rücklesen ab (98), wird erst nachgesehen, was im Eintrag steht, und
+    /// nur dann etwas angefasst, wenn es nötig und sicher ist:
     ///
-    /// Weicht nur das Rücklesen ab (98), wird einmal nachgesehen, was im
-    /// Eintrag steht. Unser Secret: das Rücklesen ist bloß gescheitert. Der
-    /// vorherige Stand: es ist nichts zu tun. Ein anderer vollständiger
-    /// Eintrag: ein anderer Prozess hat zwischen Schreiben und Rücklesen
-    /// geschrieben, etwa ein neuer Login aus dem Terminal. Den vorherigen
-    /// Stand darüberzuschreiben oder den Eintrag zu löschen, nähme diesem
-    /// Konto seinen gültigen Login.
+    /// - Unser Secret, oder ein Eintrag mit dem Refresh-Token daraus (ein
+    ///   anderer Prozess hat inzwischen nur `mcpOAuth` ergänzt): geschrieben.
+    /// - Der vorherige Stand: es ist nichts zu tun.
+    /// - Ein abgeschnittenes Stück unseres Secrets: verstümmelt geschrieben.
+    ///   Der vorherige Stand kommt zurück; gab es keinen, wird der Eintrag
+    ///   entfernt. Ein leerer Eintrag zählt nicht dazu.
+    /// - Etwas anderes: ein anderer Prozess hat dazwischen geschrieben, etwa
+    ///   ein neuer Login aus dem Terminal. Den vorherigen Stand
+    ///   darüberzuschreiben oder den Eintrag zu löschen, nähme diesem Konto
+    ///   seinen gültigen Login. Das gilt auch, wenn der Inhalt kein JSON ist:
+    ///   `security` gibt Einträge mit Sonderzeichen als Hex aus.
+    /// - Nicht lesbar oder gar kein Eintrag: nichts anfassen. `security`
+    ///   aktualisiert den Eintrag an Ort und Stelle und löscht ihn nie; fehlt
+    ///   er, hat ihn jemand anders entfernt.
+    ///
+    /// Ein Rest bleibt: Zwischen dem Nachsehen und dem Zurückschreiben oder
+    /// Löschen kann ein anderer Prozess den Eintrag noch einmal schreiben.
+    /// Das träfe dann dessen Stand.
     private func write(_ secret: String, service: String, restoring previous: String) -> WriteResult {
         let status = profiles.writeKeychainSecretVerified(
             service: service, account: profiles.keychainAccount, secret: secret)
         guard status != 0 else { return .written }
-        if status == 98 {
-            let (readStatus, raw) = profiles.readKeychainSecret(service: service)
-            let stored = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            if readStatus == 0, !stored.isEmpty {
-                if stored == secret.trimmingCharacters(in: .whitespacesAndNewlines) { return .written }
-                if stored == previous.trimmingCharacters(in: .whitespacesAndNewlines) { return .failed(status) }
-                if Self.jsonObject(stored)?["claudeAiOauth"] is [String: Any] { return .overtaken }
-            }
-        }
-        if !previous.isEmpty {
-            _ = profiles.writeKeychainSecretVerified(
-                service: service, account: profiles.keychainAccount, secret: previous)
-        } else if status == 98 {
+
+        let (readStatus, raw) = profiles.readKeychainSecret(service: service)
+        if readStatus == Self.keychainItemNotFound { return .failed(status) }
+        guard readStatus == 0 else { return .uncertain(status) }
+        let stored = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ours = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+        if Self.sameEntry(stored, ours) { return .written }
+        if let token = Self.refreshToken(in: ours), Self.refreshToken(in: stored) == token { return .written }
+        if Self.sameEntry(stored, previous) { return .failed(status) }
+        guard !stored.isEmpty, ours.hasPrefix(stored) else { return .overtaken }
+
+        if previous.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             profiles.deleteKeychainSecret(service: service)
+            return .failed(status)
         }
-        return .failed(status)
+        let restored = profiles.writeKeychainSecretVerified(
+            service: service, account: profiles.keychainAccount, secret: previous)
+        return restored == 0 ? .failed(status) : .uncertain(status)
+    }
+
+    /// Derselbe Inhalt? Als Text oder, falls beide JSON-Objekte sind, als
+    /// Objekt: die Reihenfolge der Schlüssel sagt nichts.
+    private static func sameEntry(_ lhs: String, _ rhs: String) -> Bool {
+        let left = lhs.trimmingCharacters(in: .whitespacesAndNewlines)
+        let right = rhs.trimmingCharacters(in: .whitespacesAndNewlines)
+        if left == right { return true }
+        guard let leftObject = jsonObject(left), let rightObject = jsonObject(right) else { return false }
+        return NSDictionary(dictionary: leftObject).isEqual(to: rightObject)
+    }
+
+    private enum TakeBack {
+        /// Unser Login ist wieder heraus, der ersetzte Stand steht im Eintrag.
+        case takenBack
+        /// Im Eintrag steht unser Login nicht mehr; er blieb, wie er ist.
+        case notOurs
+        /// Der Eintrag ließ sich nicht lesen oder nicht zurückschreiben.
+        case failed
+    }
+
+    /// Nimmt den frischen Login wieder aus dem Eintrag des Profils und setzt
+    /// den Login zurück, den er ersetzt hat. Nur `claudeAiOauth` wird
+    /// getauscht, wie beim Zusammenführen; was sonst im Eintrag steht, bleibt.
+    /// Angefasst wird der Eintrag nur, wenn er jetzt unseren Login trägt.
+    private func takeBack(_ stagedSecret: String, restoring previous: String, service: String) -> TakeBack {
+        let (status, raw) = profiles.readKeychainSecret(service: service)
+        if status == Self.keychainItemNotFound { return .notOurs }
+        guard status == 0 else { return .failed }
+        guard var target = Self.jsonObject(raw),
+              let fresh = Self.refreshToken(in: stagedSecret),
+              Self.refreshToken(in: raw) == fresh else {
+            return .notOurs
+        }
+        target["claudeAiOauth"] = Self.jsonObject(previous)?["claudeAiOauth"]
+        if target.isEmpty {
+            // Vorher gab es keinen Eintrag: dann bleibt auch keiner zurück.
+            profiles.deleteKeychainSecret(service: service)
+            return profiles.readKeychainSecret(service: service).0 == Self.keychainItemNotFound ? .takenBack : .failed
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: target, options: [.withoutEscapingSlashes]),
+              let text = String(data: data, encoding: .utf8) else {
+            return .failed
+        }
+        let written = profiles.writeKeychainSecretVerified(
+            service: service, account: profiles.keychainAccount, secret: text)
+        return written == 0 ? .takenBack : .failed
+    }
+
+    private enum EntryLogin {
+        /// Der Eintrag trägt den Refresh-Token des frischen Logins.
+        case ours
+        /// Der Eintrag trägt einen anderen Login, keinen, oder er fehlt.
+        case other
+        /// Der Eintrag ließ sich nicht lesen.
+        case unreadable
+    }
+
+    private func loginInEntry(_ stagedSecret: String, service: String) -> EntryLogin {
+        let (status, raw) = profiles.readKeychainSecret(service: service)
+        if status == Self.keychainItemNotFound { return .other }
+        guard status == 0 else { return .unreadable }
+        guard let fresh = Self.refreshToken(in: stagedSecret) else { return .other }
+        return Self.refreshToken(in: raw) == fresh ? .ours : .other
     }
 
     /// Trägt der Eintrag den Refresh-Token des frischen Logins?
     private func holdsLogin(of stagedSecret: String, service: String) -> Bool {
-        let (status, raw) = profiles.readKeychainSecret(service: service)
-        guard status == 0,
-              let stored = (Self.jsonObject(raw)?["claudeAiOauth"] as? [String: Any])?["refreshToken"] as? String,
-              let fresh = (Self.jsonObject(stagedSecret)?["claudeAiOauth"] as? [String: Any])?["refreshToken"] as? String else {
-            return false
-        }
-        return stored == fresh
+        loginInEntry(stagedSecret, service: service) == .ours
+    }
+
+    /// Der Refresh-Token eines Eintrags; `nil` ohne Login oder ohne Token.
+    private static func refreshToken(in secret: String) -> String? {
+        guard let token = (jsonObject(secret)?["claudeAiOauth"] as? [String: Any])?["refreshToken"] as? String,
+              !token.isEmpty else { return nil }
+        return token
     }
 
     // MARK: - Zusammenführen

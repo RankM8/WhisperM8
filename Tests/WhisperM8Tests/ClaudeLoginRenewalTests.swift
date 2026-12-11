@@ -147,138 +147,7 @@ final class ClaudeLoginExpiryWarningPlannerTests: XCTestCase {
 
 // MARK: - Erneuerung
 
-/// Schlüsselbund im Speicher: Service → Secret.
-private final class FakeKeychain: @unchecked Sendable {
-    private let lock = NSLock()
-    private var items: [String: String] = [:]
-    var failWritesFor: Set<String> = []
-    /// Lesen scheitert mit Status 1 (z. B. Schlüsselbund gesperrt).
-    var unreadable: Set<String> = []
-    /// Schreiben „gelingt“, legt aber etwas anderes ab (Rücklesen weicht ab).
-    var corruptWritesFor: Set<String> = []
-    /// Läuft nach jedem erfolgreichen Schreiben.
-    var afterWrite: ((String) -> Void)?
-    /// Läuft vor jedem Lesen mit der laufenden Nummer je Service — für
-    /// Überschreiber von außen zu einem bestimmten Zeitpunkt.
-    var beforeRead: ((String, Int) -> Void)?
-    private var readCounts: [String: Int] = [:]
-    private(set) var deleted: [String] = []
-
-    subscript(service: String) -> String? {
-        get { lock.lock(); defer { lock.unlock() }; return items[service] }
-        set { lock.lock(); defer { lock.unlock() }; items[service] = newValue }
-    }
-
-    func install(in profiles: inout ClaudeAccountProfiles) {
-        profiles.securityRunner = { [self] arguments in
-            guard let index = arguments.firstIndex(of: "-s"), index + 1 < arguments.count else { return (1, "") }
-            let service = arguments[index + 1]
-            switch arguments.first {
-            case "find-generic-password":
-                lock.lock()
-                let count = (readCounts[service] ?? 0) + 1
-                readCounts[service] = count
-                lock.unlock()
-                beforeRead?(service, count)
-                guard !unreadable.contains(service) else { return (1, "") }
-                guard let secret = self[service] else { return (44, "") }
-                return (0, secret + "\n")
-            case "delete-generic-password":
-                lock.lock(); deleted.append(service); lock.unlock()
-                self[service] = nil
-                return (0, "")
-            default:
-                return (1, "")
-            }
-        }
-        profiles.keychainWriter = { [self] service, _, secret in
-            guard !failWritesFor.contains(service) else { return 1 }
-            self[service] = corruptWritesFor.contains(service) ? String(secret.prefix(9)) : secret
-            afterWrite?(service)
-            return 0
-        }
-    }
-}
-
-/// Spielt `claude auth login`: schreibt Kontodaten und Secret in den Zwischenordner.
-private struct FakeLoginRunner: ClaudeLoginProcessRunning {
-    var keychain: FakeKeychain
-    var signedInAccount: [String: Any]?
-    var stagedSecret: String?
-    var result = ClaudeLoginProcessResult(end: .exited, exitCode: 0, output: "Login successful.\n")
-    var recorder = Recorder()
-    /// Etwas, das passiert, während der Browser offen ist.
-    var duringLogin: (() -> Void)?
-
-    final class Recorder: @unchecked Sendable {
-        var arguments: [String] = []
-        var stagingDir: String?
-    }
-
-    func run(
-        executable: String,
-        arguments: [String],
-        environmentOverrides: [String: String],
-        workingDirectory: String,
-        timeout: TimeInterval,
-        control: ClaudeLoginProcessControl,
-        onLoginURL: @escaping @Sendable (URL) -> Void
-    ) async -> ClaudeLoginProcessResult {
-        recorder.arguments = arguments
-        let dir = environmentOverrides["CLAUDE_CONFIG_DIR"] ?? ""
-        recorder.stagingDir = dir
-        if let signedInAccount {
-            let data = try! JSONSerialization.data(withJSONObject: ["oauthAccount": signedInAccount])
-            try! data.write(to: URL(fileURLWithPath: dir).appendingPathComponent(".claude.json"))
-        }
-        if let stagedSecret {
-            keychain[ClaudeAccountProfiles.keychainService(forConfigDirPath: dir)] = stagedSecret
-        }
-        onLoginURL(URL(string: "https://claude.com/cai/oauth/authorize?code=true")!)
-        duringLogin?()
-        return result
-    }
-}
-
-final class ClaudeLoginRenewerTests: XCTestCase {
-    private var home: URL!
-    private var keychain: FakeKeychain!
-    private var profiles: ClaudeAccountProfiles!
-
-    private let account: [String: Any] = [
-        "emailAddress": "ada@example.com", "accountUuid": "acct-1", "organizationUuid": "org-1",
-    ]
-    private let oldSecret = #"{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0,"loginEnded":"time_limit"},"mcpOAuth":{"figma":{"accessToken":"keep-me"}}}"#
-    private let freshSecret = #"{"claudeAiOauth":{"accessToken":"new-at","refreshToken":"new-rt","expiresAt":1900000000000,"refreshTokenExpiresAt":1902592000000}}"#
-
-    override func setUpWithError() throws {
-        home = FileManager.default.temporaryDirectory.appendingPathComponent("login-renew-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        keychain = FakeKeychain()
-        profiles = ClaudeAccountProfiles(homeDirectory: home, keychainAccount: "tester")
-        keychain.install(in: &profiles)
-        _ = try profiles.createProfile(named: "work")
-        let data = try JSONSerialization.data(withJSONObject: ["oauthAccount": account, "numStartups": 7])
-        try data.write(to: profiles.claudeJSONURL(forProfile: "work"))
-        keychain[profiles.keychainService(forProfile: "work")] = oldSecret
-    }
-
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: home)
-    }
-
-    private func renewer(_ runner: FakeLoginRunner) -> ClaudeLoginRenewer {
-        var renewer = ClaudeLoginRenewer()
-        renewer.profiles = profiles
-        renewer.commandResolver = { _ in "/usr/local/bin/claude" }
-        renewer.processRunner = runner
-        renewer.stagingRoot = home.appendingPathComponent("staging")
-        renewer.makeStagingName = { "stage01" }
-        renewer.settleDelay = 0
-        renewer.profileReadRetryDelay = 0
-        return renewer
-    }
-
+final class ClaudeLoginRenewerTests: ClaudeLoginRenewerTestCase {
     func testRenewMovesTheFreshLoginIntoTheProfileAndKeepsMCPLogins() async throws {
         let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
         let outcome = await renewer(runner).renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
@@ -410,7 +279,7 @@ final class ClaudeLoginRenewerTests: XCTestCase {
         }
     }
 
-    func testFailedKeychainWriteRestoresThePreviousLogin() async {
+    func testFailedKeychainWriteLeavesThePreviousLogin() async {
         let service = profiles.keychainService(forProfile: "work")
         let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
         keychain.failWritesFor = [service]
@@ -600,20 +469,48 @@ final class ClaudeLoginRenewerTests: XCTestCase {
 
     func testBrieflyUnreadableProfileIsReadOnceMore() async {
         // Ein laufender Chat schreibt die Kontodaten gerade: beim ersten
-        // Lesen sind sie kaputt, kurz danach wieder da.
+        // Lesen sind sie kaputt, beim zweiten Versuch wieder da. Lesen 1 =
+        // Bestand, Lesen 2 = Bestand noch einmal, direkt vor dem zweiten
+        // Blick in die Kontodaten.
         let service = profiles.keychainService(forProfile: "work")
         let jsonURL = profiles.claudeJSONURL(forProfile: "work")
         let intact = try? Data(contentsOf: jsonURL)
         keychain.beforeRead = { read, count in
-            guard read == service, count == 1 else { return }
-            try? Data("{ halb".utf8).write(to: jsonURL)
-            DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { try? intact?.write(to: jsonURL) }
+            guard read == service else { return }
+            if count == 1 { try? Data("{ halb".utf8).write(to: jsonURL) }
+            if count == 2 { try? intact?.write(to: jsonURL) }
         }
         let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
         var renewer = renewer(runner)
-        renewer.profileReadRetryDelay = 0.6
+        renewer.profileReadRetryDelay = 0.01
         let outcome = await renewer.renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
         guard case .renewed = outcome else { return XCTFail("\(outcome)") }
+    }
+
+    func testEntryIsReadAgainAfterWaitingForTheProfile() async throws {
+        // Während der Abgleich auf lesbare Kontodaten wartet, kommt im Eintrag
+        // ein MCP-Login dazu. Er darf beim Zusammenführen nicht verloren gehen.
+        let service = profiles.keychainService(forProfile: "work")
+        let jsonURL = profiles.claudeJSONURL(forProfile: "work")
+        let intact = try Data(contentsOf: jsonURL)
+        let withNewMCP = #"{"claudeAiOauth":{"accessToken":"old-at","refreshToken":"old-rt"},"mcpOAuth":{"slack":{"accessToken":"added-meanwhile"}}}"#
+        keychain.beforeRead = { [keychain] read, count in
+            guard read == service else { return }
+            if count == 1 { try? Data("{ halb".utf8).write(to: jsonURL) }
+            if count == 2 {
+                try? intact.write(to: jsonURL)
+                keychain?[service] = withNewMCP
+            }
+        }
+        let runner = FakeLoginRunner(keychain: keychain, signedInAccount: account, stagedSecret: freshSecret)
+        var renewer = renewer(runner)
+        renewer.profileReadRetryDelay = 0.01
+        let outcome = await renewer.renew(profileNamed: "work", control: ClaudeLoginProcessControl()) { _ in }
+
+        guard case .renewed = outcome else { return XCTFail("\(outcome)") }
+        let object = try entry(service)
+        XCTAssertEqual((object["claudeAiOauth"] as? [String: Any])?["refreshToken"] as? String, "new-rt")
+        XCTAssertNotNil((object["mcpOAuth"] as? [String: Any])?["slack"])
     }
 
     func testOrganizationLostDuringTheLoginAbortsTheRenewal() async throws {

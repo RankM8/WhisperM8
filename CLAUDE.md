@@ -17,18 +17,18 @@ Code comments are largely written in German — match that style when editing ex
 ## Build und Test
 
 ```bash
-make dev          # inkrementeller Release-Build (.build-dev), Sync nach /Applications, Start
-make dev-release  # voller Release-Build (WMO) wie ausgeliefert — für Performance-Messungen
-make run          # Debug-Build aus dem Projektordner (eigener TCC-Eintrag)
-make build        # nur Release-Build
-make snapshots [ONLY=<name>]   # UI-Fixtures hell+dunkel als PNG, ohne App-Start
-make skills       # Agent-Skills ins Plugin synchronisieren, ohne Build/Neustart
-make clean-install             # löscht ALLE App-Daten + Neuinstallation (nur Onboarding/Migration testen)
+make dev # inkrementeller Release-Build (.build-dev), Sync nach /Applications, Start
+make dev-release # voller Release-Build (WMO) wie ausgeliefert — für Performance-Messungen
+make run # Debug-Build aus dem Projektordner (eigener TCC-Eintrag)
+make build # nur Release-Build
+make snapshots [ONLY=<name>] # UI-Fixtures hell+dunkel als PNG, ohne App-Start
+make skills # Agent-Skills ins Plugin synchronisieren, ohne Build/Neustart
+make clean-install # löscht ALLE App-Daten + Neuinstallation (nur Onboarding/Migration testen)
 ```
 
 ```bash
-export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer   # Pflicht (SwiftUI-Makros)
-swift test --build-system native   # volle Suite; Schalter Pflicht, auch bei swift build
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer # Pflicht (SwiftUI-Makros)
+swift test --build-system native # volle Suite; Schalter Pflicht, auch bei swift build
 swift test --build-system native --filter <Klasse>
 ```
 
@@ -123,17 +123,17 @@ Notch: [notch](docs/features/notch.md); Statistik: [statistics](docs/features/st
   (`StatuslineInstaller`: Skripte + `statusLine` in `settings.json`, nutzerausgelöst); geteilte Einträge der
   Profil-Ordner (`ClaudeAccountProfiles+SharedConfig`, Symlinks); lose Skills nach `~/.claude/skills`
   („Install for Terminal…“, nutzerausgelöst) und das Wegsichern alter Kopien nach `skills/.whisperm8-backup/`;
-  `claude mcp add-json` beim MCP-Angleich (schreibt die CLI selbst); die Login-Erneuerung (ersetzt `claudeAiOauth` im Keychain-Eintrag des Kontos durch den geprüften neuen Login,
-  nutzerausgelöst); „Zum Hauptkonto machen“ (Keychain,
-  `oauthAccount` in `~/.claude.json`, Mischen von `projects/` und `file-history/`); die einmalige
-  Memory-Migration (kopiert nach main, mit Backup); Subagent-Retention verschiebt Rollouts aus
-  `~/.codex/sessions` ins Archiv. Ein neuer Write kommt in diese Liste. Hook-Settings (`claude-hooks/<id>.json`)
-  liegen in Application Support, nicht unter `~/.claude`.
+  `claude mcp add-json` beim MCP-Angleich (schreibt die CLI selbst); die Login-Erneuerung (Keychain: setzt
+  `claudeAiOauth`, schreibt den alten Eintrag zurück, löscht einen neu angelegten; nutzerausgelöst);
+  „Zum Hauptkonto machen“ (Keychain, `oauthAccount` in `~/.claude.json`, Mischen von `projects/` und
+  `file-history/`); die einmalige Memory-Migration (kopiert nach main, mit Backup); Subagent-Retention
+  verschiebt Rollouts aus `~/.codex/sessions` ins Archiv. Ein neuer Write kommt in diese Liste.
+  Hook-Settings (`claude-hooks/<id>.json`) liegen in Application Support, nicht unter `~/.claude`.
 - Logins werden zwischen Konten **verschoben, nie kopiert** (gleiche Refresh-Familie entwertet sich sonst).
-- Ein Login wird nie direkt im Profil erneuert, immer über den Zwischenordner mit Konto-Abgleich (`ClaudeLoginRenewer`) —
-  der Browser kennt nur eine claude.ai-Sitzung, ein falsches Konto überschriebe sonst einen gültigen Login.
+- Ein Login wird nie direkt im Profil erneuert, nur über den Zwischenordner mit Konto-Abgleich (`ClaudeLoginRenewer`):
+  Der Browser kennt nur eine claude.ai-Sitzung, ein falsches Konto überschriebe einen gültigen Login.
 - Eigene Daten: `~/Library/Application Support/WhisperM8/` (`AgentSessions.json` = Workspace, `agent-ui-state.json`,
-  `agent-index-cache.json`, `jarvis-board.json`, `running-sessions.json`, `agent-task-lists.json`, `tickets.json`, `clipboard-history/`, `agy-status/`, `agy-settings/` (0700/0600), `statistics/`, Reports, FailedRecordings).
+  `agent-index-cache.json`, `jarvis-board.json`, `running-sessions.json`, `agent-task-lists.json`, `tickets.json`, `claude-limit-resets.json`, `clipboard-history/`, `agy-status/`, `agy-settings/` (0700/0600), `statistics/`, Reports, FailedRecordings).
 - Neue Bundle-Ressourcen brauchen `Package.swift` UND den Makefile-Schritt `_bundle`.
 - `pmset -a disablesleep 1` setzt nur der `StayAwakeController`, und nie ohne laufende Wache, die beim Tod
   der App zurücksetzt. Einziger Write außerhalb der eigenen Daten ist `/etc/sudoers.d/whisperm8-sleep`
