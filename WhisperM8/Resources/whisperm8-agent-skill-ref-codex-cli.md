@@ -167,7 +167,7 @@ whisperm8 agent help                             # Hilfetext
 
 Für UI- und Browser-Verifikation ist Playwright-MCP der Standardpfad, nicht der
 sichtbare Chrome des Users und nicht Computer Use. Authentifizierung wird über
-Playwright `storageState` geteilt, z.B. `.qa/auth/akquise-admin.storageState.json`.
+Playwright `storageState` geteilt, z.B. `.qa/auth/demo-admin.storageState.json`.
 
 Verbindliche Regeln:
 
@@ -228,8 +228,8 @@ Probe-Subagent:
 ```bash
 whisperm8 agent run --wait --json --cd /pfad/zum/repo \
   --model auto --effort high \
-  --playwright-storage-state .qa/auth/akquise-admin.storageState.json \
-  "Browser-QA Preflight. Öffne https://akquise.test/admin/kunden mit Playwright-MCP. Prüfe: keine Weiterleitung zu /login oder auth.akquise.test, Titel AkquiseAI, sichtbarer Auth-Indikator Admin AkquiseAI oder admin@example.com. Schreibe .qa/reports/preflight.md. Keine App-Daten ändern."
+  --playwright-storage-state .qa/auth/demo-admin.storageState.json \
+  "Browser-QA Preflight. Öffne https://demo.test/admin/kunden mit Playwright-MCP. Prüfe: keine Weiterleitung zu /login oder auth.demo.test, Titel DemoShop, sichtbarer Auth-Indikator Admin DemoShop oder admin@example.com. Schreibe .qa/reports/preflight.md. Keine App-Daten ändern."
 ```
 
 Subagent-Prompt für Browser-QA:
@@ -277,7 +277,7 @@ reicht das stdout-JSON schemageprüft weiter.
 
 **Preflight in Fremd-Projekten:** `.claude/agents/codex-runner.md` und
 `.claude/workflows/` existieren nur in Repos, die sie eingerichtet haben (in
-WhisperM8 vorhanden; in Fremd-Projekten wie akquise-ai fehlen sie). Vor dem Bau
+WhisperM8 vorhanden; in anderen Projekten können sie fehlen). Vor dem Bau
 eines CLI-Workflow-Steps prüfen (`test -f .claude/agents/codex-runner.md`);
 fehlt der Runner, die Definition aus dem WhisperM8-Repo ins Zielprojekt
 kopieren oder den Wrapper-Prompt mit `agentType: 'gpt'` fahren (global
@@ -350,8 +350,7 @@ whisperm8 agent send a3f81c2e --wait --json \
 - **Report meldet Commits, aber `git log` kennt sie nicht als neu**: Codex
   referenziert gern existierende SHAs — Commits IMMER per git verifizieren,
   besonders bei read-only-Jobs (die können gar nicht committen).
-- **Docker/OrbStack und Chromium aus dem Job heraus** (Befund 2026-09-12,
-  ListM8): Die Codex-Sandbox (macOS Seatbelt) verweigert den Docker-Socket
+- **Docker/OrbStack und Chromium aus dem Job heraus** (Befund vom 12.09.2026): Die Codex-Sandbox (macOS Seatbelt) verweigert den Docker-Socket
   (`~/.orbstack/run/docker.sock`: permission denied) und den Start von
   Chromium (`MachPortRendezvousServer: Permission denied`) — auch mit
   `--allow-network`, das nur den Netzwerkzugang öffnet. Deshalb keine

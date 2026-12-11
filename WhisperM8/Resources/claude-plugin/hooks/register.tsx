@@ -426,7 +426,7 @@ const handleEvent = async ($: EngineInterface, ev: WatchEvent) => {
  * Befehl, beginnt Claude von selbst einen neuen Turn (WM8-105). Unbekannt
  * (Feld fehlt, ältere App) weckt wie bisher; „wartet auf dich“ immer.
  *
- * Auch kein „fertig“ (WM8-119, Entscheidung Giuliano 16.11.2026), wenn der
+ * Auch kein „fertig“ (WM8-119, Entscheidung vom 16.11.2026), wenn der
  * Turn eine kurze Antwort auf eine Nachricht des Supervisors (`owner`) war
  * (etwa „Verstanden, ich warte auf die Bahn“; die App setzt `repliedTo` nur
  * bei Turns bis 2 Minuten, längere Arbeit weckt weiter) oder wenn der Chat
@@ -489,8 +489,8 @@ const wake = async ($: EngineInterface, entry: BoardEntry, state: string, reason
 }
 
 /**
- * Wartet Jarvis selbst auf Giuliano, geht kein Prompt raus (er käme in die
- * offene Rückfrage). „Wartet auf dich“ eines anderen Chats sieht Giuliano
+ * Wartet Jarvis selbst auf eine Eingabe, geht kein Prompt raus (er käme in die
+ * offene Rückfrage). „Wartet auf dich“ eines anderen Chats sieht man
  * trotzdem sofort: als Hinweis und, bei eingeschalteten Ansagen, gesprochen.
  * Je Zeile einmal; der Prompt folgt, wenn die eigene Frage beantwortet ist.
  */
@@ -584,7 +584,7 @@ const armWakeTimer = ($: EngineInterface, wait: number) => {
  * Hält die Mod ihren Weck-Prompt zurück? Liefert die Wartezeit bis zum
  * nächsten Nachsehen oder `null` (jetzt schicken).
  * - Unbekannter eigener Status hält nicht auf.
- * - Wartet Jarvis selbst auf Giuliano (`awaitingInput`), hält sie ohne
+ * - Wartet Jarvis selbst auf eine Eingabe (`awaitingInput`), hält sie ohne
  *   Obergrenze: Ein Prompt in eine offene Rückfrage hülfe niemandem, und ob
  *   `$.prompt.submit` dort wartet oder die Frage stört, ist nicht geprüft.
  * - Sonst, solange Jarvis arbeitet oder erst kurz ruht (die Warteschlange der
@@ -681,11 +681,11 @@ export const say = (e: BoardEntry) => {
   return work
 }
 
-/** Rufname, Ticket und Thema aus dem Chat-Titel („WM8-65 Kai · Umzug DealSupply“). */
+/** Rufname, Ticket und Thema aus dem Chat-Titel („WM8-65 Kai · Umzug Beispieldaten“). */
 export type TitleParts = { name: string; ticket: string | null; topic: string }
 
 /**
- * Bekannte Ticket-Schlüssel (Linear WM8, DealSupply und Akquise). Nur diese
+ * Bekannte Ticket-Schlüssel der unterstützten Teams. Nur diese
  * gelten als Ticket, sonst läse „GPT-5 Router · Fix“ sich als Ticket GPT-5.
  */
 const TICKET = /^((?:WM8|DS|DEAL|DEA|AKQ|PRB|FBT|LISTM8)-\d+)\s+/

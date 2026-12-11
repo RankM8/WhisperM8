@@ -1,7 +1,7 @@
 # 1Password-CLI für Auth-States — Betriebswissen
 
 Wie Login-Sessions für Browser-QA erzeugt werden, ohne dass der Agent je ein
-Passwort sieht. Erarbeitet im AkquiseAI-Setup (Stand 07/2026).
+Passwort sieht. Stand: Juli 2026.
 
 ## Grundprinzip
 
@@ -47,7 +47,7 @@ Skript: `<repo>/.qa/scripts/capture-state.mjs` — headless Chrome
 (playwright global via brew, ESM braucht `createRequire` +
 `NODE_PATH=/opt/homebrew/lib/node_modules`), füllt die Keycloak-Maske aus
 Env-Variablen, wartet auf eingeloggte App, speichert
-`.qa/auth/akquise-<rolle>.storageState.json`.
+`.qa/auth/demo-<rolle>.storageState.json`.
 
 ```bash
 export NODE_PATH=/opt/homebrew/lib/node_modules

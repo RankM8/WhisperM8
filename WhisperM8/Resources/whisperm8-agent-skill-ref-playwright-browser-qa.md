@@ -1,12 +1,12 @@
 # Browser-QA mit Playwright-Subagents — Betriebswissen
 
-Empirisch erarbeitete Regeln aus dem AkquiseAI-QA-Betrieb (Stand 07/2026).
+Erfahrungen aus der Browser-QA (Stand 07/2026).
 Gilt für `whisperm8 agent run --playwright-storage-state <path>`.
 
 ## Auth-States: Lebensdauer und Frische
 
 - **storageState-Dateien altern schnell.** Beobachtet: Ein frisch gecapturter
-  Admin-State (AkquiseAI-Dev, Keycloak-SSO) war nach ~40 Minuten Idle tot —
+  Admin-State (Testumgebung mit Keycloak-SSO) war nach ~40 Minuten Idle tot —
   deutlich vor dem Realm-`ssoSessionIdleTimeout` (30 min ab letzter Nutzung;
   vermutlich invalidiert die App-Session-Rotation zusätzlich). Cookie-Expiry
   im JSON sagt NICHTS über die Server-Gültigkeit.

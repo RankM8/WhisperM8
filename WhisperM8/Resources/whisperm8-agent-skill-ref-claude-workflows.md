@@ -39,7 +39,7 @@ vorhanden), ist der Wrapper-Kontrakt dort fest verdrahtet — explizit
 
 **Preflight in Fremd-Projekten:** `.claude/agents/codex-runner.md` und
 `.claude/workflows/` existieren nur in Repos, die sie eingerichtet haben — in
-Fremd-Projekten (z. B. akquise-ai) fehlen sie. Vor dem Bau eines
+anderen Projekten können sie fehlen. Vor dem Bau eines
 CLI-Workflow-Steps prüfen (`test -f .claude/agents/codex-runner.md`); fehlt der
 Runner, die Definition aus dem WhisperM8-Repo ins Zielprojekt kopieren oder den
 manuellen Wrapper-Kontrakt (unten) mit `agentType: 'gpt'` fahren (global

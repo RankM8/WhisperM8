@@ -37,7 +37,7 @@ const BOARD = {
   entries: [
     entry({ light: 'needsYou', needs: 'Entscheidung: Opener-Schluss A oder B' }),
     entry({ ref: '7c1e0000', sessionID: 'B7C1E000-0000-0000-0000-000000000002', title: 'Akquise Import', light: 'done', next: 'Ergebnis prüfen', updatedAt: minutesAgo(12) }),
-    entry({ ref: 'e45d0000', sessionID: 'CE45D000-0000-0000-0000-000000000003', title: 'ListM8 Lead-Run', next: 'Qualifizierung 40/150', updatedAt: minutesAgo(18) }),
+    entry({ ref: 'e45d0000', sessionID: 'CE45D000-0000-0000-0000-000000000003', title: 'Demo Importlauf', next: 'Qualifizierung 40/150', updatedAt: minutesAgo(18) }),
   ],
 }
 
@@ -456,7 +456,7 @@ describe('Darstellung als Text (WM8-99)', () => {
 
 describe('Titel und Sammelzeile (rein)', () => {
   test('titleParts liest Ticket, Rufname und Thema', () => {
-    expect(titleParts('WM8-65 Kai · Umzug DealSupply')).toEqual({ name: 'Kai', ticket: 'WM8-65', topic: 'Umzug DealSupply' })
+    expect(titleParts('WM8-65 Kai · Umzug Beispieldaten')).toEqual({ name: 'Kai', ticket: 'WM8-65', topic: 'Umzug Beispieldaten' })
     expect(titleParts('Vic · Neustart: Gesamt-Review')).toEqual({ name: 'Vic', ticket: null, topic: 'Neustart: Gesamt-Review' })
     expect(titleParts('Outreach Copy-Review')).toEqual({ name: 'Outreach Copy-Review', ticket: null, topic: '' })
     expect(titleParts('DS-12 Kai')).toEqual({ name: 'Kai', ticket: 'DS-12', topic: '' })
@@ -475,7 +475,7 @@ describe('Titel und Sammelzeile (rein)', () => {
     expect(areaOf('Produkt DS: Prioritäten')).toBe('DS')
     // Ohne Doppelpunkt nur ein einzelnes Wort; ein Satz wäre kein Bereich und zöge die Spalte breit.
     expect(areaOf('Umzug')).toBe('Umzug')
-    expect(areaOf('Umzug DealSupply')).toBe('')
+    expect(areaOf('Umzug Beispieldaten')).toBe('')
     expect(areaOf('Seitenleiste neu ordnen')).toBe('')
     // Ein Ticket vorn im Thema gilt als Ticket.
     expect(areaOf('WM8-81 Ticket-Board')).toBe('WM8-81')
@@ -615,10 +615,10 @@ describe('Wecken', () => {
     await clock.settle()
     await clock.advance(6_000)
     await clock.settle()
-    expect(calls.toasts).toEqual(['[Board] „ListM8 Lead-Run“ (e45d0000): wartet auf dich'])
+    expect(calls.toasts).toEqual(['[Board] „Demo Importlauf“ (e45d0000): wartet auf dich'])
     expect(calls.sounds).toBe(0) // Wecken bewusst ohne Ton
     expect(calls.prompts.length).toBe(1)
-    expect(calls.prompts[0]).toContain('[Board] „ListM8 Lead-Run“ (e45d0000): wartet auf dich')
+    expect(calls.prompts[0]).toContain('[Board] „Demo Importlauf“ (e45d0000): wartet auf dich')
   })
 })
 
@@ -659,7 +659,7 @@ describe('Wecken bei Hintergrund-Läufen (WM8-105)', () => {
     await clock.advance(6_000)
     await clock.settle()
     expect(calls.prompts.length).toBe(1)
-    expect(calls.prompts[0]).toContain('[Board] „ListM8 Lead-Run“ (e45d0000): fertig – prüfen')
+    expect(calls.prompts[0]).toContain('[Board] „Demo Importlauf“ (e45d0000): fertig – prüfen')
   })
 
   test('wartet auf dich weckt auch bei laufendem Hintergrund-Befehl', async ($, on) => {
@@ -787,7 +787,7 @@ describe('Wecken bei Hintergrund-Läufen (WM8-105)', () => {
     await clock.settle()
     expect(calls.prompts.length).toBe(1)
     const lines = calls.prompts[0].split('\n').filter(line => line.startsWith('[Board]'))
-    expect(lines).toEqual(['[Board] „ListM8 Lead-Run“ (e45d0000): fertig – prüfen'])
+    expect(lines).toEqual(['[Board] „Demo Importlauf“ (e45d0000): fertig – prüfen'])
   })
 })
 
@@ -929,14 +929,14 @@ describe('Wecken lässt der Warteschlange den Vortritt (WM8-64)', () => {
     expect(calls.prompts[0]).toContain('wartet auf dich')
   })
 
-  test('wartet Jarvis selbst auf Giuliano: sofort ein Hinweis, nie ein Prompt in die offene Frage', async ($, on) => {
+  test('wartet Jarvis selbst auf eine Eingabe: sofort ein Hinweis, nie ein Prompt in die offene Frage', async ($, on) => {
     const clock = mock.clock(on, { now: NOW })
     const calls = world(on, { watch: [{ event: 'started', cursor: '1:10' }, own('working', 'awaitingInput'), waits] })
     await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true })
     await clock.settle()
     await clock.advance(500)
     await clock.settle()
-    expect(calls.toasts).toEqual(['[Board] „ListM8 Lead-Run“ (e45d0000): wartet auf dich'])
+    expect(calls.toasts).toEqual(['[Board] „Demo Importlauf“ (e45d0000): wartet auf dich'])
     expect(calls.argv.some(a => a.includes('speak'))).toBe(false) // Ansagen aus
     await tick(clock, 3 * WAKE_MAX_HOLD_MS)
     expect(calls.prompts).toEqual([])
@@ -952,7 +952,7 @@ describe('Wecken lässt der Warteschlange den Vortritt (WM8-64)', () => {
     await clock.advance(500)
     await clock.settle()
     const spoken = calls.argv.find(a => a.includes('speak'))
-    expect(spoken?.[spoken.length - 1]).toBe('ListM8 Lead-Run wartet auf dich.')
+    expect(spoken?.[spoken.length - 1]).toBe('Demo Importlauf wartet auf dich.')
     expect(calls.prompts).toEqual([])
   })
 
@@ -1002,7 +1002,7 @@ describe('Wecken lässt der Warteschlange den Vortritt (WM8-64)', () => {
 
   test('nach einem Reload liefert die frische Mod die zurückgehaltene Zeile zuerst aus', async ($, on) => {
     const clock = mock.clock(on, { now: NOW })
-    const line = '[Board] „ListM8 Lead-Run“ (e45d0000): fertig – prüfen'
+    const line = '[Board] „Demo Importlauf“ (e45d0000): fertig – prüfen'
     const state = stateOf(on, { wakePending: [{ id: LEAD, key: `${LEAD}:idle`, line, at: NOW - 2 * 60_000, urgent: false }] })
     const calls = world(on, { watch: [{ event: 'started', cursor: '1:10' }] })
     await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true })
@@ -1274,7 +1274,7 @@ describe('Höhe und Spalten (rein)', () => {
     // Ein Titel mit einem Satz als Thema zieht die Spalte der anderen nicht breit.
     const mixed = waitingLines([
       entry({ title: 'WM8-81 Jon · Board', light: 'needsYou', needs: 'A', sessionID: 'F0000000-0000-0000-0000-000000000003' }),
-      entry({ title: 'Kai · Umzug DealSupply', light: 'needsYou', needs: 'B', sessionID: 'F0000000-0000-0000-0000-000000000004' }),
+      entry({ title: 'Kai · Umzug Beispieldaten', light: 'needsYou', needs: 'B', sessionID: 'F0000000-0000-0000-0000-000000000004' }),
     ] as never[], 68)
     expect(mixed.tagWidth).toBe(6)
     expect(mixed.lines.map(l => waitingText(l, mixed))).toEqual(['● Jon  WM8-81  A', '● Kai          B'])

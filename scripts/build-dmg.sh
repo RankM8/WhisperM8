@@ -26,7 +26,8 @@ echo ""
 
 # Build release
 echo "1. Building release app bundle..."
-make build
+# Das lokale Entwicklungszertifikat gehört nicht ins ausgelieferte Paket.
+make build DMG_BUILD=1
 
 # Re-sign with Developer ID when configured. Otherwise keep the ad-hoc signature.
 if [[ -n "${DEVELOPER_ID_APPLICATION}" ]]; then
@@ -53,6 +54,15 @@ fi
 
 echo "3. Verifying app signature..."
 codesign --verify --deep --strict --verbose=4 "${APP_BUNDLE}"
+if [[ -z "${DEVELOPER_ID_APPLICATION}" ]]; then
+    signature=$(codesign -dv "${APP_BUNDLE}" 2>&1)
+    if ! grep -qx 'Signature=adhoc' <<< "$signature"; then
+        echo "Fehler: Für das DMG wurde keine Ad-hoc-Signatur erstellt." >&2
+        exit 1
+    fi
+fi
+# Das Homebrew-Paket setzt Apple Silicon voraus.
+lipo -verify_arch arm64 "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
 
 # Create staging directory
 echo "4. Preparing DMG contents..."
@@ -63,23 +73,20 @@ mkdir -p "${DMG_DIR}"
 # Copy app bundle
 cp -R "${APP_BUNDLE}" "${STAGING_DIR}/"
 
-# Create Applications symlink
-ln -s /Applications "${STAGING_DIR}/Applications"
-
-# Create README
 cat > "${STAGING_DIR}/LIES MICH.txt" << 'EOF'
-WhisperM8 Installation
-======================
+WhisperM8 installieren oder aktualisieren
+=========================================
 
-1. Ziehe WhisperM8.app in den Applications-Ordner
-2. Starte WhisperM8 aus dem Applications-Ordner
-3. Erteile die Berechtigungen (Mikrofon + Bedienungshilfen)
-4. Gib deinen API-Key ein (OpenAI oder Groq)
-5. Fertig! Nutze deinen Hotkey zum Diktieren.
+Homebrew lädt das passende Paket und prüft die Prüfsumme. Kopiere die App
+nicht von Hand. Öffne das Terminal und nutze den passenden Befehl:
 
-Bei Problemen: ./scripts/clean-install.sh ausführen
+Erste Installation: brew install --cask rankm8/tap/whisperm8
+Update:             brew upgrade --cask whisperm8
 
-Docs: https://github.com/RankM8/whisperm8
+Lass laufende Chats vor einem Update fertig arbeiten und beende WhisperM8.
+Starte die App anschließend aus dem Ordner „Programme“.
+
+Hilfe: https://github.com/RankM8/WhisperM8#troubleshooting
 EOF
 
 # Remove old DMGs if they exist

@@ -44,6 +44,8 @@ A session manager for **Claude Code** and **Codex CLI**:
 
 ### Homebrew
 
+The Homebrew package requires Apple silicon and macOS 14 (Sonoma) or later.
+
 Install:
 
 ```bash

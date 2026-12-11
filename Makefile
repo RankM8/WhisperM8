@@ -405,7 +405,10 @@ _bundle:
 	@# ("Files and Folders" permissions) survive `make dev`. Ad-hoc
 	@# signing re-prompts the user on every rebuild because the
 	@# identity is bound to the binary hash.
-	@CODESIGN_ID=$$(security find-identity -p codesigning -v 2>/dev/null | grep "WhisperM8 Local Dev" | awk -F'"' '{print $$2}' | head -1); \
+	@CODESIGN_ID=""; \
+	if [ "$(DMG_BUILD)" != "1" ]; then \
+		CODESIGN_ID=$$(security find-identity -p codesigning -v 2>/dev/null | grep "WhisperM8 Local Dev" | awk -F'"' '{print $$2}' | head -1); \
+	fi; \
 	if [ -z "$$CODESIGN_ID" ]; then \
 		echo "ℹ Signing ad-hoc (run scripts/setup-codesign-cert.sh for stable TCC grants)..."; \
 		CODESIGN_ID="-"; \
