@@ -92,9 +92,30 @@ enum ClaudeCodeProxyListenerIdentity {
             guard infoSize == Int32(MemoryLayout<proc_bsdinfo>.size), info.pbi_uid == ownUID else { continue }
             guard listens(pid: pid, port: port) else { continue }
             var pathBuffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
-            guard proc_pidpath(pid, &pathBuffer, UInt32(pathBuffer.count)) > 0 else { continue }
-            return String(cString: pathBuffer)
+            let pathLength = proc_pidpath(pid, &pathBuffer, UInt32(pathBuffer.count))
+            let name = withUnsafeBytes(of: info.pbi_name) { raw in
+                String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+            }
+            if let program = programIdentifier(
+                path: pathLength > 0 ? String(cString: pathBuffer) : nil,
+                processName: name
+            ) {
+                return program
+            }
         }
+        return nil
+    }
+
+    /// Rein: Woran der Listener erkannt wird. Der Pfad fehlt, sobald die
+    /// Programmdatei eines laufenden Prozesses ersetzt wurde (Auto-Update
+    /// tauscht das Binary, der alte Proxy läuft weiter) — `proc_pidpath`
+    /// liefert dann ENOENT. Ohne Rückfall auf den Prozessnamen galt der
+    /// gesunde Proxy als „kein Listener“: Jeder Chat-Start startete einen
+    /// zweiten Proxy auf den belegten Port und wartete alle Versuche ab
+    /// (23.11.2026, 16 Starts in Reihe unter `ensureLock`).
+    static func programIdentifier(path: String?, processName: String?) -> String? {
+        if let path, !path.isEmpty { return path }
+        if let processName, !processName.isEmpty { return processName }
         return nil
     }
 

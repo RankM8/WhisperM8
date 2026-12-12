@@ -50,6 +50,29 @@ final class ClaudeCodeProxyListenerIdentityTests: XCTestCase {
         XCTAssertFalse(ClaudeCodeProxyManager.isTrustedReachable(port: port))
     }
 
+    /// Nach einem Binary-Tausch hat der laufende Proxy keinen lesbaren Pfad
+    /// mehr; dann entscheidet der Prozessname (Regression 23.11.2026).
+    func testListenerWithoutPathIsRecognizedByProcessName() {
+        typealias Identity = ClaudeCodeProxyListenerIdentity
+        let replaced = Identity.programIdentifier(path: nil, processName: "claude-code-proxy")
+        XCTAssertEqual(Identity.verdict(forListenerPath: replaced), .trusted)
+        let foreign = Identity.programIdentifier(path: nil, processName: "python3")
+        XCTAssertEqual(Identity.verdict(forListenerPath: foreign), .foreignProgram("python3"))
+        // Ein lesbarer Pfad hat Vorrang vor dem Namen.
+        let withPath = Identity.programIdentifier(path: "/tmp/evil", processName: "claude-code-proxy")
+        XCTAssertEqual(Identity.verdict(forListenerPath: withPath), .foreignProgram("evil"))
+        XCTAssertEqual(Identity.verdict(forListenerPath: Identity.programIdentifier(path: nil, processName: "")), .noVisibleListener)
+    }
+
+    /// Die echten, vor dem Auto-Update gestarteten Proxys: live gegen libproc.
+    func testLiveScanFindsOwnListenerName() throws {
+        // Nur aussagekräftig, wenn auf dem Standard-Port ein Proxy läuft.
+        try XCTSkipUnless(ClaudeCodeProxyManager.isReachable(port: 18765), "kein Proxy auf 18765")
+        let program = ClaudeCodeProxyListenerIdentity.listenerPath(port: 18765, maxCacheAge: 0)
+        XCTAssertNotNil(program, "Listener der eigenen UID ohne lesbaren Pfad wird übersehen")
+        XCTAssertEqual(ClaudeCodeProxyListenerIdentity.verdict(forListenerPath: program), .trusted)
+    }
+
     func testPortWithoutListenerIsNeitherTrustedNorForeign() {
         let port = 1  // niemand lauscht (privilegiert)
         XCTAssertFalse(ClaudeCodeProxyListenerIdentity.isTrustedListener(port: port))
