@@ -60,15 +60,51 @@ extension UISnapshotGallery {
         oldGemini.gemini?.problem = .failed
         var signedOut = gemini
         signedOut.gemini = GeminiUsageState(problem: .notSignedIn)
-        func fixture(_ name: String, _ snapshot: AccountUsageSnapshot, warning: Bool = false) -> Fixture {
-            Fixture(name: "kontolimits-" + name, size: CGSize(width: 460, height: 520)) {
+        var comparison = gemini
+        comparison.claude = []
+        comparison.activeClaude = "Workshop"
+        let grants = ClaudeLimitResets(eligible: true, ineligibleReason: nil, atLimit: false,
+            grants: [
+                .init(id: "short", label: "", kind: .fiveHour, resetsLeft: 1, resetsTotal: 1,
+                      endsAt: soon, usableNow: true, useRequiresLimit: false, paused: false),
+                .init(id: "week", label: "", kind: .weekly, resetsLeft: 1, resetsTotal: 1,
+                      endsAt: later, usableNow: false, useRequiresLimit: true, paused: false)
+            ])
+        for (i, name) in ["Primary", "Studio", "Team North", "Workshop", "Concept", "Development"].enumerated() {
+            comparison.claude.append(.init(name: name, configDir: root, emailAddress: "demo-\(i)@example.invalid",
+                                           planDisplayName: i == 3 ? "Max 5×" : "Max 20×"))
+            var usage = ClaudeAccountUsage(fiveHourPercent: [nil, nil, 0, 28, nil, 7][i],
+                fiveHourResetsAt: i == 3 || i == 5 ? soon : nil, sevenDayPercent: [77,76,0,34,42,19][i],
+                sevenDayResetsAt: later, modelWeeklyPercent: [100,100,0,48,79,12][i], modelWeeklyResetsAt: later,
+                modelWeeklyLabel: "Fable", fetchedAt: now, isLive: true)
+            if [0,3,4,5].contains(i) { usage.limitResets = grants }
+            if i == 4 { usage.limitResets?.grants.removeFirst() }
+            if i == 5 { usage.limitResets?.grants[0].resetsLeft = 2 }
+            if i == 2 {
+                usage.fetchedAt = now.addingTimeInterval(-7200)
+                usage.liveFetchProblem = .tokenExpired
+                usage.isLive = false
+            }
+            comparison.claudeUsage[name] = usage
+        }
+        comparison.gpt.insert(.init(name: "Private", configDir: root, accountID: "second", planType: "pro"), at: 0)
+        comparison.codexUsage[.backend("Private")] = CodexUsage(primary: .init(usedPercent: 0, windowMinutes: 10080,
+            resetsAt: soon), emailAddress: "personal@example.invalid", capturedAt: now, isLive: true, accountID: "second")
+        func fixture(_ name: String, _ snapshot: AccountUsageSnapshot, warning: Bool = false, compact: Bool = false,
+                     remaining: Bool = false, expanded: AccountLimitComparison.Row.ID? = nil) -> Fixture {
+            Fixture(name: "kontolimits-" + name, size: CGSize(width: compact ? 460 : 612, height: compact ? 520 : 680)) {
                 AnyView(AccountUsagePanel(snapshot: snapshot,
                     expiries: warning ? ["Studio": ClaudeLoginExpiry(hasRefreshToken: true, endsAt: soon)] : [:],
+                    compact: compact, remaining: remaining, expanded: expanded, now: now,
                     refresh: {}, showAccounts: {}).background(AppTheme.panel))
             }
         }
         return [fixture("shared", sample), fixture("separate", separate),
                 fixture("stale", stale, warning: true), fixture("many", many),
-                fixture("gemini", gemini), fixture("gemini-old", oldGemini), fixture("gemini-out", signedOut)]
+                fixture("gemini", gemini), fixture("gemini-old", oldGemini), fixture("gemini-out", signedOut),
+                fixture("vergleich", comparison), fixture("vergleich-klein", comparison, compact: true),
+                fixture("vergleich-reset", comparison, expanded: .claude("Workshop")),
+                fixture("vergleich-frei", comparison, compact: true, remaining: true, expanded: .claude("Workshop")),
+                fixture("vergleich-alt", comparison, expanded: .claude("Team North"))]
     }
 }

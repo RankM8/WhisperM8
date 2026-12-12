@@ -1291,6 +1291,276 @@
         }
       }
     },
+    "Last known count": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzter Stand"
+          }
+        }
+      }
+    },
+    "From %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ab %@"
+          }
+        }
+      }
+    },
+    "Waiting until %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartezeit bis %@"
+          }
+        }
+      }
+    },
+    "1 extra reset left": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Extra-Reset übrig"
+          }
+        }
+      }
+    },
+    "%lld extra resets left": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Extra-Resets übrig"
+          }
+        }
+      }
+    },
+    "Not usable yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nicht nutzbar"
+          }
+        }
+      }
+    },
+    "%lld usable now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld jetzt nutzbar"
+          }
+        }
+      }
+    },
+    "Remaining: %@. Resets: %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frei: %@. Zurücksetzung: %@."
+          }
+        }
+      }
+    },
+    "Extra resets: no current data": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra-Resets: kein aktueller Stand"
+          }
+        }
+      }
+    },
+    "Codex · Dictation": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex · Diktat"
+          }
+        }
+      }
+    },
+    "Quota exhausted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limit erreicht"
+          }
+        }
+      }
+    },
+    "Shared profiles: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemeinsame Profile: %@"
+          }
+        }
+      }
+    },
+    "Limit display": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limit-Anzeige"
+          }
+        }
+      }
+    },
+    "Remaining": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frei"
+          }
+        }
+      }
+    },
+    "Expand limits view": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limit-Ansicht vergrößern"
+          }
+        }
+      }
+    },
+    "Compact limits view": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limit-Ansicht verkleinern"
+          }
+        }
+      }
+    },
+    "Review logins in account settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldungen in den Kontoeinstellungen prüfen"
+          }
+        }
+      }
+    },
+    "Latest data: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzter Stand: %@"
+          }
+        }
+      }
+    },
+    "Details shown": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details eingeblendet"
+          }
+        }
+      }
+    },
+    "Details hidden": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details ausgeblendet"
+          }
+        }
+      }
+    },
+    "Toggle account details": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontodetails ein- oder ausblenden"
+          }
+        }
+      }
+    },
+    "1 reset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Reset"
+          }
+        }
+      }
+    },
+    "%lld resets": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Resets"
+          }
+        }
+      }
+    },
+    "Automatic reset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regulärer Reset"
+          }
+        }
+      }
+    },
+    "Sign-in required": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldung nötig"
+          }
+        }
+      }
+    },
+    "1 login needs attention": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Anmeldung prüfen"
+          }
+        }
+      }
+    },
+    "%lld logins need attention": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Anmeldungen prüfen"
+          }
+        }
+      }
+    },
     "Account limits": {
       "localizations": {
         "de": {

@@ -1,6 +1,6 @@
 ---
 status: aktiv
-updated: 2026-12-01
+updated: 2026-12-12
 description: Claude-Konten in Agent Chats — Konto neuer Chats, Login-Frist und Erneuerung, Limit-Zurücksetzungen, Hauptkonto tauschen, gemeinsames Memory, Kontowechsel ohne Stoppen, MCP-Angleich.
 ---
 
@@ -218,6 +218,15 @@ heißt nicht „keine“, der Grund kann an der Abfrage liegen (`surface`, siehe
 welche. Ohne Daten steht ebenfalls nichts, und ist der Login weg (`loginExpired`, `noCredentials`), blendet die Karte
 gemerkte Zurücksetzungen aus. Trägt der TMPDIR-Cache einen jüngeren Block als die Ablage, gilt der jüngere.
 Snapshot: `make snapshots ONLY=konten-zuruecksetzungen`.
+
+**Im Limit-Vergleich:** Die Zahl am Konto zählt alle nicht verbrauchten und noch nicht abgelaufenen
+Extra-Resets. Hervorgehoben wird sie nur, wenn mindestens einer laut aktuellem Stand jetzt nutzbar ist.
+Pausierte, noch nicht gestartete und durch Wartezeit gesperrte Einträge zählen nicht als sofort nutzbar.
+Aufklappen zeigt je Eintrag Anzahl, Art, Status und das Ablaufdatum mit Uhrzeit, frühester Ablauf zuerst.
+Gespeicherte oder nicht mehr frische Reset-Zahlen tragen einen Zeitstand statt einer Zusage. Bei abgelaufener
+Anmeldung wird der Vorrat ausgeblendet. Ein fehlender Block ist keine Null. Nur Anzeige, kein Einlösen.
+Beispielansichten: `make snapshots ONLY=kontolimits-vergleich`.
+
 
 **CLI.** `whisperm8 chats accounts [--json]` listet alle Konten mit letztem Limit-Stand und den Zurücksetzungen
 (Schema `wm8.accounts/1`, Felder `limits` und `limitResets` je Konto; `limits` ist `null`, wenn nur der gemerkte Stand
