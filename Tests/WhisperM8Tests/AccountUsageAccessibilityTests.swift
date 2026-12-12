@@ -36,7 +36,8 @@ final class AccountUsageAccessibilityTests: XCTestCase {
         }
         // Im unsichtbaren Testfenster reicht AppKit den Inhalt von ScrollViews
         // nicht durch. Das gleiche Listendokument daher direkt einhängen.
-        withHost(panel.listContent) { host in
+        withHost(AccountUsageList(comparison: panel.comparison, compact: true, remaining: false,
+                                  expanded: nil, toggle: { _ in })) { host in
             let text = accessibleText(host)
             XCTAssertTrue(text.contains(profile.name), text)
             XCTAssertTrue(text.contains(String(localized: "Active")), text)

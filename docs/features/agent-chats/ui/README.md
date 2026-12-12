@@ -1,6 +1,6 @@
 ---
 status: aktiv
-updated: 2026-11-12
+updated: 2026-12-12
 ---
 
 # UI — Fenster, Sidebar, Tabs, Terminal, Timeline
@@ -142,14 +142,26 @@ Unter **Claude** und **GPT-Backend** steht „Aktiv“ am jeweiligen Standardpro
 steht das direkt am Profil. Bei aktiviertem [Antigravity](../README.md#antigravity-chats-labs)
 folgt **Gemini** mit den getrennten Modellgruppen. Es gibt keine Summe über Fenster oder Konten.
 
-Die Balken zeigen den **verbrauchten** Anteil. „—“ heißt unbekannt, `0 %` ist ein gemessener Wert.
-Die letzte Spalte nennt die nächste Zurücksetzung pro Fenster. Ältere Werte sind als Cache oder
-letzte Codex-Sitzung gekennzeichnet. Bei langen Listen scrollt nur der Inhalt. Mit Tab erreicht
-man die Knöpfe und die Liste, mit der Leertaste öffnet man die Übersicht, mit Escape schließt man sie.
-Pos1 und Ende springen in der Liste zum ersten oder letzten Eintrag.
-VoiceOver liest Zeitraum, Verbrauch und Zurücksetzung zusammen.
+Jedes Konto belegt eine Zeile. Die Zeitfenster stehen je Anbieter in derselben Reihenfolge.
+Bei nur einem Fenster stehen Balken, Prozentwert und reguläre Rücksetzung nebeneinander. Ab zwei
+Fenstern steht die Zeit unter dem Wert. Die Übersicht ist 612 pt breit, der Pfeil im Kopf schaltet
+auf 460 pt um. Auf kleinen Displays startet die kompakte Ansicht. Bei langen Listen bleiben die
+Spaltenköpfe beim Scrollen sichtbar.
 
-`SidebarUsageButton` öffnet das `AccountUsagePanel` in `AgentUsagePopovers.swift`.
+**Verbraucht / Frei** ändert den Anteil, nicht die Warnschwellen: Rot heißt weiterhin knapp.
+„—“ bedeutet unbekannt. `0 %` ist ein gemessener Wert. Alte Zahlen sind gekennzeichnet; für sie
+verspricht die Ansicht keinen freien Anteil. Die Fußzeile nennt den jüngsten Zeitstempel, nicht
+eine gemeinsame Messzeit für alle Konten. Die Zeile aufklappen für die vollständige Adresse,
+Anmeldehinweise, geteilte Profile, weitere Zeitfenster und [Extra-Resets](../claude-konten.md#limit-zurücksetzungen).
+Das Pfeilsymbol bei der Uhrzeit steht für die automatische Rücksetzung, nicht für einen Extra-Reset.
+
+Tab und Leertaste bedienen die Schalter und Kontenzeilen. Pos1 und Ende springen in der Liste zum
+Anfang oder Ende. Escape schließt die Details bzw. die Übersicht. Die zugängliche Beschriftung
+nennt Konto, Status, Reset-Vorrat, Zeitraum, Anteil und Rücksetzung. Die Ansicht löst keine Resets ein.
+
+`SidebarUsageButton` öffnet das Popover in `AgentUsagePopovers.swift`. `AccountLimitComparison.swift`
+ordnet die Werte den Spalten zu. `AccountUsagePanel.swift` zeichnet die Liste. Die Uhr für
+Verfallszeiten läuft nur im offenen Popover und startet keine Kontoabfrage.
 `AccountUsageOverview` liest die Profile aus dem Speicher, ermittelt die aktiven Namen abseits des
 Main Threads und lädt die Konten parallel. Die Zeilen selbst lösen keine Abrufe aus. Mehrere Fenster
 teilen einen laufenden Abruf. Beim erneuten Öffnen innerhalb einer Minute verwendet die Liste
