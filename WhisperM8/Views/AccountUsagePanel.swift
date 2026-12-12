@@ -47,6 +47,7 @@ struct AccountUsagePanel: View {
                 }
                 .frame(height: min(contentHeight, maxListHeight))
                 .focusable()
+                .focusEffectDisabled()
                 .onKeyPress(keys: [.home, .end]) { press in
                     proxy.scrollTo("account-list", anchor: press.key == .home ? .top : .bottom)
                     return .handled
