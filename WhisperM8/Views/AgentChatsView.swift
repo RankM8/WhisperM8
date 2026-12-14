@@ -66,6 +66,7 @@ struct AgentChatsView: View {
     // @State (nicht let), damit SwiftUIs Observation-Tracking zuverlässig
     // greift: Reads über die Bridges unten lassen die View bei Store-Mutationen
     // (auch aus ANDEREN Fenstern) neu rendern.
+    @AppStorage("regieTabsVisible") var regieTabsVisible = false
     @State var windowStore = AgentWindowStore.shared
     var selectedProjectID: UUID? {
         get { windowStore.selectedProject(in: windowID) }
@@ -106,6 +107,19 @@ struct AgentChatsView: View {
         nonmutating set { windowStore.setPinnedSessionIDs(newValue) }
     }
     @State var searchText = ""
+    @State var regieInboxOpen = false
+    @State var regieMailQuery = ""
+    @State var regieRound: RegieRound?
+    @State var regieOrigin: AgentChatWindowState?
+    @State var regieOriginInspector = false
+    @State var regieScope: UUID?
+    @State var regieSaved = false
+    @State var regieFileRequest: RegieFileRequest?
+    @State var regieReading: RegieReading?
+    @State var regieCollapsed = RegieMailGroup.secondary
+    @State var regieSearchFolds: Set<RegieMailGroup> = []
+    @State var regieTicketRevision = 0
+    @State var regieOrigins: Set<UUID> = []
     @State var flatVisibleSessionLimit = 50
     @State var scheduledListHeight = ScheduledTasksListHeight() // nur „Geplant“ liest es, nie dieser Body
     @State var errorMessage: String?
@@ -421,7 +435,7 @@ struct AgentChatsView: View {
     @State var hasRunStartupHealthCheck = false
     /// Popover des „Neuer Chat"-Split-Buttons (▾): Ziel-Projekt wählen/suchen.
     @State var showNewChatProjectPicker = false
-    @FocusState private var sidebarFilterFocused: Bool
+    @FocusState var sidebarFilterFocused: Bool
     /// `true` solange das Sub-Agent-Library-Sheet sichtbar ist.
     @State var subAgentLibrarySheet: SubAgentLibraryPresentation?
     /// Live-Tracker fuer die aktive Sub-Session innerhalb eines
@@ -549,6 +563,8 @@ struct AgentChatsView: View {
                     ChatSidePanel(
                         project: selectedProject,
                         chat: chatForTickets,
+                        chatProject: selectedSessionProject,
+                        fileRequest: $regieFileRequest,
                         onOpenPHPStorm: openSelectedProjectInPHPStorm
                     )
                     .equatable()
@@ -593,6 +609,7 @@ struct AgentChatsView: View {
             }
         ))
         .background(TicketLinkIndexWindow(windowID: windowID))
+        .background(regieWindowEvents)
         // Hält `isMovable` im Titelband aktuell, bevor geklickt wird.
         .background(TitleBandPointerTracker(
             bandHeight: TabStripBand.height,
@@ -832,6 +849,7 @@ struct AgentChatsView: View {
             }
         }
         .onChange(of: selectedSessionID) { oldValue, newValue in
+            regieFileRequest = nil
             // Jarvis-Notizen: Hineingehen und Verlassen verwerfen den Handklick
             // beider Chats — fensterweit, auch wenn die Einzelansicht gerade
             // keine Karten zeigt (Regel `JarvisNoteExpansion`).
@@ -1127,7 +1145,9 @@ struct AgentChatsView: View {
         let runningSessionIDs = Self.runningSessionIDs(terminalActive: terminalActiveSessionIDs, jobRuntime: jobRuntimeModel)
         let snapshot: AgentSidebarSnapshot?
         let projectByID: [UUID: AgentProject]
-        if archiveModeActive {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let listLayout: SidebarLayout = query.isEmpty ? sidebarLayout : .flat
+        if archiveModeActive || regieInboxOpen {
             snapshot = nil
             projectByID = Dictionary(
                 workspace.projects.map { ($0.id, $0) },
@@ -1143,14 +1163,15 @@ struct AgentChatsView: View {
                     workspace: workspace,
                     pinnedSessionIDs: pinnedSessionIDs,
                     scope: scopeFilter,
-                    layout: sidebarLayout,
-                    query: searchText,
+                    layout: listLayout,
+                    query: query,
                     flatVisibleLimit: flatVisibleSessionLimit,
                     selectedSessionID: selectedSessionID,
                     // Projekt-View-Aktivmenge: Tabs ALLER Fenster — die
                     // fensterlokale Sicht speist nur die Sidebar-Listen.
                     globalOpenTabIDs: windowStore.allWindowOpenTabIDs,
-                    gridWorkspaces: windowStore.gridWorkspaces
+                    gridWorkspaces: windowStore.gridWorkspaces,
+                    additionalMatches: regieSearchMatches(query), remainingOnly: true
                 )
             }
             snapshot = builtSnapshot
@@ -1169,6 +1190,9 @@ struct AgentChatsView: View {
                 Color.clear
                     .frame(minWidth: 80, maxWidth: .infinity)
                     .windowDragArea(depth: Self.sidebarHeaderHeight)
+                if RegieExample.enabled {
+                    Text("Regie · Test").font(.system(size: 11, weight: .medium)).foregroundStyle(AgentTheme.accent)
+                }
                 AgentResourceSummaryButton(
                     descriptors: runningResourceDescriptors(projectByID: projectByID)
                 )
@@ -1200,34 +1224,31 @@ struct AgentChatsView: View {
                     .padding(.bottom, 4)
             }
 
-            if archiveModeActive {
-                // Archiv-Modus: gleiche Listen-UI (Ordner + Rows), aber
-                // archivierte Chats mit „Wiederherstellen" — ersetzt Befehle,
-                // Scope-Bar und Chat-Liste; der Footer bleibt.
-                archiveSidebarContent
-            } else if let snapshot {
-
-            // Fest verankert: Befehle (Neuer Chat / Aktualisieren / Projekt
-            // hinzufügen) + Filter scrollen NICHT mit — nur die Chat-Liste
-            // darunter scrollt.
             sidebarCommandRows
                 .padding(.top, 2)
                 .padding(.bottom, 6)
-
-            sidebarScopeBar(counts: snapshot.scopeCounts)
-
+            if archiveModeActive {
+                archiveSidebarContent
+            } else if regieInboxOpen {
+                regieMailList
+            } else if let snapshot {
             ScrollViewReader { listProxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     if !snapshot.hasManualProjects {
                         sidebarEmptyState
                     } else if snapshot.chatListIsEmpty && snapshot.visiblePinned.isEmpty {
-                        scopeEmptyHint
+                        if !query.isEmpty {
+                            Text("No matching chats").font(.system(size: 12))
+                                .foregroundStyle(AgentTheme.textSecondary).padding(12)
+                        } else if !chatsSectionCollapsed && windowStore.gridWorkspaces.isEmpty {
+                            scopeEmptyHint
+                        }
                     }
 
                     if !snapshot.visiblePinned.isEmpty {
                         pinnedSectionHeader(count: snapshot.visiblePinned.count)
-                        if !pinnedSectionCollapsed {
+                        if !pinnedSectionCollapsed || !query.isEmpty {
                             ForEach(snapshot.visiblePinned) { session in
                                 // Subagent-Kinder wie in der Chat-Liste: Split
                                 // EINMAL pro Parent, Chip an der Row, Kinder
@@ -1263,22 +1284,26 @@ struct AgentChatsView: View {
                     // unsichtbar bei null Workspaces (siehe +Workspaces).
                     // Bekommt dieselben Subagent-Mengen wie die Chat-Liste,
                     // damit Workspace-Rows Chip + Kind-Zeilen zeigen.
-                    workspacesSidebarSection(
+                    let hasSpaces = query.isEmpty && windowStore.gridWorkspaces.contains { $0.sourceProjectID == nil }
+                    if hasSpaces && !snapshot.visiblePinned.isEmpty { RegieSectionDivider() }
+                    if hasSpaces { workspacesSidebarSection(
                         subagentChildrenByParent: snapshot.subagentChildrenByParent,
                         workingSubagentIDs: workingSubagentIDs,
                         erroredSubagentIDs: erroredSubagentIDs
-                    )
+                    ) }
 
                     // CHATS als klappbare Sektion (Muster GEPINNT). Eine
                     // aktive Suche überstimmt den Collapse — sonst wären
                     // Treffer unsichtbar.
                     let showChatList = !chatsSectionCollapsed
                         || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    if !snapshot.chatListIsEmpty {
+                    if snapshot.hasManualProjects && (query.isEmpty || !snapshot.chatListIsEmpty) {
+                        if hasSpaces || !snapshot.visiblePinned.isEmpty { RegieSectionDivider() }
                         chatsSectionHeader(count: snapshot.chatCount)
                     }
 
-                    if showChatList, sidebarLayout == .flat {
+                    if showChatList && query.isEmpty && snapshot.hasManualProjects { sidebarScopeBar(counts: snapshot.scopeCounts) }
+                    if showChatList, listLayout == .flat {
                         ForEach(snapshot.visibleFlatSessions) { session in
                             // Subagent-Kinder auch in der flachen Ansicht —
                             // gerendert werden sie unter ihrem Parent.
@@ -1318,7 +1343,7 @@ struct AgentChatsView: View {
                         )
                     }
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, 2)
                 .background(ControllerListScrollFollower(proxy: listProxy))
                 // Mit angeschlossener Maus rendert macOS sonst einen 15 pt
                 // breiten Legacy-Scroller mit hellem Track in die dunkle
@@ -1335,6 +1360,7 @@ struct AgentChatsView: View {
         .onGeometryChange(for: CGFloat.self, of: { ScheduledTasksSidebarSection.maxListHeight(sidebarHeight: $0.size.height) }) { scheduledListHeight.value = $0 }
         .background(AgentTheme.sidebar)
         .environment(\.agentChatsWindowID, windowID)
+        .environment(\.regieTicketAction, { id in showChatTickets(id) })
         .onAppear { refreshMissingTranscripts() }
         .onChange(of: workspace.sessions.count) { _, _ in refreshMissingTranscripts() }
         .onChange(of: sidebarScope) { _, _ in flatVisibleSessionLimit = 50 }
@@ -1342,67 +1368,27 @@ struct AgentChatsView: View {
         .onChange(of: searchText) { _, _ in flatVisibleSessionLimit = 50 }
     }
 
-    /// Klappbarer „Chats"-Header (Chevron + Anzahl) — blendet die komplette
-    /// Projekt-/Flachliste ein/aus (Muster Gepinnt-Header). Zustand via
-    /// @AppStorage persistiert; die Suche überstimmt den Collapse.
     private func chatsSectionHeader(count: Int) -> some View {
-        Button {
-            withAnimation(.easeOut(duration: 0.15)) { chatsSectionCollapsed.toggle() }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 8, weight: .bold))
-                    .rotationEffect(.degrees(chatsSectionCollapsed ? 0 : 90))
-                Text("CHATS")
-                    .font(.system(size: 11, weight: .bold))
-                    .tracking(0.6)
-                if chatsSectionCollapsed {
-                    Text("\(count)")
-                        .font(.system(size: 11, weight: .bold).monospacedDigit())
-                }
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(AgentTheme.textTertiary)
-            .padding(.horizontal, 14)
-            .padding(.top, 6)
-            .padding(.bottom, 2)
-            .contentShape(Rectangle())
+        let active = selectedSession.flatMap { session in
+            session.isManuallyCreated && !pinnedSessionIDs.contains(session.id) && tabWorkspaceBySession[session.id] == nil
+                ? session.title : nil
         }
-        .buttonStyle(.plain)
-        .help(chatsSectionCollapsed ? String(localized: "Show chats") : String(localized: "Hide chats"))
-        .accessibilityLabel(chatsSectionCollapsed ? String(localized: "Show chat list") : String(localized: "Hide chat list"))
+        return RegieSectionHeader(title: "Other chats", count: chatsSectionCollapsed ? count : 0,
+            collapsed: $chatsSectionCollapsed,
+            help: chatsSectionCollapsed ? String(localized: "Show chats") : String(localized: "Hide chats"),
+            selection: active) {
+                Button { showNewChatProjectPicker = true } label: {
+                    Image(systemName: "plus").font(.system(size: 11, weight: .medium))
+                        .frame(width: 22, height: 24).contentShape(Rectangle())
+                }.help("Choose or add a project for the new chat (⌘N)")
+            }
     }
 
-    /// Klappbarer „Gepinnt"-Header (Chevron + Anzahl) — blendet die gepinnten
-    /// Zeilen ein/aus, damit sie nicht dauerhaft oben Platz belegen. Zustand
-    /// via @AppStorage persistiert.
     private func pinnedSectionHeader(count: Int) -> some View {
-        Button {
-            withAnimation(.easeOut(duration: 0.15)) { pinnedSectionCollapsed.toggle() }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 8, weight: .bold))
-                    .rotationEffect(.degrees(pinnedSectionCollapsed ? 0 : 90))
-                Image(systemName: "pin")
-                    .font(.system(size: 8, weight: .bold))
-                Text("PINNED")
-                    .font(.system(size: 11, weight: .bold))
-                    .tracking(0.6)
-                if pinnedSectionCollapsed {
-                    Text("\(count)")
-                        .font(.system(size: 11, weight: .bold).monospacedDigit())
-                }
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(AgentTheme.textTertiary)
-            .padding(.horizontal, 14)
-            .padding(.top, 6)
-            .padding(.bottom, 2)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(pinnedSectionCollapsed ? String(localized: "Show pinned chats") : String(localized: "Hide pinned chats"))
+        let active = selectedSession.flatMap { pinnedSessionIDs.contains($0.id) ? $0.title : nil }
+        return RegieSectionHeader(title: "Pinned", count: count, collapsed: $pinnedSectionCollapsed,
+            help: pinnedSectionCollapsed ? String(localized: "Show pinned chats") : String(localized: "Hide pinned chats"),
+            selection: active) { EmptyView() }
     }
 
     /// Zeile der Gepinnt-Sektion inkl. Kontextmenü (Loslösen, Umbenennen,
@@ -1611,152 +1597,6 @@ struct AgentChatsView: View {
     func createDefaultSession() {
         let target = AppPreferences.shared.defaultAgentLaunchTarget
         createSession(provider: target.provider, kind: target.kind)
-    }
-
-    private var sidebarCommandRows: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 6) {
-                newChatSplitButton
-
-                sidebarIconButton(icon: "arrow.clockwise", help: String(localized: "Re-read sessions (⌘R)")) {
-                    AgentScanCoordinator.shared.requestScan(reason: .manual)
-                }
-                .keyboardShortcut("r", modifiers: .command)
-            }
-            .padding(.horizontal, 8)
-
-            HStack(spacing: 7) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(AgentTheme.textTertiary)
-                TextField("Filter…", text: $searchText)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 11.5))
-                    .focused($sidebarFilterFocused)
-                if !searchText.isEmpty {
-                    Button {
-                        searchText = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11))
-                            .foregroundStyle(AgentTheme.textTertiary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 9)
-            .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 30)
-            .background(AgentTheme.control, in: RoundedRectangle(cornerRadius: 8))
-            // Die ganze Pille nimmt den Klick: das Textfeld selbst ist nur eine
-            // Zeile hoch, Lupe und Rand darum fokussierten vorher nichts.
-            .contentShape(Rectangle())
-            .onTapGesture { sidebarFilterFocused = true }
-            .padding(.horizontal, 8)
-            .padding(.bottom, 2)
-        }
-    }
-
-    /// Kompakter 30×30 Icon-Button für sekundäre Sidebar-Aktionen
-    /// (Aktualisieren) neben dem primären „Neuer Chat".
-    @ViewBuilder
-    private func sidebarIconButton(icon: String, help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(AgentTheme.textSecondary)
-                .frame(width: 30, height: 30)
-                .background(AgentTheme.hover, in: RoundedRectangle(cornerRadius: 8))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(help)
-    }
-
-    /// „Neuer Chat" als Split-Button: links startet sofort im aktuellen
-    /// Zielprojekt (Badge sichtbar → man sieht, wo der Chat landet), der
-    /// ▾-Teil rechts öffnet ein durchsuchbares Dropdown zum Wählen eines
-    /// anderen Projekts oder zum Hinzufügen eines neuen.
-    private var newChatSplitButton: some View {
-        HStack(spacing: 0) {
-            Button {
-                // Ohne sichtbares Projekt führt der Knopf direkt zum Hinzufügen
-                // statt still in einem importierten Ordner zu starten (LR-AU-004).
-                if selectedProject == nil {
-                    _ = addProject()
-                } else {
-                    createDefaultSession()
-                }
-            } label: {
-                HStack(spacing: 7) {
-                    if let project = selectedProject {
-                        ProjectAvatar(project: project, size: 15)
-                        Text("New chat")
-                            .font(.system(size: 12, weight: .semibold))
-                    } else {
-                        Image(systemName: "folder.badge.plus")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text("Add project…")
-                            .font(.system(size: 12, weight: .semibold))
-                    }
-                }
-                .foregroundStyle(AgentTheme.textPrimary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 30)
-                // Dezenter Keycap-Hinweis: ⌘N öffnet den durchsuchbaren Picker.
-                // Als Trailing-Overlay, damit „Neuer Chat" zentriert bleibt.
-                .overlay(alignment: .trailing) {
-                    Text("⌘N")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(AgentTheme.textTertiary)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1.5)
-                        .background(AgentTheme.hover, in: RoundedRectangle(cornerRadius: 4))
-                        .opacity(selectedProject == nil ? 0 : 1)
-                        .padding(.trailing, 8)
-                        .allowsHitTesting(false)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(selectedProject.map { String(localized: "New chat in \($0.name)") } ?? String(localized: "Add a project folder to start a chat"))
-
-            Divider().frame(height: 16)
-
-            Button {
-                showNewChatProjectPicker.toggle()
-            } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(AgentTheme.textSecondary)
-                    .frame(width: 28, height: 30)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Choose or add a project for the new chat (⌘N)")
-            .popover(isPresented: $showNewChatProjectPicker, arrowEdge: .bottom) {
-                newChatProjectPicker
-            }
-        }
-        .background(AgentTheme.control, in: RoundedRectangle(cornerRadius: 8))
-        .frame(maxWidth: .infinity)
-    }
-
-    /// Durchsuchbares Dropdown des Split-Buttons (eigene View, siehe
-    /// `NewChatProjectPicker`).
-    private var newChatProjectPicker: some View {
-        NewChatProjectPicker(
-            projects: AgentProjectDisplay.pickerOrder(mainProjects: manualProjects, allProjects: workspace.projects, parents: projectParents), projectParents: projectParents,
-            selectedProjectID: selectedProjectID,
-            takePreferredProjectID: { commandState.takePreferredNewChatProjectID() },
-            onPick: { startNewChat(in: $0) },
-            onAddProject: {
-                showNewChatProjectPicker = false
-                if let project = addProject() {
-                    startNewChat(in: project)
-                }
-            },
-            onDismiss: { showNewChatProjectPicker = false }
-        )
     }
 
     /// Effektiver Scope: die Suche überstimmt den Scope-Filter — tippt der
@@ -1976,8 +1816,19 @@ struct AgentChatsView: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 8) {
-                    withTicketMark(selectedSession) { primaryTitleRow }
-                    secondaryProjectRow
+                    withTicketMark(selectedSession) { primaryTitleRow }.layoutPriority(2)
+                    if let selectedSession { AgentAccountBadge(session: selectedSession).layoutPriority(1) }
+                    if let project = selectedSessionProject ?? selectedProject {
+                        ViewThatFits(in: .horizontal) {
+                            secondaryProjectRow.fixedSize(horizontal: true, vertical: false)
+                            HStack(spacing: 4) {
+                                ProjectAvatar(project: project, size: 14)
+                                Text(verbatim: project.name).lineLimit(1).font(.system(size: 11))
+                                    .foregroundStyle(AgentTheme.textSecondary)
+                            }.fixedSize().help(project.path)
+                            ProjectAvatar(project: project, size: 14).help(project.name)
+                        }
+                    }
                 }
                 if selectedSession?.isAgentView == true {
                     tuiActiveSubSessionRow
@@ -1991,9 +1842,15 @@ struct AgentChatsView: View {
             // ihrer natürlichen Breite, sodass stattdessen der Projektpfad
             // links gekürzt wird.
             HStack(spacing: 5) {
-                newChatButton(provider: .claude)
-                newChatButton(provider: .codex)
+                if !isInspectorVisible {
+                    newChatButton(provider: .claude)
+                    newChatButton(provider: .codex)
+                }
                 if let selectedSession {
+                    if selectedSession.effectiveKind == .chat, selectedSession.externalSessionID != nil {
+                        Button { openReply(selectedSession, exact: nil) } label: { Image(systemName: "text.bubble") }
+                            .buttonStyle(.plain).help("Read reply").accessibilityLabel("Read reply")
+                    }
                     selectedSessionHeaderControls(selectedSession)
                 }
                 if let project = selectedProject {
@@ -2200,9 +2057,6 @@ struct AgentChatsView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(selectedSession?.workingCopy?.displayPath ?? project.path)
-                if let selectedSession {
-                    AgentAccountBadge(session: selectedSession)
-                }
             }
         } else {
             Color.clear.frame(height: 12)
@@ -2238,6 +2092,7 @@ struct AgentChatsView: View {
         let isRunning = controller?.isRunning == true
 
         return HStack(spacing: 4) {
+            if !isInspectorVisible {
             HStack(spacing: 4) {
                 Circle()
                     .fill(isRunning ? AgentTheme.textSecondary : AgentTheme.textTertiary)
@@ -2249,6 +2104,7 @@ struct AgentChatsView: View {
             }
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
+            }
 
             Button {
                 sessionActionRequest = AgentSessionActionRequest(

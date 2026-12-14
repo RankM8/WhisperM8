@@ -12,6 +12,8 @@ import Foundation
 @MainActor
 final class AgentSessionRuntimeStatusStore: ObservableObject {
     @Published private(set) var statuses: [UUID: AgentSessionRuntimeStatus] = [:]
+    // Ein erneuter Eingriff im selben Chat ist ein neuer Fall, auch nach kurzer Arbeit dazwischen.
+    private(set) var attentionEvents: [UUID: UUID] = [:]
 
     func status(for sessionID: UUID) -> AgentSessionRuntimeStatus? {
         statuses[sessionID]
@@ -39,6 +41,7 @@ final class AgentSessionRuntimeStatusStore: ObservableObject {
         // Events bei stabilem Status (in Instruments als Event-Dichte
         // ablesbar).
         PerfSignposts.sidebar.emitEvent("sidebar.statusChanged")
+        attentionEvents[sessionID] = (status == .awaitingInput || status == .errored) ? UUID() : nil
         statuses[sessionID] = status
     }
 
@@ -46,11 +49,13 @@ final class AgentSessionRuntimeStatusStore: ObservableObject {
         // Wie `setStatus`: ohne Eintrag kein Write — sonst feuert `@Published`
         // für einen No-op an alle Beobachter.
         guard statuses[sessionID] != nil else { return }
+        attentionEvents[sessionID] = nil
         statuses.removeValue(forKey: sessionID)
     }
 
     func clearAll() {
         guard !statuses.isEmpty else { return }
+        attentionEvents.removeAll()
         statuses.removeAll()
     }
 }
@@ -574,13 +579,16 @@ final class AgentSessionRuntimeWatcher {
         // Zähler, kein eigenes Signpost-Intervall — sie liegen ohnehin im
         // umschließenden `sidebarStatusPoll`-Intervall.
         let activity = Self.extractActivity(in: tail, provider: entry.provider)
-        let decision = AgentTranscriptStatusDecider.decide(
+        var decision = AgentTranscriptStatusDecider.decide(
             lastEvent: lastEvent,
             fileMTime: stat.mtime,
             now: now,
             priorTurnFinishedAt: entry.lastTurnFinishedAt,
             codexProcess: codexProcess
         )
+        if decision?.turnFinished == true {
+            decision?.finishedReplyID = RegieReply.finishedID(in: tail, provider: entry.provider)
+        }
         return AgentSessionRuntimePollSnapshot(
             transcriptURL: url,
             decision: decision,

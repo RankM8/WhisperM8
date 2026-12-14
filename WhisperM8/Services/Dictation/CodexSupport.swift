@@ -282,6 +282,7 @@ struct CodexStatusProbe {
     }
 
     func openLoginInTerminal() {
+        guard !RegieExample.enabled else { return }
         guard let codexPath = commandResolver("codex") else {
             NSWorkspace.shared.open(URL(string: "https://help.openai.com/en/articles/11381614-codex-cli-and-sign-in-withgpt")!)
             return

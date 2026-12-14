@@ -222,6 +222,7 @@ extension AgentChatsView {
             isSidebarVisible = visible
             return true
         case .sidebarFilter(let step):
+            guard !regieInboxOpen else { return false }
             let scopes = SidebarScope.allCases
             guard let index = scopes.firstIndex(of: sidebarScope) else { return false }
             let target = min(max(index + step, 0), scopes.count - 1)
@@ -275,6 +276,7 @@ extension AgentChatsView {
     /// entscheidet), Workspace-Zeilen beenden und nehmen den Chat aus genau
     /// diesem Workspace. Kopfzeilen haben kein „−“/„×“.
     private func closeListRowFromCommand(_ row: SidebarNavigationRow) -> Bool {
+        guard !regieInboxOpen else { return false }
         switch row {
         case .chat(let sessionID):
             guard let session = workspaceModel.session(id: sessionID) else { return false }

@@ -89,15 +89,17 @@ final class TicketBoardStore {
 
     /// Die Ansicht ist sichtbar: sofort laden, danach im Takt. Derselbe Aufruf
     /// für dasselbe Team ändert nichts; ein anderes Team verwirft den Abzug.
-    func activate(team: String) {
+    func activate(team: String, initialViewID: String? = nil) {
         if self.team == team, loop != nil { return }
         loop?.cancel()
         loop = nil
         if self.team != team {
             snapshot = nil
             lastError = nil
-            // Die Reiter gehören dem Workspace, die gezeigte Ansicht dem Board.
-            viewID = nil
+            viewID = initialViewID
+        } else if let initialViewID {
+            // Vor dem ersten Takt setzen, damit der Beobachter keine zweite Anfrage auslöst.
+            viewID = initialViewID
         }
         // `pausedUntil` bleibt: Das Budget gehört dem Key, nicht dem Team.
         self.team = team

@@ -34,6 +34,14 @@ umgesetzt als CLI + Skill statt als UI. Plan-Dokumentation (Konzept, Mockups):
 | `accounts` | Lesen | Disk: Profile, TMPDIR-Limit-Cache, `claude-limit-resets.json` ([Limit-Zurücksetzungen](agent-chats/claude-konten.md#limit-zurücksetzungen)) |
 | `send`, `interrupt`, `open`, `close`, `reopen`, `pin`/`unpin`, `order`, `move`, `move-account`, `window list`, `resume`, `new`, `rename`, `group`, `archive`, `unarchive`, `workspace …` | Handeln | Socket → App |
 
+### Eine Datei im eigenen Chat zeigen
+
+`whisperm8 chats preview [--json] -- "/Pfad mit Leerzeichen/Entwurf.html"` fordert rechts unter **Dateien** eine lokale Vorschau an. Relative Pfade beziehen sich auf den aktuellen Arbeitsordner. Kein Zielchat, keine URL, keine Ordner. „Im Finder zeigen“ markiert die Datei, ohne sie in der Standard-App zu starten. Die Vorschau ist kein Anhang und sendet keinen Inhalt zurück.
+
+`session.preview` braucht die geprüfte Identität des laufenden Chats. Nur die aktive Einzelansicht desselben Chats nimmt die Anfrage an. Kein Fokuswechsel, kein späteres Nachholen. Reguläre Dokumente, Quelltexte und Bilder aus dem eigenen Projekt können direkt erscheinen. Außerhalb, bei versteckten Dateien, auffälligen Namen, Verweisen und anderen Formaten prüft der Nutzer den aufgelösten Pfad vor „Einmal anzeigen“. Keine pauschale Freigabe. HTML ist statisch; Quelltext bis 512 KiB, Bilder bis 24 MiB. Die Datei wird vor der Anzeige und der Finder-Aktion auf Austausch geprüft.
+
+Exit 0 bestätigt die Annahme, nicht den Abschluss des Renderns. `confirmationRequired` unterscheidet einen Freigabehinweis von einer direkt angeforderten Vorschau. Ohne aktiven Chat den lokalen Pfad nennen, keinen anderen Chat aufrufen. Das Chat-Plugin enthält die Anleitung für natürlich formulierte Wünsche. Bereits laufende Chats können noch einen älteren Plugin-Stand verwenden.
+
 ### Claude-Account-Profil neuer Chats
 
 `new` legt einen Claude-Chat immer in **einem** Account an — und zwar in dem,

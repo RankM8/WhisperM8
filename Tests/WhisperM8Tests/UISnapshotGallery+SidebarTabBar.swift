@@ -87,13 +87,16 @@ extension UISnapshotGallery {
                         .foregroundStyle(AgentTheme.textTertiary)
                 }
                 .padding(.leading, 6).padding(.trailing, 10).frame(height: 28).padding(.horizontal, 8)
-                ForEach(Array(entity.occupiedSessionIDs.enumerated()), id: \.offset) { index, id in
-                    PinnedSessionRow(
-                        session: byID[id]!, project: projectOf(id), isSelected: id == selected,
-                        isMultiSelected: false, statusStore: store, isMissingTranscript: false,
-                        closeIcon: "minus", closeHelp: nil, slotBadge: "S\(index + 1)",
-                        onSelect: {}, onClose: {})
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(entity.occupiedSessionIDs, id: \.self) { id in
+                        PinnedSessionRow(
+                            session: byID[id]!, project: projectOf(id), isSelected: id == selected,
+                            isMultiSelected: false, statusStore: store, isMissingTranscript: false,
+                            closeIcon: "minus", closeHelp: nil, inWorkspace: true,
+                            onSelect: {}, onClose: {})
+                    }
                 }
+                .background(alignment: .leading) { SidebarGroupGuide() }
             }
         }
 

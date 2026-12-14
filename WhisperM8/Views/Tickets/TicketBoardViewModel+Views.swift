@@ -7,8 +7,12 @@ extension TicketBoardViewModel {
     /// Neue Reiter oder ein anderer gezeigter Reiter (vom Controller). Ändert
     /// nur, was sich wirklich geändert hat: Jede Zuweisung zeichnet den Kopf neu.
     func setViews(_ fresh: TicketViewCatalog, active: String?, isLoading: Bool, isUnavailable: Bool = false,
-                  isMissing: Bool = false) {
-        if fresh != catalog { catalog = fresh }
+                  isMissing: Bool = false, team: String? = nil) {
+        let displayed = fresh.includingTeamList(for: team)
+        let active = active ?? (displayed.defaultID == TicketViewCatalog.openTeamID ? displayed.defaultID : nil)
+        if displayed != catalog { catalog = displayed }
+        if displayed.views.isEmpty || (team != nil && team != boardTeam) { closeViewPicker() }
+        if let team, team != boardTeam { boardTeam = team }
         if active != activeViewID { activeViewID = active }
         if isLoading != isViewLoading { isViewLoading = isLoading }
         if isUnavailable != isViewUnavailable { isViewUnavailable = isUnavailable }
@@ -18,6 +22,7 @@ extension TicketBoardViewModel {
     /// Klick auf einen Reiter (oder Kreuz/Return im Kopf). Triage und Auswahl
     /// gehören zur alten Ansicht.
     func selectView(_ id: String) {
+        if isViewPickerOpen || morePickerIndex != nil { closeViewPicker() }
         guard id != activeViewID, catalog.views.contains(where: { $0.id == id }) else { return }
         setTriage(nil)
         selectedKey = nil
@@ -33,7 +38,8 @@ extension TicketBoardViewModel {
     }
 
     var activeView: TicketView? {
-        catalog.views.first { $0.id == activeViewID }
+        guard activeViewID != TicketViewCatalog.openTeamID else { return nil }
+        return catalog.views.first { $0.id == activeViewID }
     }
 
     private func collapseKey(_ groupID: String) -> String {
@@ -65,9 +71,19 @@ extension TicketBoardViewModel {
         }
     }
 
-    /// Reiter in der Zeile und unter „Mehr“, nach der gemessenen Breite.
+    /// Reiter in der Zeile und, was nicht hineinpasst, nach der gemessenen
+    /// Breite. Reiter sind nur Standard, Favoriten, angeheftete und die gezeigte
+    /// Ansicht (WM8-168); alle übrigen stehen in der Auswahl „Ansichten“.
     var tabs: TicketViewTabs {
-        TicketViewTabs.split(catalog.views, active: activeViewID, width: tabsWidth, measure: TicketViewTabMetrics.width)
+        let views = TicketViewShelf.tabs(catalog, pins: viewPins, active: activeViewID)
+        return TicketViewTabs.split(views, active: activeViewID, width: tabsWidth,
+                                    reservesButton: hasViewPicker,
+                                    measure: TicketViewTabMetrics.width)
+    }
+
+    /// Auch nach dem letzten Anheften muss der Knopf zum Lösen erreichbar bleiben.
+    var hasViewPicker: Bool {
+        catalog.views.count > 1 || catalog.views.first?.id != catalog.defaultID
     }
 
     /// Die Ansicht meldet die Breite der Reiterzeile.
@@ -84,25 +100,27 @@ extension TicketBoardViewModel {
 
 // MARK: - Welche Reiter in die Zeile passen
 
-/// Reiter in der Zeile und der Rest unter „Mehr“ (Entscheidung Giuliano,
-/// 16.11.2026). Der gezeigte Reiter steht immer in der Zeile.
+/// Der aktive Reiter bleibt sichtbar. Alle übrigen Ansichten, die nicht mehr
+/// in die Zeile passen, sind in der Auswahl „Ansichten“ erreichbar.
 struct TicketViewTabs: Equatable {
     var shown: [TicketView]
     var more: [TicketView]
 
-    /// Platz für „Mehr · 3 ▾“ und den Abstand zwischen zwei Reitern.
-    static let moreWidth: CGFloat = 84
+    /// Platz für „Ansichten 60 ▾“ (samt Anheft-Knopf eines vorübergehenden
+    /// Reiters) und den Abstand zwischen zwei Reitern.
+    static let moreWidth: CGFloat = 132
     static let spacing: CGFloat = 2
 
     /// - Parameters:
     ///   - width: Breite der Zeile; `nil`, solange sie nicht gemessen ist (dann alle).
+    ///   - reservesButton: Der Knopf „Ansichten“ steht auch dann, wenn alle Reiter passen.
     ///   - measure: Breite eines Reiters samt Innenabstand.
-    static func split(_ views: [TicketView], active: String?, width: CGFloat?,
+    static func split(_ views: [TicketView], active: String?, width: CGFloat?, reservesButton: Bool = false,
                       measure: (TicketView) -> CGFloat) -> TicketViewTabs {
         guard let width else { return TicketViewTabs(shown: views, more: []) }
         let widths = views.map(measure)
         let total = widths.reduce(0, +) + spacing * CGFloat(max(views.count - 1, 0))
-        if total <= width { return TicketViewTabs(shown: views, more: []) }
+        if total <= width - (reservesButton ? moreWidth : 0) { return TicketViewTabs(shown: views, more: []) }
         let room = width - moreWidth
         var indices: [Int] = []
         var used: CGFloat = 0

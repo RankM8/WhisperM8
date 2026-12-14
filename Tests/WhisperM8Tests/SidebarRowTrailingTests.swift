@@ -11,7 +11,7 @@ final class SidebarRowTrailingTests: XCTestCase {
     private static let longTitle = "Buchhaltung: Belege prüfen, abgleichen und für den Abschluss vorbereiten"
     private static let widths: [CGFloat] = [SidebarWidthResolver.minWidth, 354]
 
-    private enum Row: CaseIterable { case project, subagent, pinned }
+    private enum Row: CaseIterable { case project, subagent, pinned, workspace }
     /// Subagents am Chip der Zeile.
     private var children = (total: 0, running: 0, errored: 0, unread: 0)
     /// Platz im Workspace an der angehefteten Zeile.
@@ -39,9 +39,10 @@ final class SidebarRowTrailingTests: XCTestCase {
                               runningChildCount: children.running, erroredChildCount: children.errored,
                               unreadChildCount: children.unread, childCount: children.total,
                               onSelect: {}, onClose: {}, isHovered: pointer == .hover)
-        case .pinned:
+        case .pinned, .workspace:
             PinnedSessionRow(session: session, project: nil, isSelected: pointer == .selected, statusStore: store,
-                             slotBadge: slotBadge, runningChildCount: children.running, erroredChildCount: children.errored,
+                             slotBadge: row == .pinned ? slotBadge : nil, inWorkspace: row == .workspace,
+                             runningChildCount: children.running, erroredChildCount: children.errored,
                              unreadChildCount: children.unread, childCount: children.total, onSelect: {}, onClose: {},
                              isHovered: pointer == .hover)
         }
@@ -91,7 +92,7 @@ final class SidebarRowTrailingTests: XCTestCase {
         XCTAssertLessThan(trailing, width / 2 + 40, "\(name): Nur der rechte Bereich", file: file, line: line)
         XCTAssertEqual(differences(short, long, points: (end - trailing)..<end), 0,
                        "\(name): Der Titel überdeckt den rechten Bereich", file: file, line: line)
-        let icon: CGFloat = row == .subagent ? 62 : (row == .project ? 46 : 32)
+        let icon: CGFloat = row == .subagent ? 62 : (row == .pinned ? 32 : 46)
         XCTAssertEqual(differences(short, long, points: 0..<icon), 0,
                        "\(name): Das Symbol verrutscht", file: file, line: line)
         // Rechter Rand der Zeile: nur Hintergrund, es ragt nichts hinaus.
@@ -108,6 +109,16 @@ final class SidebarRowTrailingTests: XCTestCase {
             for row in Row.allCases {
                 try assertTrailingStaysClear(row, limit: limit, width: width, file: file, line: line)
             }
+        }
+    }
+
+    func testWorkspaceAndProjectAlignSelectionAndTitle() throws {
+        let chat = session("Bergtour")
+        for width in Self.widths {
+            let project = try bitmap(.project, chat, width: width, pointer: .selected)
+            let workspace = try bitmap(.workspace, chat, width: width, pointer: .selected)
+            XCTAssertEqual(differences(project, workspace, points: 0..<33), 0, "Auswahlmarke und Einzug")
+            XCTAssertEqual(differences(project, workspace, points: 49..<125), 0, "Gleicher Titelanfang")
         }
     }
 
@@ -143,7 +154,7 @@ final class SidebarRowTrailingTests: XCTestCase {
         let limit = AgentUsageLimit(resetsAt: Date().addingTimeInterval(5 * 24 * 3600), kind: "seven_day",
                                     since: nil, autoContinues: true)
         let width = SidebarWidthResolver.minWidth
-        for row in [Row.project, .pinned] {
+        for row in [Row.project, .pinned, .workspace] {
             var chat = session("MMMMMMMMMMMMMMMMMMMMMMMM", limit: limit)
             chat.workingCopy = AgentWorkingCopy(kind: .worktree, path: "/p/export", name: "export", branch: "export")
             if row == .project { chat.kind = .backgroundChat }
@@ -159,7 +170,7 @@ final class SidebarRowTrailingTests: XCTestCase {
                         guard !SubagentChildrenChip.isWide(running: running, errored: errored) else { continue }
                         // Titel beginnt hinter Symbol und Abstand; die ersten
                         // rund 30 pt der 44 tragen mindestens zwei Buchstaben.
-                        let start: CGFloat = row == .project ? 55 : 37
+                        let start: CGFloat = row == .pinned ? 37 : 55
                         XCTAssertTrue(hasInk(image, points: start..<(start + 8)), "\(name): Titel fehlt")
                         XCTAssertTrue(hasInk(image, points: (start + 18)..<(start + 30)), "\(name): Titel zu kurz")
                     }

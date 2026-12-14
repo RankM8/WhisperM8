@@ -150,6 +150,7 @@ struct AgentChatsWorkspaceSettingsTab: View {
                 )
             }
 
+            RegieChatDefaultsSection()
             StayAwakeSettingsSection()
 
             if AppPreferences.shared.isUnifiedPillEnabled {

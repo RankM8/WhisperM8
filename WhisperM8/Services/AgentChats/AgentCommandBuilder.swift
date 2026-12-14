@@ -128,7 +128,7 @@ struct AgentCommandBuilder {
     }
 
     var codexServiceTierResolver: () -> CodexServiceTier = {
-        CodexServiceTier.resolve(AppPreferences.shared.codexServiceTierRaw)
+        CodexServiceTier.resolve(AppPreferences.shared.regieChatTier)
     }
 
     /// Liefert die Env-Overrides fuer das Claude-Account-Profil einer Session

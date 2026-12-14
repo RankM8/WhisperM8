@@ -33,7 +33,7 @@ extension TicketBoardViewModel {
             return .triage(hasBack: context.hasBack, hasBoardChat: context.hasBoardChat, hasURL: detail?.url != nil)
         }
         let tabs = tabs
-        return .board(hasBack: context.hasBack, tabs: tabs.shown.map(\.id), hasMore: !tabs.more.isEmpty)
+        return .board(hasBack: context.hasBack, tabs: tabs.shown.map(\.id), hasMore: hasViewPicker)
     }
 
     /// Knopf, auf dem die Auswahl im Kopf steht; für Ring und Leiste.
@@ -67,7 +67,7 @@ extension TicketBoardViewModel {
     /// wählt nur aus; geschaltet wird mit Kreuz.
     func headerMove(_ direction: TicketBoardMove, _ context: TicketHeaderContext) -> ControllerTicketOutcome {
         if let index = morePickerIndex {
-            let next = TicketHeaderSelection.pickerStep(index, direction, count: tabs.more.count)
+            let next = TicketHeaderSelection.pickerStep(index, direction, count: viewPickerRows.count)
             guard next != index else { return .nothing }
             morePickerIndex = next
             return .done
@@ -89,15 +89,16 @@ extension TicketBoardViewModel {
         }
     }
 
-    /// Kreuz im Kopf: schaltet den Knopf. In der Liste unter „Mehr“: zeigt
-    /// die gewählte Ansicht und schließt die Liste.
-    func headerActivate(_ context: TicketHeaderContext) -> TicketHeaderActivation {
+    /// Kreuz im Kopf: schaltet den Knopf. In der Auswahl „Ansichten“: zeigt
+    /// die gewählte Ansicht und schließt die Auswahl (WM8-168: alle Ansichten,
+    /// nicht nur die, die nicht in die Zeile passen).
+    func headerActivate(_ context: TicketHeaderContext, fromKeyboard: Bool = false) -> TicketHeaderActivation {
         if let index = morePickerIndex {
-            let more = tabs.more
-            morePickerIndex = nil
-            guard more.indices.contains(index) else { return .rejected }
-            selectView(more[index].id)
-            lastHeaderItem = .view(more[index].id)
+            let rows = viewPickerRows
+            closeViewPicker()
+            guard rows.indices.contains(index) else { return .rejected }
+            selectView(rows[index].id)
+            lastHeaderItem = .view(rows[index].id)
             reconcileHeader(context)
             return .done
         }
@@ -117,9 +118,8 @@ extension TicketBoardViewModel {
         case .openInLinear: return .openInLinear
         case .view(let id): selectView(id)
         case .moreViews:
-            let more = tabs.more
-            guard !more.isEmpty else { return .rejected }
-            morePickerIndex = more.firstIndex { $0.id == activeViewID } ?? 0
+            guard !viewPickerRows.isEmpty else { return .rejected }
+            if fromKeyboard { openViewPicker() } else { openViewPickerByController() }
         }
         reconcileHeader(context)
         return .done
@@ -131,13 +131,14 @@ extension TicketBoardViewModel {
     /// sein. Ein Reiter schreibt nichts nach Linear.
     func chooseMoreViewByMouse(_ id: String) {
         selectView(id)
+        closeViewPicker()
         leaveHeader()
     }
 
-    /// Kreis: Liste unter „Mehr“ zu (ohne Änderung), sonst zurück auf die Karte.
+    /// Kreis: Auswahl „Ansichten“ zu (ohne Änderung), sonst zurück auf die Karte.
     func headerBack() {
         if morePickerIndex != nil {
-            morePickerIndex = nil
+            closeViewPicker()
         } else {
             leaveHeader()
         }

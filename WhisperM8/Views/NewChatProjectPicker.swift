@@ -40,7 +40,10 @@ struct NewChatProjectPicker: View {
     private var filteredProjects: [AgentProject] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return projects }
-        return projects.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
+        return projects.filter {
+            $0.name.localizedCaseInsensitiveContains(trimmed) || $0.path.localizedCaseInsensitiveContains(trimmed)
+                || $0.lastBranch?.localizedCaseInsensitiveContains(trimmed) == true
+        }
     }
 
     var body: some View {

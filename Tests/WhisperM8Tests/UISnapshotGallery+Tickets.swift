@@ -206,7 +206,7 @@ extension UISnapshotGallery {
         func view(_ configure: (TicketBoardViewModel) -> Void = { _ in }, problem: String? = nil,
                   byProject: Bool = false) -> AnyView {
             let model = TicketBoardViewModel(model: byProject ? boardByProject : board, documents: .immediate)
-            model.setViews(catalog, active: byProject ? "work" : "next", isLoading: false)
+            model.setViews(catalog, active: byProject ? "work" : "next", isLoading: false, team: "WM8")
             configure(model)
             let load = TicketBoardLoad(fetchedAt: snapshot.fetchedAt, problem: problem)
             return AnyView(TicketBoardView(title: "Tickets · whisperm8", model: model, load: load, source: source,

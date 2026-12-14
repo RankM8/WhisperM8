@@ -138,6 +138,7 @@ struct AgentSidebarSnapshot {
     var chatCount: Int
     var chatListIsEmpty: Bool
     var hasManualProjects: Bool
+    var olderByProject: [UUID: [UUID]] = [:]
 
     /// Fachlich sichtbare Root-Kandidaten. Das ist bewusst NICHT die Zahl der
     /// aktuell materialisierten SwiftUI-Rows: Collapse-State und das lokale
@@ -163,7 +164,9 @@ struct AgentSidebarModelBuilder {
         flatVisibleLimit: Int,
         selectedSessionID: UUID?,
         globalOpenTabIDs: Set<UUID>? = nil,
-        gridWorkspaces: [AgentGridWorkspace] = []
+        gridWorkspaces: [AgentGridWorkspace] = [],
+        additionalMatches: Set<UUID> = [],
+        remainingOnly: Bool = false
     ) -> AgentSidebarSnapshot {
         let projectParents = AgentProjectDisplay.parentByProjectID(projects: workspace.projects)
         let manualProjects: [AgentProject]
@@ -231,6 +234,7 @@ struct AgentSidebarModelBuilder {
             parentIDByChildID: parentIDByChildID,
             projectParents: projectParents
         )
+        let members = remainingOnly ? Set(gridWorkspaces.filter { $0.sourceProjectID == nil }.flatMap(\.occupiedSessionIDs)) : []
         let pinnedIDSet = Set(pinnedSessionIDs)
         let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let recentThreshold = effectiveScope.now.addingTimeInterval(-effectiveScope.recentWindow)
@@ -238,6 +242,7 @@ struct AgentSidebarModelBuilder {
         var activeCount = 0
         var recentCount = 0
         var allCount = 0
+        var olderByProject: [UUID: [UUID]] = [:]
         var grouped: [UUID: [AgentChatSession]] = [:]
         var flat: [AgentChatSession] = []
         var sessionByID: [UUID: AgentChatSession] = [:]
@@ -254,23 +259,31 @@ struct AgentSidebarModelBuilder {
 
             guard !pinnedIDSet.contains(session.id) else { continue }
 
-            allCount += 1
+            let countHere = !members.contains(session.id)
+            if countHere { allCount += 1 }
             let isActive = effectiveScope.runningSessionIDs.contains(session.id)
                 || effectiveScope.openTabIDs.contains(session.id)
-            if isActive {
+            if isActive && countHere {
                 activeCount += 1
                 recentCount += 1
-            } else if session.lastActivityAt >= recentThreshold {
+            } else if countHere && session.lastActivityAt >= recentThreshold {
                 recentCount += 1
             }
-            guard effectiveScope.matches(session) else { continue }
+            guard effectiveScope.matches(session) else {
+                if remainingOnly, countHere, layout == .grouped, trimmedQuery.isEmpty {
+                    let parent = AgentProjectDisplay.displayProjectID(session.projectID, parents: projectParents)
+                    olderByProject[parent, default: []].append(session.id)
+                }
+                continue
+            }
 
             switch layout {
             case .grouped:
                 grouped[AgentProjectDisplay.displayProjectID(session.projectID, parents: projectParents), default: []]
                     .append(session)
             case .flat:
-                guard matchesSearch(
+                guard countHere || !trimmedQuery.isEmpty else { continue }
+                guard additionalMatches.contains(session.id) || matchesSearch(
                     session: session,
                     project: projectByID[session.projectID],
                     query: trimmedQuery
@@ -284,7 +297,8 @@ struct AgentSidebarModelBuilder {
             .filter {
                 $0.status != .archived
                     && (trimmedQuery.isEmpty
-                        || $0.title.localizedCaseInsensitiveContains(trimmedQuery))
+                        || additionalMatches.contains($0.id)
+                        || matchesSearch(session: $0, project: projectByID[$0.projectID], query: trimmedQuery))
             }
         let pinnedOrderIDs = visiblePinned.map(\.id)
 
@@ -330,7 +344,7 @@ struct AgentSidebarModelBuilder {
                 sessionsByProject: sortedByProject,
                 query: trimmedQuery
             ).filter {
-                scope.scope == .all || !(sortedByProject[$0.id] ?? []).isEmpty
+                scope.scope == .all || !(sortedByProject[$0.id] ?? []).isEmpty || olderByProject[$0.id] != nil
             }
             let ordered = AgentSidebarSorting.orderedProjects(candidates, blocks: projectBlocks)
             visibleProjects = ordered.projects
@@ -379,7 +393,7 @@ struct AgentSidebarModelBuilder {
             ),
             chatCount: chatCount,
             chatListIsEmpty: chatListIsEmpty,
-            hasManualProjects: hasManualProjects
+            hasManualProjects: hasManualProjects, olderByProject: olderByProject
         )
     }
 

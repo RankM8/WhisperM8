@@ -85,6 +85,23 @@ final class AgentSessionRuntimeWatcherTests: XCTestCase {
         XCTAssertEqual(snapshot.decision?.status, .working, "Decision kommt aus dem gecachten Event, ohne Read")
     }
 
+    func testTurnEndKeepsTheExactReplyWhenANewPromptArrives() throws {
+        let line = #"{"type":"assistant","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"Antwort"}]}}"#
+        let stat = AgentTranscriptFileStat(mtime: Date(), size: line.utf8.count)
+        let snapshot = AgentSessionRuntimeWatcher.pollSnapshot(
+            for: entry(transcriptURL: url), now: Date(), statProvider: { _ in stat },
+            tailProvider: { _, _ in line }, urlResolver: { _ in nil })
+        let exact = try XCTUnwrap(snapshot.decision?.finishedReplyID)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let next = #"{"type":"user","message":{"role":"user","content":"Weiter"}}"#
+        try Data((line + "\n" + next + "\n").utf8).write(to: file)
+        let messages = ClaudeTranscriptReader.readTail(fileURL: file).messages
+        XCTAssertEqual(messages.last?.role, .user)
+        let resolved = try XCTUnwrap(RegieReply.resolve(in: messages, exact: exact))
+        XCTAssertEqual(RegieReply.text(resolved), "Antwort")
+    }
+
     func testChangedStatTriggersTailRead() {
         let oldStat = AgentTranscriptFileStat(mtime: Date(timeIntervalSince1970: 1000), size: 50)
         let newStat = AgentTranscriptFileStat(mtime: Date(timeIntervalSince1970: 2000), size: 80)

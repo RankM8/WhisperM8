@@ -512,6 +512,10 @@ struct GPTBackendSettingsPage: View {
     /// nur der Login, startet `startLoginIfNeeded` direkt den
     /// Device-Code-Flow (Code + URL erscheinen in der Login-Sektion).
     private func runFullSetup(startLoginIfNeeded: Bool) {
+        guard !RegieExample.enabled else {
+            operationError = String(localized: "Sign-in is disabled in this preview.")
+            return
+        }
         // Setup und Binary-Update schließen sich gegenseitig aus — beide
         // können sonst parallel dasselbe Binary installieren.
         guard backendEnabled, !isSetupRunning, !isUpdateWorking else { return }
@@ -628,6 +632,10 @@ struct GPTBackendSettingsPage: View {
     }
 
     private func startDeviceLogin() {
+        guard !RegieExample.enabled else {
+            operationError = String(localized: "Sign-in is disabled in this preview.")
+            return
+        }
         operationError = nil
         deviceCodeInfo = nil
         isDeviceLoginRunning = true

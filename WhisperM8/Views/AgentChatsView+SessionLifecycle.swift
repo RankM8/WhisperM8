@@ -76,8 +76,8 @@ extension AgentChatsView {
                 provider: provider,
                 projectPath: selectedProject.path,
                 title: title,
-                model: AppPreferences.shared.resolvedCodexDefaultModelRaw(),
-                reasoningEffort: AppPreferences.shared.codexReasoningEffortRaw,
+                model: AppPreferences.shared.regieChatModel,
+                reasoningEffort: AppPreferences.shared.regieChatEffort,
                 externalSessionID: externalSessionID,
                 shouldLaunchOnOpen: true,
                 kind: kind,
@@ -87,6 +87,7 @@ extension AgentChatsView {
                 claudeProfile: .activeDefault,
                 claudeBackendModel: claudeBackendModel
             )
+            if archiveModeActive { exitArchiveMode() }
             openTab(session.id)
             selectedSessionID = session.id
             sessionActionRequest = AgentSessionActionRequest(sessionID: session.id, kind: .start)

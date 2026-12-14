@@ -199,6 +199,7 @@ struct TranscriptTextView: NSViewRepresentable {
     /// Wechselt, sobald `document` ein anderer Stand ist. Ohne dieses Token
     /// müsste `updateNSView` den kompletten Text vergleichen.
     let revision: Int
+    var startsAtEnd = true
 
     func makeNSView(context: Context) -> NSScrollView {
         let textView = NSTextView(usingTextLayoutManager: true)
@@ -224,7 +225,7 @@ struct TranscriptTextView: NSViewRepresentable {
         scrollView.drawsBackground = false
         scrollView.autohidesScrollers = true
 
-        apply(document, to: textView, in: scrollView, forceScrollToEnd: true)
+        apply(document, to: textView, in: scrollView, forceScrollToEnd: startsAtEnd)
         context.coordinator.revision = revision
         return scrollView
     }

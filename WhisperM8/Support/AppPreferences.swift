@@ -185,6 +185,16 @@ struct AppPreferences {
         CodexModelSelection.resolveSlug(codexPostProcessingModelRaw)
     }
 
+    // Die Nacharbeit behält ihre bisherigen Schlüssel. Keine Änderungen an gespeicherten Sitzungen.
+    func initializeRegieDefaults() {
+        for (key, value) in [("regieChatModel", codexPostProcessingModelRaw),
+                             ("regieChatEffort", codexReasoningEffortRaw), ("regieChatTier", codexServiceTierRaw)]
+            where defaults.object(forKey: key) == nil { defaults.set(value, forKey: key) }
+    }
+    var regieChatModel: String { CodexModelSelection.resolveSlug(defaults.string(forKey: "regieChatModel") ?? codexPostProcessingModelRaw) }
+    var regieChatEffort: String { defaults.string(forKey: "regieChatEffort") ?? codexReasoningEffortRaw }
+    var regieChatTier: String { defaults.string(forKey: "regieChatTier") ?? codexServiceTierRaw }
+
     var codexReasoningEffortRaw: String {
         get { defaults.string(forKey: Keys.codexReasoningEffort) ?? CodexReasoningEffort.defaultEffort.rawValue }
         nonmutating set { defaults.set(newValue, forKey: Keys.codexReasoningEffort) }

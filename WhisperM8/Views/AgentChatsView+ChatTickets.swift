@@ -27,7 +27,13 @@ extension AgentChatsView {
     /// Klick auf eine Marke: Chat wählen (im Raster seine Kachel) und die
     /// Spalte in diesem Fenster mit „Tickets“ zeigen.
     func showChatTickets(_ sessionID: UUID) {
-        if selectedSessionID != sessionID { selectedSessionID = sessionID }
+        if let owner = windowStore.windowID(containingTab: sessionID), owner != windowID {
+            WindowRequestCenter.shared.requestSessionFocus(sessionID: sessionID)
+            NotificationCenter.default.post(name: .regieShowTicket, object: sessionID)
+            return
+        }
+        if selectedSessionID != sessionID || hidesChatContent { selectedSessionID = sessionID }
+        guard selectedSessionID == sessionID else { return }
         ChatTickets.shared.choose(.tickets, chatID: sessionID)
         setInspectorVisible(true)
     }
@@ -68,4 +74,8 @@ struct TicketLinkIndexWindow: View {
             .onAppear { index.setVisible(isVisible, window: windowID) }
             .onDisappear { index.setVisible(false, window: windowID) }
     }
+}
+
+extension Notification.Name {
+    static let regieShowTicket = Notification.Name("regie.showTicket")
 }

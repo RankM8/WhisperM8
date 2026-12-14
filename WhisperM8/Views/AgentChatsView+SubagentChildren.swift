@@ -10,15 +10,12 @@ import SwiftUI
 /// hält jede Sektion als eigenen View-State und reicht sie über
 /// `isFinishedExpanded`/`onToggleFinished` herein.
 extension AgentChatsView {
-    /// Kind-Zeilen + Fußzeile unter einer Parent-Row. `extraLeadingInset`
-    /// gleicht den Einzug der jeweiligen Sektion aus (Workspace-Rows sind
-    /// 10 pt eingerückt, Flat-/Gepinnt-Rows nicht).
+    /// Kind-Zeilen und Fußzeile folgen in allen Gruppen dem gleichen Einzug.
     @ViewBuilder
     func subagentChildrenRows(
         parent: AgentChatSession,
         children: [AgentChatSession],
         split: SubagentChildSplit,
-        extraLeadingInset: CGFloat = 0,
         isFinishedExpanded: Bool,
         onToggleFinished: @escaping () -> Void
     ) -> some View {
@@ -26,18 +23,17 @@ extension AgentChatsView {
             || children.contains { $0.id == selectedSessionID }
         if isTopExpanded {
             ForEach(split.visible) { child in
-                subagentListChildRow(child, extraLeadingInset: extraLeadingInset)
+                subagentListChildRow(child)
             }
             if !split.hidden.isEmpty {
                 subagentListFooterRow(
                     split: split,
-                    extraLeadingInset: extraLeadingInset,
                     isExpanded: isFinishedExpanded,
                     onToggle: onToggleFinished
                 )
                 if isFinishedExpanded {
                     ForEach(split.hidden) { child in
-                        subagentListChildRow(child, extraLeadingInset: extraLeadingInset)
+                        subagentListChildRow(child)
                     }
                 }
             }
@@ -49,8 +45,7 @@ extension AgentChatsView {
     /// Parent).
     @ViewBuilder
     private func subagentListChildRow(
-        _ child: AgentChatSession,
-        extraLeadingInset: CGFloat
+        _ child: AgentChatSession
     ) -> some View {
         let closeAction = sidebarCloseAction(for: child)
         SessionListButton(
@@ -73,7 +68,6 @@ extension AgentChatsView {
             onClose: { performSidebarCloseAction([child]) }
         )
         .equatable()
-        .padding(.leading, extraLeadingInset)
         .contextMenu {
             Button("Rename…", systemImage: "pencil") {
                 beginRename(child)
@@ -86,10 +80,9 @@ extension AgentChatsView {
     }
 
     /// „N fertig"-Fußzeile (Stufe 2) — Layout wie in `ProjectChatGroup`
-    /// (52 pt Subagent-Ebene) plus dem Sektions-Einzug.
+    /// (52 pt Subagent-Ebene).
     private func subagentListFooterRow(
         split: SubagentChildSplit,
-        extraLeadingInset: CGFloat,
         isExpanded: Bool,
         onToggle: @escaping () -> Void
     ) -> some View {
@@ -108,7 +101,7 @@ extension AgentChatsView {
                 Spacer(minLength: 0)
             }
             .foregroundStyle(AgentTheme.textTertiary)
-            .padding(.leading, 52 + extraLeadingInset)
+            .padding(.leading, 52)
             .padding(.trailing, 8)
             .frame(minHeight: 22, maxHeight: 22)
             .contentShape(Rectangle())

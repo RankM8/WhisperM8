@@ -50,6 +50,7 @@ struct AIOutputAccountTab: View {
                         } label: {
                             connectionModel.status == .signedIn ? Text("Reconnect") : Text("Sign In")
                         }
+                        .disabled(RegieExample.enabled)
                         .buttonStyle(SettingsButtonStyle.standard)
                     }
 

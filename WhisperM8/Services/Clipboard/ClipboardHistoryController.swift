@@ -139,6 +139,7 @@ final class ClipboardHistoryController {
     /// Schalter ausgewertet. Läuft bei jeder Defaults-Änderung der App, tut
     /// aber nur etwas, wenn sich der Hauptschalter wirklich geändert hat.
     func applySettings() {
+        guard !RegieExample.enabled else { return }
         let enabled = ClipboardSettings.readLive().enabled
         guard enabled != appliedEnabled else { return }
         appliedEnabled = enabled

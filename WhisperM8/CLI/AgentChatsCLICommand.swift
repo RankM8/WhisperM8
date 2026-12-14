@@ -72,6 +72,8 @@ enum AgentChatsCLICommand {
             return ChatsInterruptCommand.run(rest)
         case "submit":
             return ChatsSubmitCommand.run(rest)
+        case "preview":
+            return ChatsPreviewCommand.run(rest)
         case "open":
             return ChatsOpenCommand.run(rest)
         case "close":
@@ -991,6 +993,7 @@ enum ChatsCLIHelp {
                                Schickt den Text ab, der im Eingabefeld eines
                                ruhenden Claude-Chats steht (liegengebliebener
                                Auftrag), ohne neuen Text. Nie in eine Freigabe.
+      whisperm8 chats preview [--json] -- <Dateipfad>    Vorschau rechts im eigenen aktiven Chat
       whisperm8 chats open <ref> [--json]
       whisperm8 chats close <ref> [<ref>…] [--json]      NUR den UI-Tab schließen — Session,
                                                          PTY, Pin und Transcript bleiben

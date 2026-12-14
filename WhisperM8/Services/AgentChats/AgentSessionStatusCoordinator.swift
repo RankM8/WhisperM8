@@ -676,7 +676,7 @@ final class AgentSessionStatusCoordinator {
         if registryLiveSessions.contains(sessionID) {
             applyShadowTranscriptDecision(decision, sessionID: sessionID)
             if decision.turnFinished {
-                performTurnFinishedBookkeeping(sessionID: sessionID)
+                performTurnFinishedBookkeeping(sessionID: sessionID, replyID: decision.finishedReplyID)
             }
             return
         }
@@ -712,7 +712,7 @@ final class AgentSessionStatusCoordinator {
             apply(.turnAborted, to: sessionID)
         }
         if decision.turnFinished {
-            performTurnFinishedBookkeeping(sessionID: sessionID)
+            performTurnFinishedBookkeeping(sessionID: sessionID, replyID: decision.finishedReplyID)
         }
     }
 
@@ -1396,13 +1396,14 @@ final class AgentSessionStatusCoordinator {
 
     /// Persistiert `lastTurnAt` und stößt den Auto-Namer an — vormals
     /// `AgentChatsView.handleTurnFinished`.
-    private func performTurnFinishedBookkeeping(sessionID: UUID) {
+    private func performTurnFinishedBookkeeping(sessionID: UUID, replyID: UUID?) {
         let workspace = store.loadWorkspace()
         guard let session = workspace.sessions.first(where: { $0.id == sessionID }),
               let project = workspace.projects.first(where: { $0.id == session.projectID }) else {
             return
         }
 
+        RegieAttention.shared.finished(session, path: project.path, messageID: replyID)
         autoNamer.handleTurnFinished(session: session, cwd: project.path) { _ in }
 
         do {

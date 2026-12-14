@@ -227,8 +227,10 @@ extension UISnapshotGallery {
             },
             Fixture(name: "tickets-controller-mehr-liste", size: size) {
                 screen(place(.headerPicker)) { model in
-                    // Schmale Reiterzeile, damit „Mehr“ erscheint (wie mit breitem Board-Chat).
+                    // Zwei Favoriten aus der Zeile genommen (WM8-168): Der Knopf
+                    // „Ansichten“ erscheint, auch wenn das Bild die Breite neu misst.
                     model.setTabsWidth(560)
+                    model.setPins(TicketViewPins(hidden: ["tests", "waiting"]))
                     let header = TicketHeaderContext(hasBack: true, hasBoardChat: false)
                     model.enterHeader(header)
                     for _ in 0..<8 { _ = model.headerMove(.right, header) }

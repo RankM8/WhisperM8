@@ -12,7 +12,10 @@ import Foundation
 /// Projekt höchstens ein Blick in `.git`, einige Millisekunden im Hintergrund.
 @MainActor
 final class TicketTeamDirectory {
-    static let shared = TicketTeamDirectory(load: { TicketConfigStore.live.load() })
+    static let shared = TicketTeamDirectory(load: {
+        if RegieExample.enabled { return RegieTicketSource.config(home: AppInstance.home) }
+        return TicketConfigStore.live.load()
+    })
 
     struct Project: Equatable, Sendable {
         var id: UUID

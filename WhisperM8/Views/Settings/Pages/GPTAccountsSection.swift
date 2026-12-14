@@ -462,6 +462,10 @@ struct GPTAccountsSection: View {
     }
 
     private func createProfileAndLogin() {
+        guard !RegieExample.enabled else {
+            showFeedback(String(localized: "Sign-in is disabled in this preview."), tone: .warning)
+            return
+        }
         let name = newProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             let profile = try profileService.createProfile(named: name)
@@ -474,6 +478,10 @@ struct GPTAccountsSection: View {
     }
 
     private func startLogin(for profile: GPTAccountProfile) {
+        guard !RegieExample.enabled else {
+            showFeedback(String(localized: "Sign-in is disabled in this preview."), tone: .warning)
+            return
+        }
         guard !loginInProgress else {
             showFeedback("A login is already running — please finish it first.", tone: .warning)
             return

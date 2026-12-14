@@ -18,8 +18,11 @@ struct TicketListRowLayout: Equatable {
     var showsProject: Bool
     var labelLimit: Int
     var showsPerson: Bool
+    /// Spalte für den Chat: breit genug für den Namen, wie im Entwurf (WM8-168).
+    var chatWidth: CGFloat
 
     init(width: CGFloat) {
+        chatWidth = width >= Self.dateFrom ? 170 : (width >= Self.allLabelsFrom ? 130 : 96)
         showsDate = width >= Self.dateFrom
         showsProject = width >= Self.projectFrom
         labelLimit = width >= Self.allLabelsFrom ? Self.maxLabels : (width >= Self.personFrom ? 1 : 0)
@@ -161,8 +164,6 @@ struct TicketListRowView: View {
     let source: TicketChatStatusSource
     let open: () -> Void
 
-    /// Feste Spalte für den Chat, damit die Punkte untereinander stehen.
-    static let chatWidth: CGFloat = 96
     static let indentStep: CGFloat = 20
 
     private var ticket: Ticket { row.entry.ticket }
@@ -189,8 +190,9 @@ struct TicketListRowView: View {
                 if layout.showsProject, let project = ticket.project {
                     TicketProjectChip(name: project)
                 }
-                TicketAgentRow(entry: row.entry, source: source, compact: true)
-                    .frame(width: Self.chatWidth, alignment: .leading)
+                // Ohne Chat steht ausdrücklich „Kein Chat“ (Entwurf WM8-168).
+                TicketAgentRow(entry: row.entry, source: source, compact: true, showsNone: true)
+                    .frame(width: layout.chatWidth, alignment: .leading)
                 if layout.showsPerson { TicketAvatar(person: ticket.assignee) }
                 if layout.showsDate {
                     Text(verbatim: ticket.updatedAt.map(TicketBoardText.shortDate) ?? "")
@@ -199,6 +201,8 @@ struct TicketListRowView: View {
                         .lineLimit(1)
                         .frame(width: 48, alignment: .trailing)
                 }
+                // Wartet auf dich: Uhr am Zeilenende, wie im Entwurf.
+                TicketWaitsMark(waits: row.entry.waitsForMe)
             }
             .padding(.horizontal, 12)
             .frame(height: 34)
@@ -260,6 +264,23 @@ struct TicketListRowView: View {
             }
             .fixedSize()
         }
+    }
+}
+
+/// Uhr für „wartet auf dich“; ohne Wartegrund nur Platz, damit die Spalten
+/// untereinander stehen.
+struct TicketWaitsMark: View {
+    let waits: Bool
+
+    var body: some View {
+        Image(systemName: "clock")
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(AgentTheme.statusAwaiting)
+            .opacity(waits ? 1 : 0)
+            .frame(width: 14)
+            .help(waits ? Text("Waits for you") : Text(verbatim: ""))
+            .accessibilityHidden(!waits)
+            .accessibilityLabel(Text("Waits for you"))
     }
 }
 

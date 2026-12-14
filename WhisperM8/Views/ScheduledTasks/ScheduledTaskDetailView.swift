@@ -28,9 +28,13 @@ struct ScheduledTaskDetailView: View, Equatable {
         lhs.taskID == rhs.taskID
     }
 
+    private var example: Bool { RegieExample.enabled && RegieExample.planned.overview(id: taskID) != nil }
+
     var body: some View {
         Group {
-            if !enabled {
+            if example, !enabled, let overview = RegieExample.planned.overview(id: taskID) {
+                content(overview)
+            } else if !enabled || example {
                 // Schalter aus: zurück zu den Chats.
                 Color.clear.onAppear(perform: onClose)
             } else if let overview = model.overview(id: taskID) {
@@ -42,7 +46,7 @@ struct ScheduledTaskDetailView: View, Equatable {
             }
         }
         .background(AgentTheme.background)
-        .task { model.loadIfNeeded() }
+        .task { if enabled && !example { model.loadIfNeeded() } }
         .sheet(item: $editor) { target in
             ScheduledTaskEditorSheet(
                 target: target, projects: projects(), existing: model.snapshot.overviews.map(\.task),
@@ -89,9 +93,11 @@ struct ScheduledTaskDetailView: View, Equatable {
                     .accessibilityLabel(Text("Close"))
                 }
 
-                actions(overview)
-                    .padding(.top, 10)
-                    .padding(.bottom, 14)
+                if example {
+                    Text("Example only. No task will run.").foregroundStyle(.secondary).padding(.vertical, 12)
+                } else {
+                    actions(overview).padding(.top, 10).padding(.bottom, 14)
+                }
 
                 if let message {
                     Text(message)
@@ -102,7 +108,7 @@ struct ScheduledTaskDetailView: View, Equatable {
                 }
 
                 stateBox(overview)
-                loginBox(overview)
+                if !example { loginBox(overview) }
 
                 meta(overview)
                     .padding(.bottom, 14)
@@ -288,7 +294,7 @@ struct ScheduledTaskDetailView: View, Equatable {
     }
 
     private func accountText(_ account: String) -> String {
-        guard let ends = loginEndsAt(account) else { return account }
+        guard !example, let ends = loginEndsAt(account) else { return account }
         if ends <= clock.now { return String(localized: "\(account) · login expired") }
         return String(localized: "\(account) · login until \(clock.formatter("dMMM").string(from: ends))")
     }

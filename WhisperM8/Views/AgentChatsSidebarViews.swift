@@ -129,6 +129,11 @@ struct ProjectChatGroup: View {
 
     /// `nil` = Startwert des Scopes; „N weitere anzeigen" setzt ihn explizit.
     @State private var expandedVisibleSessionLimit: Int?
+    var showsOrigins = false
+    var onToggleOrigins: () -> Void = {}
+    @State private var historyPresented = false
+    var olderIDs: [UUID] = []
+    var openOlder: (UUID) -> Void = { _ in }
 
     private var visibleSessionLimit: Int {
         expandedVisibleSessionLimit ?? Self.initialVisibleSessionLimit(for: sidebarScope)
@@ -140,15 +145,19 @@ struct ProjectChatGroup: View {
             groupHeader
                 .controllerListRow(.project(project.id))
 
-            if isExpanded && (!sessions.isEmpty || !blocks.workspaceHints.isEmpty) {
+            if isExpanded && (!sessions.isEmpty || !blocks.workspaceHints.isEmpty || showsOrigins) {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(blocks.workspaceHints) { hint in
-                        SidebarWorkspaceHintRow(
-                            hint: hint,
-                            statusStore: statusStore,
-                            containsSelection: selectedSessionID.map(hint.sessionIDs.contains) ?? false
-                        ) {
-                            onJumpToWorkspace(hint.workspaceID)
+                        if showsOrigins {
+                            SidebarWorkspaceHintRow(hint: hint, statusStore: statusStore,
+                                containsSelection: selectedSessionID.map(hint.sessionIDs.contains) ?? false) {
+                                onJumpToWorkspace(hint.workspaceID)
+                            }
+                            ForEach(hint.sessionIDs, id: \.self) { id in
+                                if let chat = AgentWorkspaceUIModel.shared.session(id: id) {
+                                    sessionRowWithChildren(chat)
+                                }
+                            }
                         }
                     }
                     ForEach(blocks.running) { session in
@@ -156,8 +165,10 @@ struct ProjectChatGroup: View {
                     }
                     if !blocks.stopped.isEmpty {
                         let foldOpen = isStoppedFoldOpen
-                        SidebarStoppedFoldRow(count: blocks.stopped.count, isOpen: foldOpen) {
-                            onSetStoppedFold(!foldOpen)
+                        if Self.needsStoppedFold(blocks.stopped, openTabs: openTabIDs) {
+                            SidebarStoppedFoldRow(count: blocks.stopped.count, isOpen: foldOpen) {
+                                onSetStoppedFold(!foldOpen)
+                            }
                         }
                         let slice = AgentSidebarSorting.visibleStopped(
                             blocks.stopped, foldOpen: foldOpen, limit: visibleSessionLimit, revealID: revealTargetID)
@@ -169,7 +180,7 @@ struct ProjectChatGroup: View {
                         }
                     }
                     Color.clear
-                        .frame(height: 8)
+                        .frame(height: sessions.isEmpty && !showsOrigins ? 0 : 5)
                         .contentShape(Rectangle())
                         .overlay(alignment: .top) {
                             if isFooterDropTargeted {
@@ -188,6 +199,7 @@ struct ProjectChatGroup: View {
                         } isTargeted: { isFooterDropTargeted = $0 }
                         .animation(.easeOut(duration: 0.1), value: isFooterDropTargeted)
                 }
+                .background(alignment: .leading) { SidebarGroupGuide(bottomInset: 6) }
             }
         }
         // Wie `flatVisibleSessionLimit`: ein Scope-Wechsel startet wieder beim
@@ -242,8 +254,13 @@ struct ProjectChatGroup: View {
         }
     }
 
+    // Ein einzelner Name ist hilfreicher als eine Zeile, die nur „1 gestoppt“ meldet.
+    static func needsStoppedFold(_ stopped: [AgentChatSession], openTabs: Set<UUID>) -> Bool {
+        stopped.count > 1 && !stopped.allSatisfy { openTabs.contains($0.id) }
+    }
+
     private var isStoppedFoldOpen: Bool {
-        AgentSidebarSorting.isStoppedFoldOpen(
+        !Self.needsStoppedFold(blocks.stopped, openTabs: openTabIDs) || AgentSidebarSorting.isStoppedFoldOpen(
             scope: sidebarScope, override: stoppedFoldOverride, isSearching: isSearching)
     }
 
@@ -254,9 +271,10 @@ struct ProjectChatGroup: View {
         scope: SidebarScope,
         isSearching: Bool,
         selectedSessionID: UUID?,
-        stoppedFoldOverride: Bool? = nil
+        stoppedFoldOverride: Bool? = nil,
+        openTabs: Set<UUID> = []
     ) -> [UUID] {
-        let foldOpen = AgentSidebarSorting.isStoppedFoldOpen(
+        let foldOpen = !needsStoppedFold(blocks.stopped, openTabs: openTabs) || AgentSidebarSorting.isStoppedFoldOpen(
             scope: scope, override: stoppedFoldOverride, isSearching: isSearching)
         let stopped = AgentSidebarSorting.visibleStopped(
             blocks.stopped, foldOpen: foldOpen, limit: initialVisibleSessionLimit(for: scope),
@@ -456,124 +474,122 @@ struct ProjectChatGroup: View {
         }
     }
 
+    private func toggleOrigins() {
+        if !isExpanded { onToggleExpanded() }
+        if isExpanded || !showsOrigins { onToggleOrigins() }
+    }
+
     private var groupHeader: some View {
-        Button(action: onSelectProject) {
-            HStack(alignment: .center, spacing: 9) {
-                Button(action: onToggleExpanded) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(AgentTheme.textTertiary)
-                        .frame(width: 12, height: 12)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                        .animation(.easeOut(duration: 0.12), value: isExpanded)
+        HStack(spacing: 3) {
+            Button(action: onToggleExpanded) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .medium))
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    .foregroundStyle(AgentTheme.textTertiary)
+                    .frame(width: 16, height: 24).contentShape(Rectangle())
+            }.accessibilityLabel(isExpanded ? String(localized: "Hide chats") : String(localized: "Show chats"))
+            Button(action: onSelectProject) {
+                HStack(spacing: 7) {
+                    ProjectAvatar(project: project, size: 16)
+                    Text(verbatim: project.name).font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(AgentTheme.textPrimary).lineLimit(1).truncationMode(.tail)
+                    if blocks.workspaceHints.isEmpty && olderIDs.isEmpty, let branch = project.lastBranch {
+                        Text(verbatim: branch).font(.system(size: 11)).foregroundStyle(AgentTheme.textTertiary)
+                            .lineLimit(1).truncationMode(.middle).layoutPriority(-1)
+                    }
+                }.frame(minWidth: 80, maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }
+            .help([project.name, project.lastBranch, project.path].compactMap { $0 }.joined(separator: " · "))
+            if let first = blocks.workspaceHints.first {
+                let multiple = blocks.workspaceHints.count > 1
+                let open = isExpanded && showsOrigins
+                Button(action: toggleOrigins) {
+                    HStack(spacing: 3) {
+                        Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 9))
+                        if multiple {
+                            Text(verbatim: String(blocks.workspaceHints.count))
+                            Image(systemName: "square.stack")
+                        } else {
+                            Text(verbatim: first.name).lineLimit(1).truncationMode(.tail)
+                            Text(verbatim: String(first.sessionIDs.count)).monospacedDigit().fixedSize()
+                        }
+                    }
+                    .font(.system(size: 11)).foregroundStyle(open ? AgentTheme.accent : AgentTheme.textSecondary)
+                    .frame(minWidth: 32, maxWidth: multiple ? 38 : 78, minHeight: 24, alignment: .trailing)
+                    .contentShape(Rectangle())
+                }.help(blocks.workspaceHints.map { "\($0.name) · \($0.sessionIDs.count)" }.joined(separator: "\n"))
+                .accessibilityLabel("Show workspace chats")
+                .layoutPriority(1)
+            }
+            if let workspaceOccupancyLabel {
+                Text(workspaceOccupancyLabel).font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(AgentTheme.accent).fixedSize()
+                    .help("The grid shows \(workspaceOccupancyLabel) active chats — final stage 3×3 reached")
+            }
+            if !olderIDs.isEmpty {
+                Button { historyPresented.toggle() } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "clock")
+                        Text(verbatim: String(olderIDs.count)).monospacedDigit()
+                    }.font(.system(size: 11)).foregroundStyle(AgentTheme.textSecondary)
+                        .padding(.horizontal, 3).frame(height: 24).contentShape(Rectangle())
+                }.fixedSize().help("Older chats").accessibilityLabel("Older chats")
+                    .accessibilityValue(Text(verbatim: String(olderIDs.count)))
+                    .popover(isPresented: $historyPresented, arrowEdge: .trailing) {
+                        RegieProjectHistory(project: project, ids: olderIDs, choose: openOlder, menu: sessionMenu)
+                    }
+            }
+            Button(action: onOpenAsWorkspace) {
+                Image(systemName: "square.grid.2x2").font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(isWorkspaceOpen ? AgentTheme.accent : AgentTheme.textSecondary)
+                    .frame(width: 19, height: 24).contentShape(Rectangle())
+            }.disabled(!canOpenAsWorkspace && !isWorkspaceOpen)
+            .help(isWorkspaceOpen ? String(localized: "Show project grid again") : canOpenAsWorkspace
+                ? String(localized: "Open project as workspace (live grid of the active chats)")
+                : String(localized: "No active chats in this project"))
+            if worktreeProjects.isEmpty {
+                Button { onNewChat(project) } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(isHeaderHovered ? AgentTheme.textSecondary : AgentTheme.textTertiary)
+                        .frame(width: 20, height: 20)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-
-                ProjectAvatar(project: project)
-
-                // Einzeilig wie im Entwurf: Name · Branch · Count nebeneinander
-                // — kompakter und im selben vertikalen Rhythmus wie die Zeilen.
-                Text(project.name)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(AgentTheme.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .layoutPriority(1)
-
-                HStack(spacing: 3) {
-                    Image(systemName: "arrow.triangle.branch")
-                        .font(.system(size: 8))
-                    Text(project.lastBranch ?? "local")
-                        .font(.system(size: 11))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .foregroundStyle(AgentTheme.textTertiary)
-
-                Spacer(minLength: 6)
-
-                // ⊞ beim Überfahren und solange die Projekt-Ansicht offen ist,
-                // sonst über das Kontextmenü. Das Plus steht immer da, samt
-                // der Wahl Hauptordner/Arbeitsordner (WM8-80, kein Hover-only).
-                if isHeaderHovered || isWorkspaceOpen {
-                    Button(action: onOpenAsWorkspace) {
-                        Image(systemName: "square.grid.2x2")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(isWorkspaceOpen
-                                ? AgentTheme.accent
-                                : canOpenAsWorkspace
-                                    ? AgentTheme.textSecondary
-                                    : AgentTheme.textTertiary)
-                            .frame(width: 20, height: 20)
-                            .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!canOpenAsWorkspace && !isWorkspaceOpen)
-                .help(isWorkspaceOpen
-                    ? String(localized: "Show project grid again")
-                    : canOpenAsWorkspace
-                        ? String(localized: "Open project as workspace (live grid of the active chats)")
-                        : String(localized: "No active chats in this project"))
-                }
-                if worktreeProjects.isEmpty {
+                .help("Start a new Codex chat in the project")
+            } else {
+                // In der Gruppe stehen auch Chats aus Arbeitsordnern:
+                // Das Plus fragt, wo der neue Chat startet, statt still
+                // den Hauptordner zu nehmen (WM8-102).
+                Menu {
                     Button { onNewChat(project) } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(isHeaderHovered ? AgentTheme.textSecondary : AgentTheme.textTertiary)
-                            .frame(width: 20, height: 20)
-                            .contentShape(Rectangle())
+                        Label("Main folder", systemImage: "folder")
                     }
-                    .buttonStyle(.plain)
-                    .help("Start a new Codex chat in the project")
-                } else {
-                    // In der Gruppe stehen auch Chats aus Arbeitsordnern:
-                    // Das Plus fragt, wo der neue Chat startet, statt still
-                    // den Hauptordner zu nehmen (WM8-102).
-                    Menu {
-                        Button { onNewChat(project) } label: {
-                            Label("Main folder", systemImage: "folder")
+                    ForEach(worktreeProjects) { worktree in
+                        Button { onNewChat(worktree) } label: {
+                            Label(worktree.name, systemImage: AgentWorkingCopyBadge.iconName(.worktree))
                         }
-                        ForEach(worktreeProjects) { worktree in
-                            Button { onNewChat(worktree) } label: {
-                                Label(worktree.name, systemImage: AgentWorkingCopyBadge.iconName(.worktree))
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(isHeaderHovered ? AgentTheme.textSecondary : AgentTheme.textTertiary)
-                            .frame(width: 20, height: 20)
-                            .contentShape(Rectangle())
                     }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("New chat: choose the main folder or a worktree")
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(isHeaderHovered ? AgentTheme.textSecondary : AgentTheme.textTertiary)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
                 }
-                if let workspaceOccupancyLabel {
-                    Text(workspaceOccupancyLabel)
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(AgentTheme.accent)
-                        .help("The grid shows \(workspaceOccupancyLabel) active chats — final stage 3×3 reached")
-                } else if !sessions.isEmpty {
-                    Text("\(sessions.count)")
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(AgentTheme.textTertiary)
-                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("New chat: choose the main folder or a worktree")
             }
-            .padding(.leading, 8)
-            .padding(.trailing, 8)
-            .frame(minHeight: 30, maxHeight: 30)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(isSessionDragOver || isProjectDragOver
-                        ? AgentTheme.selection
-                        : headerBackground)
-            )
-            .padding(.horizontal, 8)
-            .contentShape(Rectangle())
         }
+        // Pfeilmitte auf der Leitlinie der Gruppe (SidebarGroupGuide.lineX).
+        .padding(.leading, 6)
+        .padding(.trailing, 4)
+        .frame(minHeight: 28, maxHeight: 28)
+        .background(isSessionDragOver || isProjectDragOver ? AgentTheme.selection : headerBackground, in: RoundedRectangle(cornerRadius: 6))
+        .padding(.horizontal, 7)
+        .contentShape(Rectangle())
         .buttonStyle(.plain)
         .onHover { isHeaderHovered = $0 }
         .sidebarDraggable(DraggableProject(projectID: project.id), enabled: isDragEnabled) {
@@ -590,6 +606,13 @@ struct ProjectChatGroup: View {
             return true
         } isTargeted: { isSessionDragOver = $0 }
         .contextMenu {
+            if let branch = project.lastBranch { Text(verbatim: branch) }
+            if !olderIDs.isEmpty { Button("Older chats") { historyPresented = true } }
+            ForEach(blocks.workspaceHints) { hint in
+                Button { onJumpToWorkspace(hint.workspaceID) } label: {
+                    Label { Text(verbatim: hint.name) } icon: { Image(systemName: "arrow.up") }
+                }
+            }
             Button("Open as workspace", systemImage: "square.grid.2x2") {
                 onOpenAsWorkspace()
             }
@@ -914,13 +937,13 @@ struct SessionListButton: View {
                 // Auswahl-Akzent (Indigo) im Einzug — genau eine Markierung,
                 // einheitlich mit dem Indigo-Selektions-Hintergrund.
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 1.25)
+                    Capsule()
                         .fill(AgentTheme.accent)
-                        .frame(width: 2.5, height: 13)
-                        .padding(.leading, 14)
+                        .frame(width: SidebarGroupGuide.markWidth, height: 14)
+                        .padding(.leading, SidebarGroupGuide.markInset)
                 }
 
-                HStack(spacing: 8) {
+                HStack(spacing: SidebarGroupGuide.gap) {
                     Group {
                         if let customColor {
                             Circle()
@@ -928,13 +951,13 @@ struct SessionListButton: View {
                                 .frame(width: 6, height: 6)
                         } else {
                             AgentSessionIcon(session: session, size: 11, tint: AgentTheme.textTertiary)
-                                .frame(width: 11, alignment: .center)
                         }
                     }
+                    .frame(width: SidebarGroupGuide.iconSize)
                     .opacity(isOpenTab || isSelected ? 1 : 0.55)
 
                     Text(session.title)
-                        .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                        .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
                         .foregroundStyle(titleColor)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -964,12 +987,14 @@ struct SessionListButton: View {
                     }
 
                     Spacer(minLength: 0)
-
+                    if !session.isTerminal && session.status != .archived {
+                        RegieRowMarks(id: session.id, clickable: true, compact: session.activeUsageLimit() != nil && childCount > 0)
+                    }
                     trailingIndicator
                         // Vor dem Titel: Sonst ragen Zeit oder Limit über ihn.
                         .layoutPriority(2)
                 }
-                .padding(.leading, indentAsSubagent ? 44 : 28)
+                .padding(.leading, SidebarGroupGuide.iconInset + (indentAsSubagent ? 16 : 0))
                 .padding(.trailing, 8)
             }
             .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 26, alignment: .leading)
@@ -1076,7 +1101,7 @@ struct SessionListButton: View {
 
     private var rowBackground: Color {
         if isSelected { return AgentTheme.accentTint }
-        if isHovered { return AgentTheme.hover }
+        if isHovered { return AgentTheme.hover.opacity(0.55) }
         return Color.clear
     }
 
@@ -1148,6 +1173,7 @@ struct PinnedSessionRow: View {
     /// Slot-Platzierung in einer Workspace-Gruppe („S1"–„S9") — nur die
     /// Workspace-Sektion setzt das; Gepinnt-Rows bleiben unverändert.
     var slotBadge: String? = nil
+    var inWorkspace = false
     /// Subagent-Chip (Grammatik wie `SessionListButton`) — nur die
     /// Workspace-Sektion setzt das; ohne Kinder bleibt die Row unverändert.
     var runningChildCount: Int = 0
@@ -1165,23 +1191,26 @@ struct PinnedSessionRow: View {
 
     var body: some View {
         Button(action: onSelect) {
-            HStack(spacing: 8) {
+            HStack(spacing: SidebarGroupGuide.gap) {
+                let iconSize = inWorkspace ? SidebarGroupGuide.iconSize : 14
                 if let project {
-                    ProjectAvatar(project: project, size: 14)
+                    ProjectAvatar(project: project, size: iconSize)
                         .help(project.name)
                 } else {
                     AgentSessionIcon(session: session, size: 11, tint: AgentTheme.textTertiary)
-                        .frame(width: 14, alignment: .center)
+                        .frame(width: iconSize, alignment: .center)
                 }
 
                 Text(session.title)
-                    .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
                     .foregroundStyle(isMissingTranscript ? AgentTheme.textTertiary : AgentTheme.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(minWidth: minimumTitleWidth, alignment: .leading)
+                    .layoutPriority(1)
                     .help(isMissingTranscript ? MissingTranscriptBadge.hint(for: session) : session.title)
 
+                Spacer(minLength: 0)
                 AgentWorkingCopyMarker(copy: session.workingCopy)
 
                 if childCount > 0 {
@@ -1195,25 +1224,22 @@ struct PinnedSessionRow: View {
                     )
                 }
 
-                Spacer(minLength: 0)
-
-                if let slotBadge {
-                    // Grau statt Akzentfarbe (WM8-80): Die Marke ordnet nur ein,
-                    // sie soll nicht lauter sein als der Status.
-                    Text(slotBadge)
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(AgentTheme.textTertiary)
-                        .fixedSize()
-                        .help("Slot position in the workspace")
-                }
-
+                if !session.isTerminal { RegieRowMarks(id: session.id, clickable: true, compact: session.activeUsageLimit() != nil && childCount > 0) }
                 trailingIndicator
                     .layoutPriority(2)
             }
-            .padding(.horizontal, 10)
+            .padding(.leading, inWorkspace ? SidebarGroupGuide.iconInset : 10)
+            .padding(.trailing, inWorkspace ? 8 : 10)
             // 26 statt 28 (WM8-80): ein Zeilenmaß mit den Projektzeilen.
             .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 26, alignment: .leading)
             .background(rowBackground, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(alignment: .leading) {
+                if isSelected {
+                    Capsule().fill(AgentTheme.accent)
+                        .frame(width: inWorkspace ? SidebarGroupGuide.markWidth : 2, height: 14)
+                        .padding(.leading, inWorkspace ? SidebarGroupGuide.markInset : 2)
+                }
+            }
             .overlay {
                 if isMultiSelected {
                     RoundedRectangle(cornerRadius: 6)
@@ -1249,7 +1275,11 @@ struct PinnedSessionRow: View {
                     AgentStatusIndicator(status: resolvedStatus)
                 case .stopped, .none:
                     // Kein Live-Status → „zuletzt aktiv" statt Indikator.
-                    Text(SidebarRelativeTime.short(session.lastActivityAt))
+                    let date = session.lastActivityAt
+                    let relative = SidebarRelativeTime.short(date)
+                    Text(verbatim: inWorkspace && Date().timeIntervalSince(date) < 86400
+                        ? date.formatted(date: .omitted, time: .shortened) : relative)
+                        .help(date.formatted() + " · " + relative)
                         .lineLimit(1)
                         .fixedSize()
                         .font(.system(size: 11))
@@ -1275,7 +1305,7 @@ struct PinnedSessionRow: View {
 
     private var rowBackground: Color {
         if isSelected { return AgentTheme.accentTint }
-        if isHovered { return AgentTheme.hover }
+        if isHovered { return AgentTheme.hover.opacity(0.55) }
         return Color.clear
     }
 }
@@ -1383,5 +1413,33 @@ struct PopoverRowButtonStyle: ButtonStyle {
             .background(isHovered || configuration.isPressed ? AgentTheme.hover : Color.clear)
             .onHover { isHovered = $0 }
             .animation(.easeOut(duration: 0.1), value: isHovered)
+    }
+}
+
+/// Feine senkrechte Linie hinter den Chats einer Gruppe (Workspace, Projekt).
+/// Sie liegt unter dem Klapp-Pfeil des Kopfes; die Auswahl zeichnet ihr eigenes
+/// Stück in Akzentfarbe darüber. Rein grafisch, ohne Trefferfläche.
+struct SidebarGroupGuide: View {
+    /// x-Position der Linie in der Seitenleiste (Mitte des Kopf-Pfeils).
+    static let lineX: CGFloat = 21
+    // Gemeinsame Spalten für Projekt- und Workspace-Chats, unabhängig vom Symbol.
+    static let iconInset: CGFloat = 27
+    static let iconSize: CGFloat = 12
+    static let gap: CGFloat = 6
+    static let markInset = lineX - 8 - 1
+    static let markWidth: CGFloat = 3
+    /// Etwas kräftiger als die Abschnittslinien, damit sie auch neben Symbolen trägt.
+    static let color = Color.dynamic(light: Color.black.opacity(0.15), dark: Color.white.opacity(0.15))
+    var bottomInset: CGFloat = 2
+
+    var body: some View {
+        Rectangle()
+            .fill(Self.color)
+            .frame(width: 1)
+            .padding(.top, 2)
+            .padding(.bottom, bottomInset)
+            .padding(.leading, Self.lineX)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

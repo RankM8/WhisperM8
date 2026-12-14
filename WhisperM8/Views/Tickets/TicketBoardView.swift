@@ -77,7 +77,8 @@ struct TicketBoardView: View {
                         .ticketHeaderRing(.copyList, model: model)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    TicketViewTabsBar(model: model)
+                    // Ohne Ansichten keine leere Reiterzeile (WM8-168).
+                    if !model.catalog.views.isEmpty { TicketViewTabsBar(model: model) }
                     TicketViewInfoLine(model: model, load: load, openURL: actions.openURL)
                         .padding(.horizontal, 4)
                 }
@@ -86,6 +87,8 @@ struct TicketBoardView: View {
                 TicketBoardProblemLine(load: load)
                 content(presentation)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    // Auswahl „Ansichten“ offen: Ein Klick daneben schließt sie (WM8-168).
+                    .overlay { TicketViewPickerDismissLayer(model: model) }
                 TicketLooseChatsBar(chats: presentation.looseChats, supervisors: presentation.supervisors, source: source,
                                     openChat: actions.openChat)
             }
@@ -106,6 +109,21 @@ struct TicketBoardView: View {
                                  source: source, open: { model.openFromLane($0) }, moreColumn: model.moreColumn)
         case .list:
             TicketListView(model: model, source: source)
+        }
+    }
+}
+
+/// Fängt einen Klick neben der offenen Auswahl „Ansichten“ ab und schließt sie,
+/// statt dass er ein Ticket darunter öffnet. Liest nur, ob sie offen ist.
+struct TicketViewPickerDismissLayer: View {
+    let model: TicketBoardViewModel
+
+    var body: some View {
+        if model.isViewPickerOpen {
+            Color.black.opacity(0.001)
+                .contentShape(Rectangle())
+                .onTapGesture { model.closeViewPicker() }
+                .accessibilityHidden(true)
         }
     }
 }
@@ -183,10 +201,23 @@ private struct TicketBoardHeader<Trailing: View>: View {
                 TicketsBackLinkButton(link: back, compact: compact)
                     .ticketHeaderRing(.back, model: model)
             }
-            Text(verbatim: title)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(AgentTheme.textPrimary)
-                .lineLimit(1)
+            // Wie im Entwurf: Symbol, Name, Zahl der gezeigten Tickets.
+            HStack(spacing: 7) {
+                Image(systemName: "ticket")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(AgentTheme.textSecondary)
+                Text(verbatim: title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(AgentTheme.textPrimary)
+                    .lineLimit(1)
+                Text(verbatim: "\(model.presentation.visibleCount)")
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .foregroundStyle(AgentTheme.textSecondary)
+                    .accessibilityLabel(Text("\(model.presentation.visibleCount) tickets"))
+            }
+
+            Spacer(minLength: 8)
+
             // Liste zuerst: Sie ist der Standard (WM8-125), wie in Linear.
             Picker(selection: $mode) {
                 Text("List").tag(TicketBoardViewModel.Mode.list)
@@ -204,8 +235,6 @@ private struct TicketBoardHeader<Trailing: View>: View {
                     Color.clear.ticketHeaderRing(.modeBoard, model: model, cornerRadius: 6)
                 }
             }
-
-            Spacer(minLength: 8)
 
             trailing(compact)
             if !compact { TicketBoardSyncLabel(load: load) }

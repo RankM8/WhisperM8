@@ -62,6 +62,7 @@ extension AgentChatsView {
                 title: metadata.title,
                 count: sessionIDs.count,
                 colorHex: metadata.colorHex,
+                groupProject: { if case .project(let id) = key { return workspace.projects.first { $0.id == id } }; return nil }(),
                 isCollapsed: isCollapsed,
                 isActive: isActive,
                 isAutoCollapsed: isAutoCollapsed,
@@ -120,21 +121,6 @@ extension AgentChatsView {
                     )
                 }
             }
-        }
-        // 2pt-Gruppenlinie am Boden des Clusters (Chip → letztes Mitglied).
-        // Sie liegt HINTER den Tabs: der aktive Tab deckt sie mit seiner
-        // Header-Fläche ab, und seine Fußbögen führen sie außen um ihn herum
-        // — ein durchgehender Farbzug wie bei Chromes Tab-Gruppen.
-        .background(alignment: .bottom) {
-            UnevenRoundedRectangle(
-                topLeadingRadius: 2,
-                bottomLeadingRadius: 0,
-                bottomTrailingRadius: 0,
-                topTrailingRadius: 2
-            )
-            .fill(color)
-            .frame(height: 2)
-            .padding(.leading, 2)
         }
     }
 
@@ -199,7 +185,7 @@ extension AgentChatsView {
         // nur am Fenster und an den Knöpfen, nicht an den Tabs selbst.
         let groupingItems = tabGroupingItems
         let widthLayout = tabWidthLayout(items: groupingItems)
-        let stripWidth: CGFloat? = widthLayout.widthByID.isEmpty
+        let stripWidth: CGFloat? = !regieTabsVisible ? 0 : widthLayout.widthByID.isEmpty
             ? nil : min(widthLayout.contentWidth, tabStripViewportWidth)
         // Drop-Slots aus denselben Werten, statt die Regel erneut zu rechnen.
         let slotOrderIDs = AgentTabGrouping.slots(
@@ -230,7 +216,7 @@ extension AgentChatsView {
                     stripWidth: stripWidth,
                     onMeasure: { updateTabStripWidth(available: $0, trailing: $1) }
                 ) {
-                if !headerTabs.isEmpty {
+                if regieTabsVisible && !headerTabs.isEmpty {
                     ScrollViewReader { proxy in
                         ScrollView(.horizontal, showsIndicators: false) {
                             // 6pt Luft ZWISCHEN Gruppen/Einzeltabs (0pt innen)
@@ -342,17 +328,6 @@ extension AgentChatsView {
                                 }
                             ))
                         }
-                        .background {
-                            // Unsichtbare Shortcut-Anker: ⌘1–⌘9 springen auf
-                            // Tab 1–9 der globalen Tab-Bar.
-                            ForEach(Array(visualHeaderTabs.prefix(9).enumerated()), id: \.element.id) { index, session in
-                                Button("") { selectedSessionID = session.id }
-                                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
-                                    .frame(width: 0, height: 0)
-                                    .opacity(0)
-                                    .accessibilityHidden(true)
-                            }
-                        }
                         // X-Spanne des Strips (window-relativ) fürs Hit-Test-
                         // Gating des Mausrad-Monitors.
                         .background(
@@ -391,12 +366,19 @@ extension AgentChatsView {
 
                 } trailing: {
                 HStack(spacing: 5) {
+                TitlebarIconButton(systemImage: "rectangle.topthird.inset.filled",
+                    help: regieTabsVisible ? String(localized: "Hide tab strip") : String(localized: "Show tab strip"),
+                    isActive: regieTabsVisible) {
+                    regieTabsVisible.toggle()
+                    if !regieTabsVisible { stripFrameInWindow = .zero }
+                }
                 // Ein Tab-Menü statt zwei Knöpfen (WM8-80, Kleinkram 4): Es ist
                 // immer da, listet alle offenen Tabs und trägt den Schalter für
                 // die Tab-Gruppen, der vorher ein eigener Knopf war.
                 Menu {
                     ForEach(visualHeaderTabs) { session in
                         Button {
+                            multiSelection = []
                             selectedSessionID = session.id
                         } label: {
                             if session.id == selectedSession?.id {
@@ -407,6 +389,10 @@ extension AgentChatsView {
                         }
                     }
                     if !headerTabs.isEmpty { Divider() }
+                    if !windowStore.recentlyClosedTabs.isEmpty {
+                        Button("Reopen closed chat") { multiSelection = []; ClosedChatReopener.reopen() }
+                    }
+                    Toggle("Show tab strip", isOn: $regieTabsVisible)
                     Toggle("Tab groups", isOn: $tabGroupingEnabled)
                 } label: {
                     Image(systemName: "chevron.down")
@@ -447,13 +433,24 @@ extension AgentChatsView {
                     setInspectorVisible(!isInspectorVisible)
                 }
             }
+            .background {
+                // Auch ohne sichtbaren Streifen bleiben die Ziffernkürzel am Fenster.
+                ForEach(Array(visualHeaderTabs.prefix(9).enumerated()), id: \.element.id) { index, session in
+                    Button("") { multiSelection = []; selectedSessionID = session.id }
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+                        .frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
+                }
+            }
             .padding(.leading, 8)
             .padding(.trailing, 6)
             // 34pt statt 30pt: die Tabs (28pt) brauchen wie im Mockup (30 in
             // 36) sichtbare Leisten-Luft ÜBER sich — sonst klebt der aktive
             // Tab samt Gruppen-Kontur direkt an der Fensteroberkante und der
             // „Tab hebt sich aus der Leiste"-Effekt geht verloren.
-            .frame(height: 34, alignment: .bottom)
+            .frame(height: regieTabsVisible ? 34 : 28, alignment: .bottom)
+            .onChange(of: regieTabsVisible) { _, visible in
+                if !visible { stripFrameInWindow = .zero; multiSelection = [] }
+            }
             // Chrome-Prinzip: die Leiste ist DUNKLER als der Header darunter;
             // keine Trennlinie — der aktive Tab (headerfarben) geht dadurch
             // nahtlos in den Chat-Header über.

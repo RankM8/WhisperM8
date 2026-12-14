@@ -1059,6 +1059,15 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
                 return TerminalLinkResolver.FileStatus(exists: exists, isDirectory: isDir.boolValue)
             }
         )
+        // Das normale Öffnen und „Im Finder zeigen“ bleiben unverändert. Nur nach bewusster Geste anbieten.
+        if !revealInFinder, NSEvent.modifierFlags.contains([.command,.shift]), terminal.window?.isKeyWindow == true {
+            switch action {
+            case .openInEditor(let url), .openFile(let url):
+                NotificationCenter.default.post(name: RegieFileRequest.requested, object: RegieFileRequest(chat: sessionID, url: url))
+                return
+            default: break
+            }
+        }
         perform(action)
     }
 

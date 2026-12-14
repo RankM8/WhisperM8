@@ -157,9 +157,10 @@ final class ChatTicketsTests: XCTestCase {
             let localizations = try XCTUnwrap(strings[key]?["localizations"] as? [String: [String: [String: String]]])
             return try XCTUnwrap(localizations["de"]?["stringUnit"]?["value"])
         }
-        for (changes, name) in [("Changes", "Tickets"), (try german("Changes"), try german("Tickets"))] {
+        for (changes, files, name) in [("Changes", "Files", "Tickets"),
+                                       (try german("Changes"), try german("Files"), try german("Tickets"))] {
             XCTAssertGreaterThanOrEqual(
-                ChatSideTabBar.dragWidth(panelWidth: InspectorWidthResolver.minWidth, changes: changes, tickets: name, count: 20),
+                ChatSideTabBar.dragWidth(panelWidth: InspectorWidthResolver.minWidth, changes: changes, files: files, tickets: name, count: 20),
                 ChatSideTabBar.minimumDragWidth)
         }
     }
@@ -912,6 +913,13 @@ final class ChatTicketsTests: XCTestCase {
         after.restore(decoded.chatTicketsView, chatID: chat)
         XCTAssertEqual(after.handoverState(chatID: chat), before.handoverState(chatID: chat))
         XCTAssertEqual(after.tab(of: chat), .changes)
+
+        // Nur den Reiter merken, keine Datei oder Freigabe übergeben.
+        before.choose(.files, chatID: chat)
+        let fileTab = try XCTUnwrap(before.handoverState(chatID: chat))
+        XCTAssertEqual(fileTab.tab, "files")
+        after.restore(fileTab, chatID: chat)
+        XCTAssertEqual(after.tab(of: chat), .files)
 
         var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(manifest)) as? [String: Any])
         old.removeValue(forKey: "chatTicketsView")

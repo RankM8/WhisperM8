@@ -101,7 +101,7 @@ extension AgentChatsView {
     /// irgendwo eine Projekt-View offen ist — sonst kostet er nichts.
     @ViewBuilder
     var projectViewSyncWithoutSidebar: some View {
-        if !isSidebarVisible || archiveModeActive,
+        if !isSidebarVisible || archiveModeActive || regieInboxOpen,
            !windowStore.activeProjectViewSlotsFingerprint.isEmpty {
             ProjectViewLiveSync(
                 terminalRegistry: terminalRegistry,
@@ -145,50 +145,17 @@ extension AgentChatsView {
     }
 
     private func workspacesSectionHeader(count: Int) -> some View {
-        HStack(spacing: 5) {
-            Button {
-                withAnimation(.easeOut(duration: 0.15)) { workspacesSectionCollapsed.toggle() }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 8, weight: .bold))
-                        .rotationEffect(.degrees(workspacesSectionCollapsed ? 0 : 90))
-                    Image(systemName: "square.grid.2x2")
-                        .font(.system(size: 8, weight: .bold))
-                    Text("WORKSPACES")
-                        .font(.system(size: 11, weight: .bold))
-                        .tracking(0.6)
-                    if workspacesSectionCollapsed {
-                        Text("\(count)")
-                            .font(.system(size: 11, weight: .bold).monospacedDigit())
-                    }
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(workspacesSectionCollapsed ? String(localized: "Show workspaces") : String(localized: "Hide workspaces"))
-
-            Button {
-                createWorkspaceFromSidebar()
-            } label: {
-                // 20 statt 14 pt Trefferfläche (WM8-80), ohne die Kopfzeile
-                // höher zu machen.
-                Image(systemName: "plus")
-                    .font(.system(size: 9, weight: .bold))
-                    .frame(width: 20, height: 20)
-                    .background(AgentTheme.hover, in: RoundedRectangle(cornerRadius: 4))
-                    .contentShape(Rectangle())
-                    .padding(.vertical, -3)
-            }
-            .buttonStyle(.plain)
-            .help("New workspace")
-            .accessibilityLabel("Create new workspace")
+        let active = selectedSession.flatMap { session in
+            !pinnedSessionIDs.contains(session.id) && tabWorkspaceBySession[session.id] != nil ? session.title : nil
         }
-        .foregroundStyle(AgentTheme.textTertiary)
-        .padding(.horizontal, 14)
-        .padding(.top, 6)
-        .padding(.bottom, 2)
+        return RegieSectionHeader(title: "Workspaces", count: count, collapsed: $workspacesSectionCollapsed,
+            help: workspacesSectionCollapsed ? String(localized: "Show workspaces") : String(localized: "Hide workspaces"),
+            selection: active) {
+                Button { createWorkspaceFromSidebar() } label: {
+                    Image(systemName: "plus").font(.system(size: 11, weight: .medium))
+                        .frame(width: 22, height: 24).contentShape(Rectangle())
+                }.help("New workspace").accessibilityLabel("Create new workspace")
+            }
     }
 
     // MARK: - Gruppe
@@ -207,33 +174,36 @@ extension AgentChatsView {
             workspaceGroupHeader(entity, isActiveHere: isActiveHere, isCollapsed: isCollapsed)
                 .controllerListRow(.workspace(entity.id))
             if !isCollapsed {
-                ForEach(Array(entity.slots.enumerated()), id: \.offset) { index, slot in
-                    if let sessionID = slot,
-                       let session = sessionsByID[sessionID] {
-                        // Split EINMAL pro Parent (Muster ProjectChatGroup) —
-                        // speist Chip UND Kinder-Aufteilung.
-                        let children = subagentChildrenByParent[session.id] ?? []
-                        let split = children.isEmpty ? nil : AgentSidebarModelBuilder.subagentChildSplit(
-                            children: children,
-                            erroredIDs: erroredSubagentIDs,
-                            workingIDs: workingSubagentIDs,
-                            unreadIDs: windowStore.unreadSubagentSessionIDs,
-                            selectedID: selectedSessionID
-                        )
-                        workspaceRow(session, entity: entity, slotIndex: index, split: split)
-                            .controllerListRow(.workspaceChat(session: session.id, workspace: entity.id))
-                        if let split {
-                            subagentChildrenRows(
-                                parent: session,
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(Array(entity.slots.enumerated()), id: \.offset) { _, slot in
+                        if let sessionID = slot,
+                           let session = sessionsByID[sessionID] {
+                            // Split EINMAL pro Parent (Muster ProjectChatGroup) —
+                            // speist Chip UND Kinder-Aufteilung.
+                            let children = subagentChildrenByParent[session.id] ?? []
+                            let split = children.isEmpty ? nil : AgentSidebarModelBuilder.subagentChildSplit(
                                 children: children,
-                                split: split,
-                                extraLeadingInset: 10,
-                                isFinishedExpanded: workspaceFinishedSubagentParentIDs.contains(session.id),
-                                onToggleFinished: { toggleWorkspaceFinishedSubagents(session.id) }
+                                erroredIDs: erroredSubagentIDs,
+                                workingIDs: workingSubagentIDs,
+                                unreadIDs: windowStore.unreadSubagentSessionIDs,
+                                selectedID: selectedSessionID
                             )
+                            workspaceRow(session, entity: entity, split: split)
+                                .controllerListRow(.workspaceChat(session: session.id, workspace: entity.id))
+                            if let split {
+                                subagentChildrenRows(
+                                    parent: session,
+                                    children: children,
+                                    split: split,
+                                    isFinishedExpanded: workspaceFinishedSubagentParentIDs.contains(session.id),
+                                    onToggleFinished: { toggleWorkspaceFinishedSubagents(session.id) }
+                                )
+                            }
                         }
                     }
                 }
+                // Feine Leitlinie unter dem Pfeil des Kopfes; nur die Auswahl färbt ihr Stück.
+                .background(alignment: .leading) { SidebarGroupGuide() }
             }
         }
         // Drop auf die Gruppe = aufnehmen (erster freier Slot/Auto-Wachsen);
@@ -250,7 +220,7 @@ extension AgentChatsView {
         isActiveHere: Bool,
         isCollapsed: Bool
     ) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 3) {
             // Chevron = NUR ein-/ausklappen (eigener Button — der Rest des
             // Headers öffnet das Grid; verschachtelte Buttons würden sich
             // die Klicks streitig machen).
@@ -260,10 +230,10 @@ extension AgentChatsView {
                 }
             } label: {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.system(size: 9, weight: .medium))
                     .foregroundStyle(AgentTheme.textTertiary)
                     .rotationEffect(.degrees(isCollapsed ? 0 : 90))
-                    .frame(width: 14, height: 20)
+                    .frame(width: 16, height: 24)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -272,21 +242,29 @@ extension AgentChatsView {
                 ? String(localized: "Show chats of \(entity.name)")
                 : String(localized: "Hide chats of \(entity.name)"))
 
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 RoundedRectangle(cornerRadius: 4)
                     .fill(Color(hex: entity.colorHex))
-                    .frame(width: 15, height: 15)
+                    .frame(width: 16, height: 16)
                     .overlay {
                         Text(String(entity.name.prefix(1)).uppercased())
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(.white)
                     }
                 Text(entity.name)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(AgentTheme.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 0)
+                if isCollapsed {
+                    let projectIDs = entity.occupiedSessionIDs.compactMap { workspaceModel.session(id: $0)?.projectID }
+                    ForEach(Array(NSOrderedSet(array: projectIDs).array.compactMap { $0 as? UUID }.prefix(3)), id: \.self) { id in
+                        if let project = workspace.projects.first(where: { $0.id == id }) {
+                            ProjectAvatar(project: project, size: 13)
+                        }
+                    }
+                }
                 Text("\(entity.occupiedSessionIDs.count)/\(entity.capacity)")
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
                     .foregroundStyle(AgentTheme.textTertiary)
@@ -300,7 +278,7 @@ extension AgentChatsView {
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel("Open workspace \(entity.name) as grid")
         }
-        .padding(.leading, 6)
+        .padding(.leading, 5)
         .padding(.trailing, 10)
         .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .leading)
         .background(
@@ -332,7 +310,6 @@ extension AgentChatsView {
     private func workspaceRow(
         _ session: AgentChatSession,
         entity: AgentGridWorkspace,
-        slotIndex: Int,
         split: SubagentChildSplit? = nil
     ) -> some View {
         let rowOrder = entity.occupiedSessionIDs
@@ -348,7 +325,7 @@ extension AgentChatsView {
             isMissingTranscript: missingTranscriptIDs.contains(session.id),
             closeIcon: closeAction.icon,
             closeHelp: closeAction.help,
-            slotBadge: "S\(slotIndex + 1)",
+            inWorkspace: true,
             runningChildCount: split?.workingCount ?? 0,
             erroredChildCount: split?.erroredCount ?? 0,
             unreadChildCount: split?.hiddenUnreadCount ?? 0,
@@ -365,7 +342,6 @@ extension AgentChatsView {
             },
             onClose: { requestEndSession([session], removingFrom: entity) }
         )
-        .padding(.leading, 10)
         .contextMenu {
             // Vollmenü mit „Aus Workspace „X" entfernen" als Kopf; das
             // Mitgliedschaftsmenü kommt ohne Entfernen-Teil (Policy:

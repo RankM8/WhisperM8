@@ -341,6 +341,8 @@ enum AgentTranscriptStatusDecider {
         /// hook-getrackten Sessions, weil der Stop-Hook bei Interrupts nicht
         /// feuert und der Chat sonst für immer als „arbeitet" pulsiert.
         var turnAborted: Bool = false
+        /// Referenz aus demselben Lesevorgang wie das erkannte Turn-Ende.
+        var finishedReplyID: UUID? = nil
     }
 
     /// Schwellwert: ab wann gilt eine ruhige Session ohne erkannten Stop als idle.

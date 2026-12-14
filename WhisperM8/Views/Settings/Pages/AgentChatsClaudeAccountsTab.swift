@@ -472,6 +472,10 @@ struct AgentChatsClaudeAccountsTab: View {
     }
 
     private func createProfileAndLogin() {
+        guard !RegieExample.enabled else {
+            showFeedback(String(localized: "Sign-in is disabled in this preview."), tone: .warning)
+            return
+        }
         let name = newProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             let profile = try profileService.createProfile(named: name)
@@ -489,6 +493,10 @@ struct AgentChatsClaudeAccountsTab: View {
     /// den Browser-Login. Bewusst KEIN eingebettetes PTY: der einmalige
     /// OAuth-Flow gehört in eine sichtbare, vom User kontrollierte Shell.
     private func openLoginTerminal(for profile: ClaudeAccountProfile) {
+        guard !RegieExample.enabled else {
+            showFeedback(String(localized: "Sign-in is disabled in this preview."), tone: .warning)
+            return
+        }
         guard let claudePath = AgentCommandBuilder.commandPath("claude") else {
             showFeedback("Claude CLI not found — install Claude Code first.", tone: .error)
             return

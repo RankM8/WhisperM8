@@ -26,8 +26,8 @@ struct AgentChatLaunchService {
             provider: .codex,
             projectPath: project.path,
             title: title,
-            model: AppPreferences.shared.resolvedCodexDefaultModelRaw(),
-            reasoningEffort: AppPreferences.shared.codexReasoningEffortRaw,
+            model: AppPreferences.shared.regieChatModel,
+            reasoningEffort: AppPreferences.shared.regieChatEffort,
             initialPrompt: prompt,
             imagePaths: imagePaths,
             shouldLaunchOnOpen: true
@@ -104,8 +104,8 @@ struct AgentChatLaunchService {
             case .codex:
                 session = try store.createSession(
                     provider: .codex, projectPath: project.path, title: effectiveTitle,
-                    model: AppPreferences.shared.resolvedCodexDefaultModelRaw(),
-                    reasoningEffort: AppPreferences.shared.codexReasoningEffortRaw,
+                    model: AppPreferences.shared.regieChatModel,
+                    reasoningEffort: AppPreferences.shared.regieChatEffort,
                     initialPrompt: prompt, shouldLaunchOnOpen: true)
             case .claude:
                 session = try store.createSession(

@@ -108,7 +108,12 @@ struct ClipboardSettings: Equatable, Sendable {
 
     /// Aus der echten App-Domain (auch aus der CLI heraus).
     static func readLive() -> ClipboardSettings {
-        read { CFPreferencesCopyAppValue($0 as CFString, AppInstance.defaultsDomain as CFString) }
+        var settings = read { CFPreferencesCopyAppValue($0 as CFString, AppInstance.defaultsDomain as CFString) }
+        if RegieExample.enabled {
+            settings.enabled = false
+            settings.agentAccess = false
+        }
+        return settings
     }
 
     // MARK: Liste der ausgeschlossenen Apps (als JSON-Text in einem Schlüssel)
