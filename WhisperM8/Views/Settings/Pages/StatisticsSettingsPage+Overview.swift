@@ -19,7 +19,10 @@ extension StatisticsSettingsPage {
                     value: StatisticsFormat.duration(report.agentSeconds, locale: f),
                     detail: report.activeSeconds > 0
                         ? String(localized: "\(StatisticsFormat.multiplier(report.agentSeconds / report.activeSeconds, locale: f)) your active time")
-                        : nil
+                        : nil,
+                    // Erst zeigen, wenn Chats wirklich nebeneinander liefen; sonst steht dieselbe Zahl zweimal da.
+                    secondDetail: StatisticsFormat.largerDuration(report.agentTotalSeconds, than: report.agentSeconds, locale: f)
+                        .map { String(localized: "\($0) across all chats") }
                 )
                 StatisticsTile(
                     title: "API value",
@@ -102,7 +105,7 @@ extension StatisticsSettingsPage {
                         locale: locale
                     )
                 }
-                Text(String(localized: "Active time: a WhisperM8 window is in front and you typed or clicked in the last 5 minutes. Foreground time alone: \(foreground). Agent time counts every minute in which at least one chat is working, even when you are elsewhere."))
+                Text(String(localized: "Active time: a WhisperM8 window is in front and you typed or clicked in the last 5 minutes. Foreground time alone: \(foreground). Agent time counts every minute in which at least one chat is working, even when you are elsewhere. “Across all chats” adds the chats up: three chats working for an hour at the same time count as three hours."))
                     .font(.system(size: 11.5))
                     .foregroundStyle(AppTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

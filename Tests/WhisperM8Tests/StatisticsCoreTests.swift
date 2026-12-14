@@ -187,6 +187,7 @@ final class StatisticsCoreTests: XCTestCase {
         )
         XCTAssertEqual(report.activeSeconds, 5400)
         XCTAssertEqual(report.agentSeconds, 7200)
+        XCTAssertEqual(report.agentTotalSeconds, 14400)
         XCTAssertEqual(report.averageConcurrent, 2)
         XCTAssertEqual(report.peakConcurrent, 4)
         XCTAssertEqual(report.previousActiveSeconds, 999)

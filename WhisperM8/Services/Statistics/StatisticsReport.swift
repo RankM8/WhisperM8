@@ -75,6 +75,8 @@ struct StatisticsReport: Equatable, Sendable {
     var activeSeconds: Double
     var foregroundSeconds: Double
     var agentSeconds: Double
+    /// Summe über alle Chats: Arbeiten drei Chats eine Stunde gleichzeitig, sind das drei Stunden.
+    var agentTotalSeconds: Double
     var averageConcurrent: Double
     var peakConcurrent: Int
     var previousActiveSeconds: Double?
@@ -119,6 +121,7 @@ struct StatisticsReport: Equatable, Sendable {
     static func == (lhs: StatisticsReport, rhs: StatisticsReport) -> Bool {
         lhs.period == rhs.period && lhs.rangeStart == rhs.rangeStart && lhs.rangeEnd == rhs.rangeEnd
             && lhs.activeSeconds == rhs.activeSeconds && lhs.agentSeconds == rhs.agentSeconds
+            && lhs.agentTotalSeconds == rhs.agentTotalSeconds
             && lhs.buckets == rhs.buckets && lhs.models == rhs.models && lhs.projects == rhs.projects
             && lhs.chatsStarted == rhs.chatsStarted && lhs.dictations == rhs.dictations
             && lhs.limits == rhs.limits && lhs.git == rhs.git && lhs.leverage == rhs.leverage
@@ -251,6 +254,7 @@ extension StatisticsReport {
             activeSeconds: active,
             foregroundSeconds: foreground,
             agentSeconds: agent,
+            agentTotalSeconds: concurrency,
             averageConcurrent: agent > 0 ? concurrency / agent : 0,
             peakConcurrent: peak,
             previousActiveSeconds: previousActive,

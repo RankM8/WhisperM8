@@ -91,6 +91,16 @@
         }
       }
     },
+    "%@ across all chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ über alle Chats"
+          }
+        }
+      }
+    },
     "%@ ago": {
       "localizations": {
         "de": {
@@ -2091,12 +2101,12 @@
         }
       }
     },
-    "Active time: a WhisperM8 window is in front and you typed or clicked in the last 5 minutes. Foreground time alone: %@. Agent time counts every minute in which at least one chat is working, even when you are elsewhere.": {
+    "Active time: a WhisperM8 window is in front and you typed or clicked in the last 5 minutes. Foreground time alone: %@. Agent time counts every minute in which at least one chat is working, even when you are elsewhere. “Across all chats” adds the chats up: three chats working for an hour at the same time count as three hours.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktive Zeit: ein WhisperM8-Fenster ist vorne und du hast in den letzten 5 Minuten getippt oder geklickt. Reine Vordergrund-Zeit: %@. Agenten-Zeit zählt jede Minute, in der mindestens ein Chat arbeitet, auch wenn du woanders bist."
+            "value": "Aktive Zeit: ein WhisperM8-Fenster ist vorne und du hast in den letzten 5 Minuten getippt oder geklickt. Reine Vordergrund-Zeit: %@. Agenten-Zeit zählt jede Minute, in der mindestens ein Chat arbeitet, auch wenn du woanders bist. „Über alle Chats“ zählt die Chats zusammen: Arbeiten drei eine Stunde lang gleichzeitig, sind das drei Stunden."
           }
         }
       }

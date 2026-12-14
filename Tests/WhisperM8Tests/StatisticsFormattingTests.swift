@@ -24,6 +24,19 @@ final class StatisticsFormattingTests: XCTestCase {
         XCTAssertEqual(StatisticsFormat.duration(1_234 * 3600, locale: en), "1,234 h")
     }
 
+    func testLargerDurationOnlyWhenItReadsDifferently() {
+        XCTAssertEqual(StatisticsFormat.largerDuration(3 * 3600, than: 3600, locale: de), "3h 00min")
+        XCTAssertEqual(StatisticsFormat.largerDuration(3 * 3600, than: 3600, locale: en), "3h 00m")
+        // Ein Chat allein: Summe und Agenten-Zeit sind gleich.
+        XCTAssertNil(StatisticsFormat.largerDuration(3600, than: 3600, locale: de))
+        // Sekunden Abstand runden auf dieselbe Minute.
+        XCTAssertNil(StatisticsFormat.largerDuration(3620, than: 3600, locale: de))
+        // Ab 100 Stunden nur volle Stunden: Minuten Abstand ergäben dieselbe Zahl.
+        XCTAssertNil(StatisticsFormat.largerDuration(100 * 3600 + 300, than: 100 * 3600, locale: de))
+        XCTAssertEqual(StatisticsFormat.largerDuration(108 * 3600, than: 45 * 3600, locale: de), "108 h")
+        XCTAssertNil(StatisticsFormat.largerDuration(1800, than: 3600, locale: de))
+    }
+
     func testHoursShort() {
         XCTAssertEqual(StatisticsFormat.hoursShort(4.2 * 3600, locale: de), "4,2 h")
         XCTAssertEqual(StatisticsFormat.hoursShort(4.2 * 3600, locale: en), "4.2 h")
