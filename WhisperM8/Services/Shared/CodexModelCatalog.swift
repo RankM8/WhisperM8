@@ -351,16 +351,20 @@ enum CodexModelSelection {
 // MARK: - Store (liest ~/.codex/models_cache.json)
 
 /// Liest und cached den Modellkatalog. Strikt read-only gegenüber ~/.codex/.
+/// Beobachtet wird die Quelle; gelesen wird (in `shared`) die eigene Kopie.
 /// Re-parst nur, wenn sich (mtime, size) der Datei geändert haben — billig
 /// genug, um bei jedem Settings-Öffnen aufgerufen zu werden. Kein
 /// FileEventSource: die Datei ändert sich selten und die Konsumenten sind
 /// kurzlebige Settings-Views.
 final class CodexModelCatalogStore: @unchecked Sendable {
-    static let shared = CodexModelCatalogStore()
+    /// Liest über die eigene Kopie (`CodexModelCacheMirror`), damit eine ältere
+    /// Codex-Version den Katalog nicht schrumpfen lässt.
+    static let shared = CodexModelCatalogStore(mirror: .live)
 
     private let fileURL: URL
     private let dataLoader: (URL) throws -> Data
     private let statLoader: (URL) -> (mtime: Date, size: Int)?
+    private let mirror: CodexModelCacheMirror?
 
     private let lock = NSLock()
     private var cached: (stat: (mtime: Date, size: Int), catalog: CodexModelCatalog)?
@@ -375,11 +379,13 @@ final class CodexModelCatalogStore: @unchecked Sendable {
                   let mtime = attrs[.modificationDate] as? Date,
                   let size = attrs[.size] as? Int else { return nil }
             return (mtime, size)
-        }
+        },
+        mirror: CodexModelCacheMirror? = nil
     ) {
         self.fileURL = fileURL
         self.dataLoader = dataLoader
         self.statLoader = statLoader
+        self.mirror = mirror
     }
 
     /// Aktueller Katalog-Snapshot. Datei fehlt/kaputt → letzter guter Parse,
@@ -394,7 +400,10 @@ final class CodexModelCatalogStore: @unchecked Sendable {
         if let cached, cached.stat == stat {
             return cached.catalog
         }
-        guard let data = try? dataLoader(fileURL),
+        // Quelle geändert: erst die eigene Kopie abgleichen, dann sie lesen.
+        // Die Kopie bleibt, wenn die Quelle von einer älteren Codex-Version stammt.
+        let readURL = mirror?.sync() ?? fileURL
+        guard let data = try? dataLoader(readURL),
               let parsed = Self.parse(data) else {
             return cached?.catalog ?? CodexModelCatalog.fallback
         }

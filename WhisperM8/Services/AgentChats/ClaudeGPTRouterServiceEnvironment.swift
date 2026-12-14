@@ -103,8 +103,10 @@ enum ClaudeGPTRouterServiceEnvironment {
     nonisolated(unsafe) private static var refreshTimer: DispatchSourceTimer?
 
     /// Der Dienst fragt die Modell-Liste des main-Proxys selbst ab (in der App
-    /// macht das `ensureRunning`); danach alle fünf Minuten.
-    static func startBackgroundRefresh(interval: TimeInterval = 300) {
+    /// macht das `ensureRunning`); danach jede Minute. Der Proxy liest seine
+    /// Liste neu, sobald sich der Katalog ändert — mit fünf Minuten blieb ein
+    /// wieder verfügbares Modell bis zu fünf Minuten gesperrt (13.12.2026).
+    static func startBackgroundRefresh(interval: TimeInterval = 60) {
         let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
         timer.schedule(deadline: .now(), repeating: interval)
         timer.setEventHandler {

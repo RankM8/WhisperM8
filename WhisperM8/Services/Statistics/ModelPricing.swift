@@ -88,6 +88,9 @@ enum ModelPricing {
         add(["claude-haiku-4-5"], .anthropic(input: 1, cacheRead: 0.10, output: 5))
         add(["claude-3-5-haiku"], .anthropic(input: 0.80, cacheRead: 0.08, output: 4))
         // OpenAI
+        // 8 $/40 $ laut Preisliste vom 12.12.2026; Cache-Lesen dort nicht genannt,
+        // angenommen 0,05× wie bei gpt-6.1.
+        add(["gpt-6.3-astra"], .openAI(input: 8, cachedInput: 0.40, output: 40))
         add(["gpt-6-astra", "gpt-6-astra-law"], .openAI(input: 10, cachedInput: 1, output: 50))
         add(["gpt-6.1-sol"], .openAI(input: 2, cachedInput: 0.10, output: 10))
         add(["gpt-6.1-terra"], .openAI(input: 1, cachedInput: 0.05, output: 5))

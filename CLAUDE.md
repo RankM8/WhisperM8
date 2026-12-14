@@ -133,7 +133,7 @@ Notch: [notch](docs/features/notch.md); Statistik: [statistics](docs/features/st
 - Ein Login wird nie direkt im Profil erneuert, nur über den Zwischenordner mit Konto-Abgleich (`ClaudeLoginRenewer`):
   Der Browser kennt nur eine claude.ai-Sitzung, ein falsches Konto überschriebe einen gültigen Login.
 - Eigene Daten: `~/Library/Application Support/WhisperM8/` (`AgentSessions.json` = Workspace, `agent-ui-state.json`,
-  `agent-index-cache.json`, `jarvis-board.json`, `running-sessions.json`, `agent-task-lists.json`, `tickets.json`, `claude-limit-resets.json`, `clipboard-history/`, `agy-status/`, `agy-settings/` (0700/0600), `statistics/`, Reports, FailedRecordings).
+  `agent-index-cache.json`, `jarvis-board.json`, `running-sessions.json`, `agent-task-lists.json`, `tickets.json`, `claude-limit-resets.json`, `clipboard-history/`, `agy-status/`, `agy-settings/` (0700/0600), `codex-home/`, `statistics/`, Reports, FailedRecordings).
 - Neue Bundle-Ressourcen brauchen `Package.swift` UND den Makefile-Schritt `_bundle`.
 - `pmset -a disablesleep 1` setzt nur der `StayAwakeController`, und nie ohne laufende Wache, die beim Tod
   der App zurücksetzt. Einziger Write außerhalb der eigenen Daten ist `/etc/sudoers.d/whisperm8-sleep`

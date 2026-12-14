@@ -39,6 +39,15 @@ enum StatisticsFormat {
         return "\(rest)" + unit
     }
 
+    /// Zweite Dauer neben einer ersten: nur, wenn sie größer ist und auch
+    /// anders dasteht. Ab 100 Stunden zeigt `duration` nur volle Stunden, ein
+    /// Abstand von Minuten ergäbe dort zweimal dieselbe Zahl.
+    static func largerDuration(_ seconds: Double, than other: Double, locale: Locale) -> String? {
+        guard seconds > other else { return nil }
+        let text = duration(seconds, locale: locale)
+        return text == duration(other, locale: locale) ? nil : text
+    }
+
     /// Kurze Stundenangabe für die Teilen-Karte: „4,2 h“, ab 10 Stunden ganzzahlig.
     static func hoursShort(_ seconds: Double, locale: Locale) -> String {
         let hours = max(0, seconds) / 3600
