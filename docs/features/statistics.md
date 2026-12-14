@@ -1,6 +1,6 @@
 ---
 status: aktiv
-updated: 2026-11-06
+updated: 2026-12-14
 description: Statistik-Seite in den Einstellungen – aktive Zeit, Agenten-Zeit, Token je Modell, API-Gegenwert in Euro, Hebel der Abos, Limit-Verlauf, Chats, Diktate, Git.
 ---
 
@@ -22,7 +22,7 @@ der Seite, zugleich Notbremse `statisticsEnabled`.
 |---|---|---|
 | Aktive Zeit | App-Ereignisse | WhisperM8 ist vorne und es gab in den letzten 5 Minuten eine Eingabe. Nur solange die App aktiv ist, prüft ein 60-s-Timer die Leerlaufzeit. Schlaf, Sperre und Inaktivität schließen das Intervall sofort. |
 | Vordergrund-Zeit | dto. | wie oben, ohne Eingabe-Bedingung |
-| Agenten-Zeit, gleichzeitige Chats | Status-Koordinator (`writeStatus`) | Zeit mit mindestens einem arbeitenden Chat (grüner Punkt), dazu die Summe über alle Chats (drei Chats eine Stunde lang sind drei Stunden; die Kachel zeigt sie, sobald Chats nebeneinander liefen), zeitgewichteter Durchschnitt, Tagesspitze. Während der Mac schläft, zählt nichts. |
+| Agenten-Zeit, gleichzeitige Chats | Status-Koordinator (`writeStatus`) | Zeit mit mindestens einem arbeitenden Chat (grüner Punkt), dazu die Summe über alle Chats (drei Chats eine Stunde lang sind drei Stunden; die Kachel „Agent time“ zeigt sie als zweite Zeile „… across all chats“, sobald sie anders dasteht als die Agenten-Zeit), zeitgewichteter Durchschnitt, Tagesspitze. Während der Mac schläft, zählt nichts. |
 | Neue Chats | `AgentSessionStore.createSession` | nur in WhisperM8 angelegte Chats (`createdManually`), getrennt nach Claude, GPT, Codex, Hintergrund. Chats von vor dem Einschalten werden einmalig aus `createdAt` nachgetragen. |
 | Diktate | `saveRunReport` | Anzahl, Audiominuten, Wörter, Modus; fehlgeschlagene zählen nicht |
 | Token je Modell, Konto, Projekt | Protokolle `~/.claude*/projects` und `~/.codex/sessions` (nur lesen) | siehe unten |
