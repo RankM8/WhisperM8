@@ -1491,7 +1491,7 @@ class ClaudeGPTMixRouterTests: XCTestCase {
         return (head, try decodeChunkedBody(encodedBody))
     }
 
-    private static func exchange(
+    static func exchange(
         port: Int,
         request: Data,
         halfCloseAfterSend: Bool = false
@@ -1562,7 +1562,7 @@ private enum TestHTTPError: Error {
     case invalidResponse
 }
 
-private final class LocalHTTPMockServer {
+final class LocalHTTPMockServer {
     enum Completion: Equatable {
         case clean
         case abort

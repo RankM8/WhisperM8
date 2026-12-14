@@ -27,8 +27,8 @@ final class ClaudeGPTRouterService {
         var takeOver: Bool
         /// Wie lange die alte Generation auf das `ack` der neuen wartet.
         var handoverAckTimeout: TimeInterval = 10
-        /// Obergrenze fürs Auslaufen (Upstream-Frist 600 s plus Luft).
-        var drainLimit: TimeInterval = 15 * 60
+        /// Bei der Übergabe auch den längsten aktiven GPT-Strom auslaufen lassen.
+        var drainLimit: TimeInterval = GPTStreamLimits.production.total + 5 * 60
         var drainPollInterval: TimeInterval = 0.25
         /// Herkunft dieser Generation, im Handshake verglichen: Wurzel der
         /// Test-Instanz (leer im Normalbetrieb) und ob feste Test-Upstreams

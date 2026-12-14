@@ -94,6 +94,7 @@ final class ClaudeGPTMixRouter {
 
     private let upstreamURLResolver: UpstreamURLResolver
     private let gptContextWindowResolver: GPTContextWindowResolver
+    var streamLimits = GPTStreamLimits.production
 
     // MARK: GPT-Konto-Profile (Routing pro Session)
 
@@ -460,20 +461,17 @@ final class ClaudeGPTMixRouter {
     /// `model` des Request-Bodys: Byte-Scan der obersten Objektebene, nur bei
     /// Unsicherheit voller Parse (LR-GPT-008, siehe `+RequestBody`).
     static func model(in body: Data) -> String? {
-        switch scanTopLevelModel(in: body) {
-        case .found(let model):
-            return model
-        case .absent:
-            return nil
+        requestMetadata(in: body).model
+    }
+
+    static func requestMetadata(in body: Data) -> (model: String?, stream: Bool) {
+        var stream = false
+        switch scanTopLevelModel(in: body, stream: &stream) {
+        case .found(let model): return (model, stream)
+        case .absent: return (nil, stream)
         case .unsure:
-            guard
-                let object = parseBody(body),
-                let dictionary = object as? [String: Any],
-                let model = dictionary["model"] as? String
-            else {
-                return nil
-            }
-            return model
+            let dictionary = parseBody(body) as? [String: Any]
+            return (dictionary?["model"] as? String, dictionary?["stream"] as? Bool == true)
         }
     }
 
@@ -818,6 +816,7 @@ final class ClaudeGPTMixRouter {
                 connection: transport,
                 upstreamURLResolver: upstreamURLResolver,
                 gptContextWindowResolver: gptContextWindowResolver,
+                streamLimits: streamLimits,
                 profileRouting: makeProfileRouting(),
                 authTokenResolver: authTokenResolver,
                 onFinish: { [weak self] in self?.removeConnection(id: id) }

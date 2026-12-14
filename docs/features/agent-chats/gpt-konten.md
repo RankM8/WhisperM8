@@ -1,6 +1,6 @@
 ---
 status: aktiv
-stand: 2026-11-18
+stand: 2026-12-14
 feature: GPT-Konten (mehrere ChatGPT-Konten im GPT-Backend)
 ---
 
@@ -238,6 +238,44 @@ dem Register (`gpt-proxies.json`), und der Waisen-Guard ersetzt sie nicht.
 Eine so übernommene Instanz läuft also mit der alten Version weiter, bis
 sie gestoppt wird (Einstellungen → GPT-Backend → „Proxy stoppen“, nur wenn
 gerade kein GPT-Chat arbeitet).
+
+## Lange Antworten und Kompaktierung
+
+Die CLI kann eine Zusammenfassung im Hintergrund vorbereiten und bei `/compact`
+auf den laufenden Versuch warten. Sie fordert unter anderem technische Details,
+Code und ausdrücklich zu erhaltende Anweisungen an. Auch die Ausgabe kann daher
+lange dauern. Aus der Größe einer Anfrage oder dem Zeitpunkt allein lässt sich
+weder ihr Zweck noch eine Wiederholung sicher ableiten.
+
+Der Mix-Router behandelt deshalb alle GPT-Anfragen an `/v1/messages` mit
+`stream: true` gleich, unabhängig vom Startmodell der Sitzung. Vorher beendete
+`timeoutIntervalForResource` auch aktive Antworten nach zehn Minuten.
+`GPTStreamWatch` unterscheidet jetzt drei Fälle:
+
+* Nicht leere Text-, Denk- und Tool-Eingabedeltas geben dem Strom wieder zehn
+  Minuten Zeit. Pings, Kommentare, leere Blöcke und reine Netzwerkaktivität
+  zählen nicht. Ohne Fortschritt gilt die Frist ab dem Start der Anfrage.
+* Nach insgesamt 20 Minuten endet der Versuch auch bei laufender Ausgabe.
+  Der Router wiederholt ihn nicht. Beim Wechsel der Router-Generation bleibt
+  genug Zeit zum Auslaufen. Native Modelle und nicht gestreamte Anfragen
+  behalten ihre bisherigen Fristen.
+* Bei HTTP 200 mit `text/event-stream` braucht es `message_stop` und ein
+  fehlerfreies Transportende. Nach einem bereits versandten Kopf bekommt der
+  Client bei einem Fehler keinen abschließenden HTTP-Nullblock. Nur die enge
+  Overflow-Probe darf vor dem Versand einen eindeutigen Kontextfehler in HTTP
+  400 übersetzen. `max_tokens` bleibt als eigener Stoppgrund für die CLI erhalten.
+
+`gpt_stream_end` meldet das Ergebnis, den Kopfstatus, Laufzeit, Zeit bis zum
+ersten Delta (`-1` bei keinem), Zeit seit dem letzten Fortschritt, Anzahl der
+Deltas und Textbytes. `sdkRetry` ist nur bei
+positivem `x-stainless-retry-count` wahr. Ein neuer Versuch der CLI kann auch
+ohne diesen Hinweis starten. Die Meldung enthält keine Texte oder Kennungen.
+
+Der Router kürzt weder Verlauf noch Antwort und ändert weder Modell noch
+Denkstufe. Er aktiviert keine zweite Kompaktierung im Proxy. Der prozessweite
+Deckel `CLAUDE_CODE_AUTO_COMPACT_WINDOW` bleibt wegen nativer 1M-Modelle in
+Mischsitzungen bei 1M. Das gesonderte GPT-Profil ist keine Zusicherung des
+Upstreams: Das 900k-Profil kann über dem Katalogwert des Modells liegen.
 
 ## Bekannte Grenzen
 

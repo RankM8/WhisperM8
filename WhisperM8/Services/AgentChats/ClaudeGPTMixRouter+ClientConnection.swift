@@ -9,6 +9,7 @@ extension ClaudeGPTMixRouter {
         private let connection: ClaudeGPTRouterClientTransport
         private let upstreamURLResolver: UpstreamURLResolver
         private let gptContextWindowResolver: GPTContextWindowResolver
+        private let streamLimits: GPTStreamLimits
         private let profileRouting: ProfileRouting
         private let authTokenResolver: () -> String?
         private let onFinish: () -> Void
@@ -22,10 +23,14 @@ extension ClaudeGPTMixRouter {
         // asynchron in der Send-Completion) — verhindert, dass die Receive-
         // Schleife eine zweite Response auf denselben Socket schreibt.
         private var didScheduleResponse = false
-        private var requestModel: String?
         private var requestUpstream: Upstream?
-        /// GPT-Konto-Profil des Requests (nur Codex-Upstream, `nil` = main).
-        private var requestProfile: String?
+        private var streamWatch: GPTStreamWatch?
+        private var streamTimer: DispatchSourceTimer?
+        private var isMessagesSSE = false
+        private var outcome: GPTStreamWatch.Outcome?
+        private var pendingWrites = 0
+        private var closeAfterWrites = false
+        private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
         private var upstreamStatusCode: Int?
         private var upstreamErrorBuffer: Data?
         private var upstreamErrorBytes = 0
@@ -38,6 +43,7 @@ extension ClaudeGPTMixRouter {
             connection: ClaudeGPTRouterClientTransport,
             upstreamURLResolver: @escaping UpstreamURLResolver,
             gptContextWindowResolver: @escaping GPTContextWindowResolver,
+            streamLimits: GPTStreamLimits = .production,
             profileRouting: ProfileRouting,
             authTokenResolver: @escaping () -> String?,
             onFinish: @escaping () -> Void
@@ -45,6 +51,7 @@ extension ClaudeGPTMixRouter {
             self.connection = connection
             self.upstreamURLResolver = upstreamURLResolver
             self.gptContextWindowResolver = gptContextWindowResolver
+            self.streamLimits = streamLimits
             self.profileRouting = profileRouting
             self.authTokenResolver = authTokenResolver
             self.onFinish = onFinish
@@ -66,7 +73,7 @@ extension ClaudeGPTMixRouter {
             // den Upstream liefe weiter, das Probe-Budget bliebe belegt.
             queue.async {
                 guard !self.didFinish else { return }
-                self.connection.cancel()
+                self.outcome = .cancelled
                 self.finish()
             }
         }
@@ -145,6 +152,7 @@ extension ClaudeGPTMixRouter {
             let body = prepared.body
             let model = prepared.model
             let upstream = prepared.upstream
+            requestUpstream = upstream
             if upstream == .codexProxy, let expected = authTokenResolver(),
                !ClaudeGPTRouterToken.matches(
                    requestHead.headers.first {
@@ -153,8 +161,6 @@ extension ClaudeGPTMixRouter {
                    expected: expected
                ) {
                 // Weder Profilstart noch Upstream-Zugriff ohne Token (LR-GPT-001).
-                requestModel = model
-                requestUpstream = upstream
                 Logger.claudeGPTRouter.warning("gpt_router_token_rejected status=401")
                 sendJSONResponse(
                     status: 401,
@@ -173,17 +179,15 @@ extension ClaudeGPTMixRouter {
                 // (Befund 2026-09-09/12). Nur für den Codex-Upstream, Anthropic
                 // versteht die Patterns.
                 Logger.claudeGPTRouter.info(
-                    "gpt_tool_schema_patterns_stripped count=\(sanitized.removedPatterns) tools=\(sanitized.affectedTools.joined(separator: ","), privacy: .public)"
+                    "gpt_tool_schema_patterns_stripped count=\(sanitized.removedPatterns) toolCount=\(sanitized.affectedTools.count)"
                 )
             }
             if let errorBody = ClaudeGPTMixRouter.gptModelValidationErrorResponse(
                 for: model,
                 contextWindow: gptContextWindowResolver()
             ) {
-                requestModel = model
-                requestUpstream = upstream
                 Logger.claudeGPTRouter.warning(
-                    "gpt_model_rejected model=\(model ?? "nil", privacy: .public)"
+                    "gpt_model_rejected status=400"
                 )
                 sendJSONResponse(status: 400, reason: "Bad Request", body: errorBody)
                 return
@@ -198,20 +202,17 @@ extension ClaudeGPTMixRouter {
                     profile = GPTAccountProfiles.mainProfileName
                 }
                 if let profile, profile != GPTAccountProfiles.mainProfileName {
-                    requestProfile = profile
                     guard let profileURL = profileRouting.proxyURL(profile) else {
-                        requestModel = model
-                        requestUpstream = upstream
                         let message: String
                         if profileRouting.isLoggedIn(profile) {
                             Logger.claudeGPTRouter.warning(
-                                "gpt_profile_proxy_unavailable profile=\(profile, privacy: .public) — Instanz wird gestartet, Request bekommt 503"
+                                "gpt_profile_proxy_unavailable status=503"
                             )
                             profileRouting.startInstance(profile)
                             message = "GPT-Konto „\(profile)“ ist nicht verbunden. WhisperM8 startet die Proxy-Instanz — bitte in wenigen Sekunden erneut senden."
                         } else {
                             Logger.claudeGPTRouter.warning(
-                                "gpt_profile_not_logged_in profile=\(profile, privacy: .public) — Request bekommt 503"
+                                "gpt_profile_not_logged_in status=503"
                             )
                             message = "GPT-Konto „\(profile)“ ist nicht angemeldet. Bitte in den Einstellungen (GPT-Backend) anmelden oder den Chat im Kontextmenü auf ein anderes Konto umstellen."
                         }
@@ -223,8 +224,6 @@ extension ClaudeGPTMixRouter {
                         return
                     }
                     baseURL = profileURL
-                } else if profile != nil {
-                    requestProfile = GPTAccountProfiles.mainProfileName
                 }
             }
             guard
@@ -244,7 +243,9 @@ extension ClaudeGPTMixRouter {
                 host: host,
                 bodyLength: body.count
             )
-            var request = URLRequest(url: url, timeoutInterval: 600)
+            let watchesStream = upstream == .codexProxy && url.path == "/v1/messages" && prepared.stream
+            let limits = watchesStream ? streamLimits : .standard
+            var request = URLRequest(url: url, timeoutInterval: limits.idle)
             request.httpMethod = requestHead.method
             request.httpBody = body.isEmpty ? nil : body
             var headerFields: [String: String] = [:]
@@ -255,8 +256,6 @@ extension ClaudeGPTMixRouter {
             // erhalten bleibt oder vor dem lokalen Codex-Proxy entfernt wird.
             request.allHTTPHeaderFields = headerFields
 
-            requestModel = model
-            requestUpstream = upstream
             let task = StreamingUpstreamTask(
                 callbackQueue: queue,
                 onResponse: { [weak self] response in self?.receive(response: response) },
@@ -264,11 +263,22 @@ extension ClaudeGPTMixRouter {
                 onCompletion: { [weak self] error in self?.completeUpstream(error: error) }
             )
             upstreamTask = task
-            task.start(request: request)
+            if watchesStream {
+                streamWatch = GPTStreamWatch(limits: limits, start: now)
+                scheduleDeadline()
+            }
+            task.start(request: request, resourceTimeout: limits.total)
+            if watchesStream {
+                // Auch während der Proxy schweigt einen Reset bemerken. Ein FIN
+                // allein kann SHUT_WR sein: Dann entscheidet der nächste Schreibzugriff.
+                connection.receive(maximumLength: 1) { [weak self] _, _, failed in
+                    if failed { self?.finish() }
+                }
+            }
         }
 
         private func receive(response: HTTPURLResponse) {
-            guard !didFinish, !didSendResponseHead, deferredResponseHead == nil else { return }
+            guard upstreamTask != nil, !didFinish, !didScheduleResponse, !didSendResponseHead, deferredResponseHead == nil else { return }
             upstreamStatusCode = response.statusCode
             if (400...499).contains(response.statusCode) {
                 upstreamErrorBuffer = Data()
@@ -286,13 +296,12 @@ extension ClaudeGPTMixRouter {
             head += "Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
             let headData = Data(head.utf8)
 
-            let shouldProbe = requestUpstream == .codexProxy
+            isMessagesSSE = requestUpstream == .codexProxy
                 && response.statusCode == 200
                 && ClaudeGPTMixRouter.isEventStreamContentType(
                     response.value(forHTTPHeaderField: "Content-Type")
                 )
-                && SyntheticOverflowProbeBudget.acquire()
-            if shouldProbe {
+            if isMessagesSSE && SyntheticOverflowProbeBudget.acquire() {
                 holdsOverflowProbeBudget = true
                 overflowProbe = CodexSyntheticOverflowProbe()
                 deferredResponseHead = headData
@@ -301,13 +310,33 @@ extension ClaudeGPTMixRouter {
                 didSendResponseHead = true
                 send(headData)
             }
-            log(status: response.statusCode)
+            if streamWatch == nil { log(status: response.statusCode) }
         }
 
         private func receive(upstreamData data: Data) {
-            guard !didFinish, !data.isEmpty else { return }
+            guard upstreamTask != nil, !didFinish, !didScheduleResponse, !data.isEmpty else { return }
+            if isMessagesSSE, streamWatch != nil {
+                streamWatch?.ingest(data, at: now)
+                if let failure = streamWatch?.failure, failure == .idle || failure == .total {
+                    abortStream(failure)
+                    return
+                }
+            }
+            defer {
+                // Erst das originale Fehler-Event durchreichen. Die engere
+                // Overflow-Probe darf den noch unveröffentlichten Kopf ersetzen.
+                if let failure = streamWatch?.failure, !didScheduleResponse, !didFinish {
+                    abortStream(failure)
+                }
+            }
             if var probe = overflowProbe {
-                let decision = probe.ingest(data)
+                var decision = probe.ingest(data)
+                // Endet ein Chunk zwischen CR und LF der Leerzeile, hat die
+                // Stromwache das Fehler-Event schon gesehen. Auch die Probe
+                // muss das CR auswerten, bevor wir den Strom abbrechen.
+                if decision == .pending, streamWatch?.failure != nil {
+                    decision = probe.finish()
+                }
                 let accepted = probe.lastAcceptedByteCount
                 overflowProbe = probe
                 switch decision {
@@ -374,7 +403,9 @@ extension ClaudeGPTMixRouter {
             guard overflowProbe != nil, !didSendResponseHead, !didScheduleResponse else { return }
             clearOverflowProbe()
             deferredResponseHead = nil
+            outcome = .contextLimit
             upstreamTask?.cancel()
+            upstreamTask = nil
             let limit = min(
                 max(gptContextWindowResolver(), AppPreferences.claudeGPTContextWindowRange.lowerBound),
                 ClaudeGPTModelAlias.maximumConfigurableContextWindow
@@ -395,9 +426,72 @@ extension ClaudeGPTMixRouter {
             }
         }
 
-        private func completeUpstream(error: Error?) {
+        // Nur beim Ablauf nachstellen, nicht für jedes Delta. Eine Quelle pro
+        // Verbindung, auf derselben seriellen Queue wie Abbruch und Abschluss.
+        private func scheduleDeadline() {
+            guard let watch = streamWatch else { return }
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            timer.setEventHandler { [weak self] in
+                guard let self, !self.didFinish, let watch = self.streamWatch else { return }
+                let now = self.now
+                if let expired = watch.expiration(at: now) {
+                    if self.upstreamTask == nil {
+                        // Der Client hat den Abschluss nicht abgenommen.
+                        self.outcome = .clientClosed
+                        self.finish()
+                    } else {
+                        self.abortStream(expired)
+                    }
+                } else {
+                    self.streamTimer?.schedule(deadline: .now() + (watch.deadline - now))
+                }
+            }
+            timer.schedule(deadline: .now() + max(0, watch.deadline - now))
+            streamTimer = timer
+            timer.resume()
+        }
+
+        private func abortStream(_ reason: GPTStreamWatch.Outcome) {
+            outcome = reason
+            upstreamTask?.cancel()
             upstreamTask = nil
-            guard !didFinish, !didScheduleResponse else { return }
+            clearOverflowProbe()
+            deferredResponseHead = nil
+            // Auch bei blockiertem Client nicht unbegrenzt auf Schreibbestätigungen warten.
+            streamTimer?.schedule(deadline: .now() + 5)
+            streamTimer?.setEventHandler { [weak self] in self?.finish() }
+            if !didSendResponseHead {
+                sendSimpleResponse(status: 502, reason: "Bad Gateway")
+            } else if pendingWrites > 0 {
+                closeAfterWrites = true
+            } else {
+                finish()
+            }
+        }
+
+        private func completeUpstream(error: Error?) {
+            guard upstreamTask != nil, !didFinish, !didScheduleResponse else { return }
+            upstreamTask = nil
+            if let watch = streamWatch {
+                if let expired = watch.expiration(at: now) {
+                    abortStream(expired)
+                    return
+                }
+                if let error {
+                    abortStream((error as? URLError)?.code == .timedOut ? .idle : .transportError)
+                    return
+                }
+                if isMessagesSSE {
+                    let result = watch.eof
+                    guard result == .completed || result == .outputLimit else {
+                        abortStream(result)
+                        return
+                    }
+                    outcome = result
+                } else {
+                    outcome = upstreamStatusCode == 200 ? .nonStream : .httpError
+                }
+            }
             if var probe = overflowProbe {
                 if error != nil {
                     clearOverflowProbe()
@@ -457,10 +551,12 @@ extension ClaudeGPTMixRouter {
         }
 
         private func send(_ data: Data, closesConnection: Bool = false) {
+            pendingWrites += 1
             connection.send(data) { [weak self] failed in
-                guard let self else { return }
-                if failed || closesConnection {
-                    self.connection.cancel()
+                guard let self, !self.didFinish else { return }
+                self.pendingWrites -= 1
+                if failed { self.outcome = .clientClosed }
+                if failed || closesConnection || (self.closeAfterWrites && self.pendingWrites == 0) {
                     self.finish()
                 }
             }
@@ -469,6 +565,22 @@ extension ClaudeGPTMixRouter {
         private func finish() {
             guard !didFinish else { return }
             didFinish = true
+            streamTimer?.cancel()
+            if let watch = streamWatch {
+                let result = outcome ?? .clientClosed
+                let seconds = Int(now - watch.start)
+                let first = watch.firstProgress.map { Int($0 - watch.start) } ?? -1
+                let idle = Int(now - watch.lastProgress)
+                // Nur ausdrücklich vom SDK markierte Wiederholungen. Keine
+                // Zuordnung nach Größe, Inhalt oder Session über Requests hinweg.
+                let retry = requestHead?.headers.contains {
+                    $0.name.caseInsensitiveCompare("x-stainless-retry-count") == .orderedSame
+                        && (Int($0.value) ?? 0) > 0
+                } == true
+                Logger.claudeGPTRouter.info(
+                    "gpt_stream_end result=\(result.rawValue, privacy: .public) headerStatus=\(self.upstreamStatusCode ?? 0) seconds=\(seconds) firstDeltaSeconds=\(first) idleSeconds=\(idle) deltas=\(watch.deltas) textBytes=\(watch.outputBytes) sdkRetry=\(retry)"
+                )
+            }
             // Idempotent; schließt beim BSD-Transport den Deskriptor, bei
             // NWConnection räumt es eine fehlgeschlagene Verbindung ab.
             connection.cancel()
@@ -483,15 +595,16 @@ extension ClaudeGPTMixRouter {
                   (400...499).contains(status),
                   let body = upstreamErrorBuffer else { return }
             let diagnostics = ClaudeGPTMixRouter.upstreamErrorDiagnostics(from: body)
+            if diagnostics.isContextLimit { outcome = .contextLimit }
             Logger.claudeGPTRouter.warning(
-                "upstream_client_error model=\(self.requestModel ?? "nil", privacy: .public) upstream=\(self.requestUpstream?.rawValue ?? "unknown", privacy: .public) status=\(status) errorType=\(diagnostics.errorType ?? "nil", privacy: .public) errorCode=\(diagnostics.errorCode ?? "nil", privacy: .public) contextLimit=\(diagnostics.isContextLimit ? "true" : "false", privacy: .public) responseBytes=\(self.upstreamErrorBytes) capturedBytes=\(diagnostics.capturedBytes)"
+                "upstream_client_error upstream=\(self.requestUpstream?.rawValue ?? "unknown", privacy: .public) status=\(status) contextLimit=\(diagnostics.isContextLimit ? "true" : "false", privacy: .public) responseBytes=\(self.upstreamErrorBytes) capturedBytes=\(diagnostics.capturedBytes)"
             )
             upstreamErrorBuffer = nil
         }
 
         private func log(status: Int) {
             Logger.claudeGPTRouter.info(
-                "model=\(self.requestModel ?? "nil", privacy: .public) upstream=\(self.requestUpstream?.rawValue ?? "unknown", privacy: .public) profile=\(self.requestProfile ?? "main", privacy: .public) status=\(status)"
+                "upstream=\(self.requestUpstream?.rawValue ?? "unknown", privacy: .public) status=\(status)"
             )
         }
 
@@ -545,11 +658,11 @@ extension ClaudeGPTMixRouter {
             self.onCompletion = onCompletion
         }
 
-        func start(request: URLRequest) {
+        func start(request: URLRequest, resourceTimeout: TimeInterval) {
             let configuration = URLSessionConfiguration.ephemeral
             configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 600
-            configuration.timeoutIntervalForResource = 600
+            configuration.timeoutIntervalForRequest = request.timeoutInterval
+            configuration.timeoutIntervalForResource = resourceTimeout
             configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
             let delegateQueue = OperationQueue()
             delegateQueue.maxConcurrentOperationCount = 1

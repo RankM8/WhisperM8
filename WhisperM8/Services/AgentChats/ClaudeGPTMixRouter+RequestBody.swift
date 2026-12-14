@@ -39,7 +39,7 @@ extension ClaudeGPTMixRouter {
     /// mitgeführt; bei doppeltem Schlüssel gilt wie im Parser der erste.
     /// `.unsure` (keine `{`-Wurzel, Escapes im Schlüssel/Wert, unbalanciert)
     /// schickt den Aufrufer auf den vollen Parse.
-    static func scanTopLevelModel(in body: Data) -> ModelScan {
+    static func scanTopLevelModel(in body: Data, stream: inout Bool) -> ModelScan {
         body.withUnsafeBytes { raw -> ModelScan in
             let bytes = raw.bindMemory(to: UInt8.self)
             let count = bytes.count
@@ -57,6 +57,8 @@ extension ClaudeGPTMixRouter {
             skipWhitespace()
             guard index < count, bytes[index] == UInt8(ascii: "{") else { return .unsure }
             let modelKey = Array("model".utf8)
+            let streamKey = Array("stream".utf8)
+            var sawStreamKey = false
             var depth = 0
             var expectingKey = false
             var found: String?
@@ -82,6 +84,16 @@ extension ClaudeGPTMixRouter {
                     guard depth == 1, expectingKey else { continue }
                     expectingKey = false
                     if hasEscape { return .unsure }
+                    // Nur der äußere Schalter zählt, nie Texte oder Tool-Schemas im Verlauf.
+                    if !sawStreamKey, bytes[start..<end].elementsEqual(streamKey) {
+                        sawStreamKey = true
+                        skipWhitespace()
+                        guard index < count, bytes[index] == UInt8(ascii: ":") else { return .unsure }
+                        index += 1
+                        skipWhitespace()
+                        stream = bytes[index...].starts(with: "true".utf8)
+                        continue
+                    }
                     let isModelKey = (end - start) == modelKey.count
                         && modelKey.indices.allSatisfy { bytes[start + $0] == modelKey[$0] }
                     // Doppelter Schlüssel: der Parser behält den ERSTEN Wert.
@@ -165,6 +177,7 @@ extension ClaudeGPTMixRouter {
         var body: Data
         var model: String?
         var upstream: Upstream
+        var stream: Bool
         /// Nur gesetzt, wenn der Sanitizer tatsächlich Patterns entfernt hat.
         var sanitization: ToolSchemaSanitization?
     }
@@ -174,7 +187,8 @@ extension ClaudeGPTMixRouter {
     /// Treffer im Rohtext (vorher 3–4 volle Parses je Request).
     static func prepareRequestBody(_ original: Data) -> PreparedRequestBody {
         var body = original
-        var model = model(in: original)
+        let metadata = requestMetadata(in: original)
+        var model = metadata.model
         let auto = resolvingAutoModel(in: original, requestedModel: model)
         if let resolved = auto.resolved {
             body = auto.body
@@ -189,7 +203,8 @@ extension ClaudeGPTMixRouter {
                 body = result.body
             }
         }
-        return PreparedRequestBody(body: body, model: model, upstream: upstream, sanitization: sanitization)
+        return PreparedRequestBody(body: body, model: model, upstream: upstream,
+                                   stream: metadata.stream, sanitization: sanitization)
     }
 
     /// Rohtext-Vorfilter für den Sanitizer. Darf nur dann `false` liefern, wenn
