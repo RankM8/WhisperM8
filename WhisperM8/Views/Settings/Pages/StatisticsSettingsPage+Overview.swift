@@ -19,6 +19,10 @@ extension StatisticsSettingsPage {
                     value: StatisticsFormat.duration(report.agentSeconds, locale: f),
                     detail: report.activeSeconds > 0
                         ? String(localized: "\(StatisticsFormat.multiplier(report.agentSeconds / report.activeSeconds, locale: f)) your active time")
+                        : nil,
+                    // Erst zeigen, wenn Chats wirklich nebeneinander liefen; sonst steht dieselbe Zahl zweimal da.
+                    secondDetail: report.agentTotalSeconds > report.agentSeconds + 60
+                        ? String(localized: "\(StatisticsFormat.duration(report.agentTotalSeconds, locale: f)) summed over all chats")
                         : nil
                 )
                 StatisticsTile(

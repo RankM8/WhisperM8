@@ -301,6 +301,16 @@
         }
       }
     },
+    "%@ summed over all chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ über alle Chats summiert"
+          }
+        }
+      }
+    },
     "%@ your active time": {
       "localizations": {
         "de": {
