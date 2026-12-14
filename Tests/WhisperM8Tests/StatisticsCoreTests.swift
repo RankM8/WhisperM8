@@ -43,6 +43,8 @@ final class StatisticsCoreTests: XCTestCase {
         XCTAssertEqual(ModelPricing.price(for: "claude-opus-4-1-20250805")?.output, 75)
         XCTAssertEqual(ModelPricing.price(for: "claude-opus-4-5-20251101")?.output, 25)
         XCTAssertEqual(ModelPricing.price(for: "gpt-6.1-sol")?.cacheRead, 0.10)
+        XCTAssertEqual(ModelPricing.price(for: "gpt-6.3-astra")?.input, 8)
+        XCTAssertEqual(ModelPricing.price(for: "gpt-6.3-astra")?.output, 40)
         XCTAssertEqual(ModelPricing.price(for: "openai/gpt-6.1-terra")?.output, 5)
         XCTAssertNil(ModelPricing.price(for: "<synthetic>"))
     }
