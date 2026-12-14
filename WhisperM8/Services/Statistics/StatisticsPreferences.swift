@@ -9,8 +9,13 @@ enum StatisticsPreferenceKeys {
     /// Dollar-Euro-Kurs (1 USD = x EUR) und Datum des letzten Abrufs.
     static let usdEurRate = "statisticsUsdEurRate"
     static let usdEurRateDate = "statisticsUsdEurRateDate"
-    /// Nutzerwahl auf der Seite: Zeitraum (`day`, `week`, `month`, `all`).
+    /// Nutzerwahl auf der Seite: Zeitraum (`day`, `week`, `lastWeek`, `month`,
+    /// `lastMonth`, `all`, `custom`).
     static let period = "statisticsPeriod"
+    /// Freier Zeitraum (`custom`): erster und letzter Tag, Sekunden seit 1970;
+    /// 0 = noch nicht gewählt (dann die letzten 30 Tage).
+    static let customFrom = "statisticsCustomFrom"
+    static let customTo = "statisticsCustomTo"
 }
 
 /// Ein Abo, das der Nutzer monatlich zahlt — Nenner des Hebels.

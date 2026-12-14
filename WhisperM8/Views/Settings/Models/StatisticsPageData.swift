@@ -30,6 +30,7 @@ struct StatisticsPageData: Sendable, Equatable {
     static func build(
         database: StatsDatabase,
         period: StatisticsPeriod,
+        customRange: StatisticsDayRange? = nil,
         accountFilter: String?,
         subscriptions: [StatisticsSubscription],
         usdEurRate: Double,
@@ -40,6 +41,7 @@ struct StatisticsPageData: Sendable, Equatable {
         let report = StatisticsReport.build(
             database: database,
             period: period,
+            customRange: customRange,
             accountFilter: accountFilter,
             now: now,
             calendar: calendar,
@@ -109,20 +111,33 @@ struct StatisticsPageData: Sendable, Equatable {
 // MARK: - Zeitraum als Text
 
 enum StatisticsPeriodText {
-    /// Kurzer Zeitraum-Text für Hebel und Teilen-Karte: „this week“, „in November“, „since May 2026“.
+    /// Kurzer Zeitraum-Text für Hebel und Teilen-Karte: „this week“, „in November“, „since May 2026“,
+    /// beim freien Zeitraum „1. Nov. – 14. Dez. 2026“.
     static func phrase(for report: StatisticsReport, locale: Locale = .current, calendar: Calendar = .current) -> String {
         switch report.period {
         case .day:
             return String(localized: "today")
         case .week:
             return String(localized: "this week")
-        case .month:
+        case .lastWeek:
+            return String(localized: "last week")
+        case .month, .lastMonth:
             let month = report.rangeStart.formatted(Date.FormatStyle(locale: locale, calendar: calendar).month(.wide))
             return String(localized: "in \(month)")
+        case .custom:
+            return customRangeText(report, locale: locale, calendar: calendar)
         case .all:
             let start = report.rangeStart.formatted(Date.FormatStyle(locale: locale, calendar: calendar).month(.wide).year())
             return String(localized: "since \(start)")
         }
+    }
+
+    /// „1. Nov. – 14. Dez. 2026“; ein einzelner Tag ohne Bindestrich.
+    static func customRangeText(_ report: StatisticsReport, locale: Locale = .current, calendar: Calendar = .current) -> String {
+        let style = Date.FormatStyle(locale: locale, calendar: calendar).day().month(.abbreviated).year()
+        let first = report.rangeStart.formatted(style)
+        let last = report.rangeEnd.addingTimeInterval(-1).formatted(style)
+        return first == last ? first : "\(first) – \(last)"
     }
 }
 

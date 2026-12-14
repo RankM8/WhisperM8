@@ -131,9 +131,9 @@ extension UISnapshotGallery {
         )
     }
 
-    static func statisticsData(_ db: StatsDatabase, period: StatisticsPeriod) -> StatisticsPageData {
+    static func statisticsData(_ db: StatsDatabase, period: StatisticsPeriod, custom: StatisticsDayRange? = nil) -> StatisticsPageData {
         StatisticsPageData.build(
-            database: db, period: period, accountFilter: nil,
+            database: db, period: period, customRange: custom, accountFilter: nil,
             subscriptions: StatisticsSettings.defaultSubscriptions,
             usdEurRate: 0.92, now: statisticsNow
         )
@@ -143,18 +143,20 @@ extension UISnapshotGallery {
     static func statisticsFixtures() -> [Fixture] {
         let width: CGFloat = 760
         func page(_ name: String, height: CGFloat, db: StatsDatabase, period: StatisticsPeriod = .week,
-                  enabled: Bool = true) -> Fixture {
+                  custom: StatisticsDayRange? = nil, enabled: Bool = true) -> Fixture {
             Fixture(
                 name: name,
                 size: CGSize(width: width, height: height),
                 storage: [
                     StatisticsPreferenceKeys.enabled: enabled,
                     StatisticsPreferenceKeys.period: period.rawValue,
+                    StatisticsPreferenceKeys.customFrom: custom?.from.timeIntervalSince1970 ?? 0,
+                    StatisticsPreferenceKeys.customTo: custom?.to.timeIntervalSince1970 ?? 0,
                 ]
             ) {
                 AnyView(StatisticsSettingsPage(
                     dependencies: statisticsDependencies(db),
-                    initialData: statisticsData(db, period: period),
+                    initialData: statisticsData(db, period: period, custom: custom),
                     initialFolderBytes: 1_400_000
                 ))
             }
@@ -163,6 +165,11 @@ extension UISnapshotGallery {
         return [
             page("statistik-woche", height: 2_800, db: demo),
             page("statistik-heute", height: 1_150, db: demo, period: .day),
+            page("statistik-letzte-woche", height: 1_150, db: demo, period: .lastWeek),
+            page("statistik-eigener-zeitraum", height: 1_150, db: demo, period: .custom, custom: StatisticsDayRange(
+                from: Calendar.current.date(byAdding: .day, value: -20, to: statisticsNow)!,
+                to: Calendar.current.date(byAdding: .day, value: -3, to: statisticsNow)!
+            )),
             page("statistik-einlesen", height: 1_000, db: statisticsDemoDatabase(backfillRunning: true)),
             page("statistik-leer", height: 640, db: StatsDatabase()),
             page("statistik-aus", height: 900, db: demo, enabled: false),

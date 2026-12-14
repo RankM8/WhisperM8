@@ -75,6 +75,9 @@ extension StatisticsSettingsPage {
         switch report.period {
         case .week: return String(localized: "Last week: \(value)")
         case .month: return String(localized: "Last month: \(value)")
+        case .lastWeek: return String(localized: "Week before: \(value)")
+        case .lastMonth: return String(localized: "Month before: \(value)")
+        case .custom: return String(localized: "Same span before: \(value)")
         case .day, .all: return nil
         }
     }
@@ -83,7 +86,7 @@ extension StatisticsSettingsPage {
 
     func timeSection(_ data: StatisticsPageData) -> some View {
         let report = data.report
-        let unit = Self.bucketUnitText(report.period)
+        let unit = Self.bucketUnitText(report)
         let total = StatisticsFormat.duration(report.activeSeconds, locale: locale)
         let concurrent = StatisticsFormat.decimal(report.averageConcurrent, locale: locale)
         let foreground = StatisticsFormat.duration(report.foregroundSeconds, locale: locale)
@@ -114,11 +117,16 @@ extension StatisticsSettingsPage {
         }
     }
 
-    static func bucketUnitText(_ period: StatisticsPeriod) -> String {
-        switch period {
+    static func bucketUnitText(_ report: StatisticsReport, calendar: Calendar = .current) -> String {
+        switch report.period {
         case .day: return String(localized: "Per hour, today")
-        case .week, .month: return String(localized: "Per day")
+        case .week, .lastWeek, .month, .lastMonth: return String(localized: "Per day")
         case .all: return String(localized: "Per month")
+        case .custom:
+            let range = (start: report.rangeStart, end: report.rangeEnd)
+            return StatisticsReport.customUsesMonths(range: range, calendar: calendar)
+                ? String(localized: "Per month")
+                : String(localized: "Per day")
         }
     }
 }

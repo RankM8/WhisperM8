@@ -1,13 +1,41 @@
 import Foundation
 
-/// Zeitraum der Statistik-Seite.
+/// Zeitraum der Statistik-Seite. `lastWeek` und `lastMonth` sind die ganze
+/// Vorwoche bzw. der ganze Vormonat; `custom` nimmt die Tage aus
+/// `StatisticsDayRange`.
 enum StatisticsPeriod: String, CaseIterable, Identifiable, Sendable {
     case day
     case week
+    case lastWeek
     case month
+    case lastMonth
     case all
+    case custom
 
     var id: String { rawValue }
+}
+
+/// Frei gewählter Zeitraum: ganze Tage von `from` bis einschließlich `to`.
+/// Vertauschte Grenzen werden getauscht.
+struct StatisticsDayRange: Equatable, Sendable {
+    var from: Date
+    var to: Date
+
+    /// Ab dieser Länge zeigt das Diagramm Monate statt Tage.
+    static let maximumDailyBuckets = 62
+
+    /// Standard, solange nichts gewählt ist: die letzten 30 Tage bis heute.
+    static func lastThirtyDays(now: Date, calendar: Calendar) -> StatisticsDayRange {
+        let today = calendar.startOfDay(for: now)
+        return StatisticsDayRange(from: calendar.date(byAdding: .day, value: -29, to: today) ?? today, to: today)
+    }
+
+    /// Beginn des ersten und Ende (exklusiv, Mitternacht) des letzten Tags.
+    func interval(calendar: Calendar) -> (start: Date, end: Date) {
+        let lower = calendar.startOfDay(for: min(from, to))
+        let upper = calendar.startOfDay(for: max(from, to))
+        return (lower, calendar.date(byAdding: .day, value: 1, to: upper) ?? upper)
+    }
 }
 
 /// Fertig gerechnete Werte für die Statistik-Seite. Rein und ohne I/O: aus
@@ -135,6 +163,7 @@ extension StatisticsReport {
     static func build(
         database: StatsDatabase,
         period: StatisticsPeriod,
+        customRange: StatisticsDayRange? = nil,
         accountFilter: String? = nil,
         now: Date = Date(),
         calendar: Calendar = .current,
@@ -142,8 +171,11 @@ extension StatisticsReport {
         usdEurRate: Double = StatisticsSettings.fallbackUsdEurRate,
         locale: Locale = .current
     ) -> StatisticsReport {
-        let range = dateRange(for: period, database: database, now: now, calendar: calendar)
-        let dayKeys = keys(from: range.start, through: min(range.end, now), calendar: calendar)
+        let range = dateRange(for: period, customRange: customRange, database: database, now: now, calendar: calendar)
+        // `range.end` ist exklusiv (Mitternacht danach): sonst zählte bei
+        // vergangenen Zeiträumen der erste Tag danach mit.
+        let lastMoment = min(range.end.addingTimeInterval(-1), now)
+        let dayKeys = range.start <= lastMoment ? keys(from: range.start, through: lastMoment, calendar: calendar) : []
         let days = dayKeys.compactMap { database.days[$0] }
 
         // Zeit
@@ -156,7 +188,7 @@ extension StatisticsReport {
         let activeDays = days.filter { $0.activeSeconds > 0 }.count
 
         var previousActive: Double?
-        if period != .all, let prev = previousRange(for: period, start: range.start, calendar: calendar) {
+        if let prev = previousRange(for: period, range: range, calendar: calendar) {
             let prevKeys = keys(from: prev.start, through: prev.end, calendar: calendar)
             let value = prevKeys.compactMap { database.days[$0]?.activeSeconds }.reduce(0, +)
             previousActive = prevKeys.contains { database.days[$0] != nil } ? value : nil
@@ -288,8 +320,10 @@ extension StatisticsReport {
 
     // MARK: - Zeiträume
 
+    /// Beginn und Ende (exklusiv) des Zeitraums.
     static func dateRange(
         for period: StatisticsPeriod,
+        customRange: StatisticsDayRange? = nil,
         database: StatsDatabase,
         now: Date,
         calendar: Calendar
@@ -301,9 +335,18 @@ extension StatisticsReport {
         case .week:
             let start = StatisticsTime.startOfWeek(for: now, calendar: calendar)
             return (start, calendar.date(byAdding: .day, value: 7, to: start) ?? now)
+        case .lastWeek:
+            let thisWeek = StatisticsTime.startOfWeek(for: now, calendar: calendar)
+            return (calendar.date(byAdding: .day, value: -7, to: thisWeek) ?? thisWeek, thisWeek)
         case .month:
             let interval = calendar.dateInterval(of: .month, for: now)
             return (interval?.start ?? today, interval?.end ?? now)
+        case .lastMonth:
+            let thisMonth = calendar.dateInterval(of: .month, for: now)?.start ?? today
+            let previous = calendar.date(byAdding: .month, value: -1, to: thisMonth) ?? thisMonth
+            return (previous, thisMonth)
+        case .custom:
+            return (customRange ?? .lastThirtyDays(now: now, calendar: calendar)).interval(calendar: calendar)
         case .all:
             let first = database.days.keys.sorted().first.flatMap { StatisticsTime.date(fromDayKey: $0, calendar: calendar) }
             let start = calendar.dateInterval(of: .month, for: first ?? now)?.start ?? today
@@ -311,17 +354,33 @@ extension StatisticsReport {
         }
     }
 
-    static func previousRange(for period: StatisticsPeriod, start: Date, calendar: Calendar) -> (start: Date, end: Date)? {
-        let component: Calendar.Component
+    /// Vergleichszeitraum direkt davor: Vortag, Vorwoche, Vormonat; beim
+    /// freien Zeitraum gleich viele Tage davor. `end` ist die letzte Sekunde.
+    static func previousRange(
+        for period: StatisticsPeriod,
+        range: (start: Date, end: Date),
+        calendar: Calendar
+    ) -> (start: Date, end: Date)? {
+        let start = range.start
+        let prevStart: Date?
         switch period {
-        case .day: component = .day
-        case .week: component = .weekOfYear
-        case .month: component = .month
+        case .day: prevStart = calendar.date(byAdding: .day, value: -1, to: start)
+        case .week, .lastWeek: prevStart = calendar.date(byAdding: .weekOfYear, value: -1, to: start)
+        case .month, .lastMonth: prevStart = calendar.date(byAdding: .month, value: -1, to: start)
+        case .custom:
+            let days = calendar.dateComponents([.day], from: start, to: range.end).day ?? 0
+            prevStart = days > 0 ? calendar.date(byAdding: .day, value: -days, to: start) : nil
         case .all: return nil
         }
-        guard let prevStart = calendar.date(byAdding: component, value: -1, to: start),
+        guard let prevStart,
               let prevEnd = calendar.date(byAdding: .second, value: -1, to: start) else { return nil }
         return (prevStart, prevEnd)
+    }
+
+    /// Zeigt der freie Zeitraum Monate statt Tage?
+    static func customUsesMonths(range: (start: Date, end: Date), calendar: Calendar) -> Bool {
+        let days = calendar.dateComponents([.day], from: range.start, to: range.end).day ?? 0
+        return days > StatisticsDayRange.maximumDailyBuckets
     }
 
     /// Alle Tagesschlüssel von `start` bis einschließlich des Tags von `end`.
@@ -364,7 +423,11 @@ extension StatisticsReport {
                     isFuture: hour > currentHour
                 )
             }
-        case .week, .month:
+        case .custom where customUsesMonths(range: range, calendar: calendar):
+            return monthBuckets(database: database, range: range, now: now, calendar: calendar, locale: locale)
+        case .all:
+            return monthBuckets(database: database, range: range, now: now, calendar: calendar, locale: locale)
+        case .week, .lastWeek, .month, .lastMonth, .custom:
             let keys = keys(from: range.start, through: calendar.date(byAdding: .second, value: -1, to: range.end) ?? range.end, calendar: calendar)
             let todayKey = StatisticsTime.dayKey(for: now, calendar: calendar)
             let weekdayFormatter = DateFormatter()
@@ -377,7 +440,7 @@ extension StatisticsReport {
                 let date = StatisticsTime.date(fromDayKey: key, calendar: calendar) ?? now
                 let dayNumber = calendar.component(.day, from: date)
                 let label: String
-                if period == .week {
+                if keys.count <= 7 {
                     label = weekdayFormatter.string(from: date)
                 } else {
                     label = dayNumber == 1 || dayNumber % 5 == 0 ? "\(dayNumber)" : ""
@@ -392,33 +455,44 @@ extension StatisticsReport {
                     isFuture: key > todayKey
                 )
             }
-        case .all:
-            let monthFormatter = DateFormatter()
-            monthFormatter.locale = locale
-            monthFormatter.setLocalizedDateFormatFromTemplate("MMM")
-            let detailFormatter = DateFormatter()
-            detailFormatter.locale = locale
-            detailFormatter.setLocalizedDateFormatFromTemplate("MMMMyyyy")
-            var result: [Bucket] = []
-            var cursor = range.start
-            var index = 0
-            while cursor <= now, index < 240 {
-                guard let interval = calendar.dateInterval(of: .month, for: cursor) else { break }
-                let monthKeys = keys(from: interval.start, through: min(interval.end.addingTimeInterval(-1), now), calendar: calendar)
-                let monthDays = monthKeys.compactMap { database.days[$0] }
-                result.append(Bucket(
-                    id: index,
-                    label: monthFormatter.string(from: interval.start),
-                    detail: detailFormatter.string(from: interval.start),
-                    activeSeconds: monthDays.reduce(0) { $0 + $1.activeSeconds },
-                    agentSeconds: monthDays.reduce(0) { $0 + $1.agentWorkingSeconds },
-                    isFuture: false
-                ))
-                cursor = interval.end
-                index += 1
-            }
-            return result
         }
+    }
+
+    /// Ein Balken je Kalendermonat, nur die Tage innerhalb von `range` bis heute.
+    private static func monthBuckets(
+        database: StatsDatabase,
+        range: (start: Date, end: Date),
+        now: Date,
+        calendar: Calendar,
+        locale: Locale
+    ) -> [Bucket] {
+        let monthFormatter = DateFormatter()
+        monthFormatter.locale = locale
+        monthFormatter.setLocalizedDateFormatFromTemplate("MMM")
+        let detailFormatter = DateFormatter()
+        detailFormatter.locale = locale
+        detailFormatter.setLocalizedDateFormatFromTemplate("MMMMyyyy")
+        let lastMoment = min(range.end.addingTimeInterval(-1), now)
+        var result: [Bucket] = []
+        var cursor = range.start
+        var index = 0
+        while cursor <= lastMoment, index < 240 {
+            guard let interval = calendar.dateInterval(of: .month, for: cursor) else { break }
+            let from = max(interval.start, range.start)
+            let through = min(interval.end.addingTimeInterval(-1), lastMoment)
+            let monthDays = keys(from: from, through: through, calendar: calendar).compactMap { database.days[$0] }
+            result.append(Bucket(
+                id: index,
+                label: monthFormatter.string(from: interval.start),
+                detail: detailFormatter.string(from: interval.start),
+                activeSeconds: monthDays.reduce(0) { $0 + $1.activeSeconds },
+                agentSeconds: monthDays.reduce(0) { $0 + $1.agentWorkingSeconds },
+                isFuture: false
+            ))
+            cursor = interval.end
+            index += 1
+        }
+        return result
     }
 
     // MARK: - Limits
