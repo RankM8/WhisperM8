@@ -109,6 +109,17 @@ final class CodexModelCatalogWatcher {
     /// der Sync Dateien liest/schreibt.
     private static func syncAgentDefinition() {
         Task.detached(priority: .utility) {
+            // Erst die eigene Kopie abgleichen (der Proxy liest sie), dann dem
+            // Proxy kurz Zeit lassen und seine Modell-Liste neu holen — sonst
+            // blieb ein wieder verfügbares Modell bis zum nächsten Proxy-Start
+            // im Router gesperrt (13.12.2026).
+            _ = CodexModelCatalogStore.shared.catalog()
+            if AppPreferences.shared.claudeGPTBackendEnabled {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                ClaudeCodeProxyModelRegistry.shared.refresh(
+                    proxyPort: AppPreferences.shared.claudeGPTBackendPort
+                )
+            }
             ClaudeGPTAgentDefinitionInstaller().syncFromPreferences()
         }
     }

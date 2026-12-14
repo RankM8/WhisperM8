@@ -218,7 +218,14 @@ final class ClaudeCodeProxyManager {
     var profilesEnabledResolver: () -> Bool = { AppPreferences.shared.isGPTAccountProfilesEnabled }
 
     /// Codex-Home für jede Proxy-Instanz (siehe `launchEnvironment`); nil = nicht setzen.
-    var codexHomeResolver: () -> String? = { AppInstance.home.appendingPathComponent(".codex").path }
+    /// Ordner mit der eigenen Kopie des Codex-Katalogs (`CodexModelCacheMirror`),
+    /// damit der Proxy dieselben Modelle kennt wie der Router, auch wenn eine
+    /// ältere Codex-Version `~/.codex/models_cache.json` überschreibt. Ohne
+    /// Kopie `~/.codex`. Der Proxy liest hier nur `models_cache.json`.
+    var codexHomeResolver: () -> String? = {
+        CodexModelCacheMirror.live.sync()?.deletingLastPathComponent().path
+            ?? AppInstance.home.appendingPathComponent(".codex").path
+    }
 
     /// Kill-Switch der ChatGPT-Abo-Transkription: aus → selbst gestartete
     /// Instanzen bekommen das Flag nicht (eine geerbte Variable wird entfernt).

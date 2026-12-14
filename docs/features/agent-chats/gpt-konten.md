@@ -203,12 +203,30 @@ sonst aus `$HOME/.codex`. Aufgenommen werden Einträge mit
 
 Zusatzkonten laufen mit `HOME` = Profilordner (siehe unten) und fänden dort
 keinen Katalog. Deshalb setzt `launchEnvironment(forProfile:)` für jede
-selbst gestartete Instanz `CODEX_HOME` auf das `~/.codex` der App. Das ist
-dieselbe Datei, die auch Picker und `CodexModelCatalogWatcher` lesen. Ein in
+selbst gestartete Instanz `CODEX_HOME` auf den Katalog-Ordner der App. Das ist
+dieselbe Datei, die auch Router und Picker lesen. Ein in
 der Login-Shell gesetztes `CODEX_HOME` wird dafür bewusst überschrieben, sonst
 läsen Proxy und App verschiedene Kataloge. Ohne diese Zeile böte die App ein neues Modell
 an (die Modellliste kommt vom main-Proxy), die Instanz des Zusatzkontos
-lehnte es aber als unbekannt ab.
+lehnte es aber als unbekannt ab. Der Proxy liest aus `CODEX_HOME` nur
+`models_cache.json`, sein Login kommt aus `CCP_CONFIG_DIR`.
+
+**Eigene Kopie des Katalogs (seit 14.12.2026).** Router, Picker und Proxys
+lesen nicht mehr `~/.codex/models_cache.json` selbst, sondern
+`~/Library/Application Support/WhisperM8/codex-home/models_cache.json`
+(`CodexModelCacheMirror`). Grund ist der Vorfall vom 13.12.2026: Die
+ChatGPT-App bringt eine eigene Codex-CLI mit (dort 0.177.1), Homebrew hatte
+0.153.4. Beide schreiben dieselbe Datei, und der Server liefert jeder Version
+nur die Modelle, die sie kennt. Ein Start der alten Version ließ gpt-6.1 bis
+gpt-6.3 aus der Datei verschwinden, Router und Proxy lehnten laufende Chats mit
+„400 Invalid GPT model identifier“ ab. Die Kopie übernimmt die Quelle nur, wenn
+sie von derselben oder einer neueren `client_version` stammt, oder wenn die
+Kopie mehr als 14 Tage älter ist (`fetched_at`), damit kein verwaister Stand
+ewig gilt. Abgeglichen wird, sobald sich die Quelle ändert (Router pro Anfrage
+über den Stat-Cache, `CodexModelCatalogWatcher`, jeder Proxy-Start).
+`codex_model_cache_kept_newer` im Log zeigt, dass eine ältere Version die
+Quelle überschrieben hat. Nach einer Änderung holt der Watcher die Modell-Liste
+des main-Proxys neu, der Router-Dienst zusätzlich jede Minute.
 
 **Stand 18.11.2026 (WM8-133, GPT 6.2 Sol und Astra):** v0.1.48 gibt es nur
 als Tag, nicht als Release mit Programmdatei. Sie wird deshalb aus dem Tag
