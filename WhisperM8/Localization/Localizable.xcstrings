@@ -1,6 +1,606 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "ChatGPT was using %@. Before resuming, change the next launch from %@ back to %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ChatGPT lief über %@. Stelle vor dem Fortsetzen den nächsten Start von %@ zurück auf %@."
+          }
+        }
+      }
+    },
+    "The account changed. Check the destination and resume the chat manually." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Konto wurde gewechselt. Prüfe das Ziel und setze den Chat manuell fort."
+          }
+        }
+      }
+    },
+    "Clear results" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnisse löschen"
+          }
+        }
+      }
+    },
+    "Scheduled chat moves" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorgemerkte Chatumzüge"
+          }
+        }
+      }
+    },
+    "Chat moves: %lld · Errors: %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chatumzüge: %lld · Fehler: %lld"
+          }
+        }
+      }
+    },
+    "Moved, resume failed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umgezogen, Fortsetzen fehlgeschlagen"
+          }
+        }
+      }
+    },
+    "Original account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ursprüngliches Konto"
+          }
+        }
+      }
+    },
+    "Scheduled results also appear above Limits in the sidebar." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnisse vorgemerkter Wechsel erscheinen auch über „Limits“ in der Seitenleiste."
+          }
+        }
+      }
+    },
+    "Before: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorher: %@"
+          }
+        }
+      }
+    },
+    "Next launch: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nächster Start: %@"
+          }
+        }
+      }
+    },
+    "Running: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft mit: %@"
+          }
+        }
+      }
+    },
+    "Resume requested in the original account." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsetzung im ursprünglichen Konto angefordert."
+          }
+        }
+      }
+    },
+    "Check the process, original account, folder approval and history before manually resuming the chat." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüfe vor dem manuellen Fortsetzen, ob der Prozess beendet ist und ob das ursprüngliche Konto, die Ordnerfreigabe und der Verlauf stimmen."
+          }
+        }
+      }
+    },
+    "Switch no longer safe. Review the chat and create a new preview." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wechsel nicht mehr sicher. Prüfe den Chat und öffne die Vorschau erneut."
+          }
+        }
+      }
+    },
+    "Switch expired after 30 minutes. Check the chat and try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wechsel nach 30 Minuten abgelaufen. Prüfe den Chat und versuche es erneut."
+          }
+        }
+      }
+    },
+    "Chat archived or removed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat archiviert oder entfernt"
+          }
+        }
+      }
+    },
+    "Switch cancelled" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wechsel abgebrochen"
+          }
+        }
+      }
+    },
+    "Already set for next launch. Choose safe restart to switch sooner." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für den nächsten Start bereits gewählt. Für einen früheren Wechsel den sicheren Neustart wählen."
+          }
+        }
+      }
+    },
+    "Without a restart" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Neustart"
+          }
+        }
+      }
+    },
+    "Idle, no draft or pending tasks" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruht, kein Entwurf oder offene Aufgaben"
+          }
+        }
+      }
+    },
+    "No running process" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein laufender Prozess"
+          }
+        }
+      }
+    },
+    "Move chats…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chats umziehen …"
+          }
+        }
+      }
+    },
+    "Move chats" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chats umziehen"
+          }
+        }
+      }
+    },
+    "Claude profile" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude-Profil"
+          }
+        }
+      }
+    },
+    "Checking chats…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chats werden geprüft …"
+          }
+        }
+      }
+    },
+    "Assignment" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuordnung"
+          }
+        }
+      }
+    },
+    "Active chats" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktive Chats"
+          }
+        }
+      }
+    },
+    "All non-archived chats" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle nicht archivierten Chats"
+          }
+        }
+      }
+    },
+    "From" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von"
+          }
+        }
+      }
+    },
+    "To" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach"
+          }
+        }
+      }
+    },
+    "Choose account" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konto wählen"
+          }
+        }
+      }
+    },
+    "No signed-in target account available" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein angemeldetes Zielkonto verfügbar"
+          }
+        }
+      }
+    },
+    "Switch" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wechsel"
+          }
+        }
+      }
+    },
+    "Next launch" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim nächsten Start"
+          }
+        }
+      }
+    },
+    "Safe restart after the reply" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sicherer Neustart nach der Antwort"
+          }
+        }
+      }
+    },
+    "All workspaces" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Workspaces"
+          }
+        }
+      }
+    },
+    "Select all matches" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Treffer auswählen"
+          }
+        }
+      }
+    },
+    "Deselect matches" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Treffer abwählen"
+          }
+        }
+      }
+    },
+    "%lld of %lld selected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld von %lld ausgewählt"
+          }
+        }
+      }
+    },
+    "Running" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft"
+          }
+        }
+      }
+    },
+    "Closed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschlossen"
+          }
+        }
+      }
+    },
+    "Claude Code chats only. Defaults and models stay unchanged." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Claude-Code-Chats. Standardkonten und Modelle bleiben unverändert."
+          }
+        }
+      }
+    },
+    "Applied: %lld · Scheduled: %lld · Errors: %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übernommen: %lld · Vorgemerkt: %lld · Fehler: %lld"
+          }
+        }
+      }
+    },
+    "Ready: %lld · Scheduled: %lld · Blocked: %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereit: %lld · Vorgemerkt: %lld · Blockiert: %lld"
+          }
+        }
+      }
+    },
+    "Only the next launch uses this ChatGPT account. No chats will stop." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ChatGPT-Konto gilt ab dem nächsten Start. Kein Chat wird angehalten."
+          }
+        }
+      }
+    },
+    "Idle chats restart. Busy chats wait up to 30 minutes for a safe switch." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruhende Chats starten neu. Beschäftigte Chats warten bis zu 30 Minuten auf einen sicheren Wechsel."
+          }
+        }
+      }
+    },
+    "Chat history moves to the new profile. ChatGPT assignments stay unchanged." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Verlauf zieht ins neue Profil um. Die ChatGPT-Zuordnung bleibt erhalten."
+          }
+        }
+      }
+    },
+    "Status changed. Check the updated preview." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Status hat sich geändert. Prüfe die neue Vorschau."
+          }
+        }
+      }
+    },
+    "Applied" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übernommen"
+          }
+        }
+      }
+    },
+    "Not applied" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht übernommen"
+          }
+        }
+      }
+    },
+    "Confirm move" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umzug bestätigen"
+          }
+        }
+      }
+    },
+    "Unknown project" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unbekanntes Projekt"
+          }
+        }
+      }
+    },
+    "Move now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sofort umziehen"
+          }
+        }
+      }
+    },
+    "Restart now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt neu starten"
+          }
+        }
+      }
+    },
+    "Unknown project folder" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projektordner unbekannt"
+          }
+        }
+      }
+    },
+    "Project folder not approved for this Claude profile" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projektordner für dieses Claude-Profil nicht freigegeben"
+          }
+        }
+      }
+    },
+    "Chat or settings changed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat oder Einstellungen geändert"
+          }
+        }
+      }
+    },
+    "Another switch is pending" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein anderer Wechsel ist bereits vorgemerkt oder läuft"
+          }
+        }
+      }
+    },
+    "Safe restart unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sicherer Neustart nicht möglich"
+          }
+        }
+      }
+    },
+    "Process did not exit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prozess wurde nicht beendet"
+          }
+        }
+      }
+    },
     "Views, %lld" : {
       "localizations" : {
         "de" : {

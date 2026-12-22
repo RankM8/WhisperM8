@@ -7,6 +7,7 @@ struct AccountUsagePanel: View {
     let comparison: AccountLimitComparison
     let loading: Bool
     let available: CGSize
+    let moveChats: (() -> Void)?
     let refresh: () -> Void
     let showAccounts: () -> Void
     @State private var expanded: Row.ID?
@@ -17,10 +18,11 @@ struct AccountUsagePanel: View {
     init(snapshot: AccountUsageSnapshot, expiries: [String: ClaudeLoginExpiry] = [:],
          available: CGSize = CGSize(width: 800, height: 820), compact: Bool = false,
          remaining: Bool = false, expanded: Row.ID? = nil, now: Date = Date(),
-         refresh: @escaping () -> Void, showAccounts: @escaping () -> Void) {
+         moveChats: (() -> Void)? = nil, refresh: @escaping () -> Void, showAccounts: @escaping () -> Void) {
         self.comparison = AccountLimitComparison(snapshot: snapshot, expiries: expiries, now: now)
         self.loading = snapshot.isLoading
         self.available = available
+        self.moveChats = moveChats
         self.refresh = refresh
         self.showAccounts = showAccounts
         _expanded = State(initialValue: expanded)
@@ -112,6 +114,10 @@ struct AccountUsagePanel: View {
                 }.buttonStyle(.link).help("Review logins in account settings")
             } else {
                 Button("Account settings…", action: showAccounts).buttonStyle(.link)
+            }
+            if let moveChats {
+                Divider().frame(height: 13)
+                Button("Move chats…", action: moveChats).buttonStyle(.link).fixedSize()
             }
             Spacer(minLength: 2)
             if loading { Text("Loading limits…") }

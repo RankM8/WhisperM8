@@ -367,9 +367,9 @@ final class UISnapshotGallery: XCTestCase {
             + Self.controllerFixtures() + Self.controllerXboxFixtures() + Self.controllerMenuCardFixtures() + Self.gridFixtures() + Self.dictationPillFixtures()
             + Self.unifiedPillFixtures() + Self.pillMorphFixtures() + Self.noticeBannerFixtures() + Self.workingCopyFixtures()
             + Self.usageLimitFixtures() + Self.longTitleFixtures() + Self.projectIconFixtures() + Self.ticketSettingsFixtures() + Self.ticketBoardFixtures() + Self.ticketViewsFixtures() + Self.chatTicketFixtures() + Self.boardChatFixtures() + Self.restartSettingsFixtures() + Self.antigravitySettingsFixtures() + Self.scheduledTasksSettingsFixtures() + Self.scheduledTasksViewFixtures() + Self.scheduledTasksPinnedFixtures()
-            + [Self.regieInboxFixture(), Self.otherChatsFixture()]
+            + [Self.regieInboxFixture(), Self.otherChatsFixture()] + Self.regieSidebarFixtures()
             + Self.sidebarSortedFixtures() + Self.tabWidthFixtures() + Self.sidebarTabBarFixtures() + Self.notchIslandFixtures() + Self.islandLargeFixtures()
-            + Self.claudeAccountsFixtures() + Self.accountUsageFixtures()
+            + Self.claudeAccountsFixtures() + Self.accountUsageFixtures() + Self.relocationFixtures()
     }
 
     // MARK: - Lauf

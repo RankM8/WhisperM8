@@ -96,7 +96,7 @@ extension UISnapshotGallery {
                 AnyView(AccountUsagePanel(snapshot: snapshot,
                     expiries: warning ? ["Studio": ClaudeLoginExpiry(hasRefreshToken: true, endsAt: soon)] : [:],
                     compact: compact, remaining: remaining, expanded: expanded, now: now,
-                    refresh: {}, showAccounts: {}).background(AppTheme.panel))
+                    moveChats: {}, refresh: {}, showAccounts: {}).background(AppTheme.panel))
             }
         }
         return [fixture("shared", sample), fixture("separate", separate),

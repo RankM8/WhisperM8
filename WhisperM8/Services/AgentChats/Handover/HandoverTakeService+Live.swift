@@ -68,9 +68,7 @@ extension HandoverTakeService {
         }
         if let pending = manifest.pendingAccountSwitch?
             .decoded(as: HandoverPendingAccountSwitch.self)?.pendingSwitch {
-            AccountSwitchCoordinator.shared.schedule(
-                [(sessionID: id, reason: pending.reason)],
-                targetProfile: pending.targetProfile, targetName: pending.targetName)
+            AccountSwitchCoordinator.shared.restore(pending, for: id)
         }
         // Kein Nachfassen der Warteschlange nach fester Zeit mehr (WM8-97):
         // Der Chat bleibt im Startzustand, bis ein echtes Signal kommt. Der

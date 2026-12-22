@@ -1238,6 +1238,7 @@ struct AgentChatsView: View {
             } tasks: {
                 if !archiveModeActive { scheduledTasksSidebarSection }
             }
+            ChatMoveNoticeStrip(history: AccountSwitchCoordinator.shared.relocationHistory)
             sidebarFooter
         }
         .onGeometryChange(for: CGFloat.self, of: { ScheduledTasksSidebarSection.maxListHeight(sidebarHeight: $0.size.height) }) { scheduledListHeight.value = $0 }

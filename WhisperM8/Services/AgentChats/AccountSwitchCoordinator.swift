@@ -13,8 +13,8 @@ import Foundation
 /// Claude zeigt dort selbst den Hinweis, dass früheres Thinking nicht
 /// mitkommt (Prototyp P3).
 ///
-/// Vormerkungen sind bewusst flüchtig (E4): nach einem App-Neustart läuft
-/// ohnehin kein Turn mehr, der zu Ende gehen könnte.
+/// Vormerkungen bleiben im Speicher. Nur bei einer Prozessübergabe werden sie
+/// zusammen mit dem laufenden Chat übernommen.
 @MainActor
 final class AccountSwitchCoordinator {
     static let shared = AccountSwitchCoordinator()
@@ -24,6 +24,7 @@ final class AccountSwitchCoordinator {
         var targetName: String
         var reason: AccountSwitchPlanner.WaitReason
         var since: Date = Date()
+        var approval: ChatRelocation.Approval? = nil
     }
 
     /// Länger wartet keine Vormerkung (Review 11.10.2026): ein Dev-Server im
@@ -49,9 +50,10 @@ final class AccountSwitchCoordinator {
         var plan: (_ sessions: [AgentChatSession], _ projects: [AgentProject], _ targetName: String) -> AccountMovePlanner.Plan
         var perform: (_ moves: [AccountMoveService.Move], _ batchID: UUID) -> AccountMoveService.Outcome
         /// `shouldLaunchOnOpen` + Tab sicherstellen — Start beim Anzeigen.
-        var scheduleResume: (UUID) -> Void
+        var scheduleResume: (UUID) throws -> Void
         var isEnabled: () -> Bool
         var now: () -> Date = Date.init
+        var relocation: RelocationDependencies = .live
     }
 
     private let dependencies: Dependencies
@@ -59,6 +61,9 @@ final class AccountSwitchCoordinator {
     /// Chats, deren Wechsel gerade läuft — gegen doppeltes Anstoßen.
     private var inFlight: Set<UUID> = []
     private var recheckTimer: Timer?
+    private var checkingRelocations = Set<UUID>()
+    let relocationHistory = ChatRelocation.History()
+    private var scheduledResults: [UUID: ChatRelocation.Result] = [:]
     /// Wird nach jeder Änderung an `pending` gerufen (Anzeige, Menüs).
     var onPendingChanged: (() -> Void)?
 
@@ -111,6 +116,7 @@ final class AccountSwitchCoordinator {
             outcome.failed += built.unresolved.map { ($0.title, "Projektpfad unbekannt") }
         }
         for (candidate, reason) in decision.waitForTurn {
+            if pending[candidate.sessionID]?.approval != nil { cancel(sessionID: candidate.sessionID) }
             pending[candidate.sessionID] = PendingSwitch(
                 targetProfile: decision.targetProfile, targetName: targetName, reason: reason,
                 since: dependencies.now())
@@ -131,6 +137,7 @@ final class AccountSwitchCoordinator {
                 mayHaveUnsentInput: dependencies.mayHaveUnsentInput(id),
                 openBackgroundTasks: dependencies.openBackgroundTasks(id)
             ) {
+                if pending[id]?.approval != nil { cancel(sessionID: id) }
                 pending[id] = PendingSwitch(
                     targetProfile: decision.targetProfile, targetName: targetName, reason: reason,
                     since: dependencies.now())
@@ -154,6 +161,7 @@ final class AccountSwitchCoordinator {
     ) {
         guard !entries.isEmpty else { return }
         for entry in entries {
+            if pending[entry.sessionID]?.approval != nil { cancel(sessionID: entry.sessionID) }
             pending[entry.sessionID] = PendingSwitch(
                 targetProfile: targetProfile, targetName: targetName, reason: entry.reason,
                 since: dependencies.now())
@@ -163,9 +171,16 @@ final class AccountSwitchCoordinator {
         pendingDidChange()
     }
 
+    func restore(_ entry: PendingSwitch, for id: UUID) {
+        guard entry.approval == nil || entry.approval?.source.id == id else { return }
+        pending[id] = entry
+        pendingDidChange()
+    }
+
     /// Vormerkung zurücknehmen (Kontextmenü).
     func cancel(sessionID: UUID) {
-        guard pending.removeValue(forKey: sessionID) != nil else { return }
+        guard let removed = pending.removeValue(forKey: sessionID) else { return }
+        closePending(removed, failure: String(localized: "Switch cancelled"))
         Logger.agentStore.info("account_switch_cancelled session=\(sessionID.uuidString, privacy: .public)")
         pendingDidChange()
     }
@@ -175,18 +190,33 @@ final class AccountSwitchCoordinator {
     func recheckPending() async {
         guard !pending.isEmpty else { return }
         let workspace = dependencies.workspace()
+        var checked: [UUID: PendingSwitch] = [:]
         var ready: [String: [UUID]] = [:]
         var endedOnTheirOwn: [String: [UUID]] = [:]
         for (id, entry) in pending where !inFlight.contains(id) {
             guard let session = workspace.sessions.first(where: { $0.id == id }),
                   session.status != .archived else {
-                pending.removeValue(forKey: id)  // geschlossen und archiviert/gelöscht
+                pending.removeValue(forKey: id)
+                closePending(entry, failure: String(localized: "Chat archived or removed"))
                 continue
             }
             if dependencies.now().timeIntervalSince(entry.since) > Self.maxPendingAge {
                 pending.removeValue(forKey: id)
+                closePending(entry, failure: String(localized: "Switch expired after 30 minutes. Check the chat and try again."))
                 Logger.agentStore.info(
                     "account_switch_expired session=\(id.uuidString, privacy: .public) reason=\(entry.reason.rawValue, privacy: .public)")
+                continue
+            }
+            if let approval = entry.approval {
+                guard !checkingRelocations.contains(id) else { continue }
+                // Beim manuellen Stoppen verschwindet der Controller unter Umständen
+                // vor dem Prozess. Bis zum nachgewiesenen Ende bleibt der Verlauf liegen.
+                if !dependencies.isRunning(id), !dependencies.relocation.hasExited(approval.pid) { continue }
+                if dependencies.isRunning(id), let reason = relocationWaitReason(id) {
+                    pending[id]?.reason = reason
+                } else {
+                    checked[id] = entry
+                }
                 continue
             }
             if !dependencies.isRunning(id) {
@@ -214,6 +244,11 @@ final class AccountSwitchCoordinator {
                 "account_switch_after_turn count=\(ids.count) target=\(targetName, privacy: .public)")
             _ = await switchRunning(ids, targetName: targetName, batchID: UUID())
         }
+        if !checked.isEmpty {
+            checkingRelocations.formUnion(checked.keys)
+            await resumeRelocations(checked)
+            checkingRelocations.subtract(checked.keys)
+        }
     }
 
     // MARK: - Kette
@@ -227,6 +262,24 @@ final class AccountSwitchCoordinator {
         inFlight.formUnion(ids)
         defer { inFlight.subtract(ids) }
 
+        let (stopped, exited) = await stopAndWait(ids)
+        var outcome = moveStopped(ids.filter { exited.contains($0) }, targetName: targetName, batchID: batchID)
+        let titles = Dictionary(
+            dependencies.workspace().sessions.map { ($0.id, $0.title) },
+            uniquingKeysWith: { first, _ in first })
+        for entry in stopped where !exited.contains(entry.id) {
+            outcome.failed.append((titles[entry.id] ?? entry.id.uuidString,
+                                   "angehalten, aber der Prozess hat sich nicht beendet — nicht umgezogen, nicht neu gestartet"))
+            Logger.agentStore.warning(
+                "account_switch_stop_timeout session=\(entry.id.uuidString, privacy: .public)")
+        }
+        for id in ids where exited.contains(id) {
+            try? dependencies.scheduleResume(id)
+        }
+        return outcome
+    }
+
+    private func stopAndWait(_ ids: [UUID]) async -> ([(id: UUID, pid: pid_t?)], Set<UUID>) {
         // PIDs VOR dem Anhalten sichern — danach ist der Controller weg.
         let stopped: [(id: UUID, pid: pid_t?)] = ids.map { ($0, dependencies.processID($0)) }
         dependencies.terminate(ids)
@@ -245,20 +298,7 @@ final class AccountSwitchCoordinator {
             return exited
         }
 
-        var outcome = moveStopped(ids.filter { exited.contains($0) }, targetName: targetName, batchID: batchID)
-        let titles = Dictionary(
-            dependencies.workspace().sessions.map { ($0.id, $0.title) },
-            uniquingKeysWith: { first, _ in first })
-        for entry in stopped where !exited.contains(entry.id) {
-            outcome.failed.append((titles[entry.id] ?? entry.id.uuidString,
-                                   "angehalten, aber der Prozess hat sich nicht beendet — nicht umgezogen, nicht neu gestartet"))
-            Logger.agentStore.warning(
-                "account_switch_stop_timeout session=\(entry.id.uuidString, privacy: .public)")
-        }
-        for id in ids where exited.contains(id) {
-            dependencies.scheduleResume(id)
-        }
-        return outcome
+        return (stopped, exited)
     }
 
     /// Umzug für Chats, deren Prozess nicht (mehr) läuft — frisch geplant, weil
@@ -357,9 +397,289 @@ extension AccountSwitchCoordinator.Dependencies {
                 } catch {
                     Logger.agentStore.warning(
                         "account_switch_resume_flag_failed session=\(id.uuidString, privacy: .public) error=\(error.localizedDescription, privacy: .public)")
+                    throw error
                 }
             },
             isEnabled: { AppPreferences.shared.isAccountSwitchAfterTurnEnabled }
         )
+    }
+}
+
+// MARK: - Geprüfte Sammelwechsel aus den Kontolimits
+
+extension AccountSwitchCoordinator {
+    typealias Move = ChatRelocation
+
+    struct RelocationDependencies {
+        var enabled: (Move.Mode) -> Bool
+        var inspect: ([Move.Source], Move.Destination) async -> [UUID: String]
+        var prefetch: ([UUID]) async -> Void
+        var stampGPT: ([UUID], String?) throws -> Void
+        var canMonitorTasks: @MainActor (UUID) -> Bool
+        var hasExited: (pid_t) -> Bool
+        var runningGPT: @MainActor (UUID) -> String?
+        var proofs: ([Move.Item]) async -> [UUID: Move.RecoveryProof]
+
+        static var live: Self {
+            Self(enabled: { mode in
+                let prefs = AppPreferences.shared
+                return prefs.isAccountBulkMoveEnabled && (mode == .claude ||
+                    (prefs.claudeGPTBackendEnabled && prefs.isGPTAccountProfilesEnabled))
+            }, inspect: Move.inspect, prefetch: { ids in
+                await ClaudeBackgroundTaskMonitor.shared.prefetch(liveSessionIDs: ids)
+            }, stampGPT: { ids, name in
+                try AgentSessionStore().setGPTSessionProfile(ids: ids, profileName: name)
+            }, canMonitorTasks: { id in
+                ClaudeBackgroundTaskMonitor.shared.liveTarget(sessionID: id).url != nil
+            }, hasExited: ProcessExitWaiter.hasExited(pid:), runningGPT: Move.runningGPT, proofs: Move.recoveryProofs)
+        }
+    }
+
+    private func relocationWaitReason(_ id: UUID) -> AccountSwitchPlanner.WaitReason? {
+        AccountSwitchPlanner.waitReason(status: dependencies.status(id),
+            mayHaveUnsentInput: dependencies.mayHaveUnsentInput(id), openBackgroundTasks: dependencies.openBackgroundTasks(id))
+    }
+
+    private func currentSources(_ ids: Set<UUID>) -> [UUID: Move.Source] {
+        let workspace = dependencies.workspace()
+        let projects = Dictionary(workspace.projects.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var result: [UUID: Move.Source] = [:]
+        for session in workspace.sessions where ids.contains(session.id) && Move.eligible(session) {
+            guard session.status != .running || dependencies.isRunning(session.id) else { continue }
+            result[session.id] = Move.Source(session, project: projects[session.projectID])
+        }
+        return result
+    }
+
+    func previewRelocation(_ items: [Move.Item], to target: Move.Destination) async -> Move.Preview {
+        var seen = Set<UUID>()
+        let unique = items.filter { seen.insert($0.id).inserted }.map { item in
+            var current = item
+            current.running = dependencies.isRunning(item.id)
+            current.runningGPT = current.running ? dependencies.relocation.runningGPT(item.id) : nil
+            return current
+        }
+        let candidates = unique.filter { !$0.alreadyAssigned(to: target) }
+        if target.mode != .gptNext {
+            let live = candidates.map(\.id).filter(dependencies.isRunning)
+            if !live.isEmpty { await dependencies.relocation.prefetch(live) }
+        }
+        let proofItems = target.mode == .gptNext ? [] : candidates.filter(\.running)
+        let proofs = proofItems.isEmpty ? [:] : await dependencies.relocation.proofs(proofItems)
+        let problems = await dependencies.relocation.inspect(candidates.map(\.source), target)
+        let enabled = dependencies.relocation.enabled(target.mode)
+        let current = currentSources(seen)
+        func action(_ item: Move.Item) -> Move.Action {
+            let id = item.id
+            guard enabled, current[id] == item.source, item.running == dependencies.isRunning(id),
+                  !item.running || item.runningGPT == dependencies.relocation.runningGPT(id) else {
+                return .blocked(String(localized: "Chat or settings changed"))
+            }
+            guard pending[id] == nil, !inFlight.contains(id) else {
+                return .blocked(String(localized: "Another switch is pending"))
+            }
+            if item.alreadyAssigned(to: target) {
+                if target.mode == .gptNext, item.running, item.runningGPT != target.name {
+                    return .blocked(String(localized: "Already set for next launch. Choose safe restart to switch sooner."))
+                }
+                return .blocked(AccountMovePlanner.SkipReason.alreadyInTarget.label)
+            }
+            if let problem = problems[id] { return .blocked(problem) }
+            if target.mode == .gptNext || (target.mode == .gptRestart && item.runningGPT == target.name) { return .next }
+            if !dependencies.isRunning(id) { return .move }
+            guard isEnabled, let pid = dependencies.processID(id), pid > 0,
+                  item.source.externalID?.isEmpty == false, dependencies.relocation.canMonitorTasks(id) else {
+                return .blocked(String(localized: "Safe restart unavailable"))
+            }
+            if let reason = relocationWaitReason(id) { return .wait(reason, pid) }
+            return .restart(pid)
+        }
+        return Move.Preview(target: target, lines: unique.map { .init(item: $0, action: action($0)) }, proofs: proofs)
+    }
+
+    enum Confirmation { case changed(Move.Preview), finished(Move.Result) }
+
+    func confirmRelocation(_ preview: Move.Preview) async -> Confirmation {
+        // Durch die erneute Prüfung kann kein nachträglich hinzugekommener Chat
+        // und kein inzwischen neu gestarteter Prozess in die Freigabe rutschen.
+        let fresh = await previewRelocation(preview.lines.map(\.item), to: preview.target)
+        guard fresh == preview else { return .changed(fresh) }
+        return .finished(await applyRelocation(fresh))
+    }
+
+    private func applyRelocation(_ preview: Move.Preview) async -> Move.Result {
+        let target = preview.target
+        let result = Move.Result()
+        var direct: [Move.Item] = [], restart: [Move.Item] = []
+        for line in preview.lines {
+            switch line.action {
+            case .blocked: continue
+            case .wait(let reason, let pid):
+                let approval = Move.Approval(source: line.item.source, destination: target, pid: pid,
+                                             title: line.item.title, runningGPT: line.item.runningGPT)
+                scheduledResults[line.id] = result
+                pending[line.id] = PendingSwitch(targetProfile: target.profile,
+                    targetName: target.mode == .claude ? target.name : "ChatGPT · " + target.name,
+                    reason: reason, since: dependencies.now(), approval: approval)
+                result.scheduled.insert(line.id)
+            case .restart: restart.append(line.item)
+            case .move, .next: direct.append(line.item)
+            }
+        }
+        let reserved = Set(restart.map(\.id) + direct.map(\.id))
+        inFlight.formUnion(reserved)
+        defer { inFlight.subtract(reserved) }
+        if !result.scheduled.isEmpty { pendingDidChange() }
+        let nextOnly = Set(preview.lines.filter { $0.action == .next }.map(\.id))
+        var stopped: [Move.Item] = []
+        if !restart.isEmpty {
+            let (_, exited) = await stopAndWait(restart.map(\.id))
+            stopped = restart.filter { exited.contains($0.id) }
+            for item in restart where !exited.contains(item.id) {
+                result.failures[item.id] = String(localized: "Process did not exit") + " " + Self.manualReturn
+            }
+            let all = direct + stopped
+            let problems = await dependencies.relocation.inspect(all.map(\.source), target)
+            let current = currentSources(reserved)
+            direct = all.filter { item in
+                guard current[item.id] == item.source, pending[item.id] == nil,
+                      nextOnly.contains(item.id) || !dependencies.isRunning(item.id),
+                      dependencies.relocation.enabled(target.mode), problems[item.id] == nil else {
+                    result.failures[item.id] = problems[item.id] ?? String(localized: "Chat or settings changed")
+                    return false
+                }
+                return true
+            }
+        }
+        if !direct.isEmpty {
+            if target.mode == .claude {
+                let moves = direct.map { item in
+                    AccountMoveService.Move(sessionID: item.id, title: item.title, externalSessionID: item.source.externalID,
+                        cwd: item.source.cwd, fromProfile: AccountMovePlanner.normalize(item.source.claude), toProfile: target.profile)
+                }
+                let outcome = dependencies.perform(moves, UUID())
+                result.moved.formUnion(outcome.moved.map(\.sessionID))
+                // perform arbeitet in Eingabereihenfolge. Auch identische Titel
+                // dürfen den Fehler nicht dem falschen Chat zuordnen.
+                var errors = outcome.failed.makeIterator()
+                for item in direct where !result.moved.contains(item.id) {
+                    result.failures[item.id] = errors.next()?.message ?? String(localized: "Not applied")
+                }
+            } else {
+                do {
+                    let changed = direct.filter { $0.source.gpt != target.name }.map(\.id)
+                    if !changed.isEmpty { try dependencies.relocation.stampGPT(changed, target.profile) }
+                    result.moved.formUnion(direct.map(\.id))
+                } catch {
+                    for item in direct { result.failures[item.id] = error.localizedDescription }
+                }
+            }
+        }
+        for item in stopped where result.moved.contains(item.id) {
+            do { try dependencies.scheduleResume(item.id) }
+            catch {
+                result.failures[item.id] = error.localizedDescription + " " + String(localized: "The account changed. Check the destination and resume the chat manually.")
+            }
+        }
+        let failed = stopped.filter { !result.moved.contains($0.id) }
+        if !failed.isEmpty { await recover(failed, preview: preview, result: result) }
+        return result
+    }
+
+    private static var manualReturn: String {
+        String(localized: "Check the process, original account, folder approval and history before manually resuming the chat.")
+    }
+
+    private func recover(_ failed: [Move.Item], preview: Move.Preview, result: Move.Result) async {
+        let after = await dependencies.relocation.proofs(failed)
+        let current = currentSources(Set(failed.map(\.id)))
+        for item in failed {
+            let id = item.id
+            let problem = result.failures[id] ?? String(localized: "Not applied")
+            // Kein Rückschreiben von Stempeln und kein Start auf Verdacht. Insbesondere
+            // darf ein anderer vorgemerkter GPT-Stempel nicht unbemerkt aktiv werden.
+            guard let before = preview.proofs[id], before == after[id], current[id] == item.source,
+                  !dependencies.isRunning(id), pending[id] == nil,
+                  item.runningGPT == nil || item.runningGPT == item.source.gpt,
+                  preview.target.mode == .claude || item.runningGPT != nil else {
+                var guidance = Self.manualReturn
+                if let original = item.runningGPT, original != item.source.gpt {
+                    let next = item.source.gpt
+                    guidance += " " + String(localized: "ChatGPT was using \(original). Before resuming, change the next launch from \(next) back to \(original).")
+                }
+                result.failures[id] = problem + " " + guidance
+                continue
+            }
+            do {
+                try dependencies.scheduleResume(id)
+                result.recovered.insert(id)
+                result.failures[id] = problem + " " + String(localized: "Resume requested in the original account.")
+            } catch {
+                result.failures[id] = problem + " " + error.localizedDescription + " " + Self.manualReturn
+            }
+        }
+    }
+
+    private func closePending(_ entry: PendingSwitch, failure: String?) {
+        guard let approval = entry.approval else { return }
+        let owner = scheduledResults.removeValue(forKey: approval.source.id)
+        publish(approval, owner: owner, moved: false, failure: failure)
+    }
+
+    private func publish(_ approval: Move.Approval, owner: Move.Result?, moved: Bool,
+                         failure: String?, recovered: Bool = false) {
+        let source = approval.source
+        owner?.finish(source.id, moved: moved, failure: failure, recovered: recovered)
+        let provider = approval.destination.mode == .claude ? "Claude" : "ChatGPT"
+        let from = approval.destination.mode == .claude ? source.claude : approval.runningGPT ?? String(localized: "Unknown")
+        let route = provider + " · " + from + " → " + approval.destination.name
+        relocationHistory.notices.append(.init(title: approval.title ?? String(source.id.uuidString.prefix(8)),
+                                               target: route, failure: failure))
+    }
+
+    private func resumeRelocations(_ entries: [UUID: PendingSwitch]) async {
+        let groups = Dictionary(grouping: entries.values.compactMap(\.approval), by: \.destination)
+        for (target, approvals) in groups {
+            let sources = approvals.map(\.source)
+            let live = sources.map(\.id).filter(dependencies.isRunning)
+            if !live.isEmpty { await dependencies.relocation.prefetch(live) }
+            let items = approvals.map { approval in
+                Move.Item(source: approval.source, title: approval.title ?? "", project: "", spaces: [:], active: true,
+                          running: dependencies.isRunning(approval.source.id), runningGPT: approval.runningGPT)
+            }
+            let proofs = await dependencies.relocation.proofs(items.filter(\.running))
+            let problems = await dependencies.relocation.inspect(sources, target)
+            let current = currentSources(Set(sources.map(\.id)))
+            var lines: [Move.Line] = []
+            var owners: [UUID: Move.Result] = [:]
+            for (approval, item) in zip(approvals, items) {
+                let id = item.id
+                guard let entry = pending[id], entry == entries[id], !inFlight.contains(id) else { continue }
+                let running = dependencies.isRunning(id)
+                guard dependencies.relocation.enabled(target.mode), isEnabled, target.mode != .gptNext,
+                      dependencies.now().timeIntervalSince(entry.since) <= Self.maxPendingAge,
+                      current[id] == approval.source, problems[id] == nil,
+                      !running || (item.running && dependencies.processID(id) == approval.pid
+                        && dependencies.relocation.runningGPT(id) == approval.runningGPT
+                        && dependencies.relocation.canMonitorTasks(id)) else {
+                    pending.removeValue(forKey: id)
+                    closePending(entry, failure: problems[id] ?? String(localized: "Switch no longer safe. Review the chat and create a new preview."))
+                    continue
+                }
+                if !running, !dependencies.relocation.hasExited(approval.pid) { continue }
+                if running, let reason = relocationWaitReason(id) { pending[id]?.reason = reason; continue }
+                pending.removeValue(forKey: id)
+                owners[id] = scheduledResults.removeValue(forKey: id)
+                lines.append(.init(item: item, action: running ? .restart(approval.pid) : .move))
+            }
+            pendingDidChange()
+            guard !lines.isEmpty else { continue }
+            let outcome = await applyRelocation(.init(target: target, lines: lines, proofs: proofs))
+            for line in lines {
+                guard let approval = entries[line.id]?.approval else { continue }
+                publish(approval, owner: owners[line.id], moved: outcome.moved.contains(line.id),
+                        failure: outcome.failures[line.id], recovered: outcome.recovered.contains(line.id))
+            }
+        }
     }
 }

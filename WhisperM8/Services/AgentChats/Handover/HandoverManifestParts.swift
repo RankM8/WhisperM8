@@ -79,12 +79,15 @@ struct HandoverPendingAccountSwitch: Codable, Equatable {
     /// Rohwert von `AccountSwitchPlanner.WaitReason`.
     var reason: String
     var since: Double
+    var approval: ChatRelocation.Approval?
 
     @MainActor
     init(_ pending: AccountSwitchCoordinator.PendingSwitch) {
         targetProfile = pending.targetProfile
         targetName = pending.targetName
-        reason = pending.reason.rawValue
+        // Ältere Versionen müssen den neuen Typ verwerfen, nie als Claude-Umzug deuten.
+        approval = pending.approval
+        reason = (approval == nil ? "" : "checked:") + pending.reason.rawValue
         since = pending.since.timeIntervalSince1970
     }
 
@@ -92,12 +95,13 @@ struct HandoverPendingAccountSwitch: Codable, Equatable {
     /// Vormerkung, wie heute bei jedem Neustart.
     @MainActor
     var pendingSwitch: AccountSwitchCoordinator.PendingSwitch? {
-        guard let reason = AccountSwitchPlanner.WaitReason(rawValue: reason) else { return nil }
+        guard reason.hasPrefix("checked:") == (approval != nil),
+              let reason = AccountSwitchPlanner.WaitReason(rawValue: approval == nil ? reason : String(reason.dropFirst(8))) else { return nil }
         return AccountSwitchCoordinator.PendingSwitch(
             targetProfile: targetProfile,
             targetName: targetName,
             reason: reason,
-            since: Date(timeIntervalSince1970: since)
+            since: Date(timeIntervalSince1970: since), approval: approval
         )
     }
 }

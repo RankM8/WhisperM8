@@ -176,7 +176,43 @@ Main Threads und lädt die Konten parallel. Die Zeilen selbst lösen keine Abruf
 teilen einen laufenden Abruf. Beim erneuten Öffnen innerhalb einer Minute verwendet die Liste
 frische Live-Werte unveränderter Konten weiter. Öffnen liest nur; **Aktualisieren** nutzt wie bisher für abgelaufene
 Claude-Tokens den seriellen CLI-Ping. Dieser kann ein neues 5-Stunden-Fenster beginnen.
-Die Übersicht startet keinen Browser-Login und wechselt kein Konto.
+Die Übersicht startet keinen Browser-Login und wechselt beim Öffnen kein Konto.
+
+#### Chats umziehen
+
+**Limits → Chats umziehen …** öffnet die Auswahl für normale Claude-Code-Chats. Zuerst
+**Claude-Profil** (inklusive Verlauf) oder **ChatGPT-Konto** (nur Zuordnung im GPT-Backend)
+wählen. Die jeweils andere Zuordnung, globale Konten, Modelle und Logins bleiben unverändert.
+Quelle ist ein Konto oder „Alle Konten“. Das Ziel muss angemeldet sein.
+
+Aktiv heißt: laufend, in einem Fenster als Tab offen oder angepinnt. „Alle nicht archivierten
+Chats“ schließt geschlossene Chats ein. Grundlage sind alle Chats, nicht die sichtbaren
+Zeilen. Workspace-Zugehörigkeiten dienen als Filter; mehrere Plätze eines Chats ergeben
+nur einen Treffer. Suche und Projekt- und Workspace-Filter gelten zusammen. Nur angehakte
+Treffer der aktuellen Filter gelangen in die Vorschau. Erst **Umzug bestätigen** führt sie aus.
+
+Für ChatGPT gilt standardmäßig **Beim nächsten Start**: Kein Prozess wird angehalten.
+Für laufende Chats bezeichnet „Läuft mit“ das beim Start gesetzte ChatGPT-Profil, nicht den
+Stempel für den nächsten Start. Ein fehlender Startwert bleibt unbekannt. Der Quellfilter
+verwendet das laufende Konto. Auch für das bereits vorgesehene nächste Konto lässt sich
+anschließend ein sicherer Neustart wählen.
+
+Beim sicheren Neustart und beim Claude-Umzug starten ruhende Chats neu. Laufende Antworten,
+Rückfragen, Entwürfe und Hintergrundaufgaben warten bis zu 30 Minuten. Ein selbst beendeter
+Chat bleibt beendet. Vormerkungen lassen sich über das Kontomenü des Chats aufheben.
+Fehlende Ordnerfreigaben, Konflikte und bestehende Wechsel sperren einen Chat. Bei einer
+Änderung vor der Bestätigung erscheint die aktualisierte Vorschau. Der Dialog startet keine
+Anbieteranfrage.
+
+Ergebnisse vorgemerkter Wechsel aktualisieren den offenen Dialog und bleiben nach dessen
+Schließen über **Limits** in der Seitenleiste abrufbar, bis die Hinweise gelöscht werden oder
+die App endet. Bei einem Zielausfall nach dem Stopp prüft die App die ursprüngliche Zuordnung,
+den Login, die Freigabe und die Verlaufsdatei erneut. Nur bei unveränderter, nutzbarer Quelle
+fordert sie die Fortsetzung im alten Konto an. Andernfalls bleibt der Chat gestoppt. Vor einer
+manuellen Fortsetzung zuerst Prozessende, Profil, nächsten ChatGPT-Start und Verlauf prüfen.
+
+`accountBulkMoveEnabled` schaltet den Einstieg ab. Der lokale Klickentwurf
+liegt unter `docs/design/kontoumzug.html`.
 
 ### Wach-Knopf im Footer (Mac wach halten)
 

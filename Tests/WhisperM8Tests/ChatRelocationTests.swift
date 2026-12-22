@@ -1,0 +1,357 @@
+import XCTest
+@testable import WhisperM8
+
+@MainActor
+final class ChatRelocationTests: XCTestCase {
+    typealias Move = ChatRelocation
+    typealias World = AccountSwitchCoordinatorTests.World
+
+    func testGlobalScopeMembershipAndIndependentSources() {
+        let a = AgentProject(name: "Atlas", path: "/demo/a")
+        let b = AgentProject(name: "Garden", path: "/demo/b")
+        let tab = AgentChatSession(provider: .claude, projectID: a.id, title: "First", groupName: "Hidden",
+                                   claudeProfileName: "Studio", gptProfileName: "Desk")
+        let pin = AgentChatSession(provider: .claude, projectID: b.id, title: "Pinned")
+        let live = AgentChatSession(provider: .claude, projectID: a.id, title: "Live")
+        let closed = AgentChatSession(provider: .claude, projectID: b.id, title: "History", status: .closed)
+        let other = AgentChatSession(provider: .codex, projectID: a.id, title: "Other")
+        let archived = AgentChatSession(provider: .claude, projectID: b.id, title: "Archive", status: .archived)
+        let job = AgentChatSession(provider: .claude, projectID: a.id, title: "Job", kind: .backgroundChat)
+        let x = AgentGridWorkspace(name: "First space", slots: [tab.id, pin.id])
+        let y = AgentGridWorkspace(name: "Second space", slots: [tab.id, closed.id])
+        let inventory = Move.Inventory(workspace: AgentWorkspace(projects: [a,b],
+            sessions: [tab,pin,tab,live,closed,archived,other,job]), running: [live.id,job.id],
+            tabs: [tab.id,other.id], pins: [pin.id,tab.id,archived.id], spaces: [x,y], claude: [], gpt: [])
+        var filter = Move.Filter()
+        func hits(_ mode: Move.Mode = .claude) -> [UUID] {
+            inventory.items.filter { filter.matches($0, mode: mode) }.map(\.id)
+        }
+        XCTAssertEqual(hits(), [tab.id,pin.id,live.id])
+        filter.includeClosed = true
+        XCTAssertEqual(hits(), [tab.id,pin.id,live.id,closed.id])
+        filter.space = y.id
+        XCTAssertEqual(hits(), [tab.id,closed.id])
+        filter.project = a.id
+        filter.query = "fIrSt"
+        filter.account = "Studio"
+        XCTAssertEqual(hits(), [tab.id]); XCTAssertEqual(hits(.gptNext), [])
+        filter.account = "Desk"
+        XCTAssertEqual(hits(.gptRestart), [tab.id]); XCTAssertEqual(hits(), [])
+        filter.space = x.id
+        XCTAssertEqual(hits(.gptNext), [tab.id])
+    }
+
+    private final class Spy {
+        var changes: [UUID] = []
+        var target: String?
+        var blocked = Set<UUID>()
+        var enabled = true
+        var unmonitored = Set<UUID>()
+        var stillAlive = Set<pid_t>()
+        var launchProfile: String? = "main"
+        var failAfterStop = false
+        var sourceChanged = false
+        var failStamp = false
+        var failResume = false
+        var onStopped: (() -> Void)?
+    }
+
+    private func coordinator(_ world: World, _ spy: Spy) -> AccountSwitchCoordinator {
+        var dependencies = world.dependencies
+        let stop = dependencies.terminate
+        dependencies.terminate = { ids in stop(ids); spy.onStopped?() }
+        let perform = dependencies.perform
+        dependencies.perform = { moves, batch in
+            var outcome = perform(moves, batch)
+            outcome.moved = moves.map { .init(batchID: batch, sessionID: $0.sessionID, sessionTitle: $0.title,
+                fromProfile: $0.fromProfile, toProfile: $0.toProfile, movedTranscript: true, timestamp: world.clock) }
+            return outcome
+        }
+        let resume = dependencies.scheduleResume
+        dependencies.scheduleResume = { id in
+            if spy.failResume { throw CocoaError(.fileWriteUnknown) }
+            try resume(id)
+        }
+        dependencies.relocation = .init(enabled: { _ in spy.enabled }, inspect: { sources, _ in
+            var errors = Dictionary(uniqueKeysWithValues: spy.blocked.map { ($0, "No trust") })
+            if spy.failAfterStop {
+                for item in sources where world.terminated.contains(item.id) { errors[item.id] = "Target offline" }
+            }
+            return errors
+        }, prefetch: { _ in }, stampGPT: { ids, name in
+            if spy.failStamp { throw CocoaError(.fileWriteNoPermission) }
+            spy.changes += ids; spy.target = name
+            for i in world.sessions.indices where ids.contains(world.sessions[i].id) { world.sessions[i].gptProfileName = name }
+        }, canMonitorTasks: { !spy.unmonitored.contains($0) }, hasExited: { !spy.stillAlive.contains($0) },
+           runningGPT: { _ in spy.launchProfile }, proofs: { items in
+            Dictionary(uniqueKeysWithValues: items.map { item in
+                let changed = spy.sourceChanged && world.terminated.contains(item.id)
+                return (item.id, Move.RecoveryProof(claudeAccount: "Demo", organization: nil,
+                            gptAccount: "sample", gptMember: nil, fileNumber: changed ? 2 : 1))
+            })
+        })
+        return AccountSwitchCoordinator(dependencies: dependencies)
+    }
+
+    private func items(_ world: World) -> [Move.Item] {
+        Move.Inventory(workspace: world.dependencies.workspace(), running: world.running, tabs: [], pins: [],
+                       spaces: [], claude: [], gpt: []).items
+    }
+
+    func testNextLaunchOnlyStampsConfirmedIDsOnceEvenIfWorking() async {
+        let world = World(), spy = Spy()
+        let id = world.addSession("Live", running: true, status: .working)
+        _ = world.addSession("Not selected", running: false)
+        let coordinator = coordinator(world, spy)
+        let item = items(world)[0]
+        let plan = await coordinator.previewRelocation([item,item], to: .init(mode: .gptNext, name: "Desk"))
+        XCTAssertEqual(plan.lines.map(\.action), [.next]); XCTAssertTrue(spy.changes.isEmpty)
+        guard case .finished(let result) = await coordinator.confirmRelocation(plan) else { return XCTFail() }
+        XCTAssertEqual(result.moved, [id]); XCTAssertEqual(spy.changes, [id]); XCTAssertEqual(spy.target, "Desk")
+        XCTAssertTrue(world.terminated.isEmpty && world.moved.isEmpty && world.resumed.isEmpty)
+    }
+
+    func testSafeSwitchDefersDraftQuestionTurnAndTasksAndNeverStopsBlockedChat() async throws {
+        let world = World(), spy = Spy()
+        let draft = world.addSession("Draft", running: true, status: .idle)
+        let question = world.addSession("Question", running: true, status: .awaitingInput)
+        let work = world.addSession("Working", running: true, status: .working)
+        let tasks = world.addSession("Tasks", running: true, status: .idle)
+        let blocked = world.addSession("Folder", running: true, status: .idle)
+        let idle = world.addSession("Idle", running: true, status: .idle)
+        world.drafts.insert(draft); world.backgroundTasks[tasks] = 1; spy.blocked.insert(blocked)
+        let c = coordinator(world, spy)
+        let plan = await c.previewRelocation(items(world), to: .init(mode: .gptRestart, name: "Desk"))
+        XCTAssertEqual(plan.allowed.count, 5); XCTAssertTrue(world.terminated.isEmpty)
+        guard case .finished(let result) = await c.confirmRelocation(plan) else { return XCTFail() }
+        XCTAssertEqual(result.scheduled, [draft,question,work,tasks]); XCTAssertEqual(world.terminated, [idle])
+        XCTAssertEqual(c.pending[draft]?.reason, .unsentInput); XCTAssertEqual(c.pending[question]?.reason, .awaitingInput)
+        XCTAssertEqual(c.pending[tasks]?.reason, .backgroundTasks); XCTAssertEqual(c.pending[work]?.reason, .turnRunning)
+        let entry = try XCTUnwrap(c.pending[work])
+        let handover = try HandoverJSONValue(encoding: HandoverPendingAccountSwitch(entry))
+        let restored = try XCTUnwrap(handover.decoded(as: HandoverPendingAccountSwitch.self)?.pendingSwitch)
+        XCTAssertEqual(restored.approval, entry.approval)
+        c.cancel(sessionID: work); c.restore(restored, for: work)
+        world.status[work] = .idle; world.drafts.remove(draft); spy.blocked.insert(draft)
+        world.backgroundTasks.removeAll(); world.running.remove(tasks)
+        c.cancel(sessionID: question)
+        await c.recheckPending()
+        XCTAssertEqual(world.terminated, [idle,work]); XCTAssertEqual(world.resumed, [idle,work])
+        XCTAssertEqual(Set(spy.changes), [idle,work,tasks]); XCTAssertTrue(world.moved.isEmpty); XCTAssertTrue(c.pending.isEmpty)
+    }
+
+    func testConfirmationRefreshesAndNeverStopsChangedProcess() async {
+        let world = World(), spy = Spy()
+        let id = world.addSession("Live", running: true, status: .idle)
+        let c = coordinator(world, spy)
+        let plan = await c.previewRelocation(items(world), to: .init(mode: .claude, name: "Studio"))
+        world.drafts.insert(id)
+        guard case .changed(let updated) = await c.confirmRelocation(plan) else { return XCTFail() }
+        XCTAssertTrue(world.terminated.isEmpty && c.pending.isEmpty)
+        _ = await c.confirmRelocation(updated)
+        world.drafts.removeAll(); world.pids[id] = 7331
+        await c.recheckPending()
+        XCTAssertTrue(world.terminated.isEmpty && c.pending.isEmpty && world.moved.isEmpty)
+        world.sessions[0].status = .archived
+        guard case .changed(let refreshed) = await c.confirmRelocation(plan) else { return XCTFail() }
+        XCTAssertTrue(refreshed.allowed.isEmpty)
+    }
+
+    func testClaudeAndGPTUseDisjointOperationsAndRespectMissingTrust() async {
+        let world = World(), spy = Spy()
+        let stopped = world.addSession("Stopped", running: false)
+        let idle = world.addSession("Idle", running: true, status: .idle)
+        let blocked = world.addSession("Blocked", running: true, status: .working)
+        spy.blocked.insert(blocked)
+        let c = coordinator(world, spy)
+        let plan = await c.previewRelocation(items(world), to: .init(mode: .claude, name: "Studio"))
+        _ = await c.confirmRelocation(plan)
+        XCTAssertEqual(Set(world.moved.map(\.sessionID)), [stopped,idle]); XCTAssertEqual(world.batchIDs.count, 1)
+        XCTAssertEqual(world.terminated,[idle]); XCTAssertTrue(c.pending.isEmpty); XCTAssertTrue(spy.changes.isEmpty)
+    }
+
+    func testTimeoutMissingPIDDisabledAndAlreadyInTarget() async {
+        let world = World(), spy = Spy()
+        let id = world.addSession("Hang", running: true, status: .idle)
+        let missing = world.addSession("No PID", running: true, status: .idle)
+        world.pids[missing] = nil; world.hanging.insert(id)
+        let c = coordinator(world, spy)
+        let plan = await c.previewRelocation(items(world), to: .init(mode: .gptRestart, name: "Desk"))
+        XCTAssertEqual(plan.allowed.map(\.id), [id])
+        guard case .finished(let result) = await c.confirmRelocation(plan) else { return XCTFail() }
+        XCTAssertEqual(result.failures.count,1); XCTAssertTrue(world.resumed.isEmpty && spy.changes.isEmpty)
+        let already = await c.previewRelocation(items(world), to: .init(mode: .gptNext, name: "main"))
+        XCTAssertTrue(already.allowed.isEmpty)
+        spy.enabled = false
+        let disabled = await c.previewRelocation(items(world), to: plan.target)
+        XCTAssertTrue(disabled.allowed.isEmpty)
+    }
+
+    func testWorktreeMatchesParentButKeepsOwnFolder() {
+        let parent = AgentProject(name: "Atlas", path: "/demo/atlas", createdManually: true)
+        var child = AgentProject(name: "Design", path: "/demo/atlas-design")
+        child.parentProjectID = parent.id
+        let chat = AgentChatSession(provider: .claude, projectID: child.id, title: "Details")
+        let inventory = Move.Inventory(workspace: .init(projects: [parent, child], sessions: [chat]),
+            running: [], tabs: [chat.id], pins: [], spaces: [], claude: [], gpt: [])
+        let item = inventory.items[0]
+        XCTAssertTrue(Move.Filter(project: parent.id).matches(item, mode: .claude))
+        XCTAssertTrue(Move.Filter(project: child.id).matches(item, mode: .claude))
+        XCTAssertEqual(item.source.cwd, child.path)
+    }
+
+    func testUnavailableTaskMonitorAndConflictingRequestsNeverStop() async {
+        let world = World(), spy = Spy()
+        let id = world.addSession("No evidence", running: true, status: .idle)
+        spy.unmonitored.insert(id)
+        let c = coordinator(world, spy)
+        let target = Move.Destination(mode: .gptRestart, name: "Desk")
+        let unavailable = await c.previewRelocation(items(world), to: target)
+        XCTAssertTrue(unavailable.allowed.isEmpty)
+        spy.unmonitored.removeAll()
+        c.schedule([(id, .turnRunning)], targetProfile: "Studio", targetName: "Studio")
+        let conflict = await c.previewRelocation(items(world), to: target)
+        XCTAssertTrue(conflict.allowed.isEmpty)
+        XCTAssertEqual(c.pending[id]?.targetName, "Studio")
+        c.cancel(sessionID: id)
+        XCTAssertTrue(world.terminated.isEmpty && spy.changes.isEmpty)
+    }
+
+    func testUnknownActivityWaitsAndNeverMigratesWithChangedSource() async {
+        let world = World(), spy = Spy()
+        let id = world.addSession("No status yet", running: true)
+        let c = coordinator(world, spy)
+        let plan = await c.previewRelocation(items(world), to: .init(mode: .gptRestart, name: "Desk"))
+        _ = await c.confirmRelocation(plan)
+        XCTAssertEqual(c.pending[id]?.reason, .turnRunning)
+        world.sessions[0].gptProfileName = "Other"
+        world.status[id] = .idle
+        await c.recheckPending()
+        XCTAssertTrue(c.pending.isEmpty && world.terminated.isEmpty && spy.changes.isEmpty)
+    }
+    func testMissingControllerIsNotEvidenceOfExit() async throws {
+        let world = World(), spy = Spy()
+        let id = world.addSession("Finishing", running: true, status: .working)
+        let c = coordinator(world, spy)
+        let plan = await c.previewRelocation(items(world), to: .init(mode: .claude, name: "Studio"))
+        _ = await c.confirmRelocation(plan)
+        spy.stillAlive.insert(try XCTUnwrap(world.pids[id]))
+        world.running.remove(id)
+        await c.recheckPending()
+        XCTAssertNotNil(c.pending[id]); XCTAssertTrue(world.moved.isEmpty)
+        spy.stillAlive.removeAll()
+        await c.recheckPending()
+        XCTAssertEqual(world.moved.map(\.sessionID), [id])
+        XCTAssertTrue(world.resumed.isEmpty && world.terminated.isEmpty && c.pending.isEmpty)
+    }
+
+    func testLostTargetAfterStopResumesOnlyVerifiedSource() async throws {
+        for mode: Move.Mode in [.claude, .gptRestart] {
+            for changed in [false, true] {
+                let world = World(), spy = Spy()
+                let id = world.addSession("Review", running: true, status: .idle)
+                spy.failAfterStop = true; spy.sourceChanged = changed
+                let c = coordinator(world, spy)
+                let preview = await c.previewRelocation(items(world), to: .init(mode: mode, name: "Desk"))
+                guard case .finished(let result) = await c.confirmRelocation(preview) else { return XCTFail() }
+                XCTAssertEqual(world.terminated, [id]); XCTAssertTrue(spy.changes.isEmpty && world.moved.isEmpty)
+                XCTAssertTrue(result.moved.isEmpty)
+                XCTAssertEqual(world.resumed, changed ? [] : [id]); XCTAssertEqual(result.recovered.contains(id), !changed)
+                let message = try XCTUnwrap(result.failures[id])
+                XCTAssertTrue(message.contains("Target offline"))
+                XCTAssertTrue(message.contains(changed
+                    ? String(localized: "Check the process, original account, folder approval and history before manually resuming the chat.")
+                    : String(localized: "Resume requested in the original account.")))
+            }
+        }
+    }
+
+    func testDeferredResultReachesOpenSheetAndHistoryEvenOnFailure() async throws {
+        for scenario in ["success", "before", "after", "stamp", "resume", "expired"] {
+            let world = World(), spy = Spy()
+            let id = world.addSession("Demo", running: true, status: .working)
+            let c = coordinator(world, spy)
+            let preview = await c.previewRelocation(items(world), to: .init(mode: .gptRestart, name: "Desk"))
+            guard case .finished(let result) = await c.confirmRelocation(preview) else { return XCTFail() }
+            XCTAssertEqual(result.scheduled, [id]); XCTAssertTrue(c.relocationHistory.notices.isEmpty)
+            if scenario == "before" { spy.blocked.insert(id) }
+            spy.failAfterStop = scenario == "after"
+            spy.failStamp = scenario == "stamp"
+            spy.failResume = scenario == "resume"
+            if scenario == "expired" { world.clock.addTimeInterval(AccountSwitchCoordinator.maxPendingAge + 1) }
+            world.status[id] = .idle
+            await c.recheckPending(); await c.recheckPending()
+            XCTAssertTrue(result.scheduled.isEmpty && c.pending.isEmpty)
+            XCTAssertEqual(c.relocationHistory.notices.count, 1, scenario)
+            let notice = try XCTUnwrap(c.relocationHistory.notices.first)
+            XCTAssertEqual(notice.title, "Demo"); XCTAssertTrue(notice.target.contains("Desk"))
+            XCTAssertEqual(notice.failure, result.failures[id]); XCTAssertEqual(notice.failure == nil, scenario == "success")
+            XCTAssertEqual(result.moved.contains(id), ["success", "resume"].contains(scenario))
+            XCTAssertEqual(result.recovered.contains(id), ["after", "stamp"].contains(scenario))
+            if scenario == "before" || scenario == "expired" { XCTAssertTrue(world.terminated.isEmpty) }
+        }
+    }
+
+    func testNextLaunchThenSafeRestartOfSameDestination() async {
+        let world = World(), spy = Spy()
+        let id = world.addSession("Demo", running: true, status: .working)
+        let c = coordinator(world, spy)
+        let first = await c.previewRelocation(items(world), to: .init(mode: .gptNext, name: "Desk"))
+        _ = await c.confirmRelocation(first)
+        XCTAssertEqual(spy.changes, [id]); XCTAssertTrue(world.terminated.isEmpty)
+        let next = await c.previewRelocation(items(world), to: first.target)
+        XCTAssertTrue(next.allowed.isEmpty)
+        let plan = await c.previewRelocation(items(world), to: .init(mode: .gptRestart, name: "Desk"))
+        let item = plan.lines[0].item
+        XCTAssertEqual(item.source.gpt, "Desk"); XCTAssertEqual(item.runningGPT, "main")
+        XCTAssertTrue(Move.Filter(account: "main").matches(item, mode: .gptRestart))
+        XCTAssertFalse(Move.Filter(account: "Desk").matches(item, mode: .gptRestart))
+        guard case .wait(.turnRunning, _) = plan.lines[0].action else { return XCTFail() }
+        guard case .finished(let result) = await c.confirmRelocation(plan) else { return XCTFail() }
+        XCTAssertTrue(world.terminated.isEmpty)
+        world.status[id] = .idle
+        await c.recheckPending()
+        XCTAssertEqual(world.terminated, [id]); XCTAssertEqual(world.resumed, [id]); XCTAssertEqual(spy.changes, [id])
+        XCTAssertEqual(result.moved, [id]); XCTAssertTrue(world.moved.isEmpty)
+        world.running.insert(id); spy.launchProfile = "Desk"
+        let already = await c.previewRelocation(items(world), to: plan.target)
+        XCTAssertTrue(already.allowed.isEmpty)
+    }
+
+    func testDifferentNextStampNeverBlindlyRestartsAfterFailure() async {
+        let world = World(), spy = Spy()
+        let id = world.addSession("Demo", running: true, status: .idle)
+        world.sessions[0].gptProfileName = "Desk"; spy.failAfterStop = true
+        let c = coordinator(world, spy)
+        let plan = await c.previewRelocation(items(world), to: .init(mode: .gptRestart, name: "Desk"))
+        guard case .finished(let result) = await c.confirmRelocation(plan) else { return XCTFail() }
+        XCTAssertEqual(world.terminated, [id]); XCTAssertNotNil(result.failures[id])
+        XCTAssertTrue(result.recovered.isEmpty && world.resumed.isEmpty && spy.changes.isEmpty)
+        XCTAssertTrue(result.failures[id]?.contains("Desk") == true)
+        XCTAssertTrue(result.failures[id]?.contains("main") == true)
+    }
+
+    func testWorkspaceChangeDuringStopNeverReopensOtherSource() async {
+        let world = World(), spy = Spy()
+        let id = world.addSession("Review", running: true, status: .idle)
+        spy.failAfterStop = true
+        spy.onStopped = { world.sessions[0].claudeProfileName = "Other" }
+        let c = coordinator(world, spy)
+        let plan = await c.previewRelocation(items(world), to: .init(mode: .claude, name: "Studio"))
+        guard case .finished(let result) = await c.confirmRelocation(plan) else { return XCTFail() }
+        XCTAssertEqual(world.terminated, [id]); XCTAssertTrue(world.resumed.isEmpty)
+        XCTAssertTrue(result.recovered.isEmpty && world.moved.isEmpty); XCTAssertNotNil(result.failures[id])
+    }
+
+    func testLaunchProfileUsesOnlyASingleValidProfileLine() {
+        var command = AgentLaunchCommand(executablePath: "/demo/app", arguments: [], workingDirectory: "/demo")
+        XCTAssertNil(Move.startedGPT(command))
+        let key = AgentCommandBuilder.customHeadersEnvironmentKey
+        command.environmentOverrides[key] = "X-WhisperM8-GPT-Profile: Workshop\nX-Example: demo"
+        XCTAssertEqual(Move.startedGPT(command), "Workshop")
+        command.environmentOverrides[key] = "X-WhisperM8-GPT-Profile: A\nX-WhisperM8-GPT-Profile: B"
+        XCTAssertNil(Move.startedGPT(command))
+        command.environmentOverrides[key] = "X-WhisperM8-GPT-Profile: invalid/name"
+        XCTAssertNil(Move.startedGPT(command))
+    }
+}

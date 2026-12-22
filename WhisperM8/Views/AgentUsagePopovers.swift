@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SidebarUsageButton: View {
     @State private var isPresented = false
+    @State private var relocation: ChatRelocation.Inventory?
     @AppStorage(PreferenceKeys.claudeLoginExpiryWarningEnabled) private var expiryWarningEnabled = true
     var attentionNames: () -> [String] = { ClaudeLoginExpiryStore.shared.attentionNames }
 
@@ -33,12 +34,19 @@ struct SidebarUsageButton: View {
         .help(help)
         .accessibilityLabel(Text(verbatim: help))
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
-            AccountUsagePopover()
+            AccountUsagePopover {
+                isPresented = false
+                DispatchQueue.main.async { relocation = .current() }
+            }
+        }
+        .sheet(item: $relocation) { inventory in
+            ChatRelocationSheet(inventory: inventory)
         }
     }
 }
 
 private struct AccountUsagePopover: View {
+    let moveChats: () -> Void
     private let overview = AccountUsageOverview.shared
     @Environment(\.dismiss) private var dismiss
     private let available = NSScreen.main?.visibleFrame.size ?? CGSize(width: 800, height: 760)
@@ -48,6 +56,7 @@ private struct AccountUsagePopover: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             AccountUsagePanel(snapshot: overview.snapshot, expiries: ClaudeLoginExpiryStore.shared.entries,
                               available: available, now: context.date,
+                              moveChats: AppPreferences.shared.isAccountBulkMoveEnabled ? moveChats : nil,
                               refresh: { Task { await overview.load(renewExpired: true) } },
                               showAccounts: { WindowRequestCenter.shared.request(.settingsClaudeAccounts) })
         }

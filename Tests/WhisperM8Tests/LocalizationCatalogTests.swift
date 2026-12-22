@@ -279,6 +279,8 @@ final class LocalizationCatalogTests: XCTestCase {
         "WhisperM8/Views/AgentTabSwitcherOverlay.swift",
         "WhisperM8/Views/AgentUsagePopovers.swift",
         "WhisperM8/Views/AccountUsagePanel.swift",
+        "WhisperM8/Views/ChatRelocationSheet.swift",
+        "WhisperM8/Services/AgentChats/ChatRelocation.swift",
         "WhisperM8/Views/AccountLimitComparison.swift",
         "WhisperM8/Services/AgentChats/GeminiUsageReader.swift",
         "WhisperM8/Views/BackgroundDispatchModal.swift",
