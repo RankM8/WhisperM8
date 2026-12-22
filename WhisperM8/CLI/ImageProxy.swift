@@ -193,12 +193,25 @@ struct ImageProxySetup {
     /// Prozesse denselben Login gleichzeitig, könnte einer ihn abmelden.
     static let minimumLifetime = 1_800
 
+    /// Die CLI hat eine eigene Einstellungsdomain. Die Auswahl und beide
+    /// Proxy-Aufrufe brauchen denselben Schalter, auch für das Hauptkonto.
+    static func configure(_ manager: ClaudeCodeProxyManager, preferences: AppPreferences,
+                          profiles: GPTAccountProfiles) -> String? {
+        let enabled = preferences.isGPTAccountProfilesEnabled
+        manager.profilesEnabledResolver = { enabled }
+        manager.profileEnvironmentResolver = { enabled ? profiles.environmentOverrides(forProfile: $0) : [:] }
+        manager.storedAccountIDResolver = { profiles.storedAccountID(forProfile: $0 ?? GPTAccountProfiles.mainProfileName) }
+        manager.transcriptionsAPIEnabledResolver = { preferences.isChatGPTTranscriptionEnabled }
+        return enabled ? profiles.activeProfileNameOrNil() : nil
+    }
+
     static func resolve() -> ImageProxySetup? {
-        let manager = ClaudeCodeProxyManager.shared
+        let manager = ClaudeCodeProxyManager()
+        let profile = configure(manager, preferences: AppPreferences.appDomain(), profiles: GPTAccountProfiles())
         guard let binary = manager.resolvedBinary(), binary.meetsMinimumVersion else { return nil }
-        let profile = AppPreferences.shared.isGPTAccountProfilesEnabled ? GPTAccountProfiles().activeProfileNameOrNil() : nil
         guard case .authenticated = manager.authStatus(profile: profile) else { return nil }
         let environment = manager.launchEnvironment(forProfile: profile)
+        guard !manager.profilesEnabledResolver() || environment[GPTAccountProfiles.configDirEnvironmentKey] != nil else { return nil }
         guard let status = try? ClaudeCodeProxyManager.runCommand(executable: binary.path, arguments: ["codex", "auth", "status"],
                                                                  environment: environment),
               let seconds = remaining(status.stdout), seconds >= minimumLifetime else { return nil }

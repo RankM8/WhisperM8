@@ -120,7 +120,7 @@ enum ImageCLICommand {
         let shown = inChat && options.show ? show(results.compactMap(\.path) + [overview].compactMap { $0 }) : 0
         if options.json {
             CLIIO.out(ChatsOutput.encodeJSON(payload(results, overview: overview, shown: shown,
-                                                       via: pool == nil ? "codex" : "gpt-backend")))
+                                                       via: pool == nil ? "codex" : "gpt-backend", account: setup?.account)))
         } else {
             results.compactMap(\.path).forEach { CLIIO.out($0) }
             if let overview { CLIIO.out(overview) }
@@ -153,7 +153,7 @@ enum ImageCLICommand {
             : "✗ \(result.name): \(result.error ?? "unbekannt")"
     }
 
-    static func payload(_ results: [ImageResult], overview: String?, shown: Int, via: String) -> [String: Any] {
+    static func payload(_ results: [ImageResult], overview: String?, shown: Int, via: String, account: String? = nil) -> [String: Any] {
         var payload: [String: Any] = [
             "schema": "wm8.image/1", "via": via, "ok": results.allSatisfy { $0.path != nil }, "storedInChat": shown,
             "images": results.map { result -> [String: Any] in
@@ -163,6 +163,9 @@ enum ImageCLICommand {
                 return item
             },
         ]
+        // Der unabhängige Codex-Login belegt kein WhisperM8-Profil.
+        if via == "gpt-backend", let account { payload["account"] = account }
+        else { payload["account"] = NSNull() }
         if let overview { payload["overview"] = overview }
         return payload
     }

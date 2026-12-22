@@ -35,6 +35,10 @@ mitgeschickte Angaben übergeht er. Der Befehl bietet sie deshalb nicht an.
 6. In einem Chat der App kommen die Bilder über `session.preview` unter
    „Dateien“, bei mehreren zuletzt ein Blatt mit allen Bildern und Namen.
 
+`--json` nennt in `account` den Profilnamen des verwendeten GPT-Backends, auch `main`.
+Bei `via: "codex"` ist `account` immer `null`: Der separate Codex-Login belegt keinen
+Profilnamen der App. Es werden keine E-Mail-Adresse oder Zugangsdaten ausgegeben.
+
 Vorhandene Dateien überschreibt der Befehl nie, das neue Bild bekommt eine Nummer.
 
 ### Grenzen, die Absicht sind

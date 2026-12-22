@@ -313,4 +313,37 @@ final class ImageCLITests: XCTestCase {
         XCTAssertTrue(CLIHelp.text.contains("whisperm8 image"))
         XCTAssertTrue(ImageCLICommand.help.contains("höchstens 5 je Bild"))
     }
+    func testAccountInJSONNeverConfusesFallbackWithAppProfile() {
+        let result = ImageCLICommand.payload([], overview: nil, shown: 0, via: "codex")
+        XCTAssertTrue(result["account"] is NSNull, "Kein App-Profil für einen unabhängigen Codex-Login behaupten")
+    }
+
+    func testImageAccountUsesAppSettingsForSelectionAndProxyEnvironment() throws {
+        let suite = "image-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let prefs = AppPreferences(defaults: defaults)
+        let profiles = GPTAccountProfiles(homeDirectory: root, xdgConfigHome: nil)
+        let folder = profiles.configDir(forProfile: "Atelier")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("Atelier".utf8).write(to: profiles.activeFileURL)
+        let key = GPTAccountProfiles.configDirEnvironmentKey
+        let manager = ClaudeCodeProxyManager(environmentResolver: { [key: "/demo/ignored"] })
+        prefs.isGPTAccountProfilesEnabled = false
+        XCTAssertNil(ImageProxySetup.configure(manager, preferences: prefs, profiles: profiles))
+        XCTAssertFalse(manager.profilesEnabledResolver())
+        XCTAssertNil(manager.environment(forProfile: nil)[key])
+        prefs.isGPTAccountProfilesEnabled = true
+        let name = ImageProxySetup.configure(manager, preferences: prefs, profiles: profiles)
+        XCTAssertEqual(name, "Atelier")
+        XCTAssertTrue(manager.profilesEnabledResolver())
+        XCTAssertEqual(manager.environment(forProfile: name)[key], folder.path)
+        for profile in ["main", "Atelier"] {
+            let direct = ImageCLICommand.payload([], overview: nil, shown: 0, via: "gpt-backend", account: profile)
+            XCTAssertEqual(direct["account"] as? String, profile)
+            let fallback = ImageCLICommand.payload([], overview: nil, shown: 0, via: "codex", account: profile)
+            XCTAssertTrue(fallback["account"] is NSNull)
+        }
+    }
+
 }
