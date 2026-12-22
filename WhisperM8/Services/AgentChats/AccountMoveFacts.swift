@@ -45,6 +45,7 @@ enum AccountMoveFacts {
                 isRunning: isRunning(session.id),
                 hasTargetConflict: conflict,
                 externalWriter: block == .externalWriter || liveWriter(session.id, session.externalSessionID, excludingOwnProcess: true),
+                backgroundWriter: block == .backgroundWriter,
                 scheduleUnavailable: block == .scheduleUnavailable
             )
         }

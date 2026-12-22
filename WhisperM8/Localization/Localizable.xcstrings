@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "A background agent is using this chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Hintergrund-Agent verwendet diesen Chat."
+          }
+        }
+      }
+    },
     "The chat remains stopped.": {
       "localizations": {
         "de": {

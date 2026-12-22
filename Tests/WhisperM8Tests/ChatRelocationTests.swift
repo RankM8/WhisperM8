@@ -458,6 +458,7 @@ final class ChatRelocationTests: XCTestCase {
             records: spy.writers, isBeingTerminated: { _ in false }))
         let bg = await c.previewRelocation(items(world), to: target)
         XCTAssertTrue(bg.allowed.isEmpty)
+        XCTAssertEqual(bg.lines.first?.action.reason, String(localized: "A background agent is using this chat."))
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let roster = SupervisorRosterReader.rosterURL(configDir: folder)
@@ -630,6 +631,21 @@ final class ChatRelocationTests: XCTestCase {
                                                 processStart: { _ in saved.addingTimeInterval(delta) })
             XCTAssertEqual(rows.isEmpty, delta > 0)
         }
+    }
+
+
+    func testRecheckingAfterAnotherTurnKeepsOriginalDeadline() async throws {
+        let world = World(), spy = Spy()
+        let id = world.addSession("Skizze", running: true, status: .idle)
+        let c = coordinator(world, spy), original = world.clock
+        c.schedule([(id, .turnRunning)], targetProfile: "Atelier", targetName: "Atelier")
+        world.clock = original.addingTimeInterval(AccountSwitchCoordinator.maxPendingAge - 1)
+        spy.onScan = { [weak world] _ in world?.status[id] = .working }
+        await c.recheckPending()
+        XCTAssertEqual(c.pending[id]?.since, original)
+        world.clock = world.clock.addingTimeInterval(2)
+        await c.recheckPending()
+        XCTAssertNil(c.pending[id]); XCTAssertTrue(world.terminated.isEmpty && world.moved.isEmpty)
     }
 
 }

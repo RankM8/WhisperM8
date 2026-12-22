@@ -52,6 +52,7 @@ extension AccountMoveWriters {
 
         func block(_ id: UUID, external: String?, ownPID: pid_t? = nil) -> AccountMovePlanner.SkipReason? {
             guard let key = external?.lowercased(), !key.isEmpty else { return nil }
+            if records[key]?.contains(where: \.isBackground) == true { return .backgroundWriter }
             guard let scheduled else { return .scheduleUnavailable }
             return AccountMoveFacts.hasWriter(id, external: key, ownPID: ownPID, records: records[key] ?? [],
                 scheduled: scheduled.contains(key), ledger: ledger) ? .externalWriter : nil

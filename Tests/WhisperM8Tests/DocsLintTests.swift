@@ -129,6 +129,8 @@ final class DocsLintTests: XCTestCase {
         XCTAssertFalse(guide.contains("Einmal anzeigen"))
         XCTAssertFalse(guide.contains("Beispieldokument öffnen"))
         XCTAssertFalse(guide.contains("die drei Beispieldateien"))
+        XCTAssertTrue(guide.contains("Entfernen erneut prüfen"))
+        XCTAssertTrue(guide.contains("Der Chat bleibt angehalten"))
     }
 
 }

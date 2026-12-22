@@ -340,13 +340,19 @@ final class AccountSwitchCoordinator {
         inFlight.formUnion(ids)
         defer { inFlight.subtract(ids) }
 
+        let since = dependencies.now()
         let before = await dependencies.legacyWriterBlocks(ids, beforeStop: true)
         // Während des Scans kann ein neuer Turn begonnen haben. Erst danach
         // den letzten Zustand prüfen, ohne weiteres await vor dem Stoppen.
         let ready = ids.filter { id in
             guard before[id] == nil else { return false }
             guard dependencies.isRunning(id), let reason = relocationWaitReason(id) else { return true }
-            schedule([(sessionID: id, reason: reason)], targetProfile: AccountMovePlanner.normalize(targetName), targetName: targetName)
+            // Ein neuer Turn während des Scans erneuert keine Freigabe.
+            if pending[id] == nil {
+                pending[id] = PendingSwitch(targetProfile: AccountMovePlanner.normalize(targetName), targetName: targetName,
+                                            reason: reason, since: since)
+                pendingDidChange()
+            }
             return false
         }
         let (stopped, exited) = ready.isEmpty ? ([], Set<UUID>()) : await stopAndWait(ready)

@@ -23,6 +23,7 @@ enum AccountMovePlanner {
         /// ein gleichnamiger Subagent-Ordner). Der Umzug wuerde abbrechen.
         var hasTargetConflict: Bool
         var externalWriter = false
+        var backgroundWriter = false
         var scheduleUnavailable = false
 
         var id: UUID { sessionID }
@@ -33,6 +34,7 @@ enum AccountMovePlanner {
         /// und schreibt weiter in die alte JSONL.
         case running
         case externalWriter
+        case backgroundWriter
         case scheduleUnavailable
         /// Background-Agent: Supervisor, `~/.claude/jobs/` und die
         /// Lifecycle-Aufrufe sind fest auf den Haupt-Account verdrahtet.
@@ -46,6 +48,7 @@ enum AccountMovePlanner {
         var label: String {
             switch self {
             case .scheduleUnavailable: return String(localized: "The schedule could not be read. Check it before moving chats.")
+            case .backgroundWriter: return String(localized: "A background agent is using this chat.")
             case .externalWriter: return String(localized: "Another process or a scheduled task is using this chat.")
             case .running: return String(localized: "running right now")
             case .backgroundAgent: return String(localized: "background agent")
@@ -75,7 +78,7 @@ enum AccountMovePlanner {
         func skippedByReason() -> [(reason: SkipReason, candidates: [Candidate])] {
             let order: [SkipReason] = [
                 .targetNotLoggedIn, .notAChat, .backgroundAgent,
-                .scheduleUnavailable, .externalWriter, .running, .alreadyInTarget, .targetConflict,
+                .scheduleUnavailable, .backgroundWriter, .externalWriter, .running, .alreadyInTarget, .targetConflict,
             ]
             return order.compactMap { reason in
                 let matches = skipped.filter { $0.reason == reason }.map(\.candidate)
@@ -129,6 +132,7 @@ enum AccountMovePlanner {
         }
         if normalize(candidate.currentProfile) == target { return .alreadyInTarget }
         if candidate.scheduleUnavailable { return .scheduleUnavailable }
+        if candidate.backgroundWriter { return .backgroundWriter }
         if candidate.externalWriter { return .externalWriter }
         if candidate.isRunning { return .running }
         if candidate.hasTargetConflict { return .targetConflict }
