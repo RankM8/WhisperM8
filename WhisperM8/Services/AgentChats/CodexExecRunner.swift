@@ -34,6 +34,10 @@ struct CodexTurnRequest {
     /// wenn so lange KEIN Event mehr kommt, gilt der Turn als stalled →
     /// SIGTERM. nil = kein Watchdog (Slice-1-Default).
     var idleTimeout: TimeInterval?
+    /// Fertige Argumentliste statt `buildArguments` (`whisperm8 image`). Der Prompt kommt weiter über stdin.
+    var arguments: [String]?
+    /// Variablen, die der Prozess nicht erben soll.
+    var removedEnvironment: [String] = []
 }
 
 struct CodexTurnResult: Equatable {
@@ -203,12 +207,13 @@ final class CodexExecRunner: @unchecked Sendable {
         let exitCode: Int32 = try await withCheckedThrowingContinuation { continuation in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: request.codexPath)
-            process.arguments = Self.buildArguments(for: request)
+            process.arguments = request.arguments ?? Self.buildArguments(for: request)
             process.currentDirectoryURL = URL(fileURLWithPath: request.cwd)
 
             var env = LoginShellEnvironment.shared.processEnvironment()
             env["NO_COLOR"] = "1"
             env["CLICOLOR"] = "0"
+            request.removedEnvironment.forEach { env[$0] = nil }
             process.environment = env
 
             let stdinPipe = Pipe()

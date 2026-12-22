@@ -92,6 +92,7 @@ let package = Package(
                 .copy("Resources/whisperm8-chats-skill.md"),
                 .copy("Resources/whisperm8-clipboard-skill.md"),
                 .copy("Resources/whisperm8-tickets-skill.md"),
+                .copy("Resources/whisperm8-image-skill.md"),
                 .copy("Resources/whisperm8-jarvis-skill.md"),
                 .copy("Resources/whisperm8-callout-skill.md"),
                 // Gerüst des Claude-Code-Plugins `whisperm8` (Manifest, Mods,

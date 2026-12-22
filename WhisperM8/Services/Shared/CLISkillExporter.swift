@@ -137,8 +137,15 @@ struct CLISkillExporter {
             resourceName: "whisperm8-tickets-skill"
         )
 
+        /// Bilder über das ChatGPT-Abo (`whisperm8 image …`). Nur im Plugin,
+        /// `image` allein wäre als loser Skill zu allgemein.
+        static let image = SkillDefinition(
+            name: "image",
+            resourceName: "whisperm8-image-skill"
+        )
+
         /// Alle Skills des Plugins `whisperm8`.
-        static let plugin: [SkillDefinition] = all + [.jarvis, .callout, .clipboard, .tickets]
+        static let plugin: [SkillDefinition] = all + [.jarvis, .callout, .clipboard, .tickets, .image]
     }
 
     /// Rückwärtskompatibler Alias (Tests/ältere Aufrufer).

@@ -1,6 +1,6 @@
 ---
 name: codex-subagent
-description: Dieser Skill sollte verwendet werden, wenn Nutzer „GPT-Subagent“, „starte GPT-Agents“, „lass GPT reviewen“, „zweite Meinung“, „frag Codex“ oder „delegiere an GPT/Codex“ sagen. Standard ist der native Agent-Typ `gpt`. Der CLI-Spezialpfad gilt nur bei explizitem `--cli`/`whisperm8 agent` oder Codex-only-Anforderungen wie detachten, App-sichtbaren Jobs, Browser-QA mit Playwright-State, `image_gen`, Jobverwaltung oder ausdrücklich gewünschten CLI-Steps in Dynamic Workflows.
+description: Dieser Skill sollte verwendet werden, wenn Nutzer „GPT-Subagent“, „starte GPT-Agents“, „lass GPT reviewen“, „zweite Meinung“, „frag Codex“ oder „delegiere an GPT/Codex“ sagen. Standard ist der native Agent-Typ `gpt`. Der CLI-Spezialpfad gilt nur bei explizitem `--cli`/`whisperm8 agent` oder Codex-only-Anforderungen wie detachten, App-sichtbaren Jobs, Browser-QA mit Playwright-State, Jobverwaltung oder ausdrücklich gewünschten CLI-Steps in Dynamic Workflows.
 ---
 
 # GPT-Subagents: nativ (Standard) oder Codex-CLI (explizit)
@@ -14,15 +14,15 @@ whisperm8-CLI ist die Spezial-Variante für alles, was nur Codex kann.
 | Anlass | Weg |
 |---|---|
 | Standard: "GPT-Subagent", zweite Meinung, Review, parallele Teilaufgabe | **NATIV** (`subagent_type: "gpt"`) |
-| Bilder generieren (codex-natives `image_gen`) | **CLI** — immer; nativ gibt es kein image_gen |
+| Bilder generieren | **`whisperm8 image`** (Skill `whisperm8:image`): direkter Aufruf statt Subagent |
 | User sagt explizit "CLI", "whisperm8 agent", "Job" — oder `--cli` als Skill-Argument | **CLI** |
 | Detachte Langläufer: Sidebar-Sichtbarkeit in der App, überleben App-Neustart | **CLI** |
 | Browser-QA (Playwright-storageState), 1Password-Flows | **CLI** |
 | Steps in Claude Dynamic Workflows | **NATIV**: `agent(prompt, {agentType: "gpt", schema})` — inkl. Structured Output E2E-validiert (2026-07-18). Der ausgelieferte Workflow `codex-verify` ist native-only und fällt nie auf CLI/`codex-runner` zurück. |
 
 Skill-Argumente: `/codex-subagent <aufgabe>` → nativ. `/codex-subagent --cli
-<aufgabe>` → CLI erzwingen. Bild-Aufträge gehen unabhängig vom Argument immer
-über die CLI.
+<aufgabe>` → CLI erzwingen. Bild-Aufträge gehen immer über `whisperm8 image`,
+nie über einen Subagent.
 
 **Für jeden CLI-Einsatz zuerst `references/codex-cli.md` laden** — dort stehen
 Befehle, run-Optionen, Exit-Codes, Arbeitsregeln (inkl. Modellwahl

@@ -158,7 +158,7 @@ fi
 
 # Muss CLISkillExporter.SkillDefinition.plugin spiegeln (Test: CLISkillExporterTests).
 PLUGIN_SKILLS=("${SKILLS[@]}" "jarvis|whisperm8-jarvis-skill||" "callout|whisperm8-callout-skill||"
-  "clipboard|whisperm8-clipboard-skill||" "tickets|whisperm8-tickets-skill||")
+  "clipboard|whisperm8-clipboard-skill||" "tickets|whisperm8-tickets-skill||" "image|whisperm8-image-skill||")
 
 sync_plugin() {
   local skeleton="$RESOURCES/claude-plugin" versions="$PLUGIN_ROOT/versions"
