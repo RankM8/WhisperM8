@@ -6,8 +6,8 @@ import Foundation
 /// den `AccountMovePlanner` geben, sonst entschieden GUI und CLI fuer
 /// denselben Chat verschieden.
 ///
-/// Pur bis auf die Kollisionspruefung (ein `stat()` je Chat ueber
-/// `ClaudeAccountProfiles`); ob eine Session laeuft, liefert der Aufrufer.
+/// Prüft Zielkonflikte und fremde Schreiber. Nur eigene Prozesse dürfen
+/// als Kandidaten für einen geplanten Neustart gelten.
 enum AccountMoveFacts {
     /// Pfad, unter dem Claude das Transcript ablegt: Subagent-Jobs arbeiten
     /// ggf. in einem eigenen cwd (Worktree), alle anderen im Projektpfad.
@@ -18,7 +18,7 @@ enum AccountMoveFacts {
     /// Das Ergebnis ist ein Snapshot: die Kollisionspruefung wird beim
     /// tatsaechlichen Move erneut gemacht, weil zwischen Vorschau und
     /// Ausfuehrung Zeit vergeht.
-    static func candidates(
+    @MainActor static func candidates(
         for sessions: [AgentChatSession],
         projects: [AgentProject],
         target: String?,
@@ -41,9 +41,44 @@ enum AccountMoveFacts {
                 provider: session.provider,
                 kind: session.effectiveKind,
                 isRunning: isRunning(session.id),
-                hasTargetConflict: conflict
+                hasTargetConflict: conflict,
+                externalWriter: liveWriter(session.id, session.externalSessionID, excludingOwnProcess: true)
             )
         }
+    }
+
+    /// Externe Schreiber sind nie über „Anhalten und fortsetzen“ steuerbar.
+    /// Nur in der Vorschau darf das eigene, noch laufende Terminal dabei sein.
+    @MainActor static func liveWriter(_ id: UUID, _ external: String?, excludingOwnProcess: Bool = false) -> Bool {
+        guard AppInstance.isAppBundleProcess else { return false }
+        let controller = AgentTerminalRegistry.shared.controller(for: id)
+        if !excludingOwnProcess && controller?.isRunning == true { return true }
+        guard let external, !external.isEmpty else { return false }
+        return hasWriter(id, external: external, ownPID: controller?.isRunning == true ? controller?.processID : nil,
+                         records: ClaudeRegistryStatusSource.shared.records(forExternalSessionID: external),
+                         scheduled: ScheduledTasksOverviewModel.shared.activeRunTasksBySession[external.lowercased()] != nil,
+                         ledger: .shared)
+    }
+
+    static func hasWriter(_ id: UUID, external: String, ownPID: pid_t?, records: [ClaudeSessionRecord],
+                          scheduled: Bool, ledger: ProcessTerminationLedger) -> Bool {
+        scheduled || ClaudeSessionRunningGuard.runningForegroundProcess(
+            sessionID: external, records: records,
+            isBeingTerminated: { $0 == ownPID || ledger.isOwnPredecessor(pid: $0, of: id) }) != nil
+    }
+
+    /// Auch ohne geöffnete Zeitplanansicht kann ein Lauf bereits gestartet sein.
+    /// Wie im Planer zählt der letzte gestartete Lauf, nicht ein übersprungener Termin.
+    static func runningTasks(in store: ScheduledTaskStore, now: Date = Date()) throws -> Set<String> {
+        var sessions = Set<String>()
+        for task in try store.load().tasks {
+            guard let run = store.latestStartedRun(for: task.id), let id = run.record.sessionID,
+                  run.exit == nil, ScheduledTaskRunEvaluator.outcome(of: run, now: now,
+                    isProcessAlive: { ScheduledTaskRunEvaluator.isProcessAlive(pid: $0, startedAt: $1) }).isActive
+            else { continue }
+            sessions.insert(id.uuidString.lowercased())
+        }
+        return sessions
     }
 
     /// Baut aus den umziehbaren Kandidaten eines Plans die ausfuehrungs-

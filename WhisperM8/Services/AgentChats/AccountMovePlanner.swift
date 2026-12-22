@@ -22,6 +22,7 @@ enum AccountMovePlanner {
         /// Im Ziel-Root liegt bereits eine Datei mit dieser Session-ID (oder
         /// ein gleichnamiger Subagent-Ordner). Der Umzug wuerde abbrechen.
         var hasTargetConflict: Bool
+        var externalWriter = false
 
         var id: UUID { sessionID }
     }
@@ -30,6 +31,7 @@ enum AccountMovePlanner {
         /// Laeuft gerade: der Prozess haelt seine Registry im alten Config-Dir
         /// und schreibt weiter in die alte JSONL.
         case running
+        case externalWriter
         /// Background-Agent: Supervisor, `~/.claude/jobs/` und die
         /// Lifecycle-Aufrufe sind fest auf den Haupt-Account verdrahtet.
         case backgroundAgent
@@ -41,6 +43,7 @@ enum AccountMovePlanner {
 
         var label: String {
             switch self {
+            case .externalWriter: return String(localized: "Another process or a scheduled task is using this chat.")
             case .running: return String(localized: "running right now")
             case .backgroundAgent: return String(localized: "background agent")
             case .notAChat: return String(localized: "not a Claude chat")
@@ -69,7 +72,7 @@ enum AccountMovePlanner {
         func skippedByReason() -> [(reason: SkipReason, candidates: [Candidate])] {
             let order: [SkipReason] = [
                 .targetNotLoggedIn, .notAChat, .backgroundAgent,
-                .running, .alreadyInTarget, .targetConflict,
+                .externalWriter, .running, .alreadyInTarget, .targetConflict,
             ]
             return order.compactMap { reason in
                 let matches = skipped.filter { $0.reason == reason }.map(\.candidate)
@@ -122,6 +125,7 @@ enum AccountMovePlanner {
             break
         }
         if normalize(candidate.currentProfile) == target { return .alreadyInTarget }
+        if candidate.externalWriter { return .externalWriter }
         if candidate.isRunning { return .running }
         if candidate.hasTargetConflict { return .targetConflict }
         return nil

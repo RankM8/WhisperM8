@@ -419,6 +419,9 @@ extension AccountSwitchCoordinator {
         var hasExited: (pid_t) -> Bool
         var runningGPT: @MainActor (UUID) -> String?
         var proofs: ([Move.Item]) async -> [UUID: Move.RecoveryProof]
+        var writers: @MainActor () async -> [ClaudeSessionRecord] = { [] }
+        var activeRuns: @MainActor () async throws -> Set<String> = { [] }
+        var ledger: ProcessTerminationLedger = .shared
 
         static var live: Self {
             Self(enabled: { mode in
@@ -431,8 +434,33 @@ extension AccountSwitchCoordinator {
                 try AgentSessionStore().setGPTSessionProfile(ids: ids, profileName: name)
             }, canMonitorTasks: { id in
                 ClaudeBackgroundTaskMonitor.shared.liveTarget(sessionID: id).url != nil
-            }, hasExited: ProcessExitWaiter.hasExited(pid:), runningGPT: Move.runningGPT, proofs: Move.recoveryProofs)
+            }, hasExited: ProcessExitWaiter.hasExited(pid:), runningGPT: Move.runningGPT, proofs: Move.recoveryProofs,
+               writers: { await Task.detached { ClaudeSessionRunningGuard.liveForegroundRecords() }.value },
+               activeRuns: {
+                   guard AppInstance.isAppBundleProcess else { return [] }
+                   let fresh = try await Task.detached { try AccountMoveFacts.runningTasks(in: ScheduledTaskStore()) }.value
+                   return fresh.union(ScheduledTasksOverviewModel.shared.activeRunTasksBySession.keys)
+               })
         }
+    }
+
+    /// Nur ein Scan pro Auswahl. Ist der Stand der geplanten Läufe unklar,
+    /// bleiben alle betroffenen Verläufe an ihrem bisherigen Ort.
+    private func writerBlocks(_ sources: [Move.Source], target: Move.Destination,
+                              beforeStop: Bool) async -> Set<UUID> {
+        guard target.mode == .claude, !sources.isEmpty else { return [] }
+        guard let runs = try? await dependencies.relocation.activeRuns() else {
+            return Set(sources.compactMap { $0.externalID == nil ? nil : $0.id })
+        }
+        let records = await dependencies.relocation.writers()
+        let bySession = Dictionary(grouping: records, by: { $0.sessionID.lowercased() })
+        return Set(sources.compactMap { source in
+            guard let external = source.externalID?.lowercased(), !external.isEmpty else { return nil }
+            let ownPID = beforeStop && dependencies.isRunning(source.id) ? dependencies.processID(source.id) : nil
+            let blocked = AccountMoveFacts.hasWriter(source.id, external: external, ownPID: ownPID,
+                records: bySession[external] ?? [], scheduled: runs.contains(external), ledger: dependencies.relocation.ledger)
+            return blocked ? source.id : nil
+        })
     }
 
     private func relocationWaitReason(_ id: UUID) -> AccountSwitchPlanner.WaitReason? {
@@ -467,6 +495,7 @@ extension AccountSwitchCoordinator {
         let proofItems = target.mode == .gptNext ? [] : candidates.filter(\.running)
         let proofs = proofItems.isEmpty ? [:] : await dependencies.relocation.proofs(proofItems)
         let problems = await dependencies.relocation.inspect(candidates.map(\.source), target)
+        let blocked = await writerBlocks(candidates.map(\.source), target: target, beforeStop: true)
         let enabled = dependencies.relocation.enabled(target.mode)
         let current = currentSources(seen)
         func action(_ item: Move.Item) -> Move.Action {
@@ -484,6 +513,7 @@ extension AccountSwitchCoordinator {
                 }
                 return .blocked(AccountMovePlanner.SkipReason.alreadyInTarget.label)
             }
+            if blocked.contains(id) { return .blocked(AccountMovePlanner.SkipReason.externalWriter.label) }
             if let problem = problems[id] { return .blocked(problem) }
             if target.mode == .gptNext || (target.mode == .gptRestart && item.runningGPT == target.name) { return .next }
             if !dependencies.isRunning(id) { return .move }
@@ -538,10 +568,18 @@ extension AccountSwitchCoordinator {
             for item in restart where !exited.contains(item.id) {
                 result.failures[item.id] = String(localized: "Process did not exit") + " " + Self.manualReturn
             }
+        }
+        var blocked = Set<UUID>()
+        if !restart.isEmpty || target.mode == .claude {
             let all = direct + stopped
             let problems = await dependencies.relocation.inspect(all.map(\.source), target)
+            blocked = await writerBlocks(all.map(\.source), target: target, beforeStop: false)
             let current = currentSources(reserved)
             direct = all.filter { item in
+                if blocked.contains(item.id) {
+                    result.failures[item.id] = AccountMovePlanner.SkipReason.externalWriter.label
+                    return false
+                }
                 guard current[item.id] == item.source, pending[item.id] == nil,
                       nextOnly.contains(item.id) || !dependencies.isRunning(item.id),
                       dependencies.relocation.enabled(target.mode), problems[item.id] == nil else {
@@ -581,7 +619,8 @@ extension AccountSwitchCoordinator {
                 result.failures[item.id] = error.localizedDescription + " " + String(localized: "The account changed. Check the destination and resume the chat manually.")
             }
         }
-        let failed = stopped.filter { !result.moved.contains($0.id) }
+        // Kein automatischer Wiederanlauf neben einem fremden Schreiber.
+        let failed = stopped.filter { !result.moved.contains($0.id) && !blocked.contains($0.id) }
         if !failed.isEmpty { await recover(failed, preview: preview, result: result) }
         return result
     }
@@ -592,13 +631,14 @@ extension AccountSwitchCoordinator {
 
     private func recover(_ failed: [Move.Item], preview: Move.Preview, result: Move.Result) async {
         let after = await dependencies.relocation.proofs(failed)
+        let blocked = await writerBlocks(failed.map(\.source), target: preview.target, beforeStop: false)
         let current = currentSources(Set(failed.map(\.id)))
         for item in failed {
             let id = item.id
             let problem = result.failures[id] ?? String(localized: "Not applied")
             // Kein Rückschreiben von Stempeln und kein Start auf Verdacht. Insbesondere
             // darf ein anderer vorgemerkter GPT-Stempel nicht unbemerkt aktiv werden.
-            guard let before = preview.proofs[id], before == after[id], current[id] == item.source,
+            guard !blocked.contains(id), let before = preview.proofs[id], before == after[id], current[id] == item.source,
                   !dependencies.isRunning(id), pending[id] == nil,
                   item.runningGPT == nil || item.runningGPT == item.source.gpt,
                   preview.target.mode == .claude || item.runningGPT != nil else {
@@ -648,7 +688,10 @@ extension AccountSwitchCoordinator {
                           running: dependencies.isRunning(approval.source.id), runningGPT: approval.runningGPT)
             }
             let proofs = await dependencies.relocation.proofs(items.filter(\.running))
-            let problems = await dependencies.relocation.inspect(sources, target)
+            var problems = await dependencies.relocation.inspect(sources, target)
+            for id in await writerBlocks(sources, target: target, beforeStop: true) {
+                problems[id] = AccountMovePlanner.SkipReason.externalWriter.label
+            }
             let current = currentSources(Set(sources.map(\.id)))
             var lines: [Move.Line] = []
             var owners: [UUID: Move.Result] = [:]

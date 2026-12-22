@@ -36,6 +36,7 @@ struct AccountMoveService {
         var toProfile: String?
     }
 
+    var hasWriter: @MainActor (UUID, String?) -> Bool = { AccountMoveFacts.liveWriter($0, $1) }
     var store: AgentSessionStore = AgentSessionStore()
     var profiles: ClaudeAccountProfiles = ClaudeAccountProfiles()
     var journal: AccountMoveJournal = AccountMoveJournal()
@@ -71,6 +72,11 @@ struct AccountMoveService {
             if shouldCancel?() == true {
                 outcome.wasCancelled = true
                 break
+            }
+            guard !hasWriter(move.sessionID, move.externalSessionID) else {
+                outcome.failed.append((move.title, AccountMovePlanner.SkipReason.externalWriter.label))
+                progress?(index + 1, moves.count)
+                continue
             }
             do {
                 // Reihenfolge ist wesentlich: erst die Datei, dann der
@@ -133,7 +139,7 @@ struct AccountMoveService {
         let batch = journal.lastBatch()
         guard !batch.isEmpty else { return Outcome() }
         let inverted = AccountMoveJournal.inverted(batch)
-        let running = inverted.filter { isRunning($0.sessionID) }
+        let running = inverted.filter { isRunning($0.sessionID) || hasWriter($0.sessionID, externalIDResolver($0.sessionID)) }
         let runningIDs = Set(running.map(\.sessionID))
         let moves: [Move] = inverted.filter { !runningIDs.contains($0.sessionID) }.compactMap { entry in
             guard let cwd = cwdResolver(entry.sessionID) else { return nil }

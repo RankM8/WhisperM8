@@ -54,6 +54,12 @@ final class ChatRelocationTests: XCTestCase {
         var failStamp = false
         var failResume = false
         var onStopped: (() -> Void)?
+        var writers: [ClaudeSessionRecord] = []
+        var scheduled = Set<String>()
+        var unreadableRuns = false
+        var scans = 0
+        var onScan: ((Int) -> Void)?
+        let ledger = ProcessTerminationLedger(startTimeOf: { _ in 100 })
     }
 
     private func coordinator(_ world: World, _ spy: Spy) -> AccountSwitchCoordinator {
@@ -90,6 +96,16 @@ final class ChatRelocationTests: XCTestCase {
                             gptAccount: "sample", gptMember: nil, fileNumber: changed ? 2 : 1))
             })
         })
+        dependencies.relocation.writers = { @MainActor in
+            spy.scans += 1
+            spy.onScan?(spy.scans)
+            return spy.writers
+        }
+        dependencies.relocation.activeRuns = {
+            if spy.unreadableRuns { throw CocoaError(.fileReadCorruptFile) }
+            return spy.scheduled
+        }
+        dependencies.relocation.ledger = spy.ledger
         return AccountSwitchCoordinator(dependencies: dependencies)
     }
 
@@ -354,4 +370,62 @@ final class ChatRelocationTests: XCTestCase {
         command.environmentOverrides[key] = "X-WhisperM8-GPT-Profile: invalid/name"
         XCTAssertNil(Move.startedGPT(command))
     }
+
+    func testExternalAndScheduledWritersBlockOnlyTranscriptMoves() async throws {
+        let world = World(), spy = Spy()
+        let closed = world.addSession("Atlas", running: false)
+        let live = world.addSession("Index", running: true, status: .idle)
+        let id = try XCTUnwrap(world.sessions[0].externalSessionID)
+        let pid = try XCTUnwrap(world.pids[live])
+        spy.writers = [.init(profileName: "main", pid: 201, sessionID: id.uppercased(), kind: "interactive"),
+                       .init(profileName: "main", pid: pid, sessionID: try XCTUnwrap(world.sessions[1].externalSessionID), kind: "interactive")]
+        let c = coordinator(world, spy)
+        let target = Move.Destination(mode: .claude, name: "Studio")
+        let plan = await c.previewRelocation(items(world), to: target)
+        XCTAssertEqual(plan.allowed.map(\.id), [live])
+        spy.ledger.noteTerminating(pid: 201, localID: live)
+        let foreign = await c.previewRelocation(items(world), to: target)
+        XCTAssertEqual(foreign.allowed.map(\.id), [live])
+        spy.ledger.noteTerminating(pid: 201, localID: closed)
+        let own = await c.previewRelocation(items(world), to: target)
+        XCTAssertEqual(own.allowed.count, 2)
+        spy.scheduled = [id.lowercased()]
+        let scheduled = await c.previewRelocation(items(world), to: target)
+        XCTAssertEqual(scheduled.allowed.map(\.id), [live])
+        spy.unreadableRuns = true
+        let unknown = await c.previewRelocation(items(world), to: target)
+        XCTAssertTrue(unknown.allowed.isEmpty)
+        let scans = spy.scans
+        let gpt = await c.previewRelocation(items(world), to: .init(mode: .gptNext, name: "Desk"))
+        XCTAssertEqual(gpt.allowed.count, 2); XCTAssertEqual(spy.scans, scans)
+    }
+
+    func testWriterArrivingJustBeforeMoveNeverSplitsHistory() async throws {
+        for running in [false, true] {
+            let world = World(), spy = Spy()
+            let chat = world.addSession("Atlas", running: running, status: .idle)
+            let external = try XCTUnwrap(world.sessions.first?.externalSessionID)
+            let c = coordinator(world, spy)
+            let plan = await c.previewRelocation(items(world), to: .init(mode: .claude, name: "Studio"))
+            XCTAssertEqual(plan.allowed.count, 1)
+            spy.onScan = { [weak spy] n in
+                if n == 3 { spy?.writers = [.init(profileName: "main", pid: 301, sessionID: external, kind: "interactive")] }
+            }
+            guard case .finished(let result) = await c.confirmRelocation(plan) else { return XCTFail() }
+            XCTAssertTrue(world.moved.isEmpty); XCTAssertTrue(world.resumed.isEmpty)
+            XCTAssertNotNil(result.failures[chat])
+        }
+    }
+
+    func testForeignWriterCannotBeStoppedEvenWithForce() {
+        let item = AccountMovePlanner.Candidate(sessionID: UUID(), title: "Atlas", currentProfile: nil,
+            provider: .claude, kind: .chat, isRunning: true, hasTargetConflict: false, externalWriter: true)
+        let plan = AccountMovePlanner.plan(candidates: [item], targetProfile: "Studio", targetIsLoggedIn: true)
+        XCTAssertEqual(plan.skippedByReason().first?.reason, .externalWriter)
+        XCTAssertTrue(plan.movable.isEmpty)
+        let selection = AccountMoveStopResumePlanner.select(plan: plan, force: true, isCaller: { _ in false },
+            isWorking: { _ in false }, mayHaveUnsentInput: { _ in false })
+        XCTAssertTrue(selection.toStop.isEmpty)
+    }
+
 }
