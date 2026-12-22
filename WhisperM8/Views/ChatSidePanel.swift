@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// Rechte Spalte der Agent-Chats: „Changes“ am gewählten Projekt, „Tickets“
-/// am gewählten Chat (WM8-145). Ohne Ticket-Ansicht, ohne Chat, bei
-/// Terminal-Tabs und im Ticket-Modus gibt es keine Reiter, und die Spalte
-/// sieht aus wie vorher.
+/// Änderungen gehören zum Projekt, Dateien und optionale Tickets zum lokalen Chat.
+/// Ohne Chat und bei Terminal-Tabs bleibt nur die Projektansicht.
 ///
 /// Nur der gezeigte Reiter lebt: Im Ticket-Reiter läuft weder Git noch der
 /// Datei-Wächter. Deshalb merkt sich diese Ansicht die eingeklappten Ordner.
@@ -14,6 +12,7 @@ struct ChatSidePanel: View, Equatable {
     var tickets: ChatTickets = .shared
     var environment: ChatTicketsEnvironment = .live
     var chatProject: AgentProject? = nil
+    var requestID: UUID? = nil
     var fileRequest: Binding<RegieFileRequest?> = .constant(nil)
     let onOpenPHPStorm: () -> Void
     /// Für Tests: was bei jedem Zeichnen gezeigt wird (`nil` = keine Reiter).
@@ -23,6 +22,8 @@ struct ChatSidePanel: View, Equatable {
     @State private var shown = ShownValue<Shown>()
     /// Zählt hoch, wenn sich an der gezeigten Kopfzeile etwas geändert hat.
     @State private var redraws = 0
+    @State private var readingChat: UUID?
+    @State private var reading = ShelfReading()
     /// Eingeklappte Ordner je Projektpfad.
     @State private var collapsed: [String: Set<String>] = [:]
 
@@ -36,7 +37,7 @@ struct ChatSidePanel: View, Equatable {
     /// Die Closures zählen nicht: Sie tun für dasselbe Projekt immer dasselbe.
     /// So zeichnet ein Statuswechsel im Fenster die Spalte nicht neu.
     nonisolated static func == (lhs: ChatSidePanel, rhs: ChatSidePanel) -> Bool {
-        lhs.project == rhs.project && lhs.chat == rhs.chat && lhs.chatProject == rhs.chatProject
+        lhs.project == rhs.project && lhs.chat == rhs.chat && lhs.chatProject == rhs.chatProject && lhs.requestID == rhs.requestID
     }
 
     var body: some View {
@@ -46,12 +47,16 @@ struct ChatSidePanel: View, Equatable {
         // Ein Aufbau für beide Fälle: Kommt oder geht nur die Reiterzeile,
         // bleibt „Changes“ stehen und lädt nicht neu.
         VStack(spacing: 0) {
-            if let current {
-                ChatSideTabBar(tab: current.tab, count: current.count, showTickets: ticketsEnabled) { tickets.choose($0, chatID: current.chat.id) }
-                Divider().overlay(AgentTheme.border)
+            if let current, current.tab != .files || readingChat != current.chat.id {
+                ChatSideTabBar(tab: current.tab, count: current.count, showTickets: ticketsEnabled, chatID: current.chat.id) {
+                    tickets.choose($0, chatID: current.chat.id)
+                }
             }
             if let current, current.tab == .files {
-                RegieFilePreview(project: chatProject, request: fileRequest, chatID: current.chat.id).id(current.chat.id)
+                RegieFilePreview(project: chatProject, request: fileRequest, chatID: current.chat.id,
+                                 reading: reading, focusMode: Binding(get: { readingChat == current.chat.id }, set: {
+                                     readingChat = $0 ? current.chat.id : nil
+                                 })).id(current.chat.id)
             } else if let current, current.tab == .tickets {
                 ChatTicketsPanel(chat: current.chat, tickets: tickets, environment: environment)
             } else {
@@ -59,6 +64,8 @@ struct ChatSidePanel: View, Equatable {
             }
         }
         .background(AgentTheme.background)
+        .onChange(of: current?.chat.id) { readingChat = nil }
+        .onChange(of: current?.tab) { readingChat = nil }
         .onReceive(tickets.changes) {
             if read() != shown.value { redraws += 1 }
         }
@@ -83,57 +90,70 @@ struct ChatSidePanel: View, Equatable {
     }
 }
 
-/// Die zwei Reiter. Rechts bleibt immer Platz, um das Fenster zu verschieben;
+/// Die Reiter. Rechts bleibt immer Platz, um das Fenster zu verschieben;
 /// „Aktualisieren“ steht deshalb unten im Ticket-Reiter.
 struct ChatSideTabBar: View {
     let tab: ChatSideTab
     let count: Int
     var showTickets: Bool = true
+    var chatID: UUID?
+    var fileCount: Int?
     let choose: (ChatSideTab) -> Void
+    @State private var loaded: (chat: UUID, count: Int)?
+    @State private var refresh = 0
+    @Environment(\.colorScheme) private var scheme
+    private var colors: ShelfInk { ShelfInk(scheme) }
 
     static let fontSize: CGFloat = 12
-    static let height: CGFloat = 34
+    static let height: CGFloat = 43
     static let tabPadding: CGFloat = 4
     static let edge: CGFloat = 8
     /// So viel bleibt auch bei der schmalsten Spalte zum Verschieben.
     static let minimumDragWidth: CGFloat = 40
 
+    private struct Counter: Equatable { let chat: UUID?; let refresh: Int }
     var body: some View {
-        HStack(spacing: 2) {
-            button(.changes, Text("Changes"), badge: 0)
-            button(.files, Text("Files"), badge: 0)
-            if showTickets { button(.tickets, Text("Tickets"), badge: count) }
-            Spacer(minLength: Self.minimumDragWidth)
-                .frame(maxHeight: .infinity)
-                .windowDragArea(depth: TabStripBand.height)
+        let amount = fileCount ?? (loaded?.chat == chatID ? loaded?.count : nil)
+        GeometryReader { frame in
+            let icons = frame.size.width >= 380
+            let tiny = frame.size.width < 280
+            HStack(spacing: icons ? 14 : tiny ? 1 : 5) {
+                button(.changes, Text("Changes"), "arrow.triangle.branch", nil, icons, tiny)
+                button(.files, Text("Files"), "folder", amount, icons, tiny)
+                if showTickets { button(.tickets, Text("Tickets"), "ticket", count > 0 ? count : nil, icons, tiny) }
+                Spacer(minLength: Self.minimumDragWidth).frame(maxHeight: .infinity).windowDragArea(depth: TabStripBand.height)
+            }.padding(.leading, icons ? 14 : Self.edge)
         }
-        .padding(.leading, Self.edge)
-        .frame(height: Self.height)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("Right column"))
+        .frame(height: Self.height).background(colors.bar)
+        .overlay(alignment: .bottom) { colors.line.frame(height: 1) }
+        .accessibilityElement(children: .contain).accessibilityLabel(Text("Right column"))
+        .onReceive(NotificationCenter.default.publisher(for: ChatFileShelf.countChanged)) { note in
+            if let chatID, note.object as? UUID == chatID { refresh += 1 }
+        }
+        .task(id: Counter(chat: chatID, refresh: refresh)) {
+            guard let chatID, fileCount == nil else { return }
+            let number = await ChatFileShelf.shared.count(chatID) ?? 0
+            if !Task.isCancelled { loaded = (chatID, number) }
+        }
     }
 
-    private func button(_ target: ChatSideTab, _ title: Text, badge: Int) -> some View {
-        let isSelected = tab == target
+    private func button(_ target: ChatSideTab, _ title: Text, _ icon: String, _ badge: Int?, _ icons: Bool, _ tiny: Bool) -> some View {
+        let selected = tab == target
         return Button { choose(target) } label: {
-            HStack(spacing: 5) {
-                title.font(.system(size: Self.fontSize, weight: isSelected ? .semibold : .medium))
-                if badge > 0 {
-                    Text(verbatim: "\(badge)")
+            HStack(spacing: icons ? 6 : 3) {
+                if icons { Image(systemName: icon).accessibilityHidden(true) }
+                title.font(.custom("Seravek-Medium", size: icons ? 13 : 12))
+                if let badge {
+                    Text(verbatim: badge > 99 ? "99+" : String(badge))
                         .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(AgentTheme.textSecondary)
+                        .padding(.horizontal, tiny ? 2 : 4).padding(.vertical, 2)
+                        .background(colors.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
+                        .accessibilityLabel(Text(verbatim: String(badge))).help(String(badge))
                 }
-            }
-            .foregroundStyle(isSelected ? AgentTheme.textPrimary : AgentTheme.textSecondary)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, Self.tabPadding)
-            .frame(height: 24)
-            .background(isSelected ? AgentTheme.selection : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+            }.foregroundStyle(selected ? colors.accent : colors.dim).lineLimit(1)
+                .padding(.horizontal, tiny ? 1 : 3).frame(height: Self.height).contentShape(Rectangle())
+                .overlay(alignment: .bottom) { if selected { colors.accent.frame(height: 2) } }
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
     /// Platz zum Verschieben bei einer Breite der Spalte. Pur, für den Test in

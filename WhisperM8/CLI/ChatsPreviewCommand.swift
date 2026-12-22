@@ -37,9 +37,11 @@ enum ChatsPreviewCommand {
             guard response.ok else { return ChatsLiveSupport.mapError(response) }
             ChatsLiveSupport.printResult(response, json: options.json) { result in
                 if result["confirmationRequired"]?.boolValue == true {
-                    return "Unter „Dateien“ bitte den Pfad prüfen und „Einmal anzeigen“ wählen."
+                    return "Die ältere App benötigt noch eine Freigabe unter „Dateien“."
                 }
-                return "Vorschau im aktuellen Chat unter „Dateien“ angefordert."
+                return result["presented"]?.boolValue == false
+                    ? "Unter „Dateien“ abgelegt, ohne ein Fenster zu öffnen."
+                    : "Vorschau im aktuellen Chat unter „Dateien“ angefordert."
             }
             return ChatsCLIExit.ok
         }

@@ -1,6 +1,6 @@
 ---
 status: aktiv
-stand: 2026-12-11
+stand: 2026-12-20
 feature: whisperm8 chats (Agent-Chats-CLI / Jarvis)
 ---
 
@@ -34,13 +34,23 @@ umgesetzt als CLI + Skill statt als UI. Plan-Dokumentation (Konzept, Mockups):
 | `accounts` | Lesen | Disk: Profile, TMPDIR-Limit-Cache, `claude-limit-resets.json` ([Limit-Zurücksetzungen](agent-chats/claude-konten.md#limit-zurücksetzungen)) |
 | `send`, `interrupt`, `open`, `close`, `reopen`, `pin`/`unpin`, `order`, `move`, `move-account`, `window list`, `resume`, `new`, `rename`, `group`, `archive`, `unarchive`, `workspace …` | Handeln | Socket → App |
 
-### Eine Datei im eigenen Chat zeigen
+### Dateien im eigenen Chat ablegen
 
-`whisperm8 chats preview [--json] -- "/Pfad mit Leerzeichen/Entwurf.html"` fordert rechts unter **Dateien** eine lokale Vorschau an. Relative Pfade beziehen sich auf den aktuellen Arbeitsordner. Kein Zielchat, keine URL, keine Ordner. „Im Finder zeigen“ markiert die Datei, ohne sie in der Standard-App zu starten. Die Vorschau ist kein Anhang und sendet keinen Inhalt zurück.
+`whisperm8 chats preview [--json] -- "/Pfad mit Leerzeichen/Entwurf.html"` präsentiert genau eine lokale Datei. Relative Pfade gelten ab Arbeitsordner. Kein Zielchat, keine URL, kein Upload. `session.preview` und `session.files` verlangen die geprüfte Identität eines laufenden, nicht archivierten Chats. Die App schreibt, nicht die CLI. Kein Befehl liefert Dateiinhalte zurück.
 
-`session.preview` braucht die geprüfte Identität des laufenden Chats. Nur die aktive Einzelansicht desselben Chats nimmt die Anfrage an. Kein Fokuswechsel, kein späteres Nachholen. Reguläre Dokumente, Quelltexte und Bilder aus dem eigenen Projekt können direkt erscheinen. Außerhalb, bei versteckten Dateien, auffälligen Namen, Verweisen und anderen Formaten prüft der Nutzer den aufgelösten Pfad vor „Einmal anzeigen“. Keine pauschale Freigabe. HTML ist statisch; Quelltext bis 512 KiB, Bilder bis 24 MiB. Die Datei wird vor der Anzeige und der Finder-Aktion auf Austausch geprüft.
+Nur die aktive Einzelansicht des aufrufenden Chats darf **Dateien** aufklappen. Geeignete lokale Dateien werden auch bei inaktivem Chat in der eigenen Ablage gespeichert (`stored: true`, `presented: false`). Kein Fokuswechsel, keine spätere automatische Öffnung. Der Ordner ist unerheblich. Auch nach Änderungen am Original ist keine zusätzliche Bestätigung nötig. Das Feld `confirmationRequired` bleibt aus Kompatibilitätsgründen bei Erfolg mit dem Wert `false` erhalten. Eine erneute Präsentation desselben Pfads aktualisiert den Eintrag. Bei einem nicht unterstützten Dateityp, beschädigten Bild, Binärdaten oder Überschreitung der Größenbegrenzung meldet die CLI den Grund. Bei sicher geprüftem Ziel bietet die aktive Ansicht „Im Finder zeigen“ an. Der CLI-Aufruf führt keine Skripte aus. Für Klickentwürfe die vollständige HTML-Originaldatei mit eingebetteten Skripten präsentieren. Nur der Nutzer kann im Dateien-Reiter **Interaktiv** wählen. Die Auswahl gilt einmalig für diese Ansicht, nicht für spätere Präsentationen.
 
-Exit 0 bestätigt die Annahme, nicht den Abschluss des Renderns. `confirmationRequired` unterscheidet einen Freigabehinweis von einer direkt angeforderten Vorschau. Ohne aktiven Chat den lokalen Pfad nennen, keinen anderen Chat aufrufen. Das Chat-Plugin enthält die Anleitung für natürlich formulierte Wünsche. Bereits laufende Chats können noch einen älteren Plugin-Stand verwenden.
+Für **neue temporäre Ergebnisse** gibt `whisperm8 chats files folder` den absoluten Pfad eines privaten Ausgabeordners dieses Chats zurück. Erst nach erfolgreichem Aufruf eine neue, eindeutig benannte Datei dort erstellen. Dann z. B. `whisperm8 chats preview -- "$ordner/Pflanzplan.md"`. Die App erzeugt den Ordner selbst, merkt sich seine Kennung, Gerät, Inode und Erstellzeit und prüft diese mit Besitzer und Rechten erneut. Vorhandene Dateien direkt am Originalpfad präsentieren. Der Ordner ist kein Archiv. Erst die erfolgreiche Aufnahme sichert die Fassung in der App.
+
+| Befehl nach `whisperm8 chats files` | Wirkung nur im aufrufenden Chat |
+| --- | --- |
+| `list` | JSON mit `result.revision`, Eintrags-IDs, Dateinamen und Kopiestatus, ohne Quellpfade oder Inhalte |
+| `remove <ID> --confirm <revision>` | Entfernt genau den Eintrag und seine unveränderte gesicherte Kopie. Keine Pfade oder Teil-IDs. |
+| `clear --confirm <revision>` | Leert die Sammlung einschließlich ausgeblendeter Einträge. Originale und Ausgabeordner bleiben erhalten. |
+
+Aufräumen nur auf ausdrückliche Nutzeranweisung. Die gesicherte Kopie kann nach einer Systembereinigung die letzte Fassung sein. Eine veraltete Revision wird abgelehnt, auch nach erneutem Präsentieren. Bei unklarem Ausgang erst `list` prüfen. Veränderte Kopien bleiben auf dem Mac. [Anzeige und Schutzregeln](agent-chats/ui/README.md#dateiablage-pro-chat).
+
+Exit 0 bestätigt die Annahme, nicht den Abschluss des Renderns. Keinen anderen Chat als Ausweichziel verwenden. Das Chat-Plugin enthält die Anleitung für natürlich formulierte Wünsche. Bereits laufende Chats können noch einen älteren Plugin-Stand verwenden.
 
 ### Claude-Account-Profil neuer Chats
 

@@ -72,6 +72,8 @@ enum AgentChatsCLICommand {
             return ChatsInterruptCommand.run(rest)
         case "submit":
             return ChatsSubmitCommand.run(rest)
+        case "files":
+            return ChatsFilesCommand.run(rest)
         case "preview":
             return ChatsPreviewCommand.run(rest)
         case "open":
@@ -993,7 +995,11 @@ enum ChatsCLIHelp {
                                Schickt den Text ab, der im Eingabefeld eines
                                ruhenden Claude-Chats steht (liegengebliebener
                                Auftrag), ohne neuen Text. Nie in eine Freigabe.
-      whisperm8 chats preview [--json] -- <Dateipfad>    Vorschau rechts im eigenen aktiven Chat
+      whisperm8 chats preview [--json] -- <Dateipfad>    In der Ablage des eigenen Chats zeigen
+      whisperm8 chats files folder                         Privater Ausgabeordner für diesen Chat
+      whisperm8 chats files list                           Namen, IDs und Stand der eigenen Ablage
+      whisperm8 chats files remove <ID> --confirm <Stand>  Eintrag entfernen, Original behalten
+      whisperm8 chats files clear --confirm <Stand>        Eigene Ablage leeren, Originale behalten
       whisperm8 chats open <ref> [--json]
       whisperm8 chats close <ref> [<ref>…] [--json]      NUR den UI-Tab schließen — Session,
                                                          PTY, Pin und Transcript bleiben

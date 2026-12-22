@@ -213,6 +213,10 @@ final class LocalizationCatalogTests: XCTestCase {
     static let chatsLocalizedFiles: [String] = [
         "WhisperM8/Views/AgentChatsView+Starter.swift",
         "WhisperM8/Views/RegieFilePreview.swift",
+        "WhisperM8/Views/ChatShelfList.swift",
+        "WhisperM8/Views/ChatFileReader.swift",
+        "WhisperM8/Views/ShelfDocument.swift",
+        "WhisperM8/Views/ChatInteractiveHTML.swift",
         "WhisperM8/Views/RegieInbox.swift",
         "WhisperM8/Views/RegieMailGroups.swift",
         "WhisperM8/Views/RegieProjectHistory.swift",

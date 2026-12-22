@@ -200,6 +200,7 @@ struct TranscriptTextView: NSViewRepresentable {
     /// müsste `updateNSView` den kompletten Text vergleichen.
     let revision: Int
     var startsAtEnd = true
+    var onScrollView: ((NSScrollView) -> Void)?
 
     func makeNSView(context: Context) -> NSScrollView {
         let textView = NSTextView(usingTextLayoutManager: true)
@@ -227,6 +228,7 @@ struct TranscriptTextView: NSViewRepresentable {
 
         apply(document, to: textView, in: scrollView, forceScrollToEnd: startsAtEnd)
         context.coordinator.revision = revision
+        onScrollView?(scrollView)
         return scrollView
     }
 

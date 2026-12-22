@@ -10,6 +10,7 @@ struct RegieHTML: NSViewRepresentable {
         <!doctype html><html><head><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'">
         <meta name="referrer" content="no-referrer">
+        <meta http-equiv="x-dns-prefetch-control" content="off">
         <style>:root{color-scheme:light dark}body{font:14px -apple-system;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style>
         </head><body>\(body)</body></html>
         """
@@ -29,6 +30,7 @@ struct RegieHTML: NSViewRepresentable {
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         let web = WKWebView(frame: .zero, configuration: config)
+        web.allowsLinkPreview = false
         web.navigationDelegate = context.coordinator
         web.loadHTMLString(Self.document(source), baseURL: nil)
         return web
@@ -41,13 +43,16 @@ enum RegieMedia {
     static let images: Set<String> = ["jpg", "jpeg", "png", "heic", "heif", "gif", "webp", "tif", "tiff"]
     static func photo(_ url: URL, expected: RegieLocalText.Target? = nil) throws -> CGImage {
         let data = try RegieLocalText.data(url, limit: 24 * 1024 * 1024, expected: expected)
+        return try photo(data)
+    }
+    static func photo(_ data: Data, maxPixelSize: Int = 2048) throws -> CGImage {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let type = CGImageSourceGetType(source) as String?,
               ["public.jpeg", "public.png", "public.heic", "public.heif", "com.compuserve.gif", "org.webmproject.webp", "public.tiff"].contains(type),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 2048,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
                 kCGImageSourceShouldCacheImmediately: true
               ] as CFDictionary) else { throw RegieLocalText.Failure.unsupported }
         return image
@@ -59,5 +64,7 @@ struct RegieFileRequest: Identifiable, Equatable {
     let chat: UUID
     let url: URL
     var plan: RegiePreviewPlan? = nil
+    var page: ChatFileShelf.Page?
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
     static let requested = Notification.Name("regie.preview.requested")
 }

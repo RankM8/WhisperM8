@@ -564,6 +564,7 @@ struct AgentChatsView: View {
                         project: selectedProject,
                         chat: chatForTickets,
                         chatProject: selectedSessionProject,
+                        requestID: regieFileRequest?.id,
                         fileRequest: $regieFileRequest,
                         onOpenPHPStorm: openSelectedProjectInPHPStorm
                     )

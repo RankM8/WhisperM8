@@ -1049,6 +1049,18 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
     /// nur im Finder (Linear-Links: direkt in die Linear-App).
     func handleOpenLink(link: String, params: [String: String]) {
         let revealInFinder = NSEvent.modifierFlags.contains(.option)
+        // Die Vorschaugeste öffnet nie einen Browser oder Editor, auch bei ungültigen Links.
+        if !revealInFinder, NSEvent.modifierFlags.contains([.command, .shift]) {
+            guard let window = terminal.window, window.isKeyWindow else { return }
+            let cwd = command.workingDirectory
+            Task { @MainActor [weak self, weak window] in
+                let file = await Task.detached { TerminalLinkResolver.previewURL(link, cwd: cwd) }.value
+                guard let self, let file, let window, window.isKeyWindow, self.terminal.window === window else { return }
+                NotificationCenter.default.post(name: RegieFileRequest.requested,
+                    object: RegieFileRequest(chat: self.sessionID, url: file))
+            }
+            return
+        }
         let action = TerminalLinkResolver.resolve(
             link: link,
             workingDirectory: command.workingDirectory,
@@ -1059,15 +1071,6 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
                 return TerminalLinkResolver.FileStatus(exists: exists, isDirectory: isDir.boolValue)
             }
         )
-        // Das normale Öffnen und „Im Finder zeigen“ bleiben unverändert. Nur nach bewusster Geste anbieten.
-        if !revealInFinder, NSEvent.modifierFlags.contains([.command,.shift]), terminal.window?.isKeyWindow == true {
-            switch action {
-            case .openInEditor(let url), .openFile(let url):
-                NotificationCenter.default.post(name: RegieFileRequest.requested, object: RegieFileRequest(chat: sessionID, url: url))
-                return
-            default: break
-            }
-        }
         perform(action)
     }
 

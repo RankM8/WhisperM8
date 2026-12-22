@@ -343,10 +343,9 @@ rechten Inspector. Die Kontextzeile zeigt Status, Session-Titel, Projekt,
 Branch, Session-Aktionen, Quick-Buttons für neue Claude-/Codex-Chats und den
 Projekt-Opener.
 
-`ChatSidePanel` ist die rechte Spalte, ihre Breite lässt sich ziehen. Ohne
-Ticket-Ansicht zeigt sie nur `ProjectDetailPanel`: die geänderten Dateien des
-gewählten Projekts, mit Knöpfen zum Neuladen, Auf- und Zuklappen und Öffnen in
-PhpStorm. Mit Ticket-Ansicht kommen die Reiter „Changes“ und „Tickets“ dazu,
+`ChatSidePanel` ist die rechte Spalte, ihre Breite lässt sich ziehen. „Änderungen“
+zeigt die geänderten Dateien des gewählten Projekts. Bei einem Chat kommt der
+Reiter „Dateien“ hinzu. Mit Ticket-Ansicht gibt es zusätzlich den Reiter „Tickets“
 und an den Chats stehen Ticket-Marken
 ([Tickets am Chat](../../tickets.md#tickets-am-chat-reiter-und-marken-wm8-145)).
 Ob die Spalte offen ist, gilt je Fenster. Der zuletzt gesetzte Zustand ist der
@@ -358,6 +357,28 @@ controllergebundene Sessions Anzahl, CPU und RAM. Sein Popover ergänzt den
 RAM-Anteil am Gesamtspeicher und schlüsselt die Werte nach Projekt, Session und
 Prozess auf. Das Badge aktualisiert alle 10 Sekunden, das geöffnete Popover alle
 2 Sekunden; bei einem inaktiven Fenster pausiert das Polling vollständig.
+
+## Dateiablage pro Chat
+
+Die Liste enthält nur bewusst präsentierte Ergebnisse, über „Datei hinzufügen“ gewählte Dateien und ausdrücklich gewählte und geprüfte lokale Vorschau-Links (⇧⌘-Klick). Kein Mitschnitt von Terminal, Tools oder Dateizugriffen. Die Dateiauswahl erlaubt mehrere Dateien und prüft sie einzeln. Der Zähler im Reiter bezieht sich auf den ganzen Chat, die Suche nur auf die Dateinamen. Bei schmaler Spalte stehen Größe und Herkunft in den Dateiinformationen. Miniaturen werden nur für gelistete Bilder aus erneut geprüften Daten erzeugt, ohne Auswahlwechsel und ohne zusätzlichen Bildspeicher auf der Festplatte.
+
+Die Liste lässt sich nach Zeitpunkt der Aufnahme, Name oder Typ sortieren. Angeheftete Dateien stehen immer oben. Ein Klick lädt die Datei neu. Über die drei Punkte an der Zeile erreicht man Lesemodus, Anheften, Informationen, Finder und Entfernen. „Im Finder zeigen“ markiert die geprüfte Datei, bei einer gesicherten Fassung die Kopie. Das Menü neben „Hinzufügen“ klappt die Liste ein oder leert nach Rückfrage die gesamte Sammlung, auch ausgefilterte Einträge. Originaldateien werden weder gelöscht noch verschoben. Eine Kopie kann die letzte erhaltene Fassung sein.
+
+**Rückgängig** gilt für die letzte im Panel bestätigte Entnahme. Der private Index hält die entnommenen Einträge und die zugehörigen Kopien noch zurück. Nach zehn Sekunden sichtbarer Meldung oder einer weiteren bestätigten Entnahme im Panel verfällt die Rücknahme. Beim erneuten Öffnen des Panels beginnt die Frist für eine noch offene Entnahme neu. Die Rücknahme stellt nur die entfernten Einträge wieder her. Wer inzwischen eine andere Datei geöffnet hat, liest dort weiter. Ohne neue Wahl kehrt die entfernte Auswahl zurück. Liegt unter demselben Pfad bereits eine neu präsentierte Datei, bleibt sie aktuell. Die übrigen Einträge kommen trotzdem zurück. Ein Hinweis nennt die Konflikte. Frühere gesicherte Fassungen bleiben als „Frühere Kopie“ separat lesbar und lassen sich gezielt entfernen. Weder der abgelaufene Timer noch erneutes Präsentieren des Originals ersetzt diese Kopien. Eine reine Referenz auf denselben Pfad wird nicht doppelt angelegt. Die CLI entfernt nach Versionsprüfung weiterhin unmittelbar. Veränderte interne Kopien werden nicht gelöscht.
+
+**Leseraum:** Der Schalter links blendet die Liste aus oder ein. Im Lesemodus entfällt zusätzlich die Reiterleiste. Ein Dateiname erscheint erst dann im Lesekopf, wenn die Liste ausgeblendet ist. „Aa“ bietet für formatiertes Markdown die Stile Redaktionell, Ohne Serifen und Buchschrift sowie 13 bis 22 Punkte. Die Spalte merkt sich die Lesestelle für die jeweilige Fassung getrennt nach Vorschau und Quelltext im Speicher. Webansichten bleiben isoliert, ohne Auslesen ihrer Position oder ihres Inhalts. „Inhalt kopieren“ übernimmt nur auf Klick den geprüften vollständigen Text, nicht den Zustand eines HTML-Formulars. Bilder lassen sich per Klick vergrößern und wieder einpassen. CSV und TSV erscheinen als Texttabelle, ohne Auswertung von Formeln. Die Vorschau zeigt höchstens 200 Zeilen, 24 Spalten und 1024 Bytes je Feld. Bei Kürzung oder Lesefehlern bleibt der vollständige Quelltext verfügbar.
+
+`ChatFileShelf` speichert die Auswahl, Sortierung, Markierungen und Einträge unter `~/Library/Application Support/WhisperM8/chat-files/<lokale Chat-ID>/` (Ordner 0700, Index `files.json` und Kopien 0600). Die lokale ID bleibt bei Kompaktierung und Neustart gleich. Eine Schreibspur ersetzt den Index atomar. Der Pfad bestimmt den Eintrag, nicht der Dateiname allein. Dauerhafte Dateien werden erneut vom Original gelesen. Bei fehlender Datei bleibt der Eintrag samt Hinweis stehen. Für temporäre Pfade in `/private/tmp` oder `/private/var/folders` wird eine private Kopie gesichert. Erst erneutes Präsentieren aktualisiert sie. Keine automatische Bereinigung, kein Versionsarchiv. Der Ordner ist privat gegenüber anderen macOS-Benutzern, kein Schutz vor Prozessen desselben Benutzers mit Dateizugriff.
+
+Eine bewusst präsentierte oder gewählte, unterstützte Datei öffnet sich ohne zusätzliche Abfrage. Das gilt auch für Downloads, Schreibtisch, Dokumente, Archive, andere Projekte, temporäre Ausgaben und lokal angeschlossene Laufwerke. Der [persönliche Ausgabeordner](../../agent-chats-cli.md#dateien-im-eigenen-chat-ablegen) bleibt für neue Ergebnisse verfügbar, ist aber keine Voraussetzung. Bei einer Änderung des Originals lädt ein Klick die neue Fassung. Eine temporäre Kopie wird durch erneutes Präsentieren aktualisiert.
+
+Geprüft wird die einzelne Datei bei jedem Öffnen. Kein Verzeichnis wird freigegeben. Die App prüft zuerst die lokale Mount-Tabelle und danach das geöffnete Objekt einschließlich Dateisystem, Besitzer, Gerät, Inode, Änderungszeit und Größe. Gesicherte Kopien müssen zusätzlich zum gespeicherten Inhaltsabdruck passen. Die App verweigert Symlinks, mehrfach verlinkte Dateien, versteckte und verdächtige Pfade, fremde Chatablagen und Ausgabeordner, Systembereiche, Netzwerkpfade, ausgelagerte Dateien und erkannte Zugangsdaten. Die Prüfung von Text ist heuristisch und erkennt keine Geheimnisse in Bildern. macOS-Berechtigungen bleiben maßgeblich. Bei ungeeignetem Format, ungültigem UTF-8, defektem Bild oder zu großer Datei zeigt das Panel den Grund und bei sicherem Ziel den Weg zum manuellen Öffnen über den Finder.
+
+UTF-8 bis 512 KiB, Bilder bis 24 MiB als statische Vorschau. Markdown unter 32.000 Bytes erscheint formatiert, längere Texte als Quelle. Lokales HTML startet immer in **Vorschau** ohne Skripte. Nur für eine vertraute, in sich geschlossene HTML-Datei kann man **Interaktiv** wählen. Dann funktionieren eingebettete Skripte, etwa zum Umschalten von Ansichten und für lokale Formularlogik. **Quelltext** zeigt den Text. Beim Wechsel der Datei oder beim erneuten Laden geht die Ansicht auf Vorschau zurück. Weder der Chat noch ein gespeicherter Eintrag kann Skripte einschalten.
+
+`ChatHTMLWebView` setzt für jede Aktivierung eine neue, nicht persistente Webansicht ohne Datei-URL auf. Die Datei läuft in einem `srcdoc`-Rahmen mit `sandbox="allow-scripts"` ohne gemeinsame Herkunft. Inhaltsregeln und Dokumentrichtlinie sperren externe Ressourcen, Navigation und Formularversand. Die Webansicht bietet keine App-Brücke und keine Dateiauswahl. Wenn die Inhaltsregeln nicht bereit sind, wird das Dokument nicht interaktiv geladen. **Interaktiv** ist für eigene Entwürfe gedacht, nicht für unbekannte Skripte. Keine vertraulichen Daten in ein HTML-Formular eingeben.
+
+Die Vorschau überträgt keinen Dateiinhalt an den Chat. Das Lesen und Schreiben geschieht außerhalb des UI-Threads. Beim Wechsel verwirft das Panel verspätete Ladeergebnisse, nicht die Sammlung.
 
 ## Terminal-Bereich
 

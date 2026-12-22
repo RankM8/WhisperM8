@@ -1,6 +1,686 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Earlier copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frühere Kopie"
+          }
+        }
+      }
+    },
+    "Newer versions kept": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuere Fassungen behalten"
+          }
+        }
+      }
+    },
+    "Previous saved versions are listed as “Earlier copy”. Other files were restored.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die alten gesicherten Fassungen findest du unter „Frühere Kopie“. Die übrigen Dateien sind wieder da."
+          }
+        }
+      }
+    },
+    "These files were added again. Other files were restored.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Dateien wurden erneut hinzugefügt. Die übrigen Dateien sind wieder da."
+          }
+        }
+      }
+    },
+    "Some files could not be added. Select them individually for details.": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Einige Dateien konnten nicht hinzugefügt werden. Wähle sie einzeln aus, um den Grund zu sehen." } }
+      }
+    },
+    "Table": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabelle"
+          }
+        }
+      }
+    },
+    "Original": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original"
+          }
+        }
+      }
+    },
+    "Sort by": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortieren nach"
+          }
+        }
+      }
+    },
+    "Recently added": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt hinzugefügt"
+          }
+        }
+      }
+    },
+    "File name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateiname"
+          }
+        }
+      }
+    },
+    "File type": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateityp"
+          }
+        }
+      }
+    },
+    "Collapse list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste einklappen"
+          }
+        }
+      }
+    },
+    "Manage collection": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ablage verwalten"
+          }
+        }
+      }
+    },
+    "Open in reading mode": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Lesemodus öffnen"
+          }
+        }
+      }
+    },
+    "Pin to top": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oben anheften"
+          }
+        }
+      }
+    },
+    "File information": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateiinformationen"
+          }
+        }
+      }
+    },
+    "File actions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateiaktionen"
+          }
+        }
+      }
+    },
+    "Room for your files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platz für deine Dateien"
+          }
+        }
+      }
+    },
+    "Files you ask to see in this chat stay here. You can also add your own.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was du dir in diesem Chat zeigen lässt, bleibt hier. Oder füge selbst eine Datei hinzu."
+          }
+        }
+      }
+    },
+    "File removed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datei entfernt"
+          }
+        }
+      }
+    },
+    "Collection cleared": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ablage geleert"
+          }
+        }
+      }
+    },
+    "Partial table. See Source for all values.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabellenausschnitt. Alle Werte stehen im Quelltext."
+          }
+        }
+      }
+    },
+    "Partial preview. See Source for the full document.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gekürzte Vorschau. Das vollständige Dokument steht im Quelltext."
+          }
+        }
+      }
+    },
+    "This table could not be parsed. Switch to Source.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Tabelle lässt sich nicht lesen. Wechsle zum Quelltext."
+          }
+        }
+      }
+    },
+    "Text copied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text kopiert"
+          }
+        }
+      }
+    },
+    "Could not copy text.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text konnte nicht kopiert werden."
+          }
+        }
+      }
+    },
+    "Show file list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateiliste einblenden"
+          }
+        }
+      }
+    },
+    "Hide file list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateiliste ausblenden"
+          }
+        }
+      }
+    },
+    "Exit reading mode (Esc)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lesemodus beenden (Esc)"
+          }
+        }
+      }
+    },
+    "Font and size": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schrift und Größe"
+          }
+        }
+      }
+    },
+    "Copy contents": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inhalt kopieren"
+          }
+        }
+      }
+    },
+    "Smaller": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kleiner"
+          }
+        }
+      }
+    },
+    "Larger": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Größer"
+          }
+        }
+      }
+    },
+    "Typeface": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriftart"
+          }
+        }
+      }
+    },
+    "Editorial": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redaktionell"
+          }
+        }
+      }
+    },
+    "Sans serif": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Serifen"
+          }
+        }
+      }
+    },
+    "Book": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buchschrift"
+          }
+        }
+      }
+    },
+    "Reading progress": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leseposition"
+          }
+        }
+      }
+    },
+    "1 word": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Wort"
+          }
+        }
+      }
+    },
+    "%lld words": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Wörter"
+          }
+        }
+      }
+    },
+    "HTML view": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "HTML-Ansicht" } }
+      }
+    },
+    "Interactive": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Interaktiv" } }
+      }
+    },
+    "Offline · Embedded scripts only": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Offline · Nur eingebettete Skripte" } }
+      }
+    },
+    "Scripts off. Only use Interactive for files you trust.": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Skripte aus. „Interaktiv“ nur für vertraute Dateien wählen." } }
+      }
+    },
+    "Interactive preview unavailable. Switch back to Preview or Source.": {
+      "localizations": {
+        "de": { "stringUnit": { "state": "translated", "value": "Interaktive Ansicht nicht verfügbar. Wechsle zu „Vorschau“ oder „Quelltext“." } }
+      }
+    },
+    "Back to collection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurück zur Ablage"
+          }
+        }
+      }
+    },
+    "Show the file in Finder to open it yourself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Finder kannst du die Datei selbst öffnen."
+          }
+        }
+      }
+    },
+    "macOS denied access to this file." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS hat den Zugriff auf diese Datei verweigert."
+          }
+        }
+      }
+    },
+    "This file type has no built-in preview." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für diesen Dateityp gibt es keine Vorschau in der App."
+          }
+        }
+      }
+    },
+    "The document is binary or is not valid UTF-8 text." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei enthält Binärdaten oder ist kein gültiger UTF-8-Text."
+          }
+        }
+      }
+    },
+    "The image is damaged or uses an unsupported format." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Bild ist beschädigt oder hat ein nicht unterstütztes Format."
+          }
+        }
+      }
+    },
+    "This file is too large. Text is limited to 512 KiB and images to 24 MiB." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei ist zu groß. Die Grenze liegt bei 512 KiB für Text und 24 MiB für Bilder."
+          }
+        }
+      }
+    },
+    "No local preview available. Choose a UTF-8 document or a supported image, not a link or network file." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine lokale Vorschau möglich. Wähle ein UTF-8-Dokument oder ein unterstütztes Bild, keinen Verweis und keine Netzwerkdatei."
+          }
+        }
+      }
+    },
+    "A changed local copy was kept." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine veränderte lokale Kopie wurde behalten."
+          }
+        }
+      }
+    },
+    "Remove from this chat?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus diesem Chat entfernen?"
+          }
+        }
+      }
+    },
+    "Only the entry and its local copy will be removed. The original stays where it is." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur der Eintrag und seine lokale Kopie werden entfernt. Das Original bleibt erhalten."
+          }
+        }
+      }
+    },
+    "All entries and saved copies in this chat will be removed, including hidden search results. Original files stay where they are." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Einträge und gesicherten Kopien dieses Chats werden entfernt, auch die durch die Suche ausgeblendeten. Die Originaldateien bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Temporary files are saved locally. Other files stay in place. Nothing is attached to the chat." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temporäre Dateien werden lokal gesichert. Andere Dateien bleiben an ihrem Ort. Der Chat bekommt keinen Anhang."
+          }
+        }
+      }
+    },
+    "Add to collection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zur Ablage hinzufügen"
+          }
+        }
+      }
+    },
+    "File not found. It may have been moved or deleted. Choose it again or remove the entry." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei nicht gefunden. Sie wurde vielleicht verschoben oder gelöscht. Wähle sie erneut oder entferne den Eintrag."
+          }
+        }
+      }
+    },
+    "Private paths, links and possible credentials cannot be added." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private Pfade, Verweise und mögliche Zugangsdaten können nicht hinzugefügt werden."
+          }
+        }
+      }
+    },
+    "The private collection could not be read or saved." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die private Ablage konnte nicht gelesen oder gespeichert werden."
+          }
+        }
+      }
+    },
+    "The collection has changed. Reload before continuing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Ablage hat sich geändert. Bitte zuerst neu laden."
+          }
+        }
+      }
+    },
+    "Collection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ablage"
+          }
+        }
+      }
+    },
+    "Add file" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei hinzufügen"
+          }
+        }
+      }
+    },
+    "Clear collection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ablage leeren"
+          }
+        }
+      }
+    },
+    "Search files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien suchen"
+          }
+        }
+      }
+    },
+    "Clear search" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suche leeren"
+          }
+        }
+      }
+    },
+    "No matching files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine passenden Dateien"
+          }
+        }
+      }
+    },
+    "Saved copy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gesicherte Kopie"
+          }
+        }
+      }
+    },
+    "Remove from collection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus Ablage entfernen"
+          }
+        }
+      }
+    },
     "ChatGPT was using %@. Before resuming, change the next launch from %@ back to %@." : {
       "localizations" : {
         "de" : {

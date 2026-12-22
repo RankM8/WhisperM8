@@ -2,235 +2,335 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Nur reguläre Dateien lesen, keine Links, Verzeichnisse oder Geräte.
-enum RegieLocalText {
-    enum Failure: Error { case unsupported, tooLarge, changed }
-    struct Target: Equatable {
-        let url: URL
-        let device: dev_t
-        let inode: ino_t
-        init(_ url: URL) throws {
-            guard url.isFileURL, url.host == nil || url.host == "" || url.host == "localhost" else { throw Failure.unsupported }
-            // Foundation verkürzt z. B. /private/var wieder zu /var. Für O_NOFOLLOW_ANY
-            // den tatsächlichen Kernel-Pfad ohne diese erneute Aliasbildung verwenden.
-            guard let canonical = realpath(url.path, nil) else { throw Failure.unsupported }
-            defer { free(canonical) }
-            let resolved = URL(fileURLWithPath: String(cString: canonical), isDirectory: false)
-            var info = stat()
-            guard lstat(resolved.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { throw Failure.unsupported }
-            self.url = resolved
-            device = info.st_dev
-            inode = info.st_ino
-        }
+/// Der Speicher lebt unabhängig vom Panel. Nur der laufende Leseauftrag und die
+/// Darstellung gehören zum Fenster. Ein alter Auftrag darf keine neue Auswahl ersetzen.
+struct ChatFileLoad {
+    private(set) var id = UUID()
+    private var chat: UUID?
+    mutating func begin(_ chat: UUID) -> UUID {
+        id = UUID(); self.chat = chat
+        return id
     }
-    static let byteLimit = 512 * 1024
-    static func data(_ url: URL, limit: Int, expected: Target? = nil) throws -> Data {
-        guard url.isFileURL else { throw Failure.unsupported }
-        var original = stat()
-        guard lstat(url.path, &original) == 0, (original.st_mode & S_IFMT) == S_IFREG else { throw Failure.unsupported }
-        let target = try expected ?? Target(url)
-        let fd = open(target.url.path, O_RDONLY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC)
-        guard fd >= 0 else { throw Failure.unsupported }
-        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        defer { try? handle.close() }
-        var info = stat()
-        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { throw Failure.unsupported }
-        guard original.st_dev == info.st_dev, original.st_ino == info.st_ino else { throw Failure.changed }
-        guard target.inode == info.st_ino && target.device == info.st_dev else { throw Failure.changed }
-        guard info.st_size <= limit else { throw Failure.tooLarge }
-        let data = try handle.read(upToCount: limit+1) ?? Data()
-        guard data.count <= limit else { throw Failure.tooLarge }
-        return data
-    }
-    static func read(_ url: URL, expected: Target? = nil) throws -> String {
-        let data = try data(url, limit: byteLimit, expected: expected)
-        guard !data.contains(0), let text = String(data: data, encoding: .utf8) else { throw Failure.unsupported }
-        return text
-    }
+    mutating func stop() { chat = nil; id = UUID() }
+    func accepts(_ id: UUID, chat: UUID) -> Bool { self.id == id && self.chat == chat }
 }
 
 struct RegieFilePreview: View {
     let project: AgentProject?
     @Binding var request: RegieFileRequest?
     let chatID: UUID
-    @State private var photo: CGImage?
-    @State private var zoom = false
-    @State private var loadID = UUID()
-    @State private var proposed: RegieLocalText.Target?
-    @State private var url: URL?
-    @State private var displayedTarget: RegieLocalText.Target?
-    @State private var finderError = false
-    @State private var result: String?
-    @State private var error: String?
-    @State private var source = false
+    var shelf: ChatFileShelf = .shared
+    var reading = ShelfReading()
+    @Binding var focusMode: Bool
+    var undoInterval: Duration = .seconds(10)
+    @Environment(\.colorScheme) private var scheme
+    @State private var searchRequest = 0
+    @State private var page: ChatFileShelf.Page?
+    @State private var load = ChatFileLoad()
+    @State private var task: Task<Void, Never>?
+    @State private var issue: RegieLocalText.Failure?
+    @State private var removal: Removal?
+    @State private var retained = false
+    @State private var finishing: UUID?
+    @State private var undoRequested: UUID?
+    @State private var conflict: ShelfConflict?
     @State private var active = false
+    @State private var busy = false
+    @State private var search = ""
+    @State private var expanded = true
+
+    private struct Removal: Identifiable {
+        let id = UUID()
+        let file: ChatFileShelf.Entry?
+        let revision: UUID
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Button("Choose file…") { choose() }
-                Spacer()
-                if let url {
-                    if photo != nil {
-                        Button { zoom.toggle() } label: { Image(systemName: zoom ? "minus.magnifyingglass" : "plus.magnifyingglass") }.help("Zoom")
+        let colors = ShelfInk(scheme)
+        GeometryReader { frame in
+            VStack(alignment: .leading, spacing: 0) {
+                if let page, !page.state.files.isEmpty, expanded && !focusMode {
+                    ChatShelfList(state: page.state, search: $search, expanded: $expanded,
+                                  add: choose, select: { run(.select($0)) }, remove: {
+                        removal = Removal(file: $0, revision: page.state.revision)
+                    }, arrange: { arrange($0, state: page.state) }, read: {
+                        focusMode = true; run(.select($0))
+                    }, reveal: inspect, thumbnail: { file in
+                        try? await shelf.inspect(chatID, file: file).image
+                    }, searchRequest: searchRequest, maxListHeight: max(38, min(194, frame.size.height * 0.24)))
+                    colors.line.frame(height: 1)
+                }
+                if let page, page.skipped > 0 && page.content != nil {
+                    Text("Some files could not be added. Select them individually for details.")
+                        .foregroundStyle(colors.dim).padding(8)
+                }
+                if let conflict { ShelfConflictNotice(conflict: conflict) { self.conflict = nil } }
+                if retained { Text("A changed local copy was kept.").padding(10) }
+                if busy { ProgressView().controlSize(.small).padding() }
+                else if let problem = issue ?? page?.problem {
+                    let target = issue == nil ? page?.finderTarget : nil
+                    ScrollView {
+                        ChatFileNotice(problem: problem, name: target?.url.lastPathComponent,
+                                       reveal: { if let target { reveal(target) } }, reload: { run(.restore) })
                     }
-                    if ["htm","html"].contains(url.pathExtension.lowercased()) ||
-                        (["md","markdown"].contains(url.pathExtension.lowercased()) && (result?.utf8.count ?? 0) < 32000) {
-                        Toggle("Source", isOn: $source).toggleStyle(.button)
-                    }
-                    Button { clear() } label: { Image(systemName: "xmark") }.help("Close file")
-                }
-            }.controlSize(.small)
-            if let proposed {
-                Text("Preview this file?").font(.headline)
-                Text(verbatim: AgentWorkspaceUIModel.shared.session(id: chatID)?.title ?? "").font(.headline)
-                Text(verbatim: proposed.url.path).textSelection(.enabled).font(.system(size: 11))
-                Text("Only this file will be shown. No folder access or chat attachment.").foregroundStyle(.secondary)
-                HStack {
-                    Button("Cancel") { self.proposed = nil }
-                    Button("Preview once") { load(proposed.url, expected: proposed) }
-                }
-            } else if let url {
-                Text(verbatim: url.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle).help(url.path)
-                Button { revealInFinder() } label: {
-                    Label("Show in Finder", systemImage: "folder")
-                }
-                .controlSize(.small).disabled(displayedTarget == nil).help(url.path)
-                if finderError {
-                    Text("File changed. Choose the file again.").foregroundStyle(.secondary)
-                }
-                if let photo {
-                    if zoom {
-                        ScrollView([.horizontal,.vertical]) { Image(decorative: photo, scale: 1) }
-                    } else {
-                        Image(decorative: photo, scale: 1).resizable().scaledToFit()
-                    }
-                } else if let result {
-                    if !source && ["htm", "html"].contains(url.pathExtension.lowercased()) {
-                        RegieHTML(source: result).id(loadID).frame(maxWidth: .infinity, maxHeight: .infinity)
-                        Text("Local HTML · scripts and network disabled").font(.system(size: 11)).foregroundStyle(.secondary)
-                    } else if !source && ["md","markdown"].contains(url.pathExtension.lowercased()) && result.utf8.count < 32000 {
-                        ScrollView { TranscriptMarkdownView(text: result).frame(maxWidth: .infinity, alignment: .leading) }
-                            .environment(\.openURL, OpenURLAction { _ in .discarded })
-                    } else {
-                        if ["md", "markdown"].contains(url.pathExtension.lowercased()), result.utf8.count >= 32000 {
-                            Text("Source only for large documents.").font(.system(size: 11)).foregroundStyle(.secondary)
+                } else if let page, let file = page.state.current, let content = page.content {
+                    ChatFileReader(file: file, text: content.text, image: content.image, reveal: { reveal(content.target) },
+                                   reading: reading, folded: !expanded || focusMode, focusMode: focusMode,
+                                   fold: { expanded = !expanded || focusMode; focusMode = false },
+                                   expand: { focusMode.toggle() }).id(load.id)
+                } else if page?.state.files.isEmpty == true { empty }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(colors.panel).font(.system(size: 12))
+            .overlay(alignment: .bottom) {
+                if let undo = page?.state.undo {
+                    HStack(spacing: 10) {
+                        if undo.all { Text("Collection cleared") } else { Text("File removed") }
+                        Button("Undo") { finish(undo.id, restore: true) }.buttonStyle(.link)
+                            .accessibilityIdentifier("fileShelf.undo")
+                            .disabled(finishing == undo.id)
+                    }.padding(10).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                        .padding(.bottom, 34).task(id: undo.id) {
+                            try? await Task.sleep(for: undoInterval)
+                            if !Task.isCancelled { finish(undo.id, restore: false) }
                         }
-                        TranscriptTextView(document: NSAttributedString(string: result, attributes: [
-                            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.labelColor
-                        ]), revision: 1, startsAtEnd: false).id(loadID)
-                    }
-                } else if let error { Text(verbatim: error).foregroundStyle(.secondary) }
-                else { ProgressView() }
-            } else {
-                Text("Ask in the chat: “Show me the file here.”").font(.headline)
-                Text("Or choose a file yourself. The preview stays local.").foregroundStyle(.secondary)
-                Text("Use ⇧⌘-click on a local file link in the terminal to preview it here.").foregroundStyle(.secondary)
-                if let project, RegieExample.isSampleProject(project) {
-                    Button("Open sample document") { presentSample("Freigabe.md", in: project) }
-                    Button("Open sample HTML") { presentSample("Vorschau.html", in: project) }
-                    Button("Open sample image") { presentSample("Abendlicht.png", in: project) }
                 }
             }
-            Spacer(minLength: 0)
         }
-        .font(.system(size: 12)).padding(12)
-        .onAppear { active = true; consumeRequest() }
-        .onChange(of: request?.id) { consumeRequest() }
-        .onDisappear { active = false; clear() }
-    }
-    private func consumeRequest() {
-        guard let request, request.chat == chatID else { return }
-        clear()
-        self.request = nil
-        if let plan = request.plan {
-            if plan.requiresConfirmation { proposed = plan.target }
-            else { load(plan.target.url, expected: plan.target) }
-            return
+        .onKeyPress(keys: ["f", .escape]) { key in
+            if key.key == .escape {
+                guard focusMode || !expanded else { return .ignored }
+                expanded = true; focusMode = false; return .handled
+            }
+            guard key.modifiers == .command, page?.state.current != nil else { return .ignored }
+            expanded = true; focusMode = false
+            DispatchQueue.main.async { searchRequest += 1 }
+            return .handled
         }
-        let token = loadID
-        Task {
-            let target = await Task.detached(priority: .userInitiated) { try? RegieLocalText.Target(request.url) }.value
-            guard active, token == loadID else { return }
-            if let target { proposed = target }
-            else { url = request.url; error = String(localized: "File changed. Choose the file again.") }
+        .onChange(of: expanded) { if !expanded && page?.content == nil { expanded = true } }
+        .onChange(of: issue) { if issue != nil { expanded = true; focusMode = false } }
+        .onAppear { active = true; consume() }
+        .onChange(of: request?.id) { if request != nil { consume() } }
+        .onChange(of: project?.path) { run(.restore) }
+        .onReceive(NotificationCenter.default.publisher(for: ChatFileShelf.changed)) { note in
+            if note.object as? UUID == chatID { run(.restore) }
         }
-    }
-    /// Die drei lokalen Beispiele durchlaufen denselben Anzeigeweg wie ein Chat-Aufruf.
-    private func presentSample(_ name: String, in project: AgentProject) {
-        guard RegieExample.isSampleProject(project) else { return }
-        let path = URL(fileURLWithPath: project.path).appendingPathComponent(name).path
-        let token = loadID
-        Task {
-            let plan = await Task.detached(priority: .userInitiated) {
-                try? RegiePreviewPlan.prepare(path: path, project: project.path)
-            }.value
-            guard active, token == loadID else { return }
-            guard let plan else { error = String(localized: "File changed. Choose the file again."); url = URL(fileURLWithPath: path); return }
-            let offer = RegiePreviewOffer(chat: chatID, project: project.path, plan: plan)
-            NotificationCenter.default.post(name: RegiePreviewOffer.notification, object: offer)
-            if !offer.accepted {
-                error = String(localized: "This preview requires an active chat.")
-                url = plan.target.url
+        .onDisappear { active = false; load.stop(); task?.cancel() }
+        .alert(Text("Remove from this chat?"), isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }), presenting: removal) { item in
+            Button("Cancel", role: .cancel) {}
+            Button("Remove", role: .destructive) { remove(item) }
+        } message: { item in
+            if let file = item.file {
+                Text(verbatim: file.name + "\n" + String(localized: "Only the entry and its local copy will be removed. The original stays where it is."))
+            } else {
+                Text("All entries and saved copies in this chat will be removed, including hidden search results. Original files stay where they are.")
             }
         }
     }
-    private func revealInFinder() {
-        guard let target = displayedTarget else { return }
-        let token = loadID
-        Task {
-            let same = await Task.detached(priority: .userInitiated) {
-                (try? RegieLocalText.Target(target.url)) == target
-            }.value
-            guard active, token == loadID else { return }
-            guard same else { finderError = true; displayedTarget = nil; return }
+
+    private var empty: some View {
+        let colors = ShelfInk(scheme)
+        return VStack(spacing: 12) {
+            Image(systemName: "folder").font(.system(size: 34)).foregroundStyle(colors.accent).accessibilityHidden(true)
+            Text("Room for your files").font(.custom("IowanOldStyle-Bold", size: 23))
+            Text("Files you ask to see in this chat stay here. You can also add your own.").foregroundStyle(colors.dim)
+            Button(action: choose) { Label("Add file", systemImage: "plus") }.buttonStyle(.borderedProminent).tint(colors.accent)
+            Text("Use ⇧⌘-click on a local file link in the terminal to preview it here.").font(.system(size: 11)).foregroundStyle(colors.dim)
+        }.multilineTextAlignment(.center).padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func arrange(_ change: ChatFileShelf.Arrangement, state: ChatFileShelf.State) {
+        let token = load.id
+        Task { @MainActor in
+            do {
+                let next = try await shelf.arrange(chatID, change, revision: state.revision)
+                guard load.accepts(token, chat: chatID) else { return }
+                if page?.state.selected == next.selected { page?.state = next } else { run(.restore) }
+            } catch { if load.accepts(token, chat: chatID) { run(.restore) } }
+        }
+    }
+
+    private func inspect(_ file: ChatFileShelf.Entry) {
+        let token = load.id, window = NSApp.keyWindow
+        Task { @MainActor in
+            let result = try? await shelf.inspect(chatID, file: file)
+            guard load.accepts(token, chat: chatID), window?.isKeyWindow == true else { return }
+            if let result { reveal(result.target) } else { issue = .changed }
+        }
+    }
+
+    private func finish(_ token: UUID, restore: Bool) {
+        guard active, page?.state.undo?.id == token, finishing != token else { return }
+        // Schon der Klick sperrt den Timer, auch während der Actor noch arbeitet
+        // oder wenn das Sichern scheitert und der Nutzer es erneut versuchen muss.
+        if restore { undoRequested = token }
+        else if undoRequested == token { return }
+        finishing = token
+        Task { @MainActor in
+            defer { if finishing == token { finishing = nil } }
+            do {
+                let result = try await shelf.finishRemoval(chatID, token: token, restore: restore)
+                guard active, page?.state.undo?.id == token else { return }
+                page?.state.undo = nil
+                if !result.complete { retained = true }
+                guard restore else { return }
+                conflict = ShelfConflict(result)
+                search = ""
+                // Nur die Liste hat sich geändert: laufendes HTML, Lesestelle
+                // und Quellansicht der weiterhin ausgewählten Datei erhalten.
+                if !busy, issue == nil, page?.content != nil, page?.state.current == result.state.current {
+                    page?.state = result.state
+                } else {
+                    expanded = true; focusMode = false; run(.restore)
+                }
+            } catch {
+                if active && page?.state.undo?.id == token { issue = error as? RegieLocalText.Failure ?? .storage }
+            }
+        }
+    }
+
+    private func consume() {
+        guard let incoming = request, incoming.chat == chatID else { run(.restore); return }
+        request = nil; search = ""
+        if let page = incoming.page {
+            run(.restore, pending: page)
+        } else { run(.link(incoming.url)) }
+    }
+    private func run(_ intent: ChatFileShelf.Intent, pending: ChatFileShelf.Page? = nil, selection: [URL] = []) {
+        guard active else { return }
+        task?.cancel()
+        let token = load.begin(chatID)
+        issue = nil; busy = true
+        // Eine bewusst gewählte Aufnahme wird auch bei einem sofortigen Tabwechsel zu Ende
+        // geschrieben. Nur das Anzeigeergebnis verfällt mit dem Fensterauftrag.
+        let job = Task { @MainActor in
+            do {
+                var next: ChatFileShelf.Page
+                if let pending { next = try await shelf.forDisplay(chatID, pending: pending) }
+                else if selection.count > 1 { next = try await shelf.pick(chatID, urls: selection) }
+                else { next = try await shelf.page(chatID, intent: intent) }
+                guard load.accepts(token, chat: chatID), !Task.isCancelled else { return }
+                if next.content == nil { expanded = true; focusMode = false }
+                page = next; busy = false
+            } catch {
+                guard load.accepts(token, chat: chatID), !Task.isCancelled else { return }
+                issue = error as? RegieLocalText.Failure ?? .storage; busy = false
+            }
+        }
+        switch intent {
+        case .link, .picked, .present: task = nil
+        default: task = job
+        }
+    }
+    private func remove(_ item: Removal) {
+        task?.cancel()
+        let token = load.begin(chatID)
+        busy = true
+        Task { @MainActor in
+            do {
+                let complete = try await shelf.remove(chatID, id: item.file?.id, revision: item.revision, reversible: true)
+                guard load.accepts(token, chat: chatID) else { return }
+                retained = !complete; expanded = true; focusMode = false; search = ""; run(.restore)
+            } catch {
+                guard load.accepts(token, chat: chatID) else { return }
+                busy = false; issue = error as? RegieLocalText.Failure ?? .storage
+            }
+        }
+    }
+    private func reveal(_ target: RegieLocalText.Target) {
+        let token = load.id, window = NSApp.keyWindow
+        Task { @MainActor in
+            let same = await Task.detached { (try? RegieLocalText.Target(target.url)) == target }.value
+            guard load.accepts(token, chat: chatID), window?.isKeyWindow == true else { return }
+            guard same else { issue = .changed; return }
             NSWorkspace.shared.activateFileViewerSelecting([target.url])
         }
     }
     private func choose() {
-        let picker = NSOpenPanel()
-        picker.allowsMultipleSelection = false
-        picker.canChooseDirectories = false
-        picker.allowedContentTypes = [.text, .json, .html, .xml, .sourceCode, UTType(filenameExtension: "md") ?? .plainText] + RegieMedia.images.compactMap { UTType(filenameExtension: $0) }
-        picker.directoryURL = project.map { URL(fileURLWithPath: $0.path) }
-        picker.prompt = String(localized: "Preview once")
-        picker.message = String(localized: "Only this file will be shown. No folder access or chat attachment.")
-        picker.begin { response in
-            guard active, response == .OK, let selected = picker.url else { return }
-            load(selected)
+        guard let window = NSApp.keyWindow else { return }
+        let token = load.id, picker = NSOpenPanel()
+        picker.allowsMultipleSelection = true; picker.canChooseDirectories = false; picker.resolvesAliases = false
+        picker.allowedContentTypes = [.item]
+        picker.directoryURL = project.map { URL(fileURLWithPath: $0.path, isDirectory: true) }
+        picker.prompt = String(localized: "Add to collection")
+        picker.message = String(localized: "Temporary files are saved locally. Other files stay in place. Nothing is attached to the chat.")
+        picker.beginSheetModal(for: window) { response in
+            guard load.accepts(token, chat: chatID), response == .OK, let url = picker.urls.first else { return }
+            search = ""; run(.picked(url), selection: picker.urls)
         }
     }
-    private func clear() {
-        loadID = UUID(); url = nil; result = nil; error = nil; source = false
-        photo = nil; zoom = false; proposed = nil
-        displayedTarget = nil; finderError = false
+}
+
+struct ShelfConflict {
+    let names: [String]
+    let savedEarlier: Bool
+
+    init?(_ result: ChatFileShelf.RemovalResult) {
+        guard !result.conflicts.isEmpty else { return nil }
+        names = result.conflicts
+        savedEarlier = result.savedEarlier
     }
-    private func load(_ selected: URL, expected: RegieLocalText.Target? = nil) {
-        clear(); url = selected
-        let token = loadID
-        Task {
-            do {
-                let target = try await Task.detached(priority: .userInitiated) {
-                    let target = try RegieLocalText.Target(selected)
-                    if let expected, target != expected { throw RegieLocalText.Failure.changed }
-                    return target
-                }.value
-                guard active, loadID == token else { return }
-                displayedTarget = target
-                if RegieMedia.images.contains(selected.pathExtension.lowercased()) {
-                    let preview = try await Task.detached(priority: .userInitiated) { try RegieMedia.photo(selected, expected: target) }.value
-                    guard active, loadID == token else { return }
-                    photo = preview
-                    return
+}
+
+struct ShelfConflictNotice: View {
+    let conflict: ShelfConflict
+    let dismiss: () -> Void
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "info.circle").foregroundStyle(ShelfInk(scheme).accent).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Newer versions kept").fontWeight(.semibold)
+                let names = conflict.names.joined(separator: ", ")
+                Text(verbatim: names).lineLimit(2).truncationMode(.middle).help(names)
+                if conflict.savedEarlier {
+                    Text("Previous saved versions are listed as “Earlier copy”. Other files were restored.")
+                } else {
+                    Text("These files were added again. Other files were restored.")
                 }
-                let text = try await Task.detached(priority: .userInitiated) { try RegieLocalText.read(selected, expected: target) }.value
-                guard active, loadID == token else { return }
-                result = text
-                if text.utf8.count >= 32000 && ["md", "markdown"].contains(selected.pathExtension.lowercased()) { source = true }
-            } catch {
-                guard active, loadID == token else { return }
-                self.error = String(localized: "Cannot preview this file. Use a local UTF-8 file up to 512 KB or an image up to 24 MB.")
+            }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: dismiss) { Image(systemName: "xmark").frame(width: 22, height: 22) }
+                .buttonStyle(.plain).accessibilityLabel(Text("Close")).help(Text("Close"))
+        }.font(.system(size: 12)).padding(10).background(ShelfInk(scheme).chosen)
+    }
+}
+
+/// Nur ein geprüftes Ziel bekommt den manuellen Weg über den Finder.
+struct ChatFileNotice: View {
+    let problem: RegieLocalText.Failure
+    let name: String?
+    let reveal: () -> Void
+    let reload: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            if let name, problem.offersFinder {
+                Text(verbatim: name).font(.headline).lineLimit(2).truncationMode(.middle)
             }
+            Text(verbatim: message(problem)).foregroundStyle(.secondary)
+            if name != nil && problem.offersFinder {
+                Text("Show the file in Finder to open it yourself.").foregroundStyle(.secondary)
+                Button(action: reveal) { Label("Show in Finder", systemImage: "folder") }
+            }
+            if problem.offersFinder { Button("Back to collection", action: reload) }
+            else { Button("Reload", action: reload) }
+        }.font(.system(size: 12)).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func message(_ problem: RegieLocalText.Failure) -> String {
+        switch problem {
+        case .missing: return String(localized: "File not found. It may have been moved or deleted. Choose it again or remove the entry.")
+        case .changed: return String(localized: "File changed. Choose the file again.")
+        case .sensitive: return String(localized: "Private paths, links and possible credentials cannot be added.")
+        case .storage: return String(localized: "The private collection could not be read or saved.")
+        case .stale: return String(localized: "The collection has changed. Reload before continuing.")
+        case .tooLarge: return String(localized: "This file is too large. Text is limited to 512 KiB and images to 24 MiB.")
+        case .denied: return String(localized: "macOS denied access to this file.")
+        case .format: return String(localized: "This file type has no built-in preview.")
+        case .encoding: return String(localized: "The document is binary or is not valid UTF-8 text.")
+        case .image: return String(localized: "The image is damaged or uses an unsupported format.")
+        case .unsupported: return String(localized: "No local preview available. Choose a UTF-8 document or a supported image, not a link or network file.")
         }
     }
 }

@@ -369,7 +369,7 @@ final class UISnapshotGallery: XCTestCase {
             + Self.usageLimitFixtures() + Self.longTitleFixtures() + Self.projectIconFixtures() + Self.ticketSettingsFixtures() + Self.ticketBoardFixtures() + Self.ticketViewsFixtures() + Self.chatTicketFixtures() + Self.boardChatFixtures() + Self.restartSettingsFixtures() + Self.antigravitySettingsFixtures() + Self.scheduledTasksSettingsFixtures() + Self.scheduledTasksViewFixtures() + Self.scheduledTasksPinnedFixtures()
             + [Self.regieInboxFixture(), Self.otherChatsFixture()] + Self.regieSidebarFixtures()
             + Self.sidebarSortedFixtures() + Self.tabWidthFixtures() + Self.sidebarTabBarFixtures() + Self.notchIslandFixtures() + Self.islandLargeFixtures()
-            + Self.claudeAccountsFixtures() + Self.accountUsageFixtures() + Self.relocationFixtures()
+            + Self.claudeAccountsFixtures() + Self.accountUsageFixtures() + Self.relocationFixtures() + Self.chatFileFixtures()
     }
 
     // MARK: - Lauf

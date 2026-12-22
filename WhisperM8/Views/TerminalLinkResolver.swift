@@ -89,6 +89,25 @@ enum TerminalLinkResolver {
                                 revealInFinder: revealInFinder, fileStatus: fileStatus)
     }
 
+    /// Nur für die bewusste Vorschaugeste. Kein URL-Fallback und kein Dateizugriff im UI.
+    static func previewURL(_ link: String, cwd: String?) -> URL? {
+        let path: String
+        if link.lowercased().hasPrefix("file:") {
+            guard link.lowercased().hasPrefix("file:///"), let url = URL(string: link), url.isFileURL, (url.host ?? "").isEmpty,
+                  url.user == nil, url.password == nil, url.port == nil, url.query == nil, url.fragment == nil else { return nil }
+            path = url.path
+        } else {
+            guard !hasAuthorityScheme(link), !link.hasPrefix("~") || link.hasPrefix("~/"),
+                  !link.isEmpty, !link.contains("://") else { return nil }
+            if link.hasPrefix("~/") { path = AppInstance.home.path + String(link.dropFirst()) }
+            else if link.hasPrefix("/") { path = link }
+            else if let cwd, !(strippingLineSuffix(link) ?? link).contains(":") { path = cwd + "/" + link }
+            else { return nil }
+        }
+        guard RegiePreviewPlan.validPath(path) else { return nil }
+        return URL(fileURLWithPath: strippingLineSuffix(path) ?? path, isDirectory: false)
+    }
+
     // MARK: - Lokale Pfade
 
     private static func resolveLocalPath(
