@@ -608,4 +608,28 @@ final class ChatRelocationTests: XCTestCase {
         XCTAssertEqual(world.moved.map(\.sessionID), [id]); XCTAssertTrue(c.relocationHistory.notices.isEmpty)
     }
 
+
+    func testRosterPIDReuseUsesProcessStampNotSessionAge() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = SupervisorRosterReader.rosterURL(configDir: folder)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let root = ClaudeSessionRegistry.Root(profileName: "main", url: folder.appendingPathComponent("sessions"))
+        let data = #"{"workers":{"a":{"pid":75,"sessionId":"Atlas","startedAt":1000,"procStart":"Sat Oct 17 10:12:17 2026"},"b":{"pid":76,"sessionId":"Buch","startedAt":1000,"procStart":"Sat Oct 17 10:12:18 2026"}}}"#
+        try Data(data.utf8).write(to: url)
+        let records = AccountMoveWriters.records(roots: [root], alive: { pid, stamp in
+            // Beide PIDs existieren, nur die zweite gehört noch zum ursprünglichen Worker.
+            stamp == nil || (pid == 76 && stamp == "Sat Oct 17 10:12:18 2026")
+        })
+        XCTAssertEqual(records.map(\.sessionID), ["Buch"])
+        let legacy = #"{"workers":{"a":{"pid":75,"sessionId":"Atlas","startedAt":1000}}}"#
+        try Data(legacy.utf8).write(to: url)
+        let saved = try XCTUnwrap(url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        for delta in [-10.0, 60.0] {
+            let rows = AccountMoveWriters.records(roots: [root], alive: { _, _ in true },
+                                                processStart: { _ in saved.addingTimeInterval(delta) })
+            XCTAssertEqual(rows.isEmpty, delta > 0)
+        }
+    }
+
 }

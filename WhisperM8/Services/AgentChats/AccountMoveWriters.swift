@@ -4,12 +4,20 @@ import Foundation
 /// darf den Start zum Anhängen erlauben, aber keinen Wechsel des Verlaufsorts.
 enum AccountMoveWriters {
     static func records(roots: [ClaudeSessionRegistry.Root],
-                        alive: ClaudeSessionRegistry.LivenessCheck = ClaudeSessionRegistry.isProcessAlive) -> [ClaudeSessionRecord] {
+                        alive: ClaudeSessionRegistry.LivenessCheck = ClaudeSessionRegistry.isProcessAlive,
+                        processStart: (Int32) -> Date? = ProcessStartTime.of(pid:)) -> [ClaudeSessionRecord] {
         var records = ClaudeSessionRegistry.scan(roots: roots, isAlive: alive)
         for root in roots {
             let url = SupervisorRosterReader.rosterURL(configDir: root.url.deletingLastPathComponent())
             guard let data = try? Data(contentsOf: url) else { continue }
-            for worker in SupervisorRosterReader.workers(fromRosterData: data) where worker.pid > 0 && alive(worker.pid, nil) {
+            let saved = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            for worker in SupervisorRosterReader.workers(fromRosterData: data) {
+                guard worker.pid > 0, alive(worker.pid, worker.procStart) else { continue }
+                // startedAt ist kein zugesicherter OS-Prozessstempel. Bei alten
+                // Einträgen ohne lesbaren procStart ist nur ein Start NACH dem
+                // Schreiben der PID ein sicherer Gegenbeleg (mit Rundungspuffer).
+                if worker.procStart.map({ ClaudeSessionRegistry.parseProcStartCandidates($0).isEmpty }) ?? true,
+                   let saved, let actual = processStart(worker.pid), actual.timeIntervalSince(saved) > 2 { continue }
                 // Während eines Respawn kann die App noch die alte ID führen.
                 for id in [worker.sessionID, worker.forkedFromSessionID].compactMap({ $0 }) where !id.isEmpty {
                     records.append(.init(profileName: root.profileName, pid: worker.pid, sessionID: id, kind: "bg"))

@@ -30,6 +30,8 @@ enum SupervisorRosterReader {
         /// Kopie 84ca7666).
         var forkedFromSessionID: String? = nil
         var startedAt: Date? = nil
+        // Separater Prozessstempel. startedAt dient der Reihenfolge von Abzweigen.
+        var procStart: String? = nil
     }
 
     /// Ziel für `claude attach`: Short-ID und die Session-ID, unter der der
@@ -172,7 +174,8 @@ enum SupervisorRosterReader {
                 forkedFromSessionID: forkOrigin(fromDispatch: value["dispatch"]),
                 startedAt: (value["startedAt"] as? NSNumber).map {
                     Date(timeIntervalSince1970: $0.doubleValue / 1000)
-                }
+                },
+                procStart: value["procStart"] as? String
             )
         }
     }
