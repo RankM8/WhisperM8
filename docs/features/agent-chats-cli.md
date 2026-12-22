@@ -44,9 +44,9 @@ Für **neue temporäre Ergebnisse** gibt `whisperm8 chats files folder` den abso
 
 | Befehl nach `whisperm8 chats files` | Wirkung nur im aufrufenden Chat |
 | --- | --- |
-| `list` | JSON mit `result.revision`, Eintrags-IDs, Dateinamen und Kopiestatus, ohne Quellpfade oder Inhalte |
+| `list` | JSON mit `result.revision`, Eintrags-IDs, Dateinamen und Kopiestatus. `pendingUndo: true` kennzeichnet noch rückholbare Einträge. Keine Quellpfade oder Inhalte. |
 | `remove <ID> --confirm <revision>` | Entfernt genau den Eintrag und seine unveränderte gesicherte Kopie. Keine Pfade oder Teil-IDs. |
-| `clear --confirm <revision>` | Leert die Sammlung einschließlich ausgeblendeter Einträge. Originale und Ausgabeordner bleiben erhalten. |
+| `clear --confirm <revision>` | Leert die Sammlung einschließlich ausgeblendeter und noch rückholbarer Einträge. Dafür den vollständigen Stand aus `list` inklusive eventuellem Doppelpunkt und Rücknahmekennung bestätigen. Originale und Ausgabeordner bleiben erhalten. |
 
 Aufräumen nur auf ausdrückliche Nutzeranweisung. Die gesicherte Kopie kann nach einer Systembereinigung die letzte Fassung sein. Eine veraltete Revision wird abgelehnt, auch nach erneutem Präsentieren. Bei unklarem Ausgang erst `list` prüfen. Veränderte Kopien bleiben auf dem Mac. [Anzeige und Schutzregeln](agent-chats/ui/README.md#dateiablage-pro-chat).
 

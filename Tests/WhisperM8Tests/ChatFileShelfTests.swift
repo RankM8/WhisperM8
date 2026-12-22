@@ -528,4 +528,50 @@ final class ChatFileShelfTests: XCTestCase {
         _ = try make("Ufer.md", "password: nicht-anzeigen")
         do { _ = try await shelf.inspect(a, file: file); XCTFail() } catch ChatFileShelf.Failure.changed {}
     }
+
+    @MainActor func testClearRequiresListIncludingPendingUndo() async throws {
+        let shelf = temporary, owner = a
+        func command(_ action: String, _ revision: String? = nil) async -> ChatsControlResponse {
+            var fields: [String: ChatsControlJSON] = ["action": .string(action)]
+            if let revision { fields["revision"] = .string(revision) }
+            let request = ChatsControlRequest(actor: .init(sessionID: owner.uuidString, token: "demo"),
+                                              method: "session.files", params: .object(fields))
+            return await AgentControlRequestHandler.files(request, shelf: shelf, verify: { $0 == owner && $1 == "demo" }, active: { _ in true })
+        }
+        let old = try await shelf.page(a, intent: .picked(make("Atlas.md")))
+        let copy = try await shelf.page(a, intent: .restore)
+        let path = try XCTUnwrap(copy.content?.target.url.path)
+        let both = try await shelf.page(a, intent: .picked(make("Buch.md")))
+        _ = try await shelf.remove(a, id: old.state.selected, revision: both.state.revision, reversible: true)
+        let pending = try await shelf.state(a)
+        let legacy = await command("clear", pending.revision.uuidString)
+        XCTAssertFalse(legacy.ok)
+        let stale = await command("clear", both.state.revision.uuidString)
+        XCTAssertFalse(stale.ok); XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+        let list = await command("list")
+        guard case .array(let entries) = list.result?["files"] else { return XCTFail() }
+        XCTAssertEqual(entries.count, 2)
+        let hidden = try XCTUnwrap(entries.first { $0["name"]?.stringValue == "Atlas.md" })
+        guard case .bool(true) = hidden["pendingUndo"] else { return XCTFail() }
+        let revision = try XCTUnwrap(list.result?["revision"]?.stringValue)
+        XCTAssertNotNil(ChatsFilesCommand.parse(["clear", "--confirm", revision]))
+        XCTAssertNil(ChatsFilesCommand.parse(["clear", "--confirm", revision + ":"]))
+        let cleared = await command("clear", revision)
+        XCTAssertTrue(cleared.ok); XCTAssertFalse(FileManager.default.fileExists(atPath: path))
+        let final = try await shelf.state(a)
+        XCTAssertNil(final.undo); XCTAssertTrue(final.files.isEmpty)
+    }
+
+    func testUndoExpiryInvalidatesListedRevision() async throws {
+        let shelf = temporary
+        let first = try await shelf.page(a, intent: .picked(make("Atlas.md")))
+        let both = try await shelf.page(a, intent: .picked(make("Buch.md")))
+        _ = try await shelf.remove(a, id: first.state.selected, revision: both.state.revision, reversible: true)
+        let pending = try await shelf.state(a)
+        let expired = try await shelf.finishRemoval(a, token: XCTUnwrap(pending.undo?.id), restore: false)
+        XCTAssertNotEqual(expired.state.revision, pending.revision)
+        do { _ = try await shelf.remove(a, id: nil, revision: pending.revision); XCTFail() }
+        catch ChatFileShelf.Failure.stale { }
+    }
+
 }

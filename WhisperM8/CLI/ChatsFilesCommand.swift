@@ -3,6 +3,16 @@ import Foundation
 /// Kein Zielargument und keine Pfade zum Entfernen. Die Bestätigung bezieht sich
 /// auf genau den Stand aus „list“, auch wenn inzwischen neue Dateien ankamen.
 enum ChatsFilesCommand {
+    /// Bei einer offenen Rücknahme ist auch deren Kennung Teil der Bestätigung.
+    /// Eine alte CLI-Liste ohne die zurückgehaltenen Kopien genügt dann nicht.
+    static func confirmation(_ text: String) -> (revision: UUID, undo: UUID?)? {
+        let parts = text.split(separator: ":", omittingEmptySubsequences: false)
+        guard let first = parts.first, let revision = UUID(uuidString: String(first)) else { return nil }
+        if parts.count == 1 { return (revision, nil) }
+        guard parts.count == 2, let token = UUID(uuidString: String(parts[1])) else { return nil }
+        return (revision, token)
+    }
+
     static func parse(_ arguments: [String]) -> [String: String]? {
         guard let action = arguments.first else { return nil }
         switch action {
@@ -11,8 +21,8 @@ enum ChatsFilesCommand {
         case "remove", "clear":
             guard arguments.count == (action == "remove" ? 4 : 3),
                   arguments[arguments.count - 2] == "--confirm",
-                  let revision = UUID(uuidString: arguments.last ?? "") else { return nil }
-            var result = ["action": action, "revision": revision.uuidString]
+                  let text = arguments.last, confirmation(text) != nil else { return nil }
+            var result = ["action": action, "revision": text]
             if action == "remove" {
                 guard let id = UUID(uuidString: arguments[1]) else { return nil }
                 result["id"] = id.uuidString
@@ -67,17 +77,23 @@ extension AgentControlRequestHandler {
             switch action {
             case "list" where params.count == 1:
                 let state = try await shelf.state(chat)
-                result = .object(["revision": .string(state.revision.uuidString), "files": .array(state.files.map {
-                    .object(["id": .string($0.id.uuidString), "name": .string($0.name), "copy": .bool($0.copy != nil)])
-                })])
+                func listed(_ file: ChatFileShelf.Entry, pending: Bool) -> ChatsControlJSON {
+                    .object(["id": .string(file.id.uuidString), "name": .string(file.name),
+                             "copy": .bool(file.copy != nil), "pendingUndo": .bool(pending)])
+                }
+                let files = state.files.map { listed($0, pending: false) }
+                    + (state.undo?.files ?? []).map { listed($0, pending: true) }
+                let revision = state.revision.uuidString + (state.undo.map { ":" + $0.id.uuidString } ?? "")
+                result = .object(["revision": .string(revision), "files": .array(files)])
             case "folder" where params.count == 1:
                 result = .object(["folder": .string(try await shelf.folder(chat, valid: valid))])
             case "remove", "clear":
                 guard params.count == (action == "remove" ? 3 : 2),
-                      let revision = params["revision"]?.stringValue.flatMap(UUID.init(uuidString:)) else { return fail(.invalid) }
+                      let revision = params["revision"]?.stringValue.flatMap(ChatsFilesCommand.confirmation) else { return fail(.invalid) }
                 let id = params["id"]?.stringValue.flatMap(UUID.init(uuidString:))
                 guard action == "clear" || id != nil else { return fail(.invalid) }
-                let complete = try await shelf.remove(chat, id: id, revision: revision, valid: valid)
+                let complete = try await shelf.remove(chat, id: id, revision: revision.revision,
+                                                      confirmedUndo: revision.undo, valid: valid)
                 NotificationCenter.default.post(name: ChatFileShelf.changed, object: chat)
                 result = .object(["complete": .bool(complete)])
             default: return fail(.invalid)

@@ -128,13 +128,15 @@ actor ChatFileShelf {
 
     // Das Panel hält genau eine bestätigte Entnahme im privaten Index zurück.
     // Auch nach einem Fensterwechsel bleibt ihre einzige Kopie wiederherstellbar.
-    func remove(_ chat: UUID, id: UUID?, revision: UUID, reversible: Bool = false,
+    func remove(_ chat: UUID, id: UUID?, revision: UUID, reversible: Bool = false, confirmedUndo: UUID? = nil,
                 valid: Check = { true }) throws -> Bool {
         let dir = try directory(chat)
         var state = try dir.read(chat: chat)
         guard state.revision == revision else { throw Failure.stale }
         let removed = state.files.filter { id == nil || $0.id == id }
-        guard !removed.isEmpty, valid(), !Task.isCancelled else { throw Failure.stale }
+        let clear = !reversible && id == nil
+        guard !clear || confirmedUndo == state.undo?.id,
+              !removed.isEmpty || (clear && state.undo != nil), valid(), !Task.isCancelled else { throw Failure.stale }
         var expired: [Entry] = []
         if reversible || id == nil {
             expired = state.undo?.files ?? []
@@ -156,6 +158,7 @@ actor ChatFileShelf {
         guard let undo = state.undo, undo.id == token else { throw Failure.stale }
         state.undo = nil
         guard restore else {
+            state.revision = UUID()
             try dir.save(state)
             return RemovalResult(state: state, complete: discard(undo.files, in: dir, keeping: state))
         }

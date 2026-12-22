@@ -173,7 +173,10 @@ struct RegieFilePreview: View {
                 guard active, page?.state.undo?.id == token else { return }
                 page?.state.undo = nil
                 if !result.complete { retained = true }
-                guard restore else { return }
+                guard restore else {
+                    if page?.state.current == result.state.current { page?.state = result.state }
+                    return
+                }
                 conflict = ShelfConflict(result)
                 search = ""
                 // Nur die Liste hat sich geändert: laufendes HTML, Lesestelle
