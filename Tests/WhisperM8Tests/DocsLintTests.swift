@@ -128,6 +128,7 @@ final class DocsLintTests: XCTestCase {
         }
         XCTAssertFalse(guide.contains("Einmal anzeigen"))
         XCTAssertFalse(guide.contains("Beispieldokument öffnen"))
+        XCTAssertFalse(guide.contains("die drei Beispieldateien"))
     }
 
 }

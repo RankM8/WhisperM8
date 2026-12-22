@@ -25,7 +25,7 @@ WM8-168 (Redesign mit dem Bestand vergleichen) · Native Testfassung, nicht die 
 
 ## Echte Chats separat prüfen
 
-Produktive Logins nicht in das Test-Home kopieren oder verschieben. Ein erneuerter gemeinsamer Zugang könnte die andere Instanz abmelden. Laut [Testumgebung](../features/ui-testing.md) kann ein Login aus einem Claude-Testchat als Klartext im isolierten Test-Home landen; diese Umgebung ist kein zweiter produktiver Kontenspeicher. Für die drei Beispieldateien ist überhaupt keine Anmeldung nötig. Ein gesonderter Test mit eigenem Konto und unabhängigem Anmeldevorgang ist nicht Teil der Offline-Prüfung.
+Produktive Logins nicht in das Test-Home kopieren oder verschieben. Ein erneuerter gemeinsamer Zugang könnte die andere Instanz abmelden. Laut [Testumgebung](../features/ui-testing.md) kann ein Login aus einem Claude-Testchat als Klartext im isolierten Test-Home landen; diese Umgebung ist kein zweiter produktiver Kontenspeicher. Für die manuelle Auswahl eigener lokaler Testdateien ist keine Anmeldung nötig. Ein gesonderter Test mit eigenem Konto und unabhängigem Anmeldevorgang ist nicht Teil der Offline-Prüfung.
 
 **Vorschau auf Zuruf:** Mit dem aktuellen Plugin in einem Testchat eine eigene lokale HTML-Testseite mit eingebettetem Skript und Eingabefeld präsentieren lassen. Im aktiven Einzelchat öffnet sich „Dateien“. Eine zweite Datei kommt hinzu, die erste bleibt in der Liste. Bei einem zwischenzeitlichen Chatwechsel bleibt die Datei beim aufrufenden Chat. Weder ein fremdes Fenster noch ein Browser soll aufgehen.
 
