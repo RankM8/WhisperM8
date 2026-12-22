@@ -62,9 +62,11 @@ enum AccountMoveFacts {
 
     static func hasWriter(_ id: UUID, external: String, ownPID: pid_t?, records: [ClaudeSessionRecord],
                           scheduled: Bool, ledger: ProcessTerminationLedger) -> Bool {
-        scheduled || ClaudeSessionRunningGuard.runningForegroundProcess(
-            sessionID: external, records: records,
-            isBeingTerminated: { $0 == ownPID || ledger.isOwnPredecessor(pid: $0, of: id) }) != nil
+        scheduled || records.contains { record in
+            guard record.sessionID.caseInsensitiveCompare(external) == .orderedSame else { return false }
+            // Ein Attach-Terminal ist nicht der im Hintergrund weiterschreibende Worker.
+            return record.isBackground || (record.pid != ownPID && !ledger.isOwnPredecessor(pid: record.pid, of: id))
+        }
     }
 
     /// Auch ohne geöffnete Zeitplanansicht kann ein Lauf bereits gestartet sein.

@@ -444,4 +444,35 @@ final class ChatRelocationTests: XCTestCase {
         XCTAssertTrue(result.scheduled.isEmpty)
     }
 
+    func testBackgroundRegistryAndRosterBlockMovesButNotOrdinaryStartLookup() async throws {
+        let world = World(), spy = Spy()
+        _ = world.addSession("Hafen", running: false)
+        let session = try XCTUnwrap(world.sessions.first?.externalSessionID)
+        let c = coordinator(world, spy)
+        let target = Move.Destination(mode: .claude, name: "Studio")
+        spy.writers = [.init(profileName: "main", pid: 71, sessionID: session, kind: "bg")]
+        XCTAssertNil(ClaudeSessionRunningGuard.runningForegroundProcess(sessionID: session,
+            records: spy.writers, isBeingTerminated: { _ in false }))
+        let bg = await c.previewRelocation(items(world), to: target)
+        XCTAssertTrue(bg.allowed.isEmpty)
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let roster = SupervisorRosterReader.rosterURL(configDir: folder)
+        try FileManager.default.createDirectory(at: roster.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let root = ClaudeSessionRegistry.Root(profileName: "Studio", url: folder.appendingPathComponent("sessions"))
+        for fork in [false, true] {
+            let worker = fork ? UUID().uuidString : session.lowercased()
+            let data = #"{"workers":{"demo":{"pid":72,"sessionId":"\#(worker)","dispatch":{"source":"respawn","launch":{"fork":\#(fork),"sessionId":"/demo/\#(session).jsonl"}}}}}"#
+            try Data(data.utf8).write(to: roster)
+            spy.writers = AccountMoveWriters.records(roots: [root], alive: { $0 == 72 && $1 == nil })
+            let live = await c.previewRelocation(items(world), to: target)
+            XCTAssertTrue(live.allowed.isEmpty)
+            XCTAssertTrue(spy.writers.contains { $0.sessionID == worker })
+            spy.writers = AccountMoveWriters.records(roots: [root], alive: { _, _ in false })
+            let dead = await c.previewRelocation(items(world), to: target)
+            XCTAssertEqual(dead.allowed.count, 1)
+        }
+    }
+
 }

@@ -435,7 +435,7 @@ extension AccountSwitchCoordinator {
             }, canMonitorTasks: { id in
                 ClaudeBackgroundTaskMonitor.shared.liveTarget(sessionID: id).url != nil
             }, hasExited: ProcessExitWaiter.hasExited(pid:), runningGPT: Move.runningGPT, proofs: Move.recoveryProofs,
-               writers: { await Task.detached { ClaudeSessionRunningGuard.liveForegroundRecords() }.value },
+               writers: AccountMoveWriters.liveRecords,
                activeRuns: {
                    guard AppInstance.isAppBundleProcess else { return [] }
                    let fresh = try await Task.detached { try AccountMoveFacts.runningTasks(in: ScheduledTaskStore()) }.value
