@@ -19,6 +19,10 @@ enum AccountMoveWriters {
         return records
     }
 
+    static func message(_ reason: String, stopped: Bool) -> String {
+        stopped ? reason + " " + String(localized: "The chat remains stopped.") : reason
+    }
+
     static func liveRecords() async -> [ClaudeSessionRecord] {
         guard AppInstance.isAppBundleProcess else { return [] }
         return await Task.detached { records(roots: ClaudeSessionRegistry.roots()) }.value
@@ -40,7 +44,7 @@ extension AccountMoveWriters {
 
         func block(_ id: UUID, external: String?, ownPID: pid_t? = nil) -> AccountMovePlanner.SkipReason? {
             guard let key = external?.lowercased(), !key.isEmpty else { return nil }
-            guard let scheduled else { return .externalWriter }
+            guard let scheduled else { return .scheduleUnavailable }
             return AccountMoveFacts.hasWriter(id, external: key, ownPID: ownPID, records: records[key] ?? [],
                 scheduled: scheduled.contains(key), ledger: ledger) ? .externalWriter : nil
         }
@@ -64,7 +68,8 @@ extension AccountMoveWriters {
 extension AccountSwitchCoordinator.RelocationDependencies {
     @MainActor func snapshot() async -> AccountMoveWriters.Snapshot {
         let runs = try? await activeRuns()
-        return await .init(records: writers(), scheduled: runs, ledger: ledger)
+        let records = await writers()
+        return .init(records: records, scheduled: runs, ledger: ledger)
     }
 }
 
@@ -73,16 +78,15 @@ extension AccountSwitchCoordinator.Dependencies {
     /// noch nach einem blockierten Umzug einen zweiten Prozess anfordern.
     @MainActor func legacyWriterBlocks(_ ids: [UUID], beforeStop: Bool) async -> [UUID: String] {
         guard !ids.isEmpty else { return [:] }
-        let dependencies = self
-        let snapshot = await dependencies.relocation.snapshot()
+        let snapshot = await relocation.snapshot()
         let requested = Set(ids)
         var blocked: [UUID: String] = [:]
-        for session in dependencies.workspace().sessions where requested.contains(session.id) {
+        for session in workspace().sessions where requested.contains(session.id) {
             let id = session.id
-            let own = beforeStop && dependencies.isRunning(id) ? dependencies.processID(id) : nil
+            let own = beforeStop && isRunning(id) ? processID(id) : nil
             if let reason = snapshot.block(id, external: session.externalSessionID, ownPID: own) {
                 blocked[id] = reason.label
-            } else if !beforeStop && dependencies.isRunning(id) {
+            } else if !beforeStop && isRunning(id) {
                 blocked[id] = AccountMovePlanner.SkipReason.running.label
             }
         }

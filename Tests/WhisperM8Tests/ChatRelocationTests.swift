@@ -395,6 +395,7 @@ final class ChatRelocationTests: XCTestCase {
         spy.unreadableRuns = true
         let unknown = await c.previewRelocation(items(world), to: target)
         XCTAssertTrue(unknown.allowed.isEmpty)
+        XCTAssertEqual(unknown.lines.first?.action.reason, String(localized: "The schedule could not be read. Check it before moving chats."))
         let scans = spy.scans
         let gpt = await c.previewRelocation(items(world), to: .init(mode: .gptNext, name: "Desk"))
         XCTAssertEqual(gpt.allowed.count, 2); XCTAssertEqual(spy.scans, scans)
@@ -414,6 +415,8 @@ final class ChatRelocationTests: XCTestCase {
             guard case .finished(let result) = await c.confirmRelocation(plan) else { return XCTFail() }
             XCTAssertTrue(world.moved.isEmpty); XCTAssertTrue(world.resumed.isEmpty)
             XCTAssertNotNil(result.failures[chat])
+            let stopped = String(localized: "The chat remains stopped.")
+            XCTAssertEqual(result.failures[chat]?.contains(stopped), running)
         }
     }
 

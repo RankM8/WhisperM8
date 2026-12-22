@@ -35,6 +35,7 @@ enum AccountMoveFacts {
                     origin: .profile(session.claudeProfileName)
                 )
             }()
+            let block = writers.previewBlock(session)
             return AccountMovePlanner.Candidate(
                 sessionID: session.id,
                 title: session.title,
@@ -43,7 +44,8 @@ enum AccountMoveFacts {
                 kind: session.effectiveKind,
                 isRunning: isRunning(session.id),
                 hasTargetConflict: conflict,
-                externalWriter: writers.previewBlock(session) != nil || liveWriter(session.id, session.externalSessionID, excludingOwnProcess: true)
+                externalWriter: block == .externalWriter || liveWriter(session.id, session.externalSessionID, excludingOwnProcess: true),
+                scheduleUnavailable: block == .scheduleUnavailable
             )
         }
     }

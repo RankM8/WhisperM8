@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "The chat remains stopped.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat bleibt angehalten."
+          }
+        }
+      }
+    },
+    "The schedule could not be read. Check it before moving chats.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Aufgabenplan ist nicht lesbar. Prüfe ihn vor dem Umzug."
+          }
+        }
+      }
+    },
     "Review removal…": {
       "localizations": {
         "de": {

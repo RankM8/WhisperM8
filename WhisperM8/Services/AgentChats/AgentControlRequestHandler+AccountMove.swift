@@ -397,7 +397,9 @@ extension AgentControlRequestHandler {
             for skip in plan.skipped {
                 results[skip.candidate.sessionID]?.outcome = "skipped"
                 results[skip.candidate.sessionID]?.reason = skip.reason.rawValue
-                results[skip.candidate.sessionID]?.reasonLabel = skip.reason.label
+                let stopped = (skip.reason == .externalWriter || skip.reason == .scheduleUnavailable)
+                    && exitedIDs.contains(skip.candidate.sessionID)
+                results[skip.candidate.sessionID]?.reasonLabel = AccountMoveWriters.message(skip.reason.label, stopped: stopped)
             }
 
             let built = AccountMoveFacts.moves(for: plan, sessions: sessions, projects: workspace.projects)

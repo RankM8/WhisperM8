@@ -281,7 +281,7 @@ final class AccountSwitchCoordinator {
             dependencies.workspace().sessions.map { ($0.id, $0.title) },
             uniquingKeysWith: { first, _ in first })
         for (id, reason) in before.merging(after, uniquingKeysWith: { _, last in last }) {
-            outcome.failed.append((titles[id] ?? id.uuidString, reason))
+            outcome.failed.append((titles[id] ?? id.uuidString, AccountMoveWriters.message(reason, stopped: exited.contains(id))))
         }
         for entry in stopped where !exited.contains(entry.id) {
             outcome.failed.append((titles[entry.id] ?? entry.id.uuidString,
@@ -463,14 +463,15 @@ extension AccountSwitchCoordinator {
     /// Nur ein Scan pro Auswahl. Ist der Stand der geplanten Läufe unklar,
     /// bleiben alle betroffenen Verläufe an ihrem bisherigen Ort.
     private func writerBlocks(_ sources: [Move.Source], target: Move.Destination,
-                              beforeStop: Bool) async -> Set<UUID> {
-        guard target.mode == .claude, !sources.isEmpty else { return [] }
+                              beforeStop: Bool) async -> [UUID: String] {
+        guard target.mode == .claude, !sources.isEmpty else { return [:] }
         let snapshot = await dependencies.relocation.snapshot()
-        return Set(sources.compactMap { source in
-            guard let external = source.externalID?.lowercased(), !external.isEmpty else { return nil }
+        var reasons: [UUID: String] = [:]
+        for source in sources {
             let ownPID = beforeStop && dependencies.isRunning(source.id) ? dependencies.processID(source.id) : nil
-            return snapshot.block(source.id, external: external, ownPID: ownPID) == nil ? nil : source.id
-        })
+            reasons[source.id] = snapshot.block(source.id, external: source.externalID, ownPID: ownPID)?.label
+        }
+        return reasons
     }
 
     private func relocationWaitReason(_ id: UUID) -> AccountSwitchPlanner.WaitReason? {
@@ -523,7 +524,7 @@ extension AccountSwitchCoordinator {
                 }
                 return .blocked(AccountMovePlanner.SkipReason.alreadyInTarget.label)
             }
-            if blocked.contains(id) { return .blocked(AccountMovePlanner.SkipReason.externalWriter.label) }
+            if let reason = blocked[id] { return .blocked(reason) }
             if let problem = problems[id] { return .blocked(problem) }
             if target.mode == .gptNext || (target.mode == .gptRestart && item.runningGPT == target.name) { return .next }
             if !dependencies.isRunning(id) { return .move }
@@ -579,15 +580,15 @@ extension AccountSwitchCoordinator {
                 result.failures[item.id] = String(localized: "Process did not exit") + " " + Self.manualReturn
             }
         }
-        var blocked = Set<UUID>()
+        var blocked: [UUID: String] = [:]
         if !restart.isEmpty || target.mode == .claude {
             let all = direct + stopped
             let problems = await dependencies.relocation.inspect(all.map(\.source), target)
             blocked = await writerBlocks(all.map(\.source), target: target, beforeStop: false)
             let current = currentSources(reserved)
             direct = all.filter { item in
-                if blocked.contains(item.id) {
-                    result.failures[item.id] = AccountMovePlanner.SkipReason.externalWriter.label
+                if let reason = blocked[item.id] {
+                    result.failures[item.id] = AccountMoveWriters.message(reason, stopped: item.running)
                     return false
                 }
                 guard current[item.id] == item.source, pending[item.id] == nil,
@@ -630,7 +631,7 @@ extension AccountSwitchCoordinator {
             }
         }
         // Kein automatischer Wiederanlauf neben einem fremden Schreiber.
-        let failed = stopped.filter { !result.moved.contains($0.id) && !blocked.contains($0.id) }
+        let failed = stopped.filter { !result.moved.contains($0.id) && blocked[$0.id] == nil }
         if !failed.isEmpty { await recover(failed, preview: preview, result: result) }
         return result
     }
@@ -648,7 +649,7 @@ extension AccountSwitchCoordinator {
             let problem = result.failures[id] ?? String(localized: "Not applied")
             // Kein Rückschreiben von Stempeln und kein Start auf Verdacht. Insbesondere
             // darf ein anderer vorgemerkter GPT-Stempel nicht unbemerkt aktiv werden.
-            guard !blocked.contains(id), let before = preview.proofs[id], before == after[id], current[id] == item.source,
+            guard blocked[id] == nil, let before = preview.proofs[id], before == after[id], current[id] == item.source,
                   !dependencies.isRunning(id), pending[id] == nil,
                   item.runningGPT == nil || item.runningGPT == item.source.gpt,
                   preview.target.mode == .claude || item.runningGPT != nil else {
@@ -699,9 +700,7 @@ extension AccountSwitchCoordinator {
             }
             let proofs = await dependencies.relocation.proofs(items.filter(\.running))
             var problems = await dependencies.relocation.inspect(sources, target)
-            for id in await writerBlocks(sources, target: target, beforeStop: true) {
-                problems[id] = AccountMovePlanner.SkipReason.externalWriter.label
-            }
+            problems.merge(await writerBlocks(sources, target: target, beforeStop: true), uniquingKeysWith: { _, reason in reason })
             let current = currentSources(Set(sources.map(\.id)))
             var lines: [Move.Line] = []
             var owners: [UUID: Move.Result] = [:]

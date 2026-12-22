@@ -94,6 +94,11 @@ extension AgentChatsView {
     }
 
     private func commitAccountMove(_ pending: PendingAccountMove, writers: AccountMoveWriters.Snapshot) {
+        guard writers.scheduled != nil else {
+            let issue = AccountMovePlanner.SkipReason.scheduleUnavailable.label
+            accountMovePhase = .finished(AccountMoveService.Outcome(failed: [(pending.targetDisplayName, issue)]))
+            return
+        }
         let decision = pending.decision
         guard decision.actionableCount > 0 else { return }
         let batchID = UUID()
@@ -148,6 +153,10 @@ extension AgentChatsView {
     }
 
     private func undoLastAccountMove(writers: AccountMoveWriters.Snapshot) {
+        guard writers.scheduled != nil else {
+            errorMessage = AccountMovePlanner.SkipReason.scheduleUnavailable.label
+            return
+        }
         let sessionsByID = Dictionary(
             workspace.sessions.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }

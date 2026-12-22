@@ -314,6 +314,7 @@ final class LocalizationCatalogTests: XCTestCase {
         "WhisperM8/Views/AgentChatsView+Confirmations.swift",
         "WhisperM8/Services/AgentChats/ChatsUIStrings.swift",
         "WhisperM8/Services/AgentChats/AccountMovePlanner.swift",
+        "WhisperM8/Services/AgentChats/AccountMoveWriters.swift",
         "WhisperM8/Services/AgentChats/AccountSwitchPlanner.swift",
         "WhisperM8/Services/AgentChats/AgentAdvancedFeatures.swift",
         "WhisperM8/Services/AgentChats/AgentSidebarModelBuilder.swift",
