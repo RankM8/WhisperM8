@@ -635,4 +635,20 @@ final class ChatFileShelfTests: XCTestCase {
         }
     }
 
+    func testDiscardChecksBytesAfterMetadataChange() async throws {
+        let shelf = temporary
+        for changed in [false, true] {
+            let source = try make(changed ? "West.md" : "Ost.md", "Text A")
+            _ = try await shelf.page(a, intent: .picked(source))
+            let page = try await shelf.page(a, intent: .restore)
+            let copy = try XCTUnwrap(page.content?.target.url)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: copy.path)
+            if changed { try Data("Text B".utf8).write(to: copy) }
+            let removed = try await shelf.remove(a, id: page.state.selected, revision: page.state.revision)
+            XCTAssertEqual(removed, !changed)
+            XCTAssertEqual(FileManager.default.fileExists(atPath: copy.path), changed)
+            XCTAssertEqual(try String(contentsOf: source, encoding: .utf8), "Text A")
+        }
+    }
+
 }

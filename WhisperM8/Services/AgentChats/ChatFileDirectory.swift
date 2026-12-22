@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 /// Ein privater Ordner pro lokaler Chat-ID. Alle Schreibziele sind interne Namen,
 /// nie Quellpfade oder Dateinamen aus dem Chat. Der Verzeichnisdeskriptor bleibt
@@ -93,12 +94,23 @@ final class ChatFileDirectory {
         return Copy(id: id, stamp: target.stamp)
     }
     /// Keine Rekursion, keine Verweise, kein Löschen von ersetzten oder bearbeiteten Kopien.
-    func discard(_ copy: Copy, path: String) -> Bool {
+    func discard(_ copy: Copy, path: String, digest: Data) -> Bool {
         let name = filename(copy.id, path: path)
         var s = stat()
         guard fstatat(fd, name, &s, AT_SYMLINK_NOFOLLOW) == 0 else { return errno == ENOENT }
+        let current = RegieLocalText.Stamp(s)
         guard s.st_mode & S_IFMT == S_IFREG, s.st_uid == geteuid(), s.st_nlink == 1,
-              RegieLocalText.Stamp(s) == copy.stamp else { return false }
+              current.device == copy.stamp.device, current.inode == copy.stamp.inode,
+              current.bytes == copy.stamp.bytes else { return false }
+        // Nur bei geänderter ctime erneut lesen. Auch bei identischen Bytes
+        // nie eine inzwischen ersetzte oder mehrfach verlinkte Datei entfernen.
+        if current != copy.stamp {
+            guard let target = try? RegieLocalText.Target(location(copy, path: path)), target.stamp == current,
+                  let bytes = try? RegieLocalText.data(target.url, limit: target.limit, expected: target),
+                  Data(SHA256.hash(data: bytes)) == digest,
+                  fstatat(fd, name, &s, AT_SYMLINK_NOFOLLOW) == 0, RegieLocalText.Stamp(s) == current,
+                  s.st_mode & S_IFMT == S_IFREG, s.st_uid == geteuid(), s.st_nlink == 1 else { return false }
+        }
         return unlinkat(fd, name, 0) == 0
     }
 }

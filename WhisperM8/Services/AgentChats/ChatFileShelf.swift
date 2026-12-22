@@ -200,7 +200,7 @@ actor ChatFileShelf {
         let protected = Set((state.files + (state.undo?.files ?? [])).compactMap { $0.copy?.id })
         var complete = true
         for entry in files {
-            if let copy = entry.copy, !protected.contains(copy.id), !dir.discard(copy, path: entry.path) { complete = false }
+            if let copy = entry.copy, !protected.contains(copy.id), !dir.discard(copy, path: entry.path, digest: entry.digest) { complete = false }
         }
         return complete
     }
@@ -338,11 +338,13 @@ actor ChatFileShelf {
                 guard valid(), !Task.isCancelled else { throw Failure.stale }
                 try dir.save(state)
             } catch {
-                if let copy, copy != previous?.copy { _ = dir.discard(copy, path: actual) }
+                if let copy, copy != previous?.copy { _ = dir.discard(copy, path: actual, digest: content.digest) }
                 throw error
             }
             if previous == nil { publishCount(state) }
-            if let old = previous?.copy, old != copy { _ = dir.discard(old, path: actual) }
+            if let previous, let old = previous.copy, old != copy {
+                _ = dir.discard(old, path: actual, digest: previous.digest)
+            }
             page.state = state
         } catch {
             page.content = nil
