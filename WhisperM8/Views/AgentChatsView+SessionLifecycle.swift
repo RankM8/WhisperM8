@@ -10,7 +10,8 @@ extension AgentChatsView {
     func startNewChat(in project: AgentProject) {
         showNewChatProjectPicker = false
         selectedProjectID = project.id
-        expandedProjectIDs.insert(project.id)
+        // Das Ziel bleibt der gewählte Arbeitsordner. Seine Zeilen stehen beim Hauptprojekt.
+        expandedProjectIDs.insert(AgentProjectDisplay.displayProjectID(project.id, parents: projectParents))
         AppPreferences.shared.agentDefaultProjectPath = project.path
         createDefaultSession()
     }
@@ -76,8 +77,8 @@ extension AgentChatsView {
                 provider: provider,
                 projectPath: selectedProject.path,
                 title: title,
-                model: AppPreferences.shared.resolvedCodexDefaultModelRaw(),
-                reasoningEffort: AppPreferences.shared.codexReasoningEffortRaw,
+                model: AppPreferences.shared.regieChatModel,
+                reasoningEffort: AppPreferences.shared.regieChatEffort,
                 externalSessionID: externalSessionID,
                 shouldLaunchOnOpen: true,
                 kind: kind,
@@ -87,6 +88,7 @@ extension AgentChatsView {
                 claudeProfile: .activeDefault,
                 claudeBackendModel: claudeBackendModel
             )
+            if archiveModeActive { exitArchiveMode() }
             openTab(session.id)
             selectedSessionID = session.id
             sessionActionRequest = AgentSessionActionRequest(sessionID: session.id, kind: .start)

@@ -10,6 +10,7 @@ extension AgentWindowStore {
 
     /// Klick auf eine Aufgabe im Abschnitt „Geplant“.
     func showScheduledTask(_ taskID: UUID, in windowID: UUID) {
+        if pendingRuntimeActions[windowID] != nil { pendingRuntimeActions[windowID] = nil }
         setTicketsMode(false, in: windowID)
         // Nur schreiben, wenn sich etwas ändert: Das Fenster liest den Wert im Body.
         guard scheduledTaskDetailIDs[windowID] != taskID else { return }

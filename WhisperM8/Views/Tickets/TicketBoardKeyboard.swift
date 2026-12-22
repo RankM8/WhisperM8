@@ -114,6 +114,17 @@ extension AgentChatsView {
     /// (`performTicketCommand`). `true`: genommen.
     func performTicketKey(_ key: TicketBoardKey) -> Bool {
         let model = TicketBoardControllers.shared.controller(for: windowID).viewModel
+        // Im offenen Wähler dürfen weder J/K noch die Übergabe den Hintergrund bedienen.
+        if model.isViewPickerOpen {
+            switch key {
+            case .close: model.cancelViewPicker()
+            case .open: _ = model.chooseMarkedView()
+            case .move(.up, _): model.moveViewPickerMark(-1)
+            case .move(.down, _): model.moveViewPickerMark(1)
+            default: break
+            }
+            return true
+        }
         let command: ControllerTicketCommand
         switch key {
         // ⌘C ohne gewähltes Ticket gehört dem Fenster (wie bisher).
@@ -142,7 +153,7 @@ extension AgentChatsView {
         // Aus dem Terminal des Board-Chats (nur ⌘⌥←/→, ⌘⇧←/→, ⌘J kommen von
         // dort): Der Tastaturfokus bleibt im Chat, man blättert im Gespräch.
         let fromBoardChat = key.isBoardChatKey && BoardChatFocusRule.isTerminal(hostWindow?.firstResponder)
-        switch performTicketCommand(command, keepsTerminalFocus: fromBoardChat) {
+        switch performTicketCommand(command, keepsTerminalFocus: fromBoardChat, fromKeyboard: true) {
         case .done, .nothing:
             return true
         case .leftEdge:

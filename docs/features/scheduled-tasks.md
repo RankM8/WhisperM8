@@ -1,6 +1,6 @@
 ---
 status: aktiv (Paket 1 Kern und Kommandozeile, Paket 2 Ansicht, Paket 3 Meldungen und Chat, Paket 4 nur Freigaben der Aufgabe; Labs, ab Werk aus)
-updated: 2026-11-20
+updated: 2026-12-19
 ---
 
 # Geplante Aufgaben
@@ -79,7 +79,7 @@ claude -p "<Auftrag>" --output-format json --session-id <uuid> --name "<Aufgabe>
 Ein `-p`-Lauf kann nicht nachfragen. `--permission-mode dontAsk` verweigert alles, was nicht erlaubt ist; Claude
 meldet das in `permission_denials`, und der Lauf gilt als „geklappt mit Hinweis“.
 
-**Ein Lauf darf genau das, was die Aufgabe freigibt** (Entscheidung Giuliano 17.11.2026, Paket 4). Erlaubt wird nur
+**Ein Lauf darf genau das, was die Aufgabe freigibt** (Entscheidung 17.11.2026, Paket 4). Erlaubt wird nur
 per `--allowedTools`:
 
 | `--access` | Werkzeuge |
@@ -302,6 +302,11 @@ Belege, jeder reicht:
 - **Geplant:** ein Lauf einer geplanten Aufgabe, der mit dieser Sitzung arbeitet
   (`ScheduledTasksOverviewModel.activeRunTasksBySession`, erkannt an PID und Startzeit aus `run.json`). Das
   greift auch, wenn `claude -p` keinen Registry-Eintrag schreibt.
+
+Beim Klick auf „Neu starten“ kann die Registry noch den gerade beendeten Prozess melden. Wie beim
+Startbefehl zählt dieser Eintrag nicht als fremder Schreiber, wenn `ProcessTerminationLedger` ihn
+demselben lokalen Chat zuordnet und die PID nicht neu vergeben wurde. Weitere Prozesse und geplante Läufe
+sperren den Start weiterhin.
 
 Neu geprüft wird bei jeder Registry-Änderung zu dieser Sitzung (`ClaudeRegistryStatusSource.changes`), bei
 einem neuen Stand der laufenden Läufe (`activeRunsDidChange`), wenn der eigene Prozess erscheint oder endet, und

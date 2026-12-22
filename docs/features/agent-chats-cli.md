@@ -34,6 +34,14 @@ umgesetzt als CLI + Skill statt als UI. Plan-Dokumentation (Konzept, Mockups):
 | `accounts` | Lesen | Disk: Profile, TMPDIR-Limit-Cache, `claude-limit-resets.json` ([Limit-Zurücksetzungen](agent-chats/claude-konten.md#limit-zurücksetzungen)) |
 | `send`, `interrupt`, `open`, `close`, `reopen`, `pin`/`unpin`, `order`, `move`, `move-account`, `window list`, `resume`, `new`, `rename`, `group`, `archive`, `unarchive`, `workspace …` | Handeln | Socket → App |
 
+### Eine Datei im eigenen Chat zeigen
+
+`whisperm8 chats preview [--json] -- "/Pfad mit Leerzeichen/Entwurf.html"` fordert rechts unter **Dateien** eine lokale Vorschau an. Relative Pfade beziehen sich auf den aktuellen Arbeitsordner. Kein Zielchat, keine URL, keine Ordner. „Im Finder zeigen“ markiert die Datei, ohne sie in der Standard-App zu starten. Die Vorschau ist kein Anhang und sendet keinen Inhalt zurück.
+
+`session.preview` braucht die geprüfte Identität des laufenden Chats. Nur die aktive Einzelansicht desselben Chats nimmt die Anfrage an. Kein Fokuswechsel, kein späteres Nachholen. Reguläre Dokumente, Quelltexte und Bilder aus dem eigenen Projekt können direkt erscheinen. Außerhalb, bei versteckten Dateien, auffälligen Namen, Verweisen und anderen Formaten prüft der Nutzer den aufgelösten Pfad vor „Einmal anzeigen“. Keine pauschale Freigabe. HTML ist statisch; Quelltext bis 512 KiB, Bilder bis 24 MiB. Die Datei wird vor der Anzeige und der Finder-Aktion auf Austausch geprüft.
+
+Exit 0 bestätigt die Annahme, nicht den Abschluss des Renderns. `confirmationRequired` unterscheidet einen Freigabehinweis von einer direkt angeforderten Vorschau. Ohne aktiven Chat den lokalen Pfad nennen, keinen anderen Chat aufrufen. Das Chat-Plugin enthält die Anleitung für natürlich formulierte Wünsche. Bereits laufende Chats können noch einen älteren Plugin-Stand verwenden.
+
 ### Claude-Account-Profil neuer Chats
 
 `new` legt einen Claude-Chat immer in **einem** Account an — und zwar in dem,
@@ -43,7 +51,7 @@ Das gilt für jeden Erstellungsweg gleichermaßen: GUI, CLI und Jarvis.
 ```bash
 whisperm8 chats new --project whisperm8 --title "Analyse"            # aktives Profil
 whisperm8 chats new --project whisperm8 --title "Analyse" --account main      # ausdrücklich Haupt-Account
-whisperm8 chats new --project whisperm8 --title "Analyse" --account PowerUser # ausdrücklich Zusatzkonto
+whisperm8 chats new --project whisperm8 --title "Analyse" --account Atelier # ausdrücklich Zusatzkonto
 ```
 
 **Startmodell für Claude Code:** `whisperm8 chats new --project /pfad/zur/arbeitskopie --provider claude --model gpt-6.3-astra --prompt "Prüfe das Layout"` startet Claude Code, nicht die Codex-CLI. Die Modell-ID ist ein Beispiel. `--account` bezeichnet weiterhin das Claude-Profil, das GPT-Konto wird wie beim Start aus der Oberfläche gewählt.
@@ -93,7 +101,7 @@ steht nicht im Audit. `chats show --json` nennt für jeden laufenden Tab (Termin
 obersten Prozesses im PTY unter `runtime.pid`. `chats send` erreicht einen laufenden Terminal-Tab ohne Marker-Zeile.
 
 Die Erfolgsmeldung nennt das Konto und woher es kommt
-(`Konto: RankM8 (aktiv in den Einstellungen)` bzw. `(--account)`), im
+(`Konto: Werkstatt (aktiv in den Einstellungen)` bzw. `(--account)`), im
 `--json`-Modus stehen `session.account` (immer der Name, auch `main`) und
 `session.accountSource` (`active` · `explicit` · `killSwitch`). Codex-Chats
 haben kein Claude-Konto: dort ist `session.account` `null` (bis 13.11.2026
@@ -136,8 +144,8 @@ falschen Konto entstandene Session lässt sich nur noch per Transcript-Umzug
 korrigieren. Die Prüfung läuft im Control-Server vor dem Anlegen und abseits
 des Main Threads (`ClaudeAccountProfiles.resolveNewChatAccount`, ein
 `security`-Aufruf); ist der Keychain gerade nicht lesbar, blockiert sie nicht.
-Profilnamen sind unabhängig von Groß-/Kleinschreibung (`--account rankm8`
-→ `RankM8`). Der Stempel bekommt immer den echten Ordnernamen: Claude bildet
+Profilnamen sind unabhängig von Groß-/Kleinschreibung (`--account werkstatt`
+→ `Werkstatt`). Der Stempel bekommt immer den echten Ordnernamen: Claude bildet
 den Keychain-Namen aus dem unveränderten `CLAUDE_CONFIG_DIR`, ein klein
 geschriebener Pfad stünde auf APFS zwar im richtigen Ordner, aber ohne Login da.
 
@@ -236,7 +244,7 @@ Dieselbe Kette wie das Kontextmenü (`AccountMoveFacts` → `AccountMovePlanner`
 Skip-Regeln, dasselbe Journal — „Letzten Kontowechsel rückgängig machen" in
 der App nimmt einen CLI-Umzug genauso zurück. `--to main` zieht zurück in den
 Haupt-Account; ein unbekanntes Profil scheitert mit Exit 3 und nennt die
-vorhandenen, die Schreibweise ist egal (`--to rankm8` → `RankM8`). Ein Ziel
+vorhandenen, die Schreibweise ist egal (`--to werkstatt` → `Werkstatt`). Ein Ziel
 ohne Login **oder mit abgelaufenem Login** sperrt den Umzug
 (`skipped`/`targetNotLoggedIn`, `result.targetLoginProblem` = `notLoggedIn`
 bzw. `loginEnded`) — der Chat stünde sonst im Zielkonto vor dem Login.
@@ -527,7 +535,7 @@ und Status-Punkte bleiben unberührt). Sie ist eine Überlagerung und verschiebt
 nichts: Als eigene Zeile über dem Terminal änderte sie dessen Höhe, Claude
 zeichnete neu und das Bild sprang, oft mitten beim Tippen. Oben rechts, weil
 Claudes Feld und Ausgabe links beginnen; ein Streifen über die ganze Breite
-verdeckte in einem kurzen Chat genau das Eingabefeld (Entscheidung Giuliano,
+verdeckte in einem kurzen Chat genau das Eingabefeld (Entscheidung,
 16.11.2026). Eine Zeile, 11 pt. An engen Stellen (Board-Spalte, schmale
 Kachel) steht die Kurzfassung „1 wartet · Text im Feld“ bzw. „1 wartet ·
 Ansicht offen“ (`ViewThatFits`), erst wenn auch die nicht passt, wird gekürzt.
@@ -603,7 +611,7 @@ Warteschlange (`ComposerDraftOnScreen`, `mayHaveUnsentInputForAccountSwitch`):
 Sichtbar leer bei unten stehender Ansicht gibt frei, sichtbarer Text hält auch
 hochgescrollt, eine offene Ansicht von Claude zählt als nicht ablesbar, sonst
 gilt die Schätzung. Vorher hielt ein Diktat ohne Senden,
-das Giuliano mit der Rücktaste wieder gelöscht hatte, den Wechsel bis zum
+das man mit der Rücktaste wieder gelöscht hatte, den Wechsel bis zum
 nächsten Enter auf (höchstens 30 Minuten). Gelesen wird nur bei einem
 ruhenden Chat, also höchstens alle 2 s je vorgemerktem Wechsel 16 Zeilen.
 
@@ -1093,7 +1101,7 @@ dafür sicherer.
   nie den Schutz einer offenen Rückfrage; die beantwortet nur `--answer`.
 - **Terminal-Tabs** bekommen Text ohne Einfüge-Klammern, wenn das Programm sie
   nicht angefordert hat (WM8-47, siehe oben).
-- **Einzeln stornieren (WM8-64).** `chats dequeue <ref> 3f9a1c2e` nimmt
+- **Einzeln stornieren (WM8-64).** `chats dequeue <ref> 1234abcd` nimmt
   einzelne offene Aufträge heraus, per ID, auch gekürzt ab vier Zeichen
   (`chats queue` zeigt die ersten acht). Das ist der sichere Weg. Eine Nummer
   aus `chats queue` (`chats dequeue <ref> 2`) geht auch, verschiebt sich aber,
@@ -1101,7 +1109,7 @@ dafür sicherer.
   gelesene Liste, storniert dann nur genau diese IDs; ein inzwischen neu
   vorgemerkter Auftrag geht nie mit. Passt eine Angabe nicht (Nummer zu groß,
   ID unbekannt oder mehrdeutig), wird nichts storniert (Exit 3). Eine Kurz-ID
-  nur aus Ziffern (`02476228`) gilt als ID, sobald sie ab vier Zeichen auf genau
+  nur aus Ziffern (`01234567`) gilt als ID, sobald sie ab vier Zeichen auf genau
   einen offenen Auftrag passt; sonst als Nummer (WM8-119). Die Ausgabe
   nennt je storniertem Auftrag Kurz-ID und Textanfang (JSON `items`).
   `--all` und `--id <UUID>` bleiben.
@@ -1122,9 +1130,9 @@ dafür sicherer.
 
 - **Fester Name je Claude-Chat (2b).** Die App startet Claude-Chats im Vordergrund mit `claude --name <name>`
   (Hintergrund-Chats und das Anhängen an einen Hintergrund-Lauf bekommen keinen Namen): Kopf des Titels bis
-  „·“ oder „:“ als Kürzel (höchstens 24 Zeichen), dazu acht Zeichen der Chat-ID (`gus-f0d79f2c`); ein
+  „·“ oder „:“ als Kürzel (höchstens 24 Zeichen), dazu acht Zeichen der Chat-ID (`mio-abcd1235`); ein
   Platzhalter wie „Neue Session“ oder „Claude Chat“ ergibt `chat-<id>`. Supervisor-Chats („Jarvis: Supervisor
-  <Projekt>“) tragen das Projekt mit (`jarvis-whisperm8-a37d241b`, WM8-119): Vorher hießen alle `jarvis-…`, und
+  <Projekt>“) tragen das Projekt mit (`jarvis-whisperm8-abcd1234`, WM8-119): Vorher hießen alle `jarvis-…`, und
   ein Chat aus einem anderen Projekt fand per Name den falschen Supervisor. Gilt ab dem nächsten Start. Nur ab Claude Code 2.1.325 (gemessen, auch mit `--resume`) und nur bei bekannter Version;
   Notbremse `claudeNativeNameEnabled`. Ein `--name` aus den Einstellungen gewinnt.
   - Claude schreibt den Namen als `custom-title` in den Verlauf. Die Titel-Übernahme übergeht ihn
@@ -1163,7 +1171,7 @@ alle angestauten Anfragen ab: sechsmal dieselbe Meldung in einer Warteschlange. 
   die Anfrage vielleicht schon ausgeführt. Nie blind wiederholen, erst `chats queue` bzw.
   `chats tail` prüfen. Exit 5 heißt nur noch: App nicht erreichbar, nichts gesendet.
 - Offen, nicht gebaut: gleichen Text desselben Absenders an dasselbe Ziel binnen 10 Minuten ablehnen. Das träfe
-  auch gewollte Wiederholungen; darüber entscheidet Giuliano.
+  auch gewollte Wiederholungen; darüber entscheidet der Nutzer.
 
 ### Chat am Nutzungslimit (WM8-69)
 
@@ -1301,9 +1309,9 @@ Agent braucht, um vor einer Aussage zu **prüfen** statt zu **vermuten**:
 ```jsonc
 // workspace list
 {"id":"…","name":"Recherche","capacity":4,          // unverändert
- "hostWindowID":"3D41A097-…",   // null = keinem Fenster zugeordnet
+ "hostWindowID":"ABCD1237-…",   // null = keinem Fenster zugeordnet
  "gridVisible":true,            // zeigt das Host-Fenster gerade das Grid?
- "slots":[{"index":1,"sessionID":"…","ref":"c595df2e",
+ "slots":[{"index":1,"sessionID":"…","ref":"abcd1236",
            "title":"whisperm8/CLI","hostWindowID":"…","rendered":true},
           {"index":2}]}         // leerer Slot: nur der Index
 
@@ -1411,10 +1419,10 @@ Befehlsanfang das Board.
 `chats send` nicht, ergänzt es aber über alle Konten. Die native **Erkennung**
 liest nur `<CLAUDE_CONFIG_DIR>/sessions/<pid>.json` des eigenen Profils (von
 7 laufenden Chats in drei Konten waren nur die 2 im selben Konto sichtbar,
-unter abgeleiteten Namen wie `listm8-00`). Die **Zustellung** dagegen geht über
+unter abgeleiteten Namen wie `atelier-00`). Die **Zustellung** dagegen geht über
 alle Konten: Die Postfächer liegen gemeinsam in `/tmp/cc-socks/<pid>.sock`,
 `SendMessage` nimmt `to: "uds:<pfad>"`, und auf macOS verlangt der Empfänger
-kein Token (live geprüft 17.10.: PowerUser → ai2 und → PowerUser2 zugestellt,
+kein Token (live geprüft 17.10.: zwischen drei verschiedenen Profilen zugestellt,
 Antworten und `notify_when_idle` kamen zurück).
 
 `whisperm8 chats address <ref> [--json]` ist das fehlende Adressbuch

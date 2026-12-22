@@ -1,6 +1,6 @@
 ---
 status: aktiv
-updated: 2026-12-12
+updated: 2026-12-20
 ---
 
 # UI — Fenster, Sidebar, Tabs, Terminal, Timeline
@@ -50,6 +50,15 @@ Scope ist `Aktiv`, `Zuletzt` oder `Alle`, jeweils mit der Zahl der Chats im
 Umschalter; die Suche hebt den Scope auf `Alle` an. Das Plus am Projektkopf steht
 immer da (mit Arbeitsordnern als Menü Hauptordner/Arbeitsordner), ⊞ erscheint
 beim Überfahren, bei offener Projekt-Ansicht und im Kontextmenü. Das Layout ist gruppiert nach Projekt oder flach nach Recency.
+
+Angepinnt/Workspaces und „Weitere Chats“ scrollen getrennt. Der Griff auf der
+Trennlinie über „Weitere Chats“ verschiebt die Grenze zwischen beiden. Gemerkt
+wird der Anteil (`agentSidebarChatsSplit`, alle Fenster gemeinsam), 0 heißt
+automatische Verteilung; ein Doppelklick stellt sie wieder her. Jede Seite
+behält mindestens einen Kopf und eine Zeile. Braucht eine Liste weniger als ihren
+Platz, bekommt die andere den Rest, es entsteht also keine leere Fläche.
+`RegieSidebarSplit` bekommt die Listen als fertige Werte, damit ein Zug nur das
+Layout neu rechnet und keine Chatzeilen neu baut.
 
 Die zentrale Erzeugungsfläche sitzt ebenfalls in der Sidebar und im Header.
 Der Sidebar-Splitbutton „Neuer Chat" startet direkt im aktuellen Zielprojekt;

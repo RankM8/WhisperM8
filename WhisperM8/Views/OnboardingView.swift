@@ -359,6 +359,7 @@ struct CodexConnectStep: View {
                     } label: {
                         status == .signedIn ? Text("Reconnect ChatGPT") : Text("Sign in with ChatGPT")
                     }
+                    .disabled(RegieExample.enabled)
                     .buttonStyle(.borderedProminent)
 
                     Button("Check Again") {

@@ -49,28 +49,8 @@ extension AgentChatsView {
         return info
     }
 
-    /// Startet einen gestoppten Chat — derselbe Weg wie der Knopf „Starten“
-    /// im Kopf (`sessionActionRequest`; die Detail-Ansicht des Chats führt es
-    /// aus). Nicht für archivierte und laufende Chats und nicht für
-    /// Subagent-Jobs ohne Übernahme (die haben eigene Knöpfe). Ist der Chat
-    /// nicht ausgewählt (R3 auf einer Zeile der Liste), wird er zuerst
-    /// ausgewählt und die Anfrage kurz danach gestellt, wenn seine Ansicht
-    /// steht — sonst sähe sie die Anfrage nie.
+    /// Auch bei R3 auf einer Zeile zuerst das Besitzerfenster bestimmen.
     func startChatFromCommand(_ sessionID: UUID) -> Bool {
-        guard let session = workspaceModel.session(id: sessionID),
-              session.status != .archived,
-              !session.isSubagentJob || jobRuntimeModel.isTakenOver(session.id),
-              terminalRegistry.controller(for: sessionID)?.isRunning != true else { return false }
-        let request = AgentSessionActionRequest(sessionID: sessionID, kind: .start)
-        guard selectedSessionID != sessionID else {
-            sessionActionRequest = request
-            return true
-        }
-        selectedSessionID = sessionID
-        multiSelection = []
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            sessionActionRequest = request
-        }
-        return true
+        routeRuntimeAction(sessionID, kind: .start)
     }
 }

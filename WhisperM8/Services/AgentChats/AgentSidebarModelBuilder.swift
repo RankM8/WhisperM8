@@ -108,6 +108,7 @@ struct SidebarScopeCounts: Equatable {
 }
 
 struct AgentSidebarSnapshot {
+    let layout: SidebarLayout
     var projectByID: [UUID: AgentProject]
     var subagentChildrenByParent: [UUID: [AgentChatSession]]
     /// Zeilen je Projektgruppe in Anzeige-Reihenfolge: laufende vor
@@ -138,6 +139,7 @@ struct AgentSidebarSnapshot {
     var chatCount: Int
     var chatListIsEmpty: Bool
     var hasManualProjects: Bool
+    var olderByProject: [UUID: [UUID]] = [:]
 
     /// Fachlich sichtbare Root-Kandidaten. Das ist bewusst NICHT die Zahl der
     /// aktuell materialisierten SwiftUI-Rows: Collapse-State und das lokale
@@ -163,8 +165,14 @@ struct AgentSidebarModelBuilder {
         flatVisibleLimit: Int,
         selectedSessionID: UUID?,
         globalOpenTabIDs: Set<UUID>? = nil,
-        gridWorkspaces: [AgentGridWorkspace] = []
+        gridWorkspaces: [AgentGridWorkspace] = [],
+        additionalMatches: Set<UUID> = [],
+        remainingOnly: Bool = false
     ) -> AgentSidebarSnapshot {
+        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Die Regie-Suche ersetzt die Projekt- und Workspace-Gruppen durch direkte Treffer.
+        let searchingRemaining = remainingOnly && !trimmedQuery.isEmpty
+        let layout: SidebarLayout = searchingRemaining ? .flat : layout
         let projectParents = AgentProjectDisplay.parentByProjectID(projects: workspace.projects)
         let manualProjects: [AgentProject]
         let hasManualProjects: Bool
@@ -232,12 +240,15 @@ struct AgentSidebarModelBuilder {
             projectParents: projectParents
         )
         let pinnedIDSet = Set(pinnedSessionIDs)
-        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Dieselbe Zuordnung für Zähler und Zeilen. Projekt-Raster zählen nicht als Workspace.
+        let workspaceBySession = remainingOnly || (layout == .grouped && trimmedQuery.isEmpty)
+            ? AgentTabOrder.workspaceBySession(gridWorkspaces: gridWorkspaces) : [:]
         let recentThreshold = effectiveScope.now.addingTimeInterval(-effectiveScope.recentWindow)
 
         var activeCount = 0
         var recentCount = 0
         var allCount = 0
+        var olderByProject: [UUID: [UUID]] = [:]
         var grouped: [UUID: [AgentChatSession]] = [:]
         var flat: [AgentChatSession] = []
         var sessionByID: [UUID: AgentChatSession] = [:]
@@ -254,23 +265,31 @@ struct AgentSidebarModelBuilder {
 
             guard !pinnedIDSet.contains(session.id) else { continue }
 
-            allCount += 1
+            let countHere = !remainingOnly || workspaceBySession[session.id] == nil
+            if countHere { allCount += 1 }
             let isActive = effectiveScope.runningSessionIDs.contains(session.id)
                 || effectiveScope.openTabIDs.contains(session.id)
-            if isActive {
+            if isActive && countHere {
                 activeCount += 1
                 recentCount += 1
-            } else if session.lastActivityAt >= recentThreshold {
+            } else if countHere && session.lastActivityAt >= recentThreshold {
                 recentCount += 1
             }
-            guard effectiveScope.matches(session) else { continue }
+            guard searchingRemaining || effectiveScope.matches(session) else {
+                if remainingOnly, countHere, layout == .grouped, trimmedQuery.isEmpty {
+                    let parent = AgentProjectDisplay.displayProjectID(session.projectID, parents: projectParents)
+                    olderByProject[parent, default: []].append(session.id)
+                }
+                continue
+            }
 
             switch layout {
             case .grouped:
                 grouped[AgentProjectDisplay.displayProjectID(session.projectID, parents: projectParents), default: []]
                     .append(session)
             case .flat:
-                guard matchesSearch(
+                guard countHere || !trimmedQuery.isEmpty else { continue }
+                guard additionalMatches.contains(session.id) || matchesSearch(
                     session: session,
                     project: projectByID[session.projectID],
                     query: trimmedQuery
@@ -284,7 +303,8 @@ struct AgentSidebarModelBuilder {
             .filter {
                 $0.status != .archived
                     && (trimmedQuery.isEmpty
-                        || $0.title.localizedCaseInsensitiveContains(trimmedQuery))
+                        || additionalMatches.contains($0.id)
+                        || matchesSearch(session: $0, project: projectByID[$0.projectID], query: trimmedQuery))
             }
         let pinnedOrderIDs = visiblePinned.map(\.id)
 
@@ -303,11 +323,6 @@ struct AgentSidebarModelBuilder {
             // Seitenleiste A (WM8-80): laufende vor gestoppten, Workspace-
             // Chats nur als Hinweis, Projekte mit Laufendem zuerst.
             let sortedByProject = grouped.mapValues { AgentSessionStore.sortedSessions($0) }
-            // Während einer Suche stehen Workspace-Chats wieder in ihrem
-            // Projekt: Der Abschnitt oben filtert nicht mit und kann zu sein,
-            // ein Treffer muss trotzdem eine eigene Zeile haben.
-            let workspaceBySession = trimmedQuery.isEmpty
-                ? AgentTabOrder.workspaceBySession(gridWorkspaces: gridWorkspaces) : [:]
             for (projectID, sessions) in sortedByProject {
                 let blocks = AgentSidebarSorting.blocks(
                     sortedSessions: sessions,
@@ -329,8 +344,12 @@ struct AgentSidebarModelBuilder {
                 manualProjects: manualProjects,
                 sessionsByProject: sortedByProject,
                 query: trimmedQuery
-            ).filter {
-                scope.scope == .all || !(sortedByProject[$0.id] ?? []).isEmpty
+            ).filter { project in
+                // „Weitere Chats“ zählt vor dem Einklappen, aber erst nach dem
+                // Abzug der Workspace-Zeilen. Uhr und Herkunft sind keine Chats.
+                if scope.scope == .all { return true }
+                let rows = remainingOnly ? sessionsByProject[project.id] : sortedByProject[project.id]
+                return rows?.isEmpty == false
             }
             let ordered = AgentSidebarSorting.orderedProjects(candidates, blocks: projectBlocks)
             visibleProjects = ordered.projects
@@ -359,6 +378,7 @@ struct AgentSidebarModelBuilder {
         }
 
         return AgentSidebarSnapshot(
+            layout: layout,
             projectByID: projectByID,
             subagentChildrenByParent: subagents.byParentLocalID,
             sessionsByProject: sessionsByProject,
@@ -379,7 +399,7 @@ struct AgentSidebarModelBuilder {
             ),
             chatCount: chatCount,
             chatListIsEmpty: chatListIsEmpty,
-            hasManualProjects: hasManualProjects
+            hasManualProjects: hasManualProjects, olderByProject: olderByProject
         )
     }
 

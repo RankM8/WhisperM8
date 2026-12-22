@@ -21,6 +21,7 @@ struct ChatTicket: Equatable, Identifiable {
 /// Die beiden Reiter der rechten Spalte.
 enum ChatSideTab: Equatable, Sendable {
     case changes
+    case files
     case tickets
 }
 
@@ -204,6 +205,7 @@ extension ChatSideTab {
     var handoverName: String {
         switch self {
         case .changes: return "changes"
+        case .files: return "files"
         case .tickets: return "tickets"
         }
     }
@@ -211,6 +213,7 @@ extension ChatSideTab {
     init?(handoverName: String) {
         switch handoverName {
         case "changes": self = .changes
+        case "files": self = .files
         case "tickets": self = .tickets
         default: return nil
         }

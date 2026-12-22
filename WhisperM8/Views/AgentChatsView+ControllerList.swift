@@ -11,6 +11,8 @@ extension AgentChatsView {
     /// (und immer bis zum ausgewählten Chat).
     func controllerListRows() -> [AgentChatsListRow] {
         guard !archiveModeActive else { return [] }
+        if regieInboxOpen { return regieControllerRows() }
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let runningSessionIDs = terminalRegistry.activeSessionIDs
             .union(jobRuntimeModel.runningCountByParentSessionID.filter { $0.value > 0 }.keys)
             .union(jobRuntimeModel.activeSubagentSessionIDs)
@@ -19,18 +21,19 @@ extension AgentChatsView {
             pinnedSessionIDs: pinnedSessionIDs,
             scope: makeScopeFilter(openTabIDs: Set(openTabIDs), runningSessionIDs: runningSessionIDs),
             layout: sidebarLayout,
-            query: searchText,
+            query: query,
             flatVisibleLimit: flatVisibleSessionLimit,
             selectedSessionID: selectedSessionID,
             globalOpenTabIDs: windowStore.allWindowOpenTabIDs,
-            gridWorkspaces: windowStore.gridWorkspaces
+            gridWorkspaces: windowStore.gridWorkspaces,
+            additionalMatches: regieSearchMatches(query), remainingOnly: true
         )
-        let isSearching = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let isSearching = !query.isEmpty
         let sessionsByID = Dictionary(workspace.sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         var input = AgentChatsListRowsBuilder.Input()
         input.pinned = snapshot.visiblePinned.map { .init(id: $0.id, projectID: $0.projectID) }
-        input.isPinnedCollapsed = pinnedSectionCollapsed
+        input.isPinnedCollapsed = pinnedSectionCollapsed && !isSearching
         input.workspaces = windowStore.gridWorkspaces
             .filter { $0.sourceProjectID == nil }
             .map { entity in
@@ -41,30 +44,35 @@ extension AgentChatsView {
                         .map { .init(id: $0.id, projectID: $0.projectID) }
                 )
             }
-        input.isWorkspacesCollapsed = workspacesSectionCollapsed
+        input.isWorkspacesCollapsed = workspacesSectionCollapsed || isSearching
         input.isChatListHidden = chatsSectionCollapsed && !isSearching
-        if sidebarLayout == .flat {
-            input.flatChats = snapshot.visibleFlatSessions.map { .init(id: $0.id, projectID: $0.projectID) }
-        } else {
-            let foldOverrides = windowStore.stoppedFoldOverrides
-            input.projects = snapshot.visibleProjects.map { project in
-                // Seitenleiste A (WM8-80): laufende, dann gestoppte, so weit
-                // die Faltzeile „N gestoppt“ sie ohne Klick zeigt.
-                let visible = ProjectChatGroup.defaultVisibleRowIDs(
-                    blocks: snapshot.projectBlocks[project.id] ?? SidebarProjectBlocks(),
-                    scope: effectiveScope,
-                    isSearching: isSearching,
-                    selectedSessionID: selectedSessionID,
-                    stoppedFoldOverride: foldOverrides[project.id]
-                )
-                return AgentChatsListRowsBuilder.Project(
-                    id: project.id,
-                    isExpanded: expandedProjectIDs.contains(project.id) || !searchText.isEmpty,
-                    visibleChats: visible,
-                    activeSessionIDs: snapshot.activeSessionIDsByProject[project.id] ?? []
-                )
-            }
-        }
+        snapshot.fillChatList(&input, expanded: expandedProjectIDs, scope: effectiveScope,
+                              openTabs: Set(openTabIDs), selected: selectedSessionID,
+                              foldOverrides: windowStore.stoppedFoldOverrides)
         return AgentChatsListRowsBuilder.rows(input)
+    }
+}
+
+extension AgentSidebarSnapshot {
+    /// Die Suche liefert flache Treffer. In Gruppen sind Herkunft und Uhr keine Chatziele.
+    @MainActor
+    func fillChatList(_ input: inout AgentChatsListRowsBuilder.Input, expanded: Set<UUID>,
+                      scope: SidebarScope, openTabs: Set<UUID>, selected: UUID?, foldOverrides: [UUID: Bool]) {
+        if layout == .flat {
+            input.flatChats = visibleFlatSessions.map { .init(id: $0.id, projectID: $0.projectID) }
+            return
+        }
+        input.projects = visibleProjects.map { project in
+            let isExpanded = expanded.contains(project.id)
+            let visible = isExpanded ? ProjectChatGroup.defaultVisibleRowIDs(
+                blocks: projectBlocks[project.id] ?? SidebarProjectBlocks(), scope: scope,
+                isSearching: false, selectedSessionID: selected,
+                stoppedFoldOverride: foldOverrides[project.id], openTabs: openTabs
+            ) : []
+            return AgentChatsListRowsBuilder.Project(
+                id: project.id, isExpanded: isExpanded, visibleChats: visible,
+                activeSessionIDs: activeSessionIDsByProject[project.id] ?? []
+            )
+        }
     }
 }

@@ -8,6 +8,7 @@ struct SidebarWorkspaceHint: Equatable, Identifiable {
     var name: String
     /// In Slot-Reihenfolge des Workspaces.
     var sessionIDs: [UUID]
+    var titles: [String] = []
 
     var id: UUID { workspaceID }
 }
@@ -42,26 +43,27 @@ enum AgentSidebarSorting {
         workspaces: [AgentGridWorkspace]
     ) -> SidebarProjectBlocks {
         var result = SidebarProjectBlocks()
-        var hintedIDs: [UUID: [UUID]] = [:]
+        var titlesByWorkspace: [UUID: [UUID: String]] = [:]
         for session in sortedSessions {
             let isRunning = runningSessionIDs.contains(session.id)
             if isRunning { result.hasRunning = true }
             if let workspaceID = workspaceBySession[session.id] {
-                hintedIDs[workspaceID, default: []].append(session.id)
+                titlesByWorkspace[workspaceID, default: [:]][session.id] = session.title
             } else if isRunning {
                 result.running.append(session)
             } else {
                 result.stopped.append(session)
             }
         }
-        guard !hintedIDs.isEmpty else { return result }
+        guard !titlesByWorkspace.isEmpty else { return result }
         for entity in workspaces {
-            guard let ids = hintedIDs[entity.id] else { continue }
-            let members = Set(ids)
+            guard let titles = titlesByWorkspace[entity.id] else { continue }
+            let ids = entity.occupiedSessionIDs.filter { titles[$0] != nil }
             result.workspaceHints.append(SidebarWorkspaceHint(
                 workspaceID: entity.id,
                 name: entity.name,
-                sessionIDs: entity.occupiedSessionIDs.filter { members.contains($0) }
+                sessionIDs: ids,
+                titles: ids.compactMap { titles[$0] }
             ))
         }
         return result

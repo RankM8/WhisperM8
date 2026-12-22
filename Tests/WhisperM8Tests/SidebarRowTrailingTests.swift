@@ -11,7 +11,7 @@ final class SidebarRowTrailingTests: XCTestCase {
     private static let longTitle = "Buchhaltung: Belege prüfen, abgleichen und für den Abschluss vorbereiten"
     private static let widths: [CGFloat] = [SidebarWidthResolver.minWidth, 354]
 
-    private enum Row: CaseIterable { case project, subagent, pinned }
+    private enum Row: CaseIterable { case project, subagent, pinned, workspace }
     /// Subagents am Chip der Zeile.
     private var children = (total: 0, running: 0, errored: 0, unread: 0)
     /// Platz im Workspace an der angehefteten Zeile.
@@ -26,7 +26,7 @@ final class SidebarRowTrailingTests: XCTestCase {
         return session
     }
 
-    /// Überfahren oder ausgewählt: Dann steht rechts der Schließen-Knopf.
+    /// Überfahren und Auswahl ändern keine Spaltenbreiten.
     private enum Pointer { case none, hover, selected }
 
     @ViewBuilder
@@ -39,9 +39,10 @@ final class SidebarRowTrailingTests: XCTestCase {
                               runningChildCount: children.running, erroredChildCount: children.errored,
                               unreadChildCount: children.unread, childCount: children.total,
                               onSelect: {}, onClose: {}, isHovered: pointer == .hover)
-        case .pinned:
+        case .pinned, .workspace:
             PinnedSessionRow(session: session, project: nil, isSelected: pointer == .selected, statusStore: store,
-                             slotBadge: slotBadge, runningChildCount: children.running, erroredChildCount: children.errored,
+                             slotBadge: row == .pinned ? slotBadge : nil, inWorkspace: row == .workspace,
+                             runningChildCount: children.running, erroredChildCount: children.errored,
                              unreadChildCount: children.unread, childCount: children.total, onSelect: {}, onClose: {},
                              isHovered: pointer == .hover)
         }
@@ -85,13 +86,14 @@ final class SidebarRowTrailingTests: XCTestCase {
         let name = "\(row), \(Int(width)) pt"
         let short = try bitmap(row, session("Ole", limit: limit), width: width)
         let long = try bitmap(row, session(Self.longTitle, limit: limit), width: width)
-        let end = width - 16
+        let end = width - 33
         let trailing = trailingWidth(short, end: end)
-        XCTAssertGreaterThan(trailing, 20, "\(name): Rechts steht Text", file: file, line: line)
+        XCTAssertGreaterThan(trailing, limit == nil ? 9 : 20, "\(name): Rechts steht Text", file: file, line: line)
         XCTAssertLessThan(trailing, width / 2 + 40, "\(name): Nur der rechte Bereich", file: file, line: line)
         XCTAssertEqual(differences(short, long, points: (end - trailing)..<end), 0,
                        "\(name): Der Titel überdeckt den rechten Bereich", file: file, line: line)
-        let icon: CGFloat = row == .subagent ? 62 : (row == .project ? 46 : 32)
+        XCTAssertEqual(differences(short, long, points: (width - 31)..<width), 0, "Schließen verrutscht")
+        let icon: CGFloat = row == .subagent ? 62 : (row == .pinned ? 32 : 46)
         XCTAssertEqual(differences(short, long, points: 0..<icon), 0,
                        "\(name): Das Symbol verrutscht", file: file, line: line)
         // Rechter Rand der Zeile: nur Hintergrund, es ragt nichts hinaus.
@@ -108,6 +110,16 @@ final class SidebarRowTrailingTests: XCTestCase {
             for row in Row.allCases {
                 try assertTrailingStaysClear(row, limit: limit, width: width, file: file, line: line)
             }
+        }
+    }
+
+    func testWorkspaceAndProjectAlignSelectionAndTitle() throws {
+        let chat = session("Bergtour")
+        for width in Self.widths {
+            let project = try bitmap(.project, chat, width: width, pointer: .selected)
+            let workspace = try bitmap(.workspace, chat, width: width, pointer: .selected)
+            XCTAssertEqual(differences(project, workspace, points: 0..<33), 0, "Auswahlmarke und Einzug")
+            XCTAssertEqual(differences(project, workspace, points: 49..<125), 0, "Gleicher Titelanfang")
         }
     }
 
@@ -143,7 +155,7 @@ final class SidebarRowTrailingTests: XCTestCase {
         let limit = AgentUsageLimit(resetsAt: Date().addingTimeInterval(5 * 24 * 3600), kind: "seven_day",
                                     since: nil, autoContinues: true)
         let width = SidebarWidthResolver.minWidth
-        for row in [Row.project, .pinned] {
+        for row in [Row.project, .pinned, .workspace] {
             var chat = session("MMMMMMMMMMMMMMMMMMMMMMMM", limit: limit)
             chat.workingCopy = AgentWorkingCopy(kind: .worktree, path: "/p/export", name: "export", branch: "export")
             if row == .project { chat.kind = .backgroundChat }
@@ -159,7 +171,7 @@ final class SidebarRowTrailingTests: XCTestCase {
                         guard !SubagentChildrenChip.isWide(running: running, errored: errored) else { continue }
                         // Titel beginnt hinter Symbol und Abstand; die ersten
                         // rund 30 pt der 44 tragen mindestens zwei Buchstaben.
-                        let start: CGFloat = row == .project ? 55 : 37
+                        let start: CGFloat = row == .pinned ? 37 : 55
                         XCTAssertTrue(hasInk(image, points: start..<(start + 8)), "\(name): Titel fehlt")
                         XCTAssertTrue(hasInk(image, points: (start + 18)..<(start + 30)), "\(name): Titel zu kurz")
                     }
@@ -189,9 +201,7 @@ final class SidebarRowTrailingTests: XCTestCase {
         return CGFloat(x + 1) / 2
     }
 
-    /// Überfahren und Auswahl zeigen rechts den Schließen-Knopf. Der Titel
-    /// behält dabei seine Breite: Er springt nicht, wenn die Maus über die
-    /// Liste fährt. Wo vorher Zeit oder Limit standen, bleibt es leer.
+    /// Eigene Klickfläche für Schließen, davor bleibt die Zeit sichtbar.
     func testHoverAndSelectionKeepTheTitleWidth() throws {
         // Ohne Platz-Marke: Sie steht zwischen Titel und rechtem Bereich.
         slotBadge = nil
@@ -201,25 +211,21 @@ final class SidebarRowTrailingTests: XCTestCase {
             for row in Row.allCases {
                 for limit in limits {
                     let name = "\(row), \(Int(width)) pt, \(limit == nil ? "Zeit" : "Limit")"
-                    // Rechter Rand: 8 + 8 pt, an der angehefteten Zeile 10 + 8.
-                    let end = width - (row == .pinned ? 18 : 16)
-                    // Mindestens der Knopf; meist breiter („vor 3 Tagen“, Limit).
-                    let trailing = max(17, trailingWidth(
-                        try bitmap(row, session("Ole", limit: limit), width: width), end: end))
+                    let end = width - 33
+                    let trailing = trailingWidth(try bitmap(row, session("Ole", limit: limit), width: width), end: end)
                     let still = try bitmap(row, session(Self.longTitle, limit: limit), width: width)
                     let titleEnd = inkEnd(still, before: end - trailing)
                     for pointer in [Pointer.hover, .selected] {
                         let image = try bitmap(row, session(Self.longTitle, limit: limit), width: width, pointer: pointer)
-                        // Zwischen Titel und Knopf (16 pt am rechten Rand) nur Hintergrund.
-                        XCTAssertEqual(inkEnd(image, before: end - 17), inkEnd(image, before: end - trailing),
-                                       "\(name), \(pointer): Der Titel rückt in den Platz von Zeit oder Limit")
+                        XCTAssertEqual(inkEnd(image, before: end), inkEnd(still, before: end), accuracy: 1,
+                                       "\(name): Zeit oder Limit verschwindet")
                         // Fett gesetzt (Auswahl) kürzt der Titel höchstens ein
                         // Zeichen samt Wortabstand früher („prüfen, F…“ zu „prüfen,…“).
                         let tolerance: CGFloat = pointer == .hover ? 1 : 12
                         XCTAssertEqual(inkEnd(image, before: end - trailing), titleEnd, accuracy: tolerance,
                                        "\(name), \(pointer): Der Titel springt")
                         // Gegen die Zeilenfarbe derselben Spalte: Die Zeile ist eingefärbt.
-                        XCTAssertGreaterThan(inkEnd(image, before: end), end - 16, "\(name), \(pointer): Kein Knopf")
+                        XCTAssertGreaterThan(inkEnd(image, before: width - 12), width - 22, "\(name), \(pointer): Kein Knopf")
                     }
                 }
             }
@@ -243,13 +249,12 @@ final class SidebarRowTrailingTests: XCTestCase {
         XCTAssertTrue(AgentUsageLimitText.label(limit(true)).contains(AgentUsageLimitText.clock(resets)))
     }
 
-    /// Unter dem Schließen-Knopf ruht der Status-Punkt: An einer ausgewählten,
-    /// arbeitenden Zeile liefe sonst ein unsichtbarer Puls (Core Animation).
-    func testACoveredStatusDoesNotPulse() throws {
+    /// Kein verdeckter Punkt mehr: Auch die überfahrene Zeile zeigt genau einen Puls.
+    func testVisibleStatusKeepsOnePulseBesideClose() throws {
         try XCTSkipUnless(AgentStatusPulse.softEnabled && !AgentStatusPulse.continuousEnabled, "Sanfter Puls ist aus")
         func pulses(_ view: some View) -> Int {
-            let host = NSHostingView(rootView: view.frame(width: 60, height: 26))
-            host.frame = CGRect(x: 0, y: 0, width: 60, height: 26)
+            let host = NSHostingView(rootView: view.frame(width: 276, height: 26))
+            host.frame = CGRect(x: 0, y: 0, width: 276, height: 26)
             host.layoutSubtreeIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
             func count(_ view: NSView) -> Int {
@@ -258,11 +263,12 @@ final class SidebarRowTrailingTests: XCTestCase {
             return count(host)
         }
         for status in [AgentSessionRuntimeStatus.working, .awaitingInput] {
-            for covered in [false, true] {
-                let row = SidebarRowTrailing(showsClose: covered, closeIcon: "xmark", closeHelp: "Archive", onClose: {}) {
-                    AgentStatusIndicator(status: status)
-                }
-                XCTAssertEqual(pulses(row), covered ? 0 : 1, "\(status), verdeckt: \(covered)")
+            for pointer in [Pointer.none, .hover, .selected] {
+                let row = SidebarChatLine(session: session("Falz"), status: status, isSelected: pointer == .selected,
+                                          isHovered: pointer == .hover, isMultiSelected: false, titleColor: .primary,
+                                          isMissingTranscript: false, closeIcon: "xmark", closeHelp: "Archive",
+                                          onSelect: {}, onClose: {}) { EmptyView() } extras: { EmptyView() }
+                XCTAssertEqual(pulses(row.frame(width: 276)), 1, "\(status), \(pointer)")
             }
         }
     }

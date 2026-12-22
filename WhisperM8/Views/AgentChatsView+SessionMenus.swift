@@ -20,6 +20,12 @@ extension AgentChatsView {
         )
     }
 
+    private func menuPlan(context: SessionMenuContext, session: AgentChatSession, singleOnly: Bool) -> SessionMenuPlan {
+        var plan = SessionMenuPolicy.plan(for: context, traits: sessionMenuTraits(for: session))
+        if singleOnly { plan.allowsBulk = false }
+        return plan
+    }
+
     /// Das eine Session-Kontextmenü für alle UI-Orte. `removalWorkspace`
     /// liefert die Workspace-Entity für den „Aus Workspace „X" entfernen"-Kopf
     /// (nur `.workspaceRow`/`.gridPane`).
@@ -27,9 +33,10 @@ extension AgentChatsView {
     func sessionContextMenu(
         _ session: AgentChatSession,
         context: SessionMenuContext,
-        removalWorkspace: AgentGridWorkspace? = nil
+        removalWorkspace: AgentGridWorkspace? = nil,
+        singleOnly: Bool = false
     ) -> some View {
-        let plan = SessionMenuPolicy.plan(for: context, traits: sessionMenuTraits(for: session))
+        let plan = menuPlan(context: context, session: session, singleOnly: singleOnly)
 
         // Kontext-Kopf
         if plan.showsCloseTab {
@@ -87,8 +94,25 @@ extension AgentChatsView {
         // Verwalten (Bausteine blenden sich selbst aus, wenn unpassend)
         if plan.showsManagement {
             forkMenuItem(session)
-            moveToAccountMenu(session)
+            moveToAccountMenu(session, allowsBulk: plan.allowsBulk)
             gptAccountMenu(session, allowsBulk: plan.allowsBulk)
+        }
+
+        if context == .headerMenu || context == .gridPane {
+            if session.effectiveKind == .chat && session.externalSessionID != nil {
+                Button("Read and save reply", systemImage: "text.bubble") { openReply(session, exact: nil) }
+            }
+            if let project = workspace.projects.first(where: { $0.id == session.projectID }) {
+                Menu("Details") {
+                    Text(verbatim: session.title)
+                    Text(verbatim: project.name)
+                    Text(verbatim: session.workingCopy?.displayPath ?? project.path)
+                    if let copy = session.workingCopy {
+                        if let branch = copy.branch { Text(verbatim: branch) }
+                    } else if let branch = project.lastBranch { Text(verbatim: branch) }
+                    Text(verbatim: session.runtimeDisplayText)
+                }
+            }
         }
 
         // Fenster / Workspace
@@ -125,15 +149,15 @@ extension AgentChatsView {
     /// Header-Button („Start"/„Resume"/„Restart", nicht „Start Terminal").
     @ViewBuilder
     private func runtimeMenuItem(_ session: AgentChatSession) -> some View {
-        let isRunning = terminalRegistry.controller(for: session.id)?.isRunning == true
+        let runningID = terminalRegistry.controller(for: session.id).flatMap { $0.isRunning ? $0.id : nil }
+        let isRunning = runningID != nil
         Button(
             ChatsUIStrings.startActionTitle(isRunning: isRunning, hasExternalSession: session.externalSessionID != nil),
             systemImage: isRunning ? "arrow.clockwise" : "play.fill"
         ) {
-            sessionActionRequest = AgentSessionActionRequest(
-                sessionID: session.id,
-                kind: isRunning ? .restart : .start
-            )
+            // Kein inzwischen neuer Prozess darf vom alten Menü neu gestartet werden.
+            guard terminalRegistry.controller(for: session.id).flatMap({ $0.isRunning ? $0.id : nil }) == runningID else { return }
+            routeRuntimeAction(session.id, kind: isRunning ? .restart : .start)
         }
     }
 

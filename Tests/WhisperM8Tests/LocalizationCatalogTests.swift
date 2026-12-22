@@ -13,6 +13,7 @@ final class LocalizationCatalogTests: XCTestCase {
     /// Dateien, deren sichtbare Texte vollständig über den Katalog laufen.
     /// Neue oder umgestellte Ansichten hier eintragen.
     static let localizedFiles: [String] = [
+        "WhisperM8/Views/Settings/RegieSettings.swift",
         "WhisperM8/Views/Settings/Pages/AntigravitySettingsPage.swift",
         "WhisperM8/Views/Controller/ControllerLabels.swift",
         "WhisperM8/Views/Controller/ControllerLabels+Family.swift",
@@ -210,6 +211,13 @@ final class LocalizationCatalogTests: XCTestCase {
     /// Deutsch im Katalog). Zusätzlich muss jedes Literal der UI-Aufrufe ein
     /// Katalogschlüssel sein.
     static let chatsLocalizedFiles: [String] = [
+        "WhisperM8/Views/AgentChatsView+Starter.swift",
+        "WhisperM8/Views/RegieFilePreview.swift",
+        "WhisperM8/Views/RegieInbox.swift",
+        "WhisperM8/Views/RegieMailGroups.swift",
+        "WhisperM8/Views/RegieProjectHistory.swift",
+        "WhisperM8/Views/RegieSectionHeader.swift",
+        "WhisperM8/Views/RegieSidebarLists.swift",
         "WhisperM8/Views/Controller/ControllerLegendBar.swift",
         "WhisperM8/Views/Controller/ControllerIslandView.swift",
         "WhisperM8/Views/Controller/ControllerIslandView+QuickDraw.swift",
@@ -228,6 +236,7 @@ final class LocalizationCatalogTests: XCTestCase {
         "WhisperM8/Views/Tickets/TicketLooseChatsBar.swift",
         "WhisperM8/Views/Tickets/TicketListView.swift",
         "WhisperM8/Views/Tickets/TicketViewTabsBar.swift",
+        "WhisperM8/Views/Tickets/TicketViewPicker.swift",
         "WhisperM8/Views/Tickets/TicketListGrouping.swift",
         "WhisperM8/Views/Tickets/TicketHeaderFocusViews.swift",
         "WhisperM8/Views/Tickets/TicketTriageView.swift",
@@ -237,6 +246,7 @@ final class LocalizationCatalogTests: XCTestCase {
         "WhisperM8/Views/Tickets/TicketBoardScreen.swift",
         "WhisperM8/Views/AgentChatChromeViews.swift",
         "WhisperM8/Views/AgentChatsSidebarViews.swift",
+        "WhisperM8/Views/SidebarChatLine.swift",
         "WhisperM8/Views/AgentChatsView.swift",
         "WhisperM8/Views/AgentChatsView+AccountMove.swift",
         "WhisperM8/Views/AgentChatsView+Archive.swift",

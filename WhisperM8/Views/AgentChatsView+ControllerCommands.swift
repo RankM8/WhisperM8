@@ -122,17 +122,7 @@ extension AgentChatsView {
             forceAutoNameSession(session)
             return true
         case .restartChat(let id):
-            // Wie „Neu starten“ im Kontextmenü; die Rückfrage der Ansicht bleibt.
-            guard terminalRegistry.controller(for: id)?.isRunning == true else { return false }
-            let request = AgentSessionActionRequest(sessionID: id, kind: .restart)
-            guard selectedSessionID != id else {
-                sessionActionRequest = request
-                return true
-            }
-            selectedSessionID = id
-            multiSelection = []
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { sessionActionRequest = request }
-            return true
+            return routeRuntimeAction(id, kind: .restart)
         case .toggleTileNote(let id):
             guard isGridActive, JarvisNotesStore.shared.notes[id] != nil else { return false }
             JarvisNotesStore.shared.setOverride(!tileNoteIsOpen(id), windowID: windowID, sessionID: id)

@@ -59,6 +59,21 @@ extension AgentChatsView {
     }
 }
 
+/// Gilt nur für „Weitere Chats“, auch wenn darüber Pins oder Workspaces stehen.
+struct SidebarScopeEmptyHint: View {
+    let showAllProjects: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("No matching chats")
+                .font(.system(size: 12)).foregroundStyle(AgentTheme.textSecondary)
+            Button("Show all projects", action: showAllProjects)
+                .buttonStyle(.link).font(.system(size: 12))
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+}
+
 /// Umschalter Aktiv · Zuletzt · Alle mit Zählern (WM8-80, Kleinkram 1). Als
 /// eigene View, damit die Snapshot-Galerie ihn ohne die Chat-Ansicht zeichnet.
 struct SidebarScopeSegments: View {

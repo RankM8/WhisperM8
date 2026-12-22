@@ -67,6 +67,8 @@ final class AgentControlRequestHandler: AgentControlRequestHandling, @unchecked 
             return await sessionSend(request)
         case "session.interrupt":
             return await sessionInterrupt(request)
+        case "session.preview":
+            return await sessionPreview(request)
         case "session.open":
             return await sessionOpen(request)
         case "session.close":

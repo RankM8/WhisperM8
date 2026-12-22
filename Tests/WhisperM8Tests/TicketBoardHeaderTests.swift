@@ -66,12 +66,12 @@ final class TicketBoardHeaderTests: XCTestCase {
 
     func testTabsThatDoNotFitGoUnderMoreAndTheActiveOneStays() {
         let views = [view("a"), view("b"), view("c"), view("d"), view("e")]
-        // 100 je Reiter, „Mehr“ 84: in 330 passen zwei Reiter und „Mehr“.
-        let tabs = TicketViewTabs.split(views, active: "a", width: 330) { _ in 100 }
+        // 100 je Reiter, „Ansichten“ 132: in 340 passen zwei Reiter und der Knopf.
+        let tabs = TicketViewTabs.split(views, active: "a", width: 340) { _ in 100 }
         XCTAssertEqual(tabs.shown.map(\.id), ["a", "b"])
         XCTAssertEqual(tabs.more.map(\.id), ["c", "d", "e"])
 
-        let activeLate = TicketViewTabs.split(views, active: "e", width: 330) { _ in 100 }
+        let activeLate = TicketViewTabs.split(views, active: "e", width: 340) { _ in 100 }
         XCTAssertEqual(activeLate.shown.map(\.id), ["a", "e"], "der gezeigte Reiter steht immer in der Zeile")
         XCTAssertEqual(activeLate.more.map(\.id), ["b", "c", "d"])
 
@@ -158,7 +158,7 @@ final class TicketBoardHeaderTests: XCTestCase {
     /// Board-Chat-Spalte, ◀ zurück auf „Mehr“. Aus der offenen Liste unter
     /// „Mehr“ führt ▶ nicht hinüber.
     func testRightAfterMoreEntersTheBoardChatHead() {
-        let model = viewModel(width: 280)
+        let model = viewModel(width: 320)
         let jarvis = UUID()
         let column = BoardChatHeadLayout.make(
             choices: [BoardChatChoice(id: jarvis, name: "Jarvis", title: "Jarvis", kind: .jarvis, isSelected: true)],
@@ -181,9 +181,20 @@ final class TicketBoardHeaderTests: XCTestCase {
 
     /// Wie früher die Liste der Bereiche: Liste darunter, ▲ ▼ wählen, Kreuz
     /// zeigt die Ansicht, Kreis schließt ohne Änderung.
+    func testReturnOpensViewSearchWithoutControllerFocus() {
+        let model = viewModel(width: 320)
+        model.enterHeader(context)
+        _ = model.headerMove(.right, context)
+        _ = model.headerMove(.right, context)
+        XCTAssertEqual(model.headerItem(context), .moreViews)
+        XCTAssertEqual(model.headerActivate(context, fromKeyboard: true), .done)
+        XCTAssertTrue(model.isViewPickerOpen)
+        XCTAssertNil(model.morePickerIndex)
+    }
+
     func testMoreOpensAListAndSwitchesOnlyOnCross() {
-        // Reiter „Ansicht n“ je rund 85 pt: In 280 passen zwei und „Mehr“.
-        let model = viewModel(width: 280)
+        // Reiter „Ansicht n“ je rund 85 pt: In 320 passen zwei und „Ansichten“.
+        let model = viewModel(width: 320)
         XCTAssertEqual(model.tabs.shown.map(\.id), ["n", "w"])
         XCTAssertEqual(model.tabs.more.map(\.id), ["e", "x"])
         model.enterHeader(context)
@@ -199,7 +210,8 @@ final class TicketBoardHeaderTests: XCTestCase {
         XCTAssertNil(model.morePickerIndex)
         XCTAssertEqual(model.activeViewID, "n", "Kreis schließt ohne Änderung")
         _ = model.headerActivate(context)
-        _ = model.headerMove(.down, context)
+        // Die Auswahl zeigt alle Ansichten (WM8-168), Reiter zuerst: n, w, e, x.
+        for _ in 0..<3 { _ = model.headerMove(.down, context) }
         XCTAssertEqual(model.headerActivate(context), .done)
         XCTAssertEqual(model.activeViewID, "x")
         XCTAssertNil(model.morePickerIndex)
@@ -227,7 +239,7 @@ final class TicketBoardHeaderTests: XCTestCase {
     /// Folgepunkt der Prüferin zu 3d: Ein Mausklick räumt Kopf und offene
     /// Liste in jedem Board; ein späteres Kreuz trifft keinen alten Knopf mehr.
     func testMouseClearsTheHeaderInEveryBoard() {
-        let first = viewModel(), second = viewModel(width: 280), idle = viewModel()
+        let first = viewModel(), second = viewModel(width: 320), idle = viewModel()
         first.enterHeader(context)
         second.enterHeader(context)
         _ = second.headerMove(.right, context)
@@ -246,7 +258,7 @@ final class TicketBoardHeaderTests: XCTestCase {
     /// Mausklick auf einen Eintrag der offenen Liste: wählt ihn, auch wenn das
     /// Räumen nach dem Klick schon gelaufen ist.
     func testMouseClickOnAListEntryChoosesIt() {
-        let model = viewModel(width: 280)
+        let model = viewModel(width: 320)
         model.enterHeader(context)
         _ = model.headerMove(.right, context)
         _ = model.headerMove(.right, context)

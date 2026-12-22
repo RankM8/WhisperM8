@@ -30,7 +30,7 @@ struct ChatTicketsEnvironment {
 
     @MainActor static let live = ChatTicketsEnvironment(
         resolve: TicketBoardEnvironment.live.resolve,
-        source: { LinearTicketSource(client: .live(workspace: $0)) },
+        source: { RegieExample.source($0) },
         gate: { LinearRateGates.shared.gate(for: $0) }
     )
 }

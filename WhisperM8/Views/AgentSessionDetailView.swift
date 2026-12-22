@@ -16,6 +16,8 @@ struct AgentSessionDetailView: View {
     let session: AgentChatSession
     @ObservedObject var terminalRegistry: AgentTerminalRegistry
     var actionRequest: AgentSessionActionRequest?
+    let actionStore: AgentWindowStore
+    let actionWindowID: UUID
     /// Grid-Panes: unterdrückt Auto-Launch (`shouldLaunchOnOpen`) und den
     /// automatischen Terminal-Fokus beim Mount/Session-Wechsel — nur die
     /// Fokus-Pane darf beides, sonst spawnt ein Preset-Wechsel bis zu vier
@@ -48,6 +50,7 @@ struct AgentSessionDetailView: View {
     @State private var codexEndable: CodexEndableState?
     @State private var codexEndConfirming = false
     @State private var showRestartConfirmation = false
+    @State private var restartControllerID: UUID?
     /// Launch scheiterte an fehlender CLI: geführter Leerzustand statt Balken (LR-AU-022).
     @State private var missingCLI: AgentCLI?
     /// Lokal gecachtes Transcript fuer die Offline-Ansicht. Wird beim Mount
@@ -242,9 +245,7 @@ struct AgentSessionDetailView: View {
                 launchFromHandoverFallbackIfQueued()
             }
             if !suppressesAutoActivation {
-                if session.shouldLaunchOnOpen == true {
-                    launchAfterCacheWarmup()
-                }
+                if session.shouldLaunchOnOpen == true { startIfNeeded() }
                 // Direkt nach dem Mount Tastaturfokus auf das Terminal setzen,
                 // damit der User sofort tippen kann und nicht im Sidebar-Filter
                 // hängenbleibt. `focusTerminal` is async-dispatched — okay wenn
@@ -265,9 +266,7 @@ struct AgentSessionDetailView: View {
             historyState = .idle
             countBeforeEarlierLoad = nil
             if !suppressesAutoActivation {
-                if session.shouldLaunchOnOpen == true {
-                    launchAfterCacheWarmup()
-                }
+                if session.shouldLaunchOnOpen == true { startIfNeeded() }
                 // Wechsel zwischen offenen Chats: dem neuen Terminal Fokus geben.
                 controller?.focusTerminal()
             }
@@ -276,6 +275,9 @@ struct AgentSessionDetailView: View {
         .onChange(of: actionRequest) { _, request in
             handleActionRequest(request)
         }
+        .modifier(SessionActionReceiver(store: actionStore, windowID: actionWindowID, sessionID: session.id,
+            runningControllerID: { controller.flatMap { $0.isRunning ? $0.id : nil } },
+            perform: { handleActionRequest($0) }))
         // Mitlesen (WM8-110): neu prüfen bei Registry-Änderung zu dieser
         // Sitzung, neuem Stand der geplanten Läufe, Erscheinen oder Ende des
         // eigenen Prozesses (K1) und im Takt des Nachladens.
@@ -303,7 +305,11 @@ struct AgentSessionDetailView: View {
             String(localized: "Restart this chat?"),
             isPresented: $showRestartConfirmation
         ) {
-            Button(String(localized: "Restart"), role: .destructive) { restartTerminal() }
+            Button(String(localized: "Restart"), role: .destructive) {
+                guard let restartControllerID, controller?.id == restartControllerID,
+                      controller?.isRunning == true, !terminalRegistry.refusesNewStarts else { return }
+                restartTerminal()
+            }
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
             Text(String(localized: "The chat is busy or has text you have not sent. Restarting stops the current turn and discards that text."))
@@ -322,13 +328,8 @@ struct AgentSessionDetailView: View {
             // Ein beendeter Prozess (z. B. gescheitertes `claude attach`)
             // hinterlässt einen nicht laufenden Controller — `resume` muss
             // auch diesen Tab neu starten (Befund 11.11.2026).
-            guard isSet == true, wasSet != true,
-                  !suppressesAutoActivation,
-                  AgentCommandBuilder.allowsTriggeredLaunch(controllerIsRunning: controller?.isRunning,
-                                                             refusesNewStarts: terminalRegistry.refusesNewStarts),
-                  !focusLaunchInFlight else { return }
-            focusLaunchInFlight = true
-            launchAfterCacheWarmup()
+            guard isSet == true, wasSet != true, !suppressesAutoActivation else { return }
+            startIfNeeded()
         }
         // Grid-Fokusmodell (Plan F9): Wird eine bisher unterdrückte Pane zur
         // Fokus-Pane (suppressesAutoActivation false), holt sie Launch +
@@ -341,13 +342,7 @@ struct AgentSessionDetailView: View {
         // Tracking).
         .onChange(of: suppressesAutoActivation) { wasSuppressed, isSuppressed in
             guard wasSuppressed, !isSuppressed else { return }
-            if session.shouldLaunchOnOpen == true,
-               AgentCommandBuilder.allowsTriggeredLaunch(controllerIsRunning: controller?.isRunning,
-                                                             refusesNewStarts: terminalRegistry.refusesNewStarts),
-               !focusLaunchInFlight {
-                focusLaunchInFlight = true
-                launchAfterCacheWarmup()
-            }
+            if session.shouldLaunchOnOpen == true { startIfNeeded() }
             controller?.focusTerminal()
         }
         .onChange(of: terminalRegistry.controller(for: session.id) != nil) { _, hasController in
@@ -495,7 +490,7 @@ struct AgentSessionDetailView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             Button {
-                launchAfterCacheWarmup()
+                startIfNeeded()
             } label: {
                 if session.terminalCommand?.isEmpty == false, session.hasLaunchedInitialPrompt {
                     Label("Run command again", systemImage: "play.fill")
@@ -538,12 +533,22 @@ struct AgentSessionDetailView: View {
         if wasReading, writer == nil { loadTranscriptIfNeeded() }
     }
 
+    private func startIfNeeded() {
+        guard !focusLaunchInFlight, AgentCommandBuilder.allowsTriggeredLaunch(
+            controllerIsRunning: controller?.isRunning, refusesNewStarts: terminalRegistry.refusesNewStarts
+        ) else { return }
+        focusLaunchInFlight = true
+        launchAfterCacheWarmup()
+    }
+
     private func handleActionRequest(_ request: AgentSessionActionRequest?) {
-        guard let request, request.sessionID == session.id else { return }
+        guard let request, request.sessionID == session.id, session.status != .archived,
+              !terminalRegistry.refusesNewStarts else { return }
         switch request.kind {
         case .start:
-            launchAfterCacheWarmup()
+            startIfNeeded()
         case .restart:
+            guard let current = controller, current.isRunning, !focusLaunchInFlight, !showRestartConfirmation else { return }
             // Restart bricht einen laufenden Turn ab und verwirft einen Entwurf
             // im Composer — nur dann nachfragen (LR-AU-005).
             let runtime = AgentSessionStatusCoordinator.shared.statusStore.status(for: session.id)
@@ -552,6 +557,7 @@ struct AgentSessionDetailView: View {
                 runtime: runtime,
                 mayHaveUnsentInput: controller?.composerDraft.mayHaveUnsentInput == true
             ) {
+                restartControllerID = current.id
                 showRestartConfirmation = true
             } else {
                 restartTerminal()
@@ -935,6 +941,7 @@ struct AgentSessionDetailView: View {
     }
 
     private func restartTerminal() {
+        focusLaunchInFlight = true
         terminalRegistry.terminate(sessionID: session.id)
         launchAfterCacheWarmup()
     }

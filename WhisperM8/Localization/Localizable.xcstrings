@@ -1,6 +1,886 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Views, %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ansichten, %lld"
+          }
+        }
+      }
+    },
+    "All views from Linear: search, pin as tab, show" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Ansichten aus Linear: suchen, als Reiter anheften, zeigen"
+          }
+        }
+      }
+    },
+    "Default view, always a tab" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standardansicht, immer ein Reiter"
+          }
+        }
+      }
+    },
+    "Remove from tabs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus den Reitern nehmen"
+          }
+        }
+      }
+    },
+    "Pin as tab" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als Reiter anheften"
+          }
+        }
+      }
+    },
+    "No view matches “%@”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Ansicht passt zu „%@“."
+          }
+        }
+      }
+    },
+    "↑ ↓ choose · Return shows · Esc closes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "↑ ↓ wählen · Return zeigt · Esc schließt"
+          }
+        }
+      }
+    },
+    "As tabs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als Reiter"
+          }
+        }
+      }
+    },
+    "Team %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Team %@"
+          }
+        }
+      }
+    },
+    "Personal" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Persönlich"
+          }
+        }
+      }
+    },
+    "Whole workspace" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ganzer Workspace"
+          }
+        }
+      }
+    },
+    "Other teams" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere Teams"
+          }
+        }
+      }
+    },
+    "Favorite in Linear" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Favorit in Linear"
+          }
+        }
+      }
+    },
+    "Search views" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ansichten suchen"
+          }
+        }
+      }
+    },
+    "Waits for you" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf dich"
+          }
+        }
+      }
+    },
+    "Clipboard history is off in this preview": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zwischenablage-Verlauf in dieser Vorschau deaktiviert"
+          }
+        }
+      }
+    },
+    "File changed. Choose the file again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei wurde geändert. Bitte erneut auswählen."
+          }
+        }
+      }
+    },
+    "Show accounts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konten anzeigen"
+          }
+        }
+      }
+    },
+    "Sign-in is disabled in this preview.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Anmeldung ist in dieser Vorschau deaktiviert."
+          }
+        }
+      }
+    },
+    "Source only for large documents.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Große Dokumente werden als Quelltext angezeigt."
+          }
+        }
+      }
+    },
+    "This preview requires an active chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Vorschau benötigt einen aktiven Chat."
+          }
+        }
+      }
+    },
+    "All inbox projects": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Projekte"
+          }
+        }
+      }
+    },
+    "Search inbox": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postfach durchsuchen"
+          }
+        }
+      }
+    },
+    "Example only. No task will run.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur ein Beispiel. Es wird keine Aufgabe ausgeführt."
+          }
+        }
+      }
+    },
+    "Examples": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispiele"
+          }
+        }
+      }
+    },
+    "Hide tab strip": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab-Leiste ausblenden"
+          }
+        }
+      }
+    },
+    "Scheduled": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geplant"
+          }
+        }
+      }
+    },
+    "Cannot preview this file. Use a local UTF-8 file up to 512 KB or an image up to 24 MB.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Vorschau möglich. Wähle eine lokale UTF-8-Datei bis 512 KB oder ein Bild bis 24 MB."
+          }
+        }
+      }
+    },
+    "Ask in the chat: “Show me the file here.”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sag im Chat: „Zeig mir die Datei hier.“"
+          }
+        }
+      }
+    },
+    "Or choose a file yourself. The preview stays local.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oder wähle selbst eine Datei. Die Vorschau bleibt lokal."
+          }
+        }
+      }
+    },
+    "Choose a document or photo. The preview is not sent to the chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle ein Dokument oder Foto. Die Vorschau wird nicht an den Chat gesendet."
+          }
+        }
+      }
+    },
+    "Local HTML · scripts and network disabled": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokales HTML · Skripte und Netz aus"
+          }
+        }
+      }
+    },
+    "Open sample HTML": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielseite öffnen"
+          }
+        }
+      }
+    },
+    "Open sample image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielbild öffnen"
+          }
+        }
+      }
+    },
+    "Preview this file?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei anzeigen?"
+          }
+        }
+      }
+    },
+    "Use ⇧⌘-click on a local file link in the terminal to preview it here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit ⇧⌘-Klick auf einen lokalen Dateilink im Terminal öffnest du hier die Vorschau."
+          }
+        }
+      }
+    },
+    "Zoom": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vergrößern oder verkleinern"
+          }
+        }
+      }
+    },
+    "Inactive chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inaktive Chats"
+          }
+        }
+      }
+    },
+    "No matching chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine passenden Chats"
+          }
+        }
+      }
+    },
+    "Show workspace chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workspace-Chats anzeigen"
+          }
+        }
+      }
+    },
+    "Search chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chats durchsuchen"
+          }
+        }
+      }
+    },
+    "Add to round": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur Runde hinzufügen"
+          }
+        }
+      }
+    },
+    "Another reply": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere Antwort"
+          }
+        }
+      }
+    },
+    "Appearance, notch, pill, updates, keyboard cleaning": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erscheinungsbild, Notch, Pille, Updates, Tastaturreinigung"
+          }
+        }
+      }
+    },
+    "Back to round": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück zur Runde"
+          }
+        }
+      }
+    },
+    "Cannot preview this file. Choose a regular UTF-8 file up to 512 KB.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Vorschau möglich. Wähle eine normale UTF-8-Datei bis 512 KB."
+          }
+        }
+      }
+    },
+    "Choose file…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datei wählen …"
+          }
+        }
+      }
+    },
+    "Claude profiles": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude-Profile"
+          }
+        }
+      }
+    },
+    "Close file": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datei schließen"
+          }
+        }
+      }
+    },
+    "Codex, modes, templates, test lab, thinking, speed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex, Modi, Vorlagen, Testlabor, Denkstufe, Geschwindigkeit"
+          }
+        }
+      }
+    },
+    "Errors": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehler"
+          }
+        }
+      }
+    },
+    "Example cases": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielmeldungen"
+          }
+        }
+      }
+    },
+    "For later": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für später"
+          }
+        }
+      }
+    },
+    "Inbox": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postfach"
+          }
+        }
+      }
+    },
+    "Mark as read": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als gelesen markieren"
+          }
+        }
+      }
+    },
+    "Microphone, hotkey, audio ducking, auto-paste": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mikrofon, Tastenkürzel, Hotkey, Audioabsenkung, automatisches Einfügen"
+          }
+        }
+      }
+    },
+    "Model and thinking apply to new Codex chats. Speed also applies on resume. Each setting follows dictation until you change it here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modell und Denkstufe gelten für neue Codex-Chats. Die Geschwindigkeit gilt auch beim Fortsetzen. Jeder Wert folgt den Diktatvorgaben, bis du ihn hier änderst."
+          }
+        }
+      }
+    },
+    "New replies": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Antworten"
+          }
+        }
+      }
+    },
+    "New reply": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Antwort"
+          }
+        }
+      }
+    },
+    "No matching settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine passenden Einstellungen"
+          }
+        }
+      }
+    },
+    "No open items": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine offenen Meldungen"
+          }
+        }
+      }
+    },
+    "No saved replies": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine gemerkten Antworten"
+          }
+        }
+      }
+    },
+    "Older chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ältere Chats"
+          }
+        }
+      }
+    },
+    "Only this file will be shown. No folder access or chat attachment.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur diese Datei anzeigen. Kein Ordnerzugriff und kein Anhang im Chat."
+          }
+        }
+      }
+    },
+    "Open chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offene Chats"
+          }
+        }
+      }
+    },
+    "Open sample document": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispieldokument öffnen"
+          }
+        }
+      }
+    },
+    "Other active chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere aktive Chats"
+          }
+        }
+      }
+    },
+    "Other chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere Chats"
+          }
+        }
+      }
+    },
+    "Post-processing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nacharbeit"
+          }
+        }
+      }
+    },
+    "Preview once": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einmal anzeigen"
+          }
+        }
+      }
+    },
+    "Read and save reply": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort lesen und merken"
+          }
+        }
+      }
+    },
+    "Read reply": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort lesen"
+          }
+        }
+      }
+    },
+    "Reading mode": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lesemodus"
+          }
+        }
+      }
+    },
+    "Regie · Test": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regie · Test"
+          }
+        }
+      }
+    },
+    "Remove bookmark": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merker entfernen"
+          }
+        }
+      }
+    },
+    "Reply saved": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort gemerkt"
+          }
+        }
+      }
+    },
+    "Reveal chat pages": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chatseiten zeigen"
+          }
+        }
+      }
+    },
+    "Save for later": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für später merken"
+          }
+        }
+      }
+    },
+    "Search settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen suchen"
+          }
+        }
+      }
+    },
+    "Select a local text file for this chat. Only you can see the preview.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle eine lokale Textdatei aus. Der Chat erhält ihren Inhalt nicht."
+          }
+        }
+      }
+    },
+    "Show fewer": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weniger anzeigen"
+          }
+        }
+      }
+    },
+    "Show source": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quelltext anzeigen"
+          }
+        }
+      }
+    },
+    "Show tab strip": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab-Leiste anzeigen"
+          }
+        }
+      }
+    },
+    "Source": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quelltext"
+          }
+        }
+      }
+    },
+    "Tabs and Codex chat defaults": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabs und Startwerte für Codex-Chats"
+          }
+        }
+      }
+    },
+    "Tabs, notifications, stay awake, grid, Codex": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabs, Benachrichtigungen, Wachhalten, Raster, Codex"
+          }
+        }
+      }
+    },
+    "Test data": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispieldaten"
+          }
+        }
+      }
+    },
+    "This reply is no longer available in the local history.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Antwort ist im lokalen Verlauf nicht mehr verfügbar."
+          }
+        }
+      }
+    },
     " Last automatic attempt: %@": {
       "localizations": {
         "de": {
@@ -16814,12 +17694,12 @@
         }
       }
     },
-    "Running, open and pinned chats appear here. You will find older ones under “All”.": {
+    "Show all projects": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Laufende, offene und gepinnte Chats erscheinen hier. Ältere findest du unter „Alle“."
+            "value": "Alle Projekte zeigen"
           }
         }
       }
@@ -24054,12 +24934,12 @@
         }
       }
     },
-    "e.g. power-user2": {
+    "e.g. studio-demo": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "z. B. power-user2"
+            "value": "z. B. studio-demo"
           }
         }
       }
@@ -24310,6 +25190,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "gerade eben"
+          }
+        }
+      }
+    },
+    "d": {
+      "comment": "Days since last chat activity, e.g. 2d",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "T"
           }
         }
       }
@@ -27174,6 +28065,16 @@
         }
       }
     },
+    "All open tickets": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle offenen Tickets"
+          }
+        }
+      }
+    },
     "All open tickets · grouped by status · %lld tickets": {
       "localizations": {
         "de": {
@@ -27220,6 +28121,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zurück zur Liste"
+          }
+        }
+      }
+    },
+    "Drag to resize the chat list. Double-click for the automatic height.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziehen ändert die Höhe der Chatliste. Doppelklick stellt die automatische Höhe wieder her."
+          }
+        }
+      }
+    },
+    "Height of the chat list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Höhe der Chatliste"
+          }
+        }
+      }
+    },
+    "Automatic height": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatische Höhe"
           }
         }
       }

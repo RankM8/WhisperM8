@@ -700,7 +700,8 @@ extension TicketLinkIndex.Environment {
     @MainActor static let live = TicketLinkIndex.Environment(
         isEnabled: { UserDefaults.standard.bool(forKey: PreferenceKeys.ticketBoardEnabled) },
         scopes: {
-            await TicketBlockingWork.run {
+            if RegieExample.enabled { return [TicketLinkIndex.Scope(workspace: "regie", teams: ["BUCH", "SHOP"])] }
+            return await TicketBlockingWork.run {
                 let config = TicketConfigStore.live.load()
                 let teams = config.knownTeams.map { $0.uppercased() }
                 return config.knownWorkspaces.compactMap { workspace in
@@ -711,7 +712,7 @@ extension TicketLinkIndex.Environment {
                 }
             }
         },
-        source: { LinearTicketSource(client: .live(workspace: $0)) },
+        source: { RegieExample.source($0) },
         gate: { LinearRateGates.shared.gate(for: $0) }
     )
 }

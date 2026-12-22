@@ -37,6 +37,8 @@ extension AgentChatsView {
                 SidebarCalmProjectsBand()
             }
             let blocks = snapshot.projectBlocks[project.id] ?? SidebarProjectBlocks()
+            let older = snapshot.olderByProject[project.id] ?? []
+            let origins = regieOrigins.contains(project.id)
             // Nur, was diese Gruppe zeigt (WM8-101): Eine Gruppe, die weder die
             // alte noch die neue Auswahl enthält, behält ihre Eingaben und wird
             // übersprungen statt bei jedem Wechsel neu ausgewertet.
@@ -53,7 +55,7 @@ extension AgentChatsView {
                 unreadSubagentSessionIDs: windowStore.unreadSubagentSessionIDs,
                 expandedSubagentParentIDs: windowStore.expandedSubagentParentIDs
             )
-            let isExpanded = expandedProjectIDs.contains(project.id) || !searchText.isEmpty
+            let isExpanded = expandedProjectIDs.contains(project.id) || isSearching
             let activeIDs = snapshot.activeSessionIDsByProject[project.id] ?? []
             let worktrees = snapshot.worktreesByProject[project.id] ?? []
             let isWorkspaceOpen = isGridActive && activeGridWorkspaceEntity?.sourceProjectID == project.id
@@ -74,7 +76,7 @@ extension AgentChatsView {
                 project: project, blocks: blocks, inputs: inputs, isExpanded: isExpanded,
                 worktreeProjects: worktrees, activeSessionIDs: activeIDs, isWorkspaceOpen: isWorkspaceOpen,
                 workspaceOccupancyLabel: occupancyLabel, sidebarScope: effectiveScope,
-                isSearching: isSearching, stoppedFoldOverride: foldOverrides[project.id], menu: menuState
+                isSearching: isSearching, stoppedFoldOverride: foldOverrides[project.id], menu: menuState, olderIDs: older, showsOrigins: origins
             )) {
             ProjectChatGroup(
                 project: project,
@@ -135,7 +137,13 @@ extension AgentChatsView {
                 onJumpToWorkspace: { jumpToSidebarWorkspace($0, proxy: listProxy) },
                 isSearching: isSearching,
                 stoppedFoldOverride: foldOverrides[project.id],
-                onSetStoppedFold: { windowStore.setStoppedFold(open: $0, for: project.id) }
+                onSetStoppedFold: { windowStore.setStoppedFold(open: $0, for: project.id) },
+                showsOrigins: origins,
+                onToggleOrigins: {
+                    if !regieOrigins.insert(project.id).inserted { regieOrigins.remove(project.id) }
+                },
+                olderIDs: older,
+                openOlder: { id in multiSelection = []; selectedSessionID = id }
             )
             }
             .equatable()

@@ -365,7 +365,8 @@ final class ControllerActionDispatcher: ControllerActionPerforming {
         case .listCloseRow: closeMarkedRow()
         case .listStartRow:
             // Nur gestoppte Chats; sonst still (R3 wird beim Scrollen leicht gedrückt).
-            if let sessionID = ui.markedRow?.sessionID { command(.startChat(sessionID), orReject: false) }
+            if let marked = ui.markedRow, let sessionID = marked.sessionID,
+               isCurrentListTarget(marked) { command(.startChat(sessionID), orReject: false) }
 
         // Zwischenablage-Verlauf
         case .clipboardToggle:
@@ -595,6 +596,12 @@ final class ControllerActionDispatcher: ControllerActionPerforming {
         if ui.markedRow != ui.listModel.marked { ui.markedRow = ui.listModel.marked }
     }
 
+    /// Statuswechsel können die markierte Zeile aus dem Postfach entfernen.
+    /// Aktionen dürfen weder einen alten Listenstand noch das Nachbarziel benutzen.
+    private func isCurrentListTarget(_ row: SidebarNavigationRow) -> Bool {
+        ui.listWindowID == targetWindowID && currentListRows().contains { $0.row == row }
+    }
+
     private func activateMarkedRow() {
         guard let marked = ui.markedRow,
               let row = currentListRows().first(where: { $0.row == marked }) else { return }
@@ -711,11 +718,17 @@ final class ControllerActionDispatcher: ControllerActionPerforming {
             return
         }
         var target: SidebarNavigationRow? = selectedSessionID.map { .chat($0) }
-        if case .list = context, let marked = ui.markedRow, marked.sessionID != nil { target = marked }
+        if case .list = context, let marked = ui.markedRow, marked.sessionID != nil {
+            guard isCurrentListTarget(marked) else { return }
+            target = marked
+        }
         // Im Ticket-Modus wirkt das Menü nur mit der Liste im Fokus auf eine
         // Chat-Zeile; auf dem Board gibt es keinen Chat (WM8-91).
         if case let .tickets(state) = context, state.area == .list, let marked = ui.markedRow,
-           marked.sessionID != nil { target = marked }
+           marked.sessionID != nil {
+            guard isCurrentListTarget(marked) else { return }
+            target = marked
+        }
         let setup = menuSetup(for: target)
         ui.menuDialogOpen = setup.dialogOpen
         ui.menu = ControllerMenuModel(setup: setup)

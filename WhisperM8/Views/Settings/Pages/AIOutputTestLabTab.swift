@@ -4,7 +4,8 @@ import SwiftUI
 struct AIOutputTestLabTab: View {
     @AppStorage("fallbackToRawOnProcessingError") private var fallbackToRawOnProcessingError = true
 
-    @State private var rawText = ""
+    @Environment(RegieLabDraft.self) private var draft
+    private var rawText: String { draft.input }
     @State private var selectedModeID = OutputMode.rawID
     @State private var previewText = ""
     @State private var errorMessage: String?
@@ -26,7 +27,7 @@ struct AIOutputTestLabTab: View {
                 }
 
                 SettingsRow(title: "Input — raw transcript")
-                SettingsTextArea(title: "Input — raw transcript", text: $rawText, minHeight: 160)
+                SettingsTextArea(title: "Input — raw transcript", text: Binding(get: { draft.input }, set: { draft.input = $0 }), minHeight: 160)
 
                 SettingsButtonRow(title: "Preview actions") {
                     Button("Preview") {

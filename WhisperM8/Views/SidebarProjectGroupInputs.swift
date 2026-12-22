@@ -38,7 +38,12 @@ struct SidebarProjectGroupInputs: Equatable {
             ids.insert(row.id)
             for child in subagentChildrenByParent[row.id] ?? [] { ids.insert(child.id) }
         }
-        for hint in blocks.workspaceHints { ids.formUnion(hint.sessionIDs) }
+        for hint in blocks.workspaceHints {
+            for id in hint.sessionIDs {
+                ids.insert(id)
+                for child in subagentChildrenByParent[id] ?? [] { ids.insert(child.id) }
+            }
+        }
         return ids
     }
 
@@ -59,6 +64,9 @@ struct SidebarProjectGroupInputs: Equatable {
         var children: [UUID: [AgentChatSession]] = [:]
         for row in blocks.rows {
             if let list = subagentChildrenByParent[row.id] { children[row.id] = list }
+        }
+        for hint in blocks.workspaceHints {
+            for id in hint.sessionIDs { children[id] = subagentChildrenByParent[id] }
         }
         return SidebarProjectGroupInputs(
             selectedSessionID: selectedSessionID.flatMap { ids.contains($0) ? $0 : nil },
@@ -94,6 +102,8 @@ struct SidebarProjectGroupKey: Equatable {
     /// Menü wird beim Auswerten der Gruppe gebaut; ohne diese Werte zeigte
     /// eine übersprungene Gruppe ein Menü vom Stand ihres letzten Neuaufbaus.
     var menu: SidebarGroupMenuState
+    var olderIDs: [UUID] = []
+    var showsOrigins = false
 }
 
 /// Fensterweite Werte, die `sessionContextMenu` für die Zeilen einer Gruppe

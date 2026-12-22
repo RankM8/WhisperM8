@@ -30,19 +30,6 @@ enum AgentStatusPulse {
     static func isContinuous(switchEnabled: Bool) -> Bool { switchEnabled }
 }
 
-private struct AgentStatusPulseRestingKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
-extension EnvironmentValues {
-    /// Der Status-Punkt ist gerade verdeckt (unter dem Schließen-Knopf einer
-    /// Zeile): Er zeigt das Ruhebild, kein Puls läuft unsichtbar weiter.
-    var agentStatusPulseResting: Bool {
-        get { self[AgentStatusPulseRestingKey.self] }
-        set { self[AgentStatusPulseRestingKey.self] = newValue }
-    }
-}
-
 /// Bedeutung der Status-Punkte für VoiceOver und für Nutzer ohne Farbwahrnehmung
 /// (LR-AU-009): Label je Status plus eine Form, die ohne Farbe unterscheidbar
 /// ist. Pur und unit-getestet; die Ansicht hängt nur noch dran.
@@ -307,26 +294,27 @@ struct AgentUsageLimitLabel: View {
     }
 }
 
-/// Nutzungsgrenze in der Chat-Zeile der Seitenleiste: der ganze Text, wenn er
-/// neben den Titel passt, sonst nur die Uhrzeit (an einem anderen Tag mit
-/// Datum, dann nur das Datum), zuletzt das Zeichen allein. Macht Claude von
-/// selbst weiter, ist das Zeichen eine Stoppuhr statt der Sanduhr, so
-/// bleiben die Kurzformen unterscheidbar. Der Tooltip nennt alles.
+/// In der Zeile genügt das Limitzeichen mit Resetzeit. Bei sehr wenig Platz
+/// bleiben Datum oder Zeichen; Hilfe und VoiceOver nennen immer die ganze Zeit.
 struct SidebarUsageLimitLabel: View {
-    /// So viel behält der Titel neben dem Limit, auch in der schmalsten Leiste.
-    /// 44 statt 48: Mit Arbeitsordner, BG, Subagent-Chip samt Fehler und
-    /// ungelesenem Ergebnis lief die vollste Zeile sonst 1,5 pt über.
-    static let minimumTitleWidth: CGFloat = 44
-
     let limit: AgentUsageLimit
 
     var body: some View {
         let continues = limit.autoContinues == true
         ViewThatFits(in: .horizontal) {
-            AgentUsageLimitLabel.Content(text: AgentUsageLimitText.short(limit), continues: continues)
             if let resetsAt = limit.resetsAt {
                 AgentUsageLimitLabel.Content(text: AgentUsageLimitText.clock(resetsAt), continues: continues)
                 if !Calendar.current.isDateInToday(resetsAt) {
+                    // Bei vielen Zusatzzeichen passen Datum und Zeit noch übereinander.
+                    HStack(spacing: 3) {
+                        UsageLimitMark(size: 9, continues: continues)
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text(verbatim: AgentUsageLimitText.day(resetsAt)).frame(height: 12)
+                            Text(verbatim: resetsAt.formatted(date: .omitted, time: .shortened)).frame(height: 12)
+                        }
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .foregroundStyle(AgentTheme.statusAwaiting)
+                    }.fixedSize()
                     AgentUsageLimitLabel.Content(text: AgentUsageLimitText.day(resetsAt), continues: continues)
                 }
             }
@@ -371,15 +359,11 @@ private struct PulsingDot: View {
     private let restOpacity: Double = 0.35
 
     @State private var animate = false
-    @Environment(\.agentStatusPulseResting) private var resting
     private let core: CGFloat = 7
-
-    /// Bewegt sich gerade etwas? Verdeckt nie.
-    private var moves: Bool { continuous && !resting }
 
     var body: some View {
         ZStack {
-            if !continuous, !resting, AgentStatusPulse.softEnabled {
+            if !continuous, AgentStatusPulse.softEnabled {
                 // Sanfter Puls im Render-Server statt SwiftUI-Animation
                 // (siehe `SoftPulseRing`) — gleiche Form wie der alte Puls.
                 SoftPulseRing(
@@ -403,18 +387,9 @@ private struct PulsingDot: View {
         }
         .frame(width: core, height: core)
         .onAppear {
-            guard continuous, !resting else { return }
+            guard continuous else { return }
             // Aus dem Ruhezustand starten, dann unendlich nach außen pulsen.
             animate = false
-            withAnimation(.easeOut(duration: duration).repeatForever(autoreverses: false)) {
-                animate = true
-            }
-        }
-        // Nur mit dem alten Dauer-Puls (continuous): Nach dem Verdecken neu starten.
-        .onChange(of: resting) { _, nowResting in
-            guard continuous else { return }
-            animate = false
-            guard !nowResting else { return }
             withAnimation(.easeOut(duration: duration).repeatForever(autoreverses: false)) {
                 animate = true
             }
@@ -422,12 +397,12 @@ private struct PulsingDot: View {
     }
 
     private var ringScale: CGFloat {
-        if moves { return animate ? maxScale : 1 }
+        if continuous { return animate ? maxScale : 1 }
         return restScale
     }
 
     private var ringOpacity: Double {
-        if moves { return animate ? 0 : (filledRing ? 0.45 : 0.65) }
+        if continuous { return animate ? 0 : (filledRing ? 0.45 : 0.65) }
         return restOpacity
     }
 

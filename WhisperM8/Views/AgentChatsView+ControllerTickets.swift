@@ -73,7 +73,7 @@ extension AgentChatsView {
     /// Board-Chats (⌘⌥←/→, ⌘J, Paket 3c); der Fokus bleibt dort. Sonst holt
     /// jede Board-Aktion ihn zurück ans Fenster (WM8-113).
     func performTicketCommand(_ command: ControllerTicketCommand,
-                              keepsTerminalFocus: Bool = false) -> ControllerTicketOutcome {
+                              keepsTerminalFocus: Bool = false, fromKeyboard: Bool = false) -> ControllerTicketOutcome {
         guard isTicketsModeActive, TicketBoardControllers.shared.hasController(for: windowID) else { return .rejected }
         if !keepsTerminalFocus { ControllerTicketFocus.prepare(for: command, in: hostWindow) }
         let controller = TicketBoardControllers.shared.controller(for: windowID)
@@ -91,7 +91,7 @@ extension AgentChatsView {
         if model.columnFocus != nil, let outcome = performBoardChatHeadCommand(command, model: model, header: header) {
             return outcome
         }
-        if model.headerFocus != nil, let outcome = performHeaderCommand(command, model: model, header: header) {
+        if model.headerFocus != nil, let outcome = performHeaderCommand(command, model: model, header: header, fromKeyboard: fromKeyboard) {
             return outcome
         }
         guard controller.phase == .ready else {
@@ -176,7 +176,7 @@ extension AgentChatsView {
     /// Befehle, solange die Auswahl im Kopf steht. `nil`: wie sonst auch
     /// (L1/R1, Link, Linear …).
     private func performHeaderCommand(_ command: ControllerTicketCommand, model: TicketBoardViewModel,
-                                      header: TicketHeaderContext) -> ControllerTicketOutcome? {
+                                      header: TicketHeaderContext, fromKeyboard: Bool) -> ControllerTicketOutcome? {
         switch command {
         case .move(let direction):
             return model.headerMove(TicketBoardMove(direction), header)
@@ -187,7 +187,7 @@ extension AgentChatsView {
             held.column = nil
             return model.headerMove(TicketBoardMove(direction), held)
         case .open:
-            switch model.headerActivate(header) {
+            switch model.headerActivate(header, fromKeyboard: fromKeyboard) {
             case .done: return .done
             case .rejected: return .rejected
             case .goBack: return .goBack

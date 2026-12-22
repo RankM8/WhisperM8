@@ -2,16 +2,8 @@ import SwiftUI
 import XCTest
 @testable import WhisperM8
 
-/// Rendert die PRODUKTIVEN Tab-Views (`ChatTabButton` samt Silhouette und
-/// Gruppen-Kontur) headless und prüft sie pixelweise. Zwei Aussagen sind so
-/// offline belegbar, die sonst nur ein Screenshot der laufenden App zeigt:
-///
-/// 1. Der aktive Tab geht ohne Farbwechsel in den Chat-Header über.
-/// 2. Die Gruppen-Kontur läuft als EIN Zug um den Tab — unterhalb der
-///    Fußabzweigung bleibt kein Sporn stehen.
-///
-/// Bewusst der echte View statt einer nachgebauten Geometrie: nur so schlägt
-/// der Test auch bei einer Regression in den Modifiern an.
+/// Echte Tab-Views: Die Herkunft steht am Kopf, nicht als Linie an jedem Tab.
+/// Die aktive Fläche schließt weiterhin ohne Naht an den Chat-Header an.
 @MainActor
 final class ChromeTabSeamTests: XCTestCase {
     private let tabWidth: CGFloat = 150
@@ -20,7 +12,7 @@ final class ChromeTabSeamTests: XCTestCase {
     private let leadingPad: CGFloat = 12
     private let scale: CGFloat = 3
     /// Kräftiges Magenta — kommt in keiner Theme-Fläche vor, ist im Bild
-    /// also eindeutig der Gruppen-Kontur zuzuordnen.
+    /// als unerwünschte Kontur klar zu erkennen.
     private let groupColor = Color(red: 1, green: 0, blue: 1)
 
     private func makeSession() -> AgentChatSession {
@@ -49,7 +41,7 @@ final class ChromeTabSeamTests: XCTestCase {
 
     /// Aktiver Tab in einer Gruppe, unten bündig in der Leiste, darunter der
     /// Chat-Header — dieselbe Schichtung wie in `projectChatStrip`.
-    private func probe(isMultiSelected: Bool = false, groupColor: Color?) -> some View {
+    private func probe(isSelected: Bool = true, isMultiSelected: Bool = false, groupColor: Color?) -> some View {
         let session = makeSession()
         let width = tabWidth + leadingPad * 2
         return VStack(spacing: 0) {
@@ -58,7 +50,7 @@ final class ChromeTabSeamTests: XCTestCase {
                 ChatTabButton(
                     session: session,
                     project: makeProject(id: session.projectID),
-                    isSelected: true,
+                    isSelected: isSelected,
                     isMultiSelected: isMultiSelected,
                     statusStore: AgentSessionRuntimeStatusStore(),
                     groupColor: groupColor,
@@ -110,41 +102,60 @@ final class ChromeTabSeamTests: XCTestCase {
         }
     }
 
-    // MARK: - Gruppen-Kontur
+    // MARK: - Gruppen und Auswahl
 
-    /// Die Kontur muss an der Tab-Seite OBERHALB der Fußabzweigung liegen …
-    func testGroupContourRunsAlongTabSide() throws {
-        let bitmap = try render(probe(groupColor: groupColor))
-        let x = Int(leadingPad * scale)
-        let y = Int((barHeight - 16) * scale)
-
-        let column = (max(0, x - 2)...min(bitmap.pixelsWide - 1, x + 2)).contains { probeX in
-            (max(0, y - 2)...min(bitmap.pixelsHigh - 1, y + 2)).contains { probeY in
-                bitmap.colorAt(x: probeX, y: probeY).map(isGroupColor) ?? false
+    func testGroupColorDoesNotOutlineActiveOrInactiveTabs() throws {
+        for scheme in [ColorScheme.light, .dark] {
+            for selected in [true, false] {
+                let image = try render(probe(isSelected: selected, groupColor: groupColor).environment(\.colorScheme, scheme))
+                let colored = (0..<Int(barHeight * scale)).contains { y in
+                    (0..<image.pixelsWide).contains { x in image.colorAt(x: x, y: y).map(isGroupColor) == true }
+                }
+                XCTAssertFalse(colored, "Gruppenfarbe gehört nur an den Kopf: \(scheme), aktiv: \(selected)")
             }
         }
-        XCTAssertTrue(column, "Gruppen-Kontur fehlt an der Tab-Seite")
     }
 
-    /// … und muss im unteren Drittel der Fußzone bereits deutlich nach außen
-    /// abgebogen sein. Eine Kontur, die dort noch an der Tab-Kante steht, ist
-    /// der Sporn einer separat gezeichneten Seitenlinie.
-    ///
-    /// Messband bewusst erst ab `Abzweigung + 5pt`: direkt unter der
-    /// Abzweigung streift der Bogen die Kante noch legitim.
-    func testGroupContourHasNoSpurBelowFootJunction() throws {
-        let bitmap = try render(probe(groupColor: groupColor))
-        let foot = ChromeTabMetrics.footSize
-        let start = Int((barHeight - foot + 5) * scale)
-        let end = Int((barHeight - 1) * scale)
-        // Tab-Kante plus die 2pt, auf denen eine geradlinige Seitenkontur
-        // (mit oder ohne 1pt-Inset) läge.
-        let columns = Int(leadingPad * scale)...Int((leadingPad + 2) * scale)
+    func testGroupOriginIsConfinedToTheSymbolAtTheHead() throws {
+        // Nur die Herkunft ändern. Der Text und der Rest der Kopfzeile müssen gleich bleiben.
+        func head(_ hex: String, project: Bool, scheme: ColorScheme) throws -> NSBitmapImageRep {
+            var repo = makeProject(id: UUID())
+            repo.color = hex
+            return try render(ChatTabGroupLabel(title: "Repo", count: 3, colorHex: hex,
+                groupProject: project ? repo : nil, isCollapsed: false, isActive: true, onToggle: {})
+                .frame(width: 145, height: barHeight, alignment: .leading)
+                .background(AgentTheme.tabBar).environment(\.colorScheme, scheme))
+        }
+        for scheme in [ColorScheme.light, .dark] {
+            for project in [false, true] {
+                let first = try head("#ff00ff", project: project, scheme: scheme)
+                let second = try head("#00ff00", project: project, scheme: scheme)
+                var changes = 0, outside = 0
+                for x in 0..<first.pixelsWide {
+                    for y in 0..<first.pixelsHigh where first.colorAt(x: x, y: y) != second.colorAt(x: x, y: y) {
+                        changes += 1
+                        if x < Int(10 * scale) || x >= Int(40 * scale) { outside += 1 }
+                    }
+                }
+                XCTAssertGreaterThan(changes, Int(70 * scale * scale), "Herkunftssymbol fehlt")
+                XCTAssertEqual(outside, 0, "Gruppenfarbe außerhalb des Symbols")
+            }
+        }
+    }
 
-        for y in start...end {
-            for x in columns {
-                let hit = bitmap.colorAt(x: x, y: y).map(isGroupColor) ?? false
-                XCTAssertFalse(hit, "Sporn: Kontur steht bei (\(x),\(y)) noch an der Tab-Kante")
+    func testActiveGroupTabHasAVisibleHeaderSurfaceInBothAppearances() throws {
+        for scheme in [ColorScheme.light, .dark] {
+            let active = try render(probe(groupColor: groupColor).environment(\.colorScheme, scheme))
+            let idle = try render(probe(isSelected: false, groupColor: groupColor).environment(\.colorScheme, scheme))
+            // Freiraum zwischen Titel und Schließen: weder Text noch Symbol sind ein Auswahlbeleg.
+            for fraction in [0.5, 0.65] {
+                let x = Int((leadingPad + tabWidth * fraction) * scale)
+                let y = Int((barHeight - 12) * scale)
+                let selected = try XCTUnwrap(active.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB))
+                let inactive = try XCTUnwrap(idle.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB))
+                let header = try XCTUnwrap(active.colorAt(x: x, y: active.pixelsHigh - 4)?.usingColorSpace(.deviceRGB))
+                XCTAssertGreaterThan(abs(selected.brightnessComponent - inactive.brightnessComponent), 0.01)
+                XCTAssertEqual(selected.brightnessComponent, header.brightnessComponent, accuracy: 0.01)
             }
         }
     }

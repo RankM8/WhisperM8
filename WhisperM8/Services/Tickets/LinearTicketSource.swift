@@ -119,11 +119,17 @@ struct LinearTicketSource: TicketSource {
 
     // MARK: Ansichten (WM8-125)
 
-    static let viewFields = "id name slugId modelName team { key } viewPreferencesValues { issueGrouping viewOrdering showSubIssues }"
+    static let viewFields = "id name slugId modelName shared team { key } viewPreferencesValues { issueGrouping viewOrdering showSubIssues }"
+    /// So viele Ansichten des Workspaces liest der Katalog höchstens (eine Seite).
+    static let allViewsLimit = 250
 
     /// Eine Anfrage: Favoriten mit ihren Ansichten, dazu die „Als Nächstes“-
     /// Ansichten (Standard, auch wenn sie kein Favorit ist). Gemessen am
-    /// 16.11.2026 rund 300 Punkte.
+    /// 16.11.2026 rund 300 Punkte. Seit WM8-168 kommen in derselben Anfrage
+    /// alle übrigen Ansichten (`allViews`, eine Seite bis 250) für die Auswahl
+    /// „Ansichten“ dazu; nach Linears Rechnung (Knoten × Felder) höchstens
+    /// rund 2.500 Punkte mehr, also weiter weit unter der Grenze je Anfrage.
+    /// Der Katalog gilt zehn Minuten (`TicketBoardStore.catalogLifetime`).
     func views() async throws -> TicketViewCatalog {
         let data = try await client.run("""
         {
@@ -131,6 +137,7 @@ struct LinearTicketSource: TicketSource {
           organization { urlKey }
           favorites(first: 100) { nodes { sortOrder parent { sortOrder } customView { \(Self.viewFields) } } }
           customViews(first: 50, filter: { or: [{ name: { startsWithIgnoreCase: "Als Nächstes" } }, { name: { startsWithIgnoreCase: "Next" } }, { name: { startsWithIgnoreCase: "Up next" } }] }) { nodes { \(Self.viewFields) } }
+          allViews: customViews(first: \(Self.allViewsLimit)) { nodes { \(Self.viewFields) } }
         }
         """)
         let urlKey = (data["organization"] as? [String: Any])?["urlKey"] as? String
@@ -144,7 +151,8 @@ struct LinearTicketSource: TicketSource {
             }
             .sorted { $0.order < $1.order }
             .map(\.view)
-        let candidates = Self.nodes(data["customViews"]).compactMap { Self.view($0, urlKey: urlKey) }
+        // Erst die „Als Nächstes“-Ansichten (der Standard), dann alle übrigen.
+        let candidates = (Self.nodes(data["customViews"]) + Self.nodes(data["allViews"])).compactMap { Self.view($0, urlKey: urlKey) }
         let viewer = (data["viewer"] as? [String: Any])?["name"] as? String ?? ""
         return TicketViewCatalog.make(favorites: favorites, candidates: candidates, viewerName: viewer)
     }
@@ -182,7 +190,8 @@ struct LinearTicketSource: TicketSource {
             grouping: TicketViewGrouping(linear: preferences["issueGrouping"] as? String),
             ordering: TicketViewOrdering(linear: preferences["viewOrdering"] as? String),
             showsSubIssues: preferences["showSubIssues"] as? Bool ?? true,
-            url: urlKey.map { "https://linear.app/\($0)/view/\(slug)" })
+            url: urlKey.map { "https://linear.app/\($0)/view/\(slug)" },
+            isShared: node["shared"] as? Bool ?? true)
     }
 
     func ticket(key: String) async throws -> TicketContext {

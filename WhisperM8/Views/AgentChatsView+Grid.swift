@@ -977,6 +977,15 @@ extension AgentChatsView {
                         ? String(localized: "Start \(session.title)")
                         : String(localized: "Resume \(session.title)")))
             }
+            Menu {
+                let space = windowStore.gridWorkspace(id: workspaceID)
+                sessionContextMenu(session, context: .gridPane,
+                    removalWorkspace: space?.sourceProjectID == nil ? space : nil)
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AgentTheme.textSecondary).frame(width: 16, height: 16)
+            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help("Chat actions").accessibilityLabel("Chat actions")
             Button {
                 maximizePane(session.id)
             } label: {
@@ -1023,7 +1032,7 @@ extension AgentChatsView {
         }
         .padding(.horizontal, 10)
         .frame(height: Self.gridPaneHeaderHeight)
-        .modifier(TicketTileWidthReader(reserved: TicketTileWidth.reserved(
+        .modifier(TicketTileWidthReader(reserved: 24 + TicketTileWidth.reserved(
             workingCopy: session.workingCopy != nil, noteChevron: Self.showsNoteCards,
             usageLimit: limitText)))
         .background(AgentTheme.header.opacity(Self.gridPaneHeaderOpacity(isFocused: isFocused)))
@@ -1152,6 +1161,8 @@ extension AgentChatsView {
                 session: session,
                 terminalRegistry: terminalRegistry,
                 actionRequest: sessionActionRequest,
+                actionStore: windowStore,
+                actionWindowID: windowID,
                 suppressesAutoActivation: suppressesAutoActivation,
                 onStateChanged: loadWorkspaceFast,
                 onSessionLaunched: { sessionID in

@@ -59,6 +59,7 @@ extension AgentWindowStore {
 
     private func setTicketsModeFlag(_ active: Bool, in windowID: UUID) {
         if active {
+            if pendingRuntimeActions[windowID] != nil { pendingRuntimeActions[windowID] = nil }
             ticketsModeWindowIDs.insert(windowID)
         } else {
             ticketsModeWindowIDs.remove(windowID)

@@ -31,10 +31,19 @@ struct TicketBoardEnvironment {
     var commentsSettle: @Sendable () async -> Void = { try? await Task.sleep(for: .milliseconds(300)) }
     /// Wie der Text der Triage gebaut wird; Bilder und Tests bauen sofort.
     var documents: TicketDocumentBuilding = .background
+    /// Angeheftete Reiter und zuletzt gezeigte Ansicht je Team (WM8-168).
+    /// Ab Werk nur im Speicher; die App merkt es sich in ihren UserDefaults.
+    var viewMemory = TicketViewMemory(defaults: nil)
 
     @MainActor static let live = TicketBoardEnvironment(
         resolve: { projectPath in
-            await TicketBlockingWork.run {
+            if RegieExample.enabled {
+                let directory = URL(fileURLWithPath: projectPath)
+                guard directory.deletingLastPathComponent().standardizedFileURL.path == AppInstance.home.standardizedFileURL.path,
+                      let team = RegieExample.teams[directory.lastPathComponent] else { return .notMapped }
+                return .ready(team: team, workspace: "regie", projectPath: projectPath, rule: RegieTicketSource.rule)
+            }
+            return await TicketBlockingWork.run {
                 let config = TicketConfigStore.live.load()
                 guard let team = config.team(forDirectory: projectPath),
                       let root = config.projectPath(forDirectory: projectPath),
@@ -47,7 +56,7 @@ struct TicketBoardEnvironment {
         },
         makeStore: { workspace in
             // Pause und Verzeichnis gehören dem Workspace, nicht dem Fenster (WM8-145).
-            TicketBoardStore(source: LinearTicketSource(client: .live(workspace: workspace)),
+            TicketBoardStore(source: RegieExample.source(workspace),
                              gate: LinearRateGates.shared.gate(for: workspace),
                              feed: TicketLinkIndex.shared.boardFeed(workspace: workspace))
         },
@@ -75,7 +84,8 @@ struct TicketBoardEnvironment {
             } onChange: {
                 Task { @MainActor in notify() }
             }
-        }
+        },
+        viewMemory: .standard
     )
 }
 
@@ -107,7 +117,8 @@ final class TicketBoardController {
 
     @ObservationIgnored private let environment: TicketBoardEnvironment
     @ObservationIgnored private var stores: [String: TicketBoardStore] = [:]
-    @ObservationIgnored private var active: (store: TicketBoardStore, team: String, projectPath: String, rule: TicketTeamRule)?
+    @ObservationIgnored private var active: (store: TicketBoardStore, team: String, projectPath: String, rule: TicketTeamRule,
+                                             workspace: String)?
     @ObservationIgnored private var shownProject: String?
     /// Zählt Wechsel von Projekt und Sichtbarkeit; eine überholte Auflösung
     /// der Zuordnung trägt nichts ein.
@@ -139,10 +150,17 @@ final class TicketBoardController {
         viewModel.onShowTicket = { [weak self] ticket in self?.showComments(for: ticket, fresh: false) }
         viewModel.onReloadComments = { [weak self] ticket in self?.showComments(for: ticket, fresh: true) }
         viewModel.onSelectView = { [weak self] id in
-            guard let self, let store = self.active?.store else { return }
+            guard let self, let active = self.active else { return }
             // Der Store holt die Tickets, wenn sein Zwischenspeicher nicht frisch ist.
-            store.viewID = id
-            self.storeChanged(store)
+            let remoteID = id == TicketViewCatalog.openTeamID ? nil : id
+            active.store.viewID = remoteID
+            // Die lokale Teamliste braucht weder Abruf noch gespeicherte Ansichts-ID.
+            self.environment.viewMemory.setLastView(remoteID, workspace: active.workspace, team: active.team)
+            self.storeChanged(active.store)
+        }
+        viewModel.onPinsChange = { [weak self] pins in
+            guard let self, let active = self.active else { return }
+            self.environment.viewMemory.setPins(pins, workspace: active.workspace, team: active.team)
         }
     }
 
@@ -247,12 +265,15 @@ final class TicketBoardController {
                 // Neue Regel (etwa nach `tickets setup --status`): neu abgleichen.
                 builtFor = nil
             }
-            active = (store, team, root, rule)
+            let isNewTeam = active == nil || store.team != team
+            active = (store, team, root, rule, workspace)
             store.onChange = { [weak self, weak store] in
                 guard let self, let store else { return }
                 self.storeChanged(store)
             }
-            store.activate(team: team)
+            viewModel.setPins(environment.viewMemory.pins(workspace: workspace, team: team))
+            let remembered = isNewTeam ? environment.viewMemory.lastView(workspace: workspace, team: team) : store.viewID
+            store.activate(team: team, initialViewID: remembered)
             storeChanged(store)
             watchChats()
         }
@@ -261,6 +282,7 @@ final class TicketBoardController {
     /// Verdeckt, andere Ansicht oder Schalter aus: kein Abruf mehr. Der letzte
     /// Stand bleibt für das nächste Zeigen stehen.
     func hide() {
+        viewModel.closeViewPicker()
         generation += 1
         isVisible = false
         active?.store.deactivate()
@@ -304,7 +326,7 @@ final class TicketBoardController {
         let unavailable = viewID.map(store.isUnavailable) ?? false
         viewModel.setViews(store.catalog ?? .empty, active: viewID,
                            isLoading: !unavailable && viewID != nil && viewID.flatMap { store.viewTickets[$0] } == nil,
-                           isUnavailable: unavailable, isMissing: viewID.map(store.isMissing) ?? false)
+                           isUnavailable: unavailable, isMissing: viewID.map(store.isMissing) ?? false, team: active.team)
         match(snapshot, projectPath: active.projectPath, rule: active.rule)
         applyPendingOpen()
     }

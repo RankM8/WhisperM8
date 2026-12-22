@@ -60,23 +60,27 @@ struct ScheduledTasksSidebarSection: View, Equatable {
     }
 
     var body: some View {
-        if enabled {
+        if enabled || RegieExample.enabled {
+            let example = !enabled && RegieExample.enabled
+            let visibleModel = example ? RegieExample.planned : model
             VStack(alignment: .leading, spacing: 0) {
-                Rectangle().fill(AgentTheme.border).frame(height: 1)
-                header(count: model.snapshot.overviews.count,
-                       failed: model.snapshot.overviews.reduce(0) { $0 + ($1.state == .failed ? 1 : 0) })
+                RegieSectionDivider()
+                header(count: visibleModel.snapshot.overviews.count,
+                       failed: visibleModel.snapshot.overviews.reduce(0) { $0 + ($1.state == .failed ? 1 : 0) }, example: example)
                 if !collapsed {
                     // Eigener Scroll: so hoch wie die Liste, höchstens `maxListHeight`.
+                    // In niedrigen Fenstern darf nur die Liste nachgeben, nicht der Kopf.
+                    let limit = min(contentHeight, listHeight.value)
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 2) { content(model) }
+                        VStack(alignment: .leading, spacing: 2) { content(visibleModel) }
                             .padding(.bottom, 4)
                             .onGeometryChange(for: CGFloat.self, of: { $0.size.height.rounded(.up) }) { contentHeight = $0 }
                             .overlayScrollers() // an den Inhalt, nicht an die ScrollView (OverlayScrollers.swift)
                     }
-                    .frame(height: min(contentHeight, listHeight.value))
+                    .frame(minHeight: min(26, limit), idealHeight: limit, maxHeight: limit)
                 }
             }
-            .task { model.loadIfNeeded() }
+            .task(id: example) { visibleModel.loadIfNeeded() }
             .sheet(item: $editor) { target in
                 ScheduledTaskEditorSheet(target: target, projects: projects(), existing: model.snapshot.overviews.map(\.task)) { saved in
                     onSelectTask(saved.id)
@@ -89,58 +93,22 @@ struct ScheduledTasksSidebarSection: View, Equatable {
 
     /// `failed`: Aufgaben, deren letzter Lauf fehlschlug. Steht immer da, auch
     /// aufgeklappt — ein Fehlschlag soll sofort auffallen (Entwurf, Paket 3).
-    private func header(count: Int, failed: Int) -> some View {
-        HStack(spacing: 5) {
-            Button {
-                withAnimation(.easeOut(duration: 0.15)) { collapsed.toggle() }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 8, weight: .bold))
-                        .rotationEffect(.degrees(collapsed ? 0 : 90))
-                    Image(systemName: "clock")
-                        .font(.system(size: 8, weight: .bold))
-                    Text("SCHEDULED")
-                        .font(.system(size: 11, weight: .bold))
-                        .tracking(0.6)
-                    if collapsed, count > 0 {
-                        Text("\(count)")
-                            .font(.system(size: 11, weight: .bold).monospacedDigit())
-                    }
-                    if failed > 0 {
-                        if collapsed, count > 0 {
-                            Text(verbatim: "·")
-                                .font(.system(size: 11, weight: .bold))
-                        }
-                        Text("\(failed) failed")
-                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(AgentTheme.statusError)
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
-                    Spacer(minLength: 0)
+    private func header(count: Int, failed: Int, example: Bool) -> some View {
+        RegieSectionHeader(title: "Scheduled", count: count, collapsed: $collapsed,
+            help: collapsed ? String(localized: "Show scheduled tasks") : String(localized: "Hide scheduled tasks"),
+            failures: failed, example: example) {
+                if example {
+                    Button { WindowRequestCenter.shared.requestSettings(routeID: SettingsPage.scheduledTasks.rawValue) } label: {
+                        Image(systemName: "gearshape").font(.system(size: 12))
+                            .frame(width: 22, height: 24).contentShape(Rectangle())
+                    }.help("Scheduled tasks")
+                } else {
+                    Button { editor = ScheduledTaskEditorTarget(task: nil) } label: {
+                        Image(systemName: "plus").font(.system(size: 11, weight: .medium))
+                            .frame(width: 22, height: 24).contentShape(Rectangle())
+                    }.help("New scheduled task…").accessibilityLabel("New scheduled task…")
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .help(collapsed ? String(localized: "Show scheduled tasks") : String(localized: "Hide scheduled tasks"))
-
-            Button {
-                editor = ScheduledTaskEditorTarget(task: nil)
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 9, weight: .bold))
-                    .frame(width: 20, height: 20)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(String(localized: "New scheduled task…"))
-            .accessibilityLabel(Text("New scheduled task…"))
-        }
-        .foregroundStyle(AgentTheme.textTertiary)
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .padding(.vertical, 6)
     }
 
     // MARK: Inhalt

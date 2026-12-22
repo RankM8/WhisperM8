@@ -86,7 +86,7 @@ final class TicketBoardViewModel {
         case list
     }
 
-    /// Liste ist der Standard (Giuliano, 16.11.2026, WM8-125); das Board bleibt umschaltbar.
+    /// Liste ist der Standard (16.11.2026, WM8-125); das Board bleibt umschaltbar.
     var mode: Mode = .list {
         didSet { if mode != oldValue { onControllerViewChange?() } }
     }
@@ -111,8 +111,22 @@ final class TicketBoardViewModel {
     /// Controller und Tastatur (WM8-91 Paket 3d): Auswahl im Kopf; `nil` =
     /// auf den Karten. Board und Karten behalten ihre Auswahl darunter.
     var headerFocus: TicketHeaderSpot?
-    /// Liste unter „Mehr“ offen (WM8-125): gewählter Eintrag.
+    /// Auswahl „Ansichten“ vom Controller oder per Tastatur im Kopf geöffnet
+    /// (WM8-125): gewählter Eintrag. Ein Mausklick setzt ihn zurück, die
+    /// Auswahl selbst bleibt dann offen (`isViewPickerOpen`).
     var morePickerIndex: Int?
+    /// Auswahl „Ansichten“ offen, gleich auf welchem Weg (WM8-168).
+    var isViewPickerOpen = false
+    /// Suchtext der Auswahl.
+    var viewPickerQuery = ""
+    /// Markierte Zeile, solange nicht der Controller führt (`morePickerIndex`).
+    var viewPickerHighlight = 0
+    /// Angeheftete und gelöste Reiter dieses Workspaces (WM8-168).
+    var viewPins = TicketViewPins()
+    /// Team des Boards; danach gruppiert die Auswahl.
+    var boardTeam: String?
+    /// Reiter angeheftet oder gelöst; der Controller merkt es sich.
+    @ObservationIgnored var onPinsChange: ((TicketViewPins) -> Void)?
     /// Breite der Reiterzeile, von der Ansicht gemessen; daraus folgt, was
     /// unter „Mehr“ steht. Nur bei echter Änderung gesetzt.
     var tabsWidth: CGFloat?
@@ -161,7 +175,7 @@ final class TicketBoardViewModel {
             // dort beginnt neu, und die Leiste des Controllers liest neu.
             guard (triage == nil) != (oldValue == nil) else { return }
             headerFocus = nil
-            morePickerIndex = nil
+            closeViewPicker()
             columnFocus = nil
             columnPickerIndex = nil
             onControllerViewChange?()
@@ -226,6 +240,8 @@ final class TicketBoardViewModel {
 
     /// Anderes Projekt oder Team: Filter und Auswahl gehören zum alten.
     func reset() {
+        closeViewPicker()
+        leaveHeader()
         setTriage(nil)
         selectedKey = nil
         mode = .list

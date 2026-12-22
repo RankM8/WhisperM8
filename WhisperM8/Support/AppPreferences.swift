@@ -185,6 +185,16 @@ struct AppPreferences {
         CodexModelSelection.resolveSlug(codexPostProcessingModelRaw)
     }
 
+    // Die Nacharbeit behält ihre bisherigen Schlüssel. Keine Änderungen an gespeicherten Sitzungen.
+    func initializeRegieDefaults() {
+        for (key, value) in [(Keys.regieChatModel, codexPostProcessingModelRaw),
+                             (Keys.regieChatEffort, codexReasoningEffortRaw), (Keys.regieChatTier, codexServiceTierRaw)]
+            where defaults.object(forKey: key) == nil { defaults.set(value, forKey: key) }
+    }
+    var regieChatModel: String { CodexModelSelection.resolveSlug(defaults.string(forKey: Keys.regieChatModel) ?? codexPostProcessingModelRaw) }
+    var regieChatEffort: String { defaults.string(forKey: Keys.regieChatEffort) ?? codexReasoningEffortRaw }
+    var regieChatTier: String { defaults.string(forKey: Keys.regieChatTier) ?? codexServiceTierRaw }
+
     var codexReasoningEffortRaw: String {
         get { defaults.string(forKey: Keys.codexReasoningEffort) ?? CodexReasoningEffort.defaultEffort.rawValue }
         nonmutating set { defaults.set(newValue, forKey: Keys.codexReasoningEffort) }
@@ -1205,6 +1215,10 @@ enum PreferenceKeys {
     static let didMigrateMaxScreenshotsPerRecordingTo20 = "didMigrateMaxScreenshotsPerRecordingTo20"
     static let maxScreenRecordingDuration = "maxScreenRecordingDuration"
     static let deleteContextFilesAfterProcessing = "deleteContextFilesAfterProcessing"
+    static let regieChatModel = "regieChatModel"
+    static let regieChatEffort = "regieChatEffort"
+    static let regieChatTier = "regieChatTier"
+    static let regieTabsVisible = "regieTabsVisible"
     static let codexPostProcessingModel = "codexPostProcessingModel"
     static let codexReasoningEffort = "codexReasoningEffort"
     static let codexServiceTier = "codexServiceTier"

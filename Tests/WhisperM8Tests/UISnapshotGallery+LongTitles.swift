@@ -6,7 +6,7 @@ import SwiftUI
 extension UISnapshotGallery {
     @MainActor
     static func longTitleFixtures() -> [Fixture] {
-        [sidebarLongTitles(), sidebarPointer(), accountBadges()]
+        [sidebarLongTitles(), sidebarPointer(), sidebarChatLines(), accountBadges()]
     }
 
     @MainActor
@@ -81,9 +81,64 @@ extension UISnapshotGallery {
         }
     }
 
-    /// Je Chat drei Zeilen untereinander: ruhig, überfahren, ausgewählt. Der
-    /// Titel endet in allen dreien an derselben Stelle; rechts steht dann der
-    /// Schließen-Knopf, wo vorher Zeit oder Limit standen.
+    @MainActor
+    private static func sidebarChatLines() -> Fixture {
+        let store = AgentSessionRuntimeStatusStore()
+        let project = AgentProject(name: "Atelier", path: "/demo/atelier", color: "#3D6DF2")
+        var keys: [UUID: [String]] = [:]
+        @MainActor func chat(_ title: String, _ tickets: [String], _ status: AgentSessionRuntimeStatus,
+                             minutes: Int = 8, limit: Bool = false) -> AgentChatSession {
+            var session = AgentChatSession(provider: .claude, projectID: project.id, title: title)
+            session.createdManually = true
+            session.lastActivityAt = Date().addingTimeInterval(-Double(minutes * 60 + 10))
+            if limit {
+                session.usageLimit = AgentUsageLimit(resetsAt: Date().addingTimeInterval(5400),
+                                                      kind: "five_hour", since: nil, autoContinues: true)
+            }
+            keys[session.id] = tickets
+            store.setStatus(status, for: session.id)
+            return session
+        }
+        let rows = [
+            chat("BUCH-28 Falz prüfen und freigeben", ["BUCH-28"], .working),
+            chat("Titelbild abstimmen", [], .stopped),
+            chat("BUCH-3 Maßstab korrigieren", ["BUCH-3", "BUCH-8", "BUCH-55"], .stopped, minutes: 185),
+            chat("BUCH-8 Karte neu setzen", ["BUCH-3", "BUCH-8"], .stopped, minutes: 3000),
+            chat("BUCH-17 Farben vergleichen", ["BUCH-17"], .idle, limit: true),
+            chat("BUCH-20", ["BUCH-20"], .awaitingInput),
+            chat("DRUCKVORSCHAU-81625 Papier wählen", ["DRUCKVORSCHAU-81625"], .errored),
+            chat("Freigabe für den Nachdruck der gesamten Frühjahrsauflage", [], .idle)
+        ]
+        @MainActor func column(_ width: CGFloat) -> some View {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(0..<3, id: \.self) { group in
+                    Text(verbatim: ["Workspace", "Gepinnt", "Weitere Chats"][group])
+                        .font(.system(size: 12, weight: .semibold)).padding(.leading, 12).frame(height: 24)
+                    ForEach(rows.indices, id: \.self) { i in
+                        let action: SidebarCloseAction = group == 0 ? .endAndRemoveFromWorkspace : .endSession
+                        let hovered = group == 0 && i == (width < 300 ? 2 : 0)
+                        if group == 2 {
+                            SessionListButton(session: rows[i], isSelected: i == 4, isOpenTab: true, accentColorHex: nil,
+                                              statusStore: store, isAutoRenaming: false, closeIcon: action.icon,
+                                              closeHelp: action.help, onSelect: {}, onClose: {})
+                        } else {
+                            PinnedSessionRow(session: rows[i], project: project, isSelected: i == 5, statusStore: store,
+                                             closeIcon: action.icon, closeHelp: action.help, inWorkspace: group == 0,
+                                             onSelect: {}, onClose: {}, isHovered: hovered)
+                        }
+                    }
+                }
+            }.frame(width: width).background(AppTheme.sidebar)
+        }
+        return Fixture(name: "sidebar-chatzeilen", size: CGSize(width: 650, height: 754),
+                       storage: [PreferenceKeys.ticketBoardEnabled: true]) {
+            AnyView(HStack(spacing: 12) { column(276); column(354) }
+                .environment(\.regieTicketKeys, { keys[$0] ?? [] })
+                .environment(\.regieTicketAction, { _ in }))
+        }
+    }
+
+    /// Ruhig, überfahren, ausgewählt: Zeit und Schließen bleiben nebeneinander.
     @MainActor
     private static func sidebarPointer() -> Fixture {
         let statusStore = AgentSessionRuntimeStatusStore()

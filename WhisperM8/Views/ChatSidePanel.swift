@@ -13,6 +13,8 @@ struct ChatSidePanel: View, Equatable {
     let chat: ChatTicketsChat?
     var tickets: ChatTickets = .shared
     var environment: ChatTicketsEnvironment = .live
+    var chatProject: AgentProject? = nil
+    var fileRequest: Binding<RegieFileRequest?> = .constant(nil)
     let onOpenPHPStorm: () -> Void
     /// Für Tests: was bei jedem Zeichnen gezeigt wird (`nil` = keine Reiter).
     var onBody: (ChatSideTab?, Int) -> Void = { _, _ in }
@@ -34,7 +36,7 @@ struct ChatSidePanel: View, Equatable {
     /// Die Closures zählen nicht: Sie tun für dasselbe Projekt immer dasselbe.
     /// So zeichnet ein Statuswechsel im Fenster die Spalte nicht neu.
     nonisolated static func == (lhs: ChatSidePanel, rhs: ChatSidePanel) -> Bool {
-        lhs.project == rhs.project && lhs.chat == rhs.chat
+        lhs.project == rhs.project && lhs.chat == rhs.chat && lhs.chatProject == rhs.chatProject
     }
 
     var body: some View {
@@ -45,10 +47,12 @@ struct ChatSidePanel: View, Equatable {
         // bleibt „Changes“ stehen und lädt nicht neu.
         VStack(spacing: 0) {
             if let current {
-                ChatSideTabBar(tab: current.tab, count: current.count) { tickets.choose($0, chatID: current.chat.id) }
+                ChatSideTabBar(tab: current.tab, count: current.count, showTickets: ticketsEnabled) { tickets.choose($0, chatID: current.chat.id) }
                 Divider().overlay(AgentTheme.border)
             }
-            if let current, current.tab == .tickets {
+            if let current, current.tab == .files {
+                RegieFilePreview(project: chatProject, request: fileRequest, chatID: current.chat.id).id(current.chat.id)
+            } else if let current, current.tab == .tickets {
                 ChatTicketsPanel(chat: current.chat, tickets: tickets, environment: environment)
             } else {
                 changes(isTopmost: current == nil)
@@ -62,8 +66,10 @@ struct ChatSidePanel: View, Equatable {
 
     /// `nil` heißt: keine Reiter.
     private func read() -> Shown? {
-        guard ticketsEnabled, let chat else { return nil }
-        return Shown(chat: chat, tab: tickets.tab(of: chat.id), count: tickets.tickets(of: chat.id).count)
+        guard let chat else { return nil }
+        let tab = tickets.tab(of: chat.id)
+        return Shown(chat: chat, tab: !ticketsEnabled && tab == .tickets ? .changes : tab,
+                     count: ticketsEnabled ? tickets.tickets(of: chat.id).count : 0)
     }
 
     private func changes(isTopmost: Bool) -> some View {
@@ -82,11 +88,12 @@ struct ChatSidePanel: View, Equatable {
 struct ChatSideTabBar: View {
     let tab: ChatSideTab
     let count: Int
+    var showTickets: Bool = true
     let choose: (ChatSideTab) -> Void
 
     static let fontSize: CGFloat = 12
     static let height: CGFloat = 34
-    static let tabPadding: CGFloat = 9
+    static let tabPadding: CGFloat = 4
     static let edge: CGFloat = 8
     /// So viel bleibt auch bei der schmalsten Spalte zum Verschieben.
     static let minimumDragWidth: CGFloat = 40
@@ -94,7 +101,8 @@ struct ChatSideTabBar: View {
     var body: some View {
         HStack(spacing: 2) {
             button(.changes, Text("Changes"), badge: 0)
-            button(.tickets, Text("Tickets"), badge: count)
+            button(.files, Text("Files"), badge: 0)
+            if showTickets { button(.tickets, Text("Tickets"), badge: count) }
             Spacer(minLength: Self.minimumDragWidth)
                 .frame(maxHeight: .infinity)
                 .windowDragArea(depth: TabStripBand.height)
@@ -130,13 +138,13 @@ struct ChatSideTabBar: View {
 
     /// Platz zum Verschieben bei einer Breite der Spalte. Pur, für den Test in
     /// beiden Sprachen. Rechnet mit der breiteren Schrift des gewählten Reiters.
-    static func dragWidth(panelWidth: CGFloat, changes: String, tickets: String, count: Int) -> CGFloat {
+    static func dragWidth(panelWidth: CGFloat, changes: String, files: String, tickets: String, count: Int) -> CGFloat {
         func width(_ text: String, _ size: CGFloat) -> CGFloat {
             let font = NSFont.systemFont(ofSize: size, weight: .semibold)
             return ceil((text as NSString).size(withAttributes: [.font: font]).width)
         }
         let badge = count > 0 ? 5 + width("\(count)", 11) : 0
-        let tabs = width(changes, fontSize) + width(tickets, fontSize) + badge + 4 * tabPadding
-        return panelWidth - edge - tabs - 2 * 2
+        let tabs = width(changes, fontSize) + width(files, fontSize) + width(tickets, fontSize) + badge + 6 * tabPadding
+        return panelWidth - edge - tabs - 3 * 2
     }
 }

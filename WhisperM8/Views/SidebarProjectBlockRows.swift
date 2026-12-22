@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// Hinweiszeile in der Projektgruppe: „↑ 4 im Workspace „WM8 Aktiv““ mit den
-/// Status-Punkten der Chats (WM8-80, Seitenleiste A). Die Chats stehen oben
-/// im Workspace und nicht noch einmal im Projekt; ein Klick springt dorthin.
+/// Erst bei aufgeklappter Herkunft: Sprung zur Gruppe, ohne den Chat zu wechseln.
 struct SidebarWorkspaceHintRow: View {
     let hint: SidebarWorkspaceHint
     /// Stabile Store-Referenz wie bei `SessionListButton`: Jeder Punkt hört
@@ -17,33 +15,33 @@ struct SidebarWorkspaceHintRow: View {
 
     var body: some View {
         Button(action: onJump) {
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.up")
-                    .font(.system(size: 8, weight: .bold))
-                    .frame(width: 12)
-                Text("\(hint.sessionIDs.count) in workspace “\(hint.name)”")
-                    .font(.system(size: 11))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                HStack(spacing: 3) {
-                    ForEach(hint.sessionIDs, id: \.self) { sessionID in
-                        SidebarHintStatusDot(sessionID: sessionID, statusStore: statusStore)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 8, weight: .bold))
+                        .frame(width: 12)
+                    Text(verbatim: hint.name).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                    HStack(spacing: 3) {
+                        ForEach(hint.sessionIDs, id: \.self) { sessionID in
+                            SidebarHintStatusDot(sessionID: sessionID, statusStore: statusStore)
+                        }
                     }
+                    .fixedSize()
+                    Spacer(minLength: 0)
                 }
-                .fixedSize()
-                Spacer(minLength: 0)
+                .foregroundStyle(containsSelection ? AgentTheme.textPrimary : AgentTheme.textTertiary)
+                .padding(.leading, 31)
+                .padding(.trailing, 10)
+                .frame(height: 23)
+                .contentShape(Rectangle())
+                if !hint.titles.isEmpty {
+                    Text(verbatim: hint.titles.joined(separator: " · "))
+                        .font(.system(size: 11)).foregroundStyle(AgentTheme.textSecondary)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 49).padding(.trailing, 10).padding(.bottom, 5)
+                }
             }
-            .foregroundStyle(containsSelection ? AgentTheme.textPrimary : AgentTheme.textTertiary)
-            .padding(.leading, 27)
-            .padding(.trailing, 8)
-            .frame(minHeight: 24, maxHeight: 24)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(containsSelection ? AgentTheme.accentTint : Color.clear)
-            )
-            .padding(.leading, 8)
-            .padding(.trailing, 8)
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(containsSelection
@@ -88,9 +86,8 @@ struct SidebarStoppedFoldRow: View {
                     .font(.system(size: 8, weight: .bold))
                     .rotationEffect(.degrees(isOpen ? 90 : 0))
                     .frame(width: 12)
-                Text("\(count) stopped")
-                    .font(.system(size: 11))
-                    .monospacedDigit()
+                Text("Inactive chats").font(.system(size: 11))
+                Text(verbatim: String(count)).font(.system(size: 11).monospacedDigit())
                 Spacer(minLength: 0)
             }
             .foregroundStyle(AgentTheme.textTertiary)

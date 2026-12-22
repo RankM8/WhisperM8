@@ -104,8 +104,9 @@ enum TicketBoardText {
     /// Was VoiceOver zu einer Karte sagt: ein Satz statt jedes Einzelteils.
     static func spoken(_ entry: TicketBoardEntry) -> String {
         let agent = entry.agents.first?.chat?.shortName ?? String(localized: "No chat")
-        return [entry.ticket.key, entry.ticket.title, entry.ticket.status.name, priority(entry.ticket.priority), agent]
-            .joined(separator: ", ")
+        var parts = [entry.ticket.key, entry.ticket.title, entry.ticket.status.name, priority(entry.ticket.priority), agent]
+        if entry.waitsForMe { parts.append(String(localized: "Waits for you")) }
+        return parts.joined(separator: ", ")
     }
 
     /// Uhrzeit des letzten Abrufs. Fest, kein mitlaufender Zähler.

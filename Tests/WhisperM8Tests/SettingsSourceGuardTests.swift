@@ -18,6 +18,8 @@ final class SettingsSourceGuardTests: XCTestCase {
             "agentSidebarScope",
             "agentSidebarLayout",
             "agentSidebarWidth",
+            // Gezogene Aufteilung zwischen Workspaces und „Weitere Chats“, 0 = automatisch.
+            "agentSidebarChatsSplit",
             "agentInspectorWidth",
             // Die früheren Grid-Split-Keys (agentGridColumnFraction/-Row)
             // sind keine @AppStorage mehr — Splits leben seit Schema v4 am

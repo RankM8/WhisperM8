@@ -177,13 +177,12 @@ func chipTextColor(forHex hex: String) -> Color {
         : Color.white.opacity(0.97)
 }
 
-/// Gruppen-Label im Chrome-Stil: aufgeklappt ein GEFÜLLTER Farbchip,
-/// eingeklappt ein umrandeter Chip (wie Chromes kollabierte Gruppen).
-/// Der Chip sitzt vertikal mittig vor den vollhohen Mitglieds-Tabs.
+/// Nur die Gruppe trägt das Herkunftssymbol, die einzelnen Tabs bleiben neutral.
 struct ChatTabGroupLabel: View {
     let title: String
     let count: Int
     let colorHex: String
+    var groupProject: AgentProject? = nil
     let isCollapsed: Bool
     let isActive: Bool
     /// Wegen Platzmangel zugeklappt (WM8-80): Der Hinweis sagt, dass ein
@@ -201,6 +200,14 @@ struct ChatTabGroupLabel: View {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 7, weight: .bold))
                     .rotationEffect(.degrees(isCollapsed ? -90 : 0))
+                if let groupProject {
+                    ProjectAvatar(project: groupProject, size: 14)
+                } else {
+                    Text(verbatim: String(title.prefix(1)).uppercased())
+                        .font(.system(size: 11, weight: .semibold))
+                        .frame(width: 16, height: 16)
+                        .background(groupColor.opacity(0.28), in: RoundedRectangle(cornerRadius: 4))
+                }
                 Text(title)
                     .font(.system(size: 11, weight: .semibold))
                     .lineLimit(1)
@@ -212,24 +219,10 @@ struct ChatTabGroupLabel: View {
                     .opacity(0.75)
                     .fixedSize()
             }
-            .foregroundStyle(
-                isCollapsed
-                    ? groupColor
-                    : chipTextColor(forHex: colorHex).opacity(isHovered ? 1 : 0.94)
-            )
-            .padding(.horizontal, 7)
-            .frame(height: 19)
-            .background {
-                if isCollapsed {
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(groupColor.opacity(isHovered ? 0.14 : 0))
-                    RoundedRectangle(cornerRadius: 5)
-                        .strokeBorder(groupColor, lineWidth: 1.5)
-                } else {
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(isHovered ? groupColor.opacity(0.86) : groupColor)
-                }
-            }
+            .foregroundStyle(isActive ? AgentTheme.textPrimary : AgentTheme.textSecondary)
+            .padding(.horizontal, 4)
+            .frame(height: 22)
+            .background(isHovered ? AgentTheme.hover : Color.clear, in: RoundedRectangle(cornerRadius: 5))
             .contentShape(RoundedRectangle(cornerRadius: 5))
         }
         .buttonStyle(.plain)
@@ -251,8 +244,7 @@ struct ChatTabGroupLabel: View {
 
 /// Tab der globalen Tab-Bar im Chrome-Stil: der aktive Tab trägt die
 /// Header-Fläche, ist unten komplett offen und „steht" mit konkaven
-/// Fußkurven auf dem Header. In einer Gruppe umschließt ihn die
-/// Gruppenfarbe als Kontur, die über die Füße in die Bodenlinie mündet.
+/// Fußkurven auf dem Header. Die Herkunft steht nur am Gruppenkopf.
 struct ChatTabButton: View {
     let session: AgentChatSession
     /// Projekt der Session fürs Repo-Badge. `nil` (Workspace-Inkonsistenz)
@@ -293,13 +285,9 @@ struct ChatTabButton: View {
         let _ = PerformanceCounters.shared.count(.bodyTab)
         Button(action: onSelect) {
             HStack(spacing: isNarrow ? 4 : 6) {
-                if let project {
-                    ProjectAvatar(project: project, size: 13)
-                        .help(project.name)
-                } else {
-                    AgentSessionIcon(session: session, size: 11, tint: AgentTheme.textTertiary)
+                if let customColor {
+                    Capsule().fill(customColor).frame(width: 3, height: 11)
                 }
-
                 Text(isNarrow ? AgentTabWidthResolver.shortTitle(session.title) : session.title)
                     .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
                     .foregroundStyle(isSelected ? AgentTheme.textPrimary : AgentTheme.textSecondary)
@@ -310,14 +298,19 @@ struct ChatTabButton: View {
                     // auch bei 64 pt ganz zu lesen ist.
                     .frame(maxWidth: isNarrow ? .infinity : nil, alignment: .leading)
 
+                if !session.isTerminal {
+                    RegieRowMarks(id: session.id, compact: isNarrow || (width ?? 190) < 174)
+                }
                 if isNarrow {
                     AgentStatusIndicator(status: resolvedStatus, compact: true, usageLimit: session.activeUsageLimit())
                 } else {
                     AgentWorkingCopyMarker(copy: session.workingCopy)
                     // Bei fester Breite stehen Status und Schließen rechts außen.
                     Spacer(minLength: 0)
-                    trailingIndicator
-                        .frame(width: 18, alignment: .trailing)
+                    if isSelected && resolvedStatus?.isLive == true {
+                        AgentStatusIndicator(status: resolvedStatus, compact: true, usageLimit: session.activeUsageLimit())
+                    }
+                    trailingIndicator.frame(width: 18, alignment: .trailing)
                 }
             }
             .padding(.horizontal, isNarrow ? 6 : 8)
@@ -333,12 +326,6 @@ struct ChatTabButton: View {
                         // steht damit auf dem Header statt an ihm zu enden.
                         chromeShape.fill(AgentTheme.header)
                             .padding(.horizontal, -foot)
-                        if groupColor == nil, let customColor {
-                            // Custom-Farbe eines Einzel-Tabs: 2pt-Kappe oben.
-                            chromeShape.stroke(customColor, lineWidth: 2)
-                                .padding(.horizontal, -foot)
-                                .mask(Rectangle().padding(.bottom, 2))
-                        }
                         if isMultiSelected {
                             chromeShape.fill(AgentTheme.accentTint.opacity(0.20))
                                 .padding(.horizontal, -foot)
@@ -356,16 +343,6 @@ struct ChatTabButton: View {
                     }
                 }
             }
-            // Gruppen-Kontur: EIN Zug von der Bodenlinie um den Tab und
-            // zurück — Seiten, Oberkante und beide Fußbögen in einem Pfad.
-            .overlay {
-                if isSelected, let groupColor {
-                    chromeShape
-                        .stroke(groupColor, lineWidth: 2)
-                        .padding(.horizontal, -foot)
-                        .allowsHitTesting(false)
-                }
-            }
             // Mehrfach-Auswahl am aktiven Tab: derselbe offene Pfad statt
             // eines geschlossenen Rings — ein Ring quer über die Unterkante
             // würde die nahtlose Fläche zum Header zerschneiden.
@@ -374,7 +351,6 @@ struct ChatTabButton: View {
                     chromeShape
                         .stroke(AgentTheme.accent.opacity(0.75), lineWidth: 1.4)
                         .padding(.horizontal, -foot)
-                        .padding(groupColor == nil ? 0 : 2)
                         .allowsHitTesting(false)
                 }
             }

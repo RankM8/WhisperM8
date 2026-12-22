@@ -166,7 +166,8 @@ final class AgentSidebarSortedTests: XCTestCase {
         )
         let blocks = result.projectBlocks[repo.id]
         XCTAssertEqual(blocks?.workspaceHints, [
-            SidebarWorkspaceHint(workspaceID: entity.id, name: "WM8 Aktiv", sessionIDs: [b.id, a.id])
+            SidebarWorkspaceHint(workspaceID: entity.id, name: "WM8 Aktiv", sessionIDs: [b.id, a.id],
+                                 titles: [b.title, a.title])
         ])
         XCTAssertEqual(result.sessionsByProject[repo.id]?.map(\.title), ["Solo"], "keine Doppelung")
         XCTAssertEqual(result.chatCount, 1)
@@ -242,8 +243,8 @@ final class AgentSidebarSortedTests: XCTestCase {
     }
 
     func testWorktreeChatsSortIntoTheMainProjectBlocks() {
-        let main = project("akquise-ai")
-        var worktree = AgentProject(name: "akquise-ai-kurse", path: "/tmp/akquise-ai-kurse", createdManually: true)
+        let main = project("atelier")
+        var worktree = AgentProject(name: "atelier-formen", path: "/tmp/atelier-formen", createdManually: true)
         worktree.parentProjectID = main.id
         let mainChat = chat("Haupt", in: main, sortIndex: 0)
         let worktreeChat = chat("Kurse", in: worktree, sortIndex: 1)

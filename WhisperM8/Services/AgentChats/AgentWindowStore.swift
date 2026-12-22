@@ -40,7 +40,11 @@ final class AgentWindowStore {
 
     /// Der gesamte persistente Fenster-/Tab-State. Views beobachten Reads
     /// hierauf reaktiv; geschrieben wird nur ueber die Mutations-Methoden.
-    private(set) var state: AgentUIState
+    private(set) var state: AgentUIState {
+        didSet { discardStaleRuntimeActions() }
+    }
+    /// Nur bis die passende Detailansicht den Auftrag abholt; niemals persistieren.
+    var pendingRuntimeActions: [UUID: PendingSessionAction] = [:]
 
     /// Ephemere Multi-Auswahl pro Fenster (NICHT persistiert) — im Store, damit
     /// ein Cross-Window-Drop die Quell-Auswahl LIVE lesen und danach leeren kann.

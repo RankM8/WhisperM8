@@ -1,5 +1,43 @@
 import SwiftUI
 
+/// Eine Zeile pro Projekt. Innerhalb eines Rangs bleibt die Reihenfolge des
+/// Projektwählers erhalten, ohne bei jedem Tastendruck neu zu sortieren.
+struct ProjectPickerResults {
+    let query: String
+    let projects: [AgentProject]
+    private var pathMatches: Set<UUID> = []
+
+    init(projects: [AgentProject], query: String) {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.query = term
+        guard !term.isEmpty else { self.projects = projects; return }
+
+        let searchPaths = term.contains("/")
+        let expandedPath = term.hasPrefix("~/") ? (term as NSString).expandingTildeInPath : nil
+        var exact = [AgentProject](), prefixes = [AgentProject](), names = [AgentProject]()
+        var branches = [AgentProject](), paths = [AgentProject]()
+        for project in projects {
+            let name = project.name
+            if let match = name.range(of: term, options: .caseInsensitive, locale: .current) {
+                if match.lowerBound != name.startIndex { names.append(project) }
+                else if match.upperBound == name.endIndex { exact.append(project) }
+                else { prefixes.append(project) }
+            } else if project.lastBranch?.localizedCaseInsensitiveContains(term) == true {
+                branches.append(project)
+            } else if searchPaths && (project.path.localizedCaseInsensitiveContains(term)
+                || expandedPath.map({ project.path.localizedCaseInsensitiveContains($0) }) == true) {
+                paths.append(project)
+                pathMatches.insert(project.id)
+            }
+        }
+        self.projects = exact + prefixes + names + branches + paths
+    }
+
+    func subtitle(for project: AgentProject) -> String {
+        pathMatches.contains(project.id) ? project.path : (project.lastBranch ?? project.path)
+    }
+}
+
 /// Durchsuchbares Dropdown des „Neuer Chat"-Split-Buttons: alle Projekte
 /// (Badge + Name + Branch), das aktuelle Ziel markiert, plus „Projekt
 /// hinzufügen…".
@@ -23,10 +61,7 @@ struct NewChatProjectPicker: View {
     let onAddProject: () -> Void
     let onDismiss: () -> Void
 
-    @State private var query = ""
-    /// Markiertes Ergebnis (aktive Auswahl). `nil` = keine Markierung (leere
-    /// Ergebnisliste → Enter tut nichts).
-    @State private var highlightedID: UUID?
+    @State private var keyboard = ProjectPickerKeyboard()
     /// Zeitpunkt des letzten Pfeil-Schritts. Scrollt die Liste dabei unter
     /// dem ruhenden Mauszeiger weiter, meldet SwiftUI ein Hover auf der Zeile
     /// darunter — das darf die Markierung nicht zurückziehen.
@@ -37,26 +72,23 @@ struct NewChatProjectPicker: View {
     @State private var scrollRequest = 0
     @FocusState private var searchFocused: Bool
 
-    private var filteredProjects: [AgentProject] {
-        let trimmed = query.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return projects }
-        return projects.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
-    }
-
     var body: some View {
-        let visible = filteredProjects
-        let ids = visible.map(\.id)
+        let results = ProjectPickerResults(projects: projects, query: keyboard.query)
+        let highlightedID = keyboard.selection(in: results.projects)?.id
         return VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 11))
                     .foregroundStyle(AgentTheme.textTertiary)
-                TextField("Search projects…", text: $query)
+                TextField("Search projects…", text: $keyboard.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
                     .focused($searchFocused)
                     .accessibilityLabel("Search projects")
-                    .onSubmit { confirmHighlighted(in: visible) }
+                    .onSubmit {
+                        let current = ProjectPickerResults(projects: projects, query: keyboard.query)
+                        if let target = keyboard.selection(in: current.projects) { onPick(target) }
+                    }
             }
             .padding(.horizontal, 11)
             .frame(height: 36)
@@ -66,12 +98,13 @@ struct NewChatProjectPicker: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 1) {
-                        ForEach(visible) { project in
-                            row(project)
+                        ForEach(results.projects) { project in
+                            row(project, isHighlighted: project.id == highlightedID,
+                                indent: results.query.isEmpty, subtitle: results.subtitle(for: project))
                                 .id(project.id)
                         }
-                        if visible.isEmpty {
-                            (query.isEmpty ? Text("No projects yet") : Text("No project found"))
+                        if results.projects.isEmpty {
+                            (results.query.isEmpty ? Text("No projects yet") : Text("No project found"))
                                 .font(.system(size: 11))
                                 .foregroundStyle(AgentTheme.textTertiary)
                                 .frame(maxWidth: .infinity)
@@ -95,10 +128,10 @@ struct NewChatProjectPicker: View {
                     // Vorauswahl nicht.
                     lastKeyMove = Date()
                     // Vorauswahl vom Controller (Create), sonst das erste Projekt.
-                    highlightedID = ProjectPickerKeyboard.normalize(takePreferredProjectID(), in: ids)
-                    if let highlightedID {
+                    keyboard.preferredID = ProjectPickerKeyboard.normalize(takePreferredProjectID(), in: results.projects.map(\.id))
+                    if let target = keyboard.preferredID {
                         // Erst nach dem ersten Layout steht die Zeile bereit.
-                        DispatchQueue.main.async { proxy.scrollTo(highlightedID) }
+                        DispatchQueue.main.async { proxy.scrollTo(target) }
                     }
                 }
             }
@@ -128,39 +161,38 @@ struct NewChatProjectPicker: View {
         // Pfeiltasten bubblen aus dem fokussierten (einzeiligen) Suchfeld hoch:
         // Up/Down navigieren die Ergebnisse, Left/Right bleiben Cursor im Feld.
         .onKeyPress(.downArrow) {
-            step(1, in: ids)
+            step(1, in: results.projects)
             return .handled
         }
         .onKeyPress(.upArrow) {
-            step(-1, in: ids)
+            step(-1, in: results.projects)
             return .handled
         }
         .onKeyPress(.escape) {
             onDismiss()
             return .handled
         }
-        // Filterwechsel: Markierung auf gültige Auswahl bzw. erstes Ergebnis setzen.
-        .onChange(of: query) {
-            highlightedID = ProjectPickerKeyboard.normalize(highlightedID, in: filteredProjects.map(\.id))
+        // Auch beim Filtern darf ein ruhender Mauszeiger nicht die Auswahl übernehmen.
+        .onChange(of: keyboard.query) {
+            lastKeyMove = Date()
             scrollRequest += 1
         }
     }
 
-    private func row(_ project: AgentProject) -> some View {
-        let isHighlighted = project.id == highlightedID
+    private func row(_ project: AgentProject, isHighlighted: Bool, indent: Bool, subtitle: String) -> some View {
         return Button {
             onPick(project)
         } label: {
             let isWorktree = projectParents[project.id] != nil
             HStack(spacing: 8) {
                 if isWorktree {
-                    // Arbeitsordner: eingerückt unter dem Haupt-Projekt, damit
-                    // sichtbar ist, dass der Chat dort und nicht im Hauptordner startet.
+                    // Sortierte Treffer stehen nicht unbedingt unter ihrem Hauptprojekt.
+                    // Das Arbeitsordner-Symbol bleibt, der Einzug gilt nur ohne Suche.
                     Image(systemName: AgentWorkingCopyBadge.iconName(.worktree))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(AgentWorkingCopyBadge.elsewhereColor)
                         .frame(width: 16)
-                        .padding(.leading, 18)
+                        .padding(.leading, indent ? 18 : 0)
                         .help("Worktree next to the project")
                 } else {
                     ProjectAvatar(project: project, size: 16)
@@ -170,7 +202,7 @@ struct NewChatProjectPicker: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(AgentTheme.textPrimary)
                         .lineLimit(1)
-                    Text(project.lastBranch ?? project.path)
+                    Text(verbatim: subtitle)
                         .font(.system(size: 11))
                         .foregroundStyle(AgentTheme.textTertiary)
                         .lineLimit(1)
@@ -192,21 +224,13 @@ struct NewChatProjectPicker: View {
         .accessibilityAddTraits(isHighlighted ? .isSelected : [])
         .onHover { inside in
             guard inside, Date().timeIntervalSince(lastKeyMove) > 0.4 else { return }
-            highlightedID = project.id
+            keyboard.preferredID = project.id
         }
     }
 
-    private func step(_ direction: Int, in ids: [UUID]) {
+    private func step(_ direction: Int, in results: [AgentProject]) {
         lastKeyMove = Date()
-        highlightedID = ProjectPickerKeyboard.move(from: highlightedID, in: ids, direction: direction)
+        keyboard.step(direction, in: results)
         scrollRequest += 1
-    }
-
-    /// Enter im Suchfeld: öffnet das markierte Projekt. Tut bei leerer
-    /// Ergebnisliste nichts.
-    private func confirmHighlighted(in visible: [AgentProject]) {
-        guard let id = highlightedID,
-              let project = visible.first(where: { $0.id == id }) else { return }
-        onPick(project)
     }
 }

@@ -166,9 +166,9 @@ extension AgentChatsView {
     /// sichtbar: die Vorschau erklaert dann, warum sie uebersprungen werden,
     /// statt den Eintrag wortlos zu sperren.
     @ViewBuilder
-    func moveToAccountMenu(_ session: AgentChatSession) -> some View {
+    func moveToAccountMenu(_ session: AgentChatSession, allowsBulk: Bool = false) -> some View {
         if canMoveToAccount(session) {
-            let group = AppPreferences.shared.isAccountBulkMoveEnabled
+            let group = allowsBulk && AppPreferences.shared.isAccountBulkMoveEnabled
                 ? actionGroup(for: session)
                 : [session.id]
             // Ohne Mehrfachauswahl (der Normalfall jeder Zeile) direkt die

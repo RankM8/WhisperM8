@@ -471,6 +471,19 @@ final class ControllerActionDispatcherTests: XCTestCase {
     }
 
     /// Runde 2: R3 in der Liste startet die markierte Zeile, still, wenn nichts zu starten ist.
+    func testVanishedListRowCannotStartAChatOrOpenItsMenu() {
+        let ids = makeChatRows()
+        window.selected = ids.c
+        perform(.moveInContent(.left))
+        XCTAssertEqual(ui.markedRow, .chat(ids.c))
+        window.rows.removeAll { $0.row == .chat(ids.c) }
+        let count = window.commands.count
+        perform(.listStartRow)
+        perform(.menuToggle)
+        XCTAssertEqual(window.commands.count, count)
+        XCTAssertNil(ui.menu)
+    }
+
     func testR3InListStartsMarkedChatSilently() {
         let ids = makeChatRows()
         window.selected = ids.a

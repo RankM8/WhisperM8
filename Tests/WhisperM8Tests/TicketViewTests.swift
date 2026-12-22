@@ -36,8 +36,8 @@ final class TicketViewTests: XCTestCase {
 
     func testFavoritesKeepTheirOrderAndPersonalNextIsDefault() {
         let catalog = TicketViewCatalog.make(
-            favorites: [view("a", "All issues"), view("n", "Als Nächstes: Giuliano"), view("w", "Wartet auf mich")],
-            candidates: [], viewerName: "Giuliano Costa")
+            favorites: [view("a", "All issues"), view("n", "Als Nächstes: Mira"), view("w", "Wartet auf mich")],
+            candidates: [], viewerName: "Mira Beispiel")
         XCTAssertEqual(catalog.views.map(\.id), ["a", "n", "w"])
         XCTAssertEqual(catalog.defaultID, "n")
     }
@@ -45,15 +45,27 @@ final class TicketViewTests: XCTestCase {
     func testPersonalNextOutsideFavoritesGoesFirst() {
         let catalog = TicketViewCatalog.make(
             favorites: [view("a", "All issues"), view("w", "Wartet auf mich")],
-            candidates: [view("x", "Als Nächstes: Erika"), view("t", "Als Nächstes"), view("n", "Als Nächstes: Giuliano")],
-            viewerName: "Giuliano Costa")
-        XCTAssertEqual(catalog.views.map(\.id), ["n", "a", "w"])
+            candidates: [view("x", "Als Nächstes: Erika"), view("t", "Als Nächstes"), view("n", "Als Nächstes: Mira")],
+            viewerName: "Mira Beispiel")
+        // Seit WM8-168 folgen alle übrigen Ansichten nach Namen, nur für die Auswahl.
+        XCTAssertEqual(catalog.views.map(\.id), ["n", "a", "w", "t", "x"])
+        XCTAssertEqual(catalog.views.map(\.isFavorite), [false, true, true, false, false])
         XCTAssertEqual(catalog.defaultID, "n")
+    }
+
+    /// WM8-168: Ohne Favoriten und ohne „Als Nächstes“ gibt es keinen Standard;
+    /// das Board zeigt dann wie bisher alle offenen Tickets des Teams.
+    func testOtherViewsNeverBecomeTheDefault() {
+        let catalog = TicketViewCatalog.make(favorites: [], candidates: [view("z", "Zyklus"), view("b", "Backlog")],
+                                             viewerName: "Mira Beispiel")
+        XCTAssertEqual(catalog.views.map(\.id), ["b", "z"])
+        XCTAssertNil(catalog.defaultID)
+        XCTAssertFalse(catalog.views.contains(where: \.isFavorite))
     }
 
     func testWithoutPersonalNextTheFirstFavoriteIsDefault() {
         let catalog = TicketViewCatalog.make(favorites: [view("a", "All issues"), view("t", "Als Nächstes")],
-                                             candidates: [view("t", "Als Nächstes")], viewerName: "Giuliano Costa")
+                                             candidates: [view("t", "Als Nächstes")], viewerName: "Mira Beispiel")
         XCTAssertEqual(catalog.views.map(\.id), ["a", "t"])
         XCTAssertEqual(catalog.defaultID, "a")
         XCTAssertEqual(TicketViewCatalog.make(favorites: [], candidates: [], viewerName: "").defaultID, nil)
@@ -76,7 +88,7 @@ final class TicketViewTests: XCTestCase {
     func testViewsAreReadInOneRequestWithoutProjectViews() async throws {
         let stub = Stub()
         stub.replies = [("favorites", """
-        {"data":{"viewer":{"name":"Giuliano Costa"},"organization":{"urlKey":"whisperm8"},
+        {"data":{"viewer":{"name":"Mira Beispiel"},"organization":{"urlKey":"whisperm8"},
          "favorites":{"nodes":[
            {"sortOrder":3,"parent":null,"customView":\(viewJSON("w", "Wartet auf mich", grouping: "project"))},
            {"sortOrder":1,"parent":null,"customView":\(viewJSON("a", "All issues", team: nil))},
@@ -84,16 +96,39 @@ final class TicketViewTests: XCTestCase {
            {"sortOrder":0,"parent":null,"customView":null},
            {"sortOrder":-5,"parent":{"sortOrder":5},"customView":\(viewJSON("f", "Im Ordner"))}
          ]},
-         "customViews":{"nodes":[\(viewJSON("n", "Als Nächstes: Giuliano"))]}}}
+         "customViews":{"nodes":[\(viewJSON("n", "Als Nächstes: Mira"))]}}}
         """)]
         let catalog = try await LinearTicketSource(client: stub.client()).views()
         XCTAssertEqual(stub.queries.count, 1)
+        XCTAssertTrue(stub.queries.first?.query.contains("allViews: customViews(first: 250)") == true,
+                      "alle Ansichten in derselben Anfrage (WM8-168)")
         XCTAssertEqual(catalog.views.map(\.id), ["n", "a", "w", "f"])
         XCTAssertEqual(catalog.defaultID, "n")
         let waiting = catalog.views.first { $0.id == "w" }
         XCTAssertEqual(waiting?.grouping, .project)
         XCTAssertEqual(waiting?.url, "https://linear.app/whisperm8/view/slug-w")
         XCTAssertNil(catalog.views.first { $0.id == "a" }?.teamKey)
+    }
+
+    /// WM8-168: Alle übrigen Ansichten kommen in derselben Anfrage mit, als
+    /// Nicht-Favoriten; persönliche sind an `shared == false` erkennbar.
+    func testAllOtherViewsComeAlongForThePicker() async throws {
+        let stub = Stub()
+        let personal = viewJSON("p", "Meine Notizen").replacingOccurrences(of: #""modelName""#, with: #""shared":false,"modelName""#)
+        stub.replies = [("favorites", """
+        {"data":{"viewer":{"name":"Mira Beispiel"},"organization":{"urlKey":"whisperm8"},
+         "favorites":{"nodes":[{"sortOrder":1,"parent":null,"customView":\(viewJSON("a", "All issues"))}]},
+         "customViews":{"nodes":[]},
+         "allViews":{"nodes":[\(viewJSON("a", "All issues")),\(viewJSON("z", "Zyklus")),\(personal),
+           \(viewJSON("v", "Vorhaben", model: "Project"))]}}}
+        """)]
+        let catalog = try await LinearTicketSource(client: stub.client()).views()
+        XCTAssertEqual(stub.queries.count, 1)
+        XCTAssertEqual(catalog.views.map(\.id), ["a", "p", "z"], "Favorit zuerst, Rest nach Namen, keine Vorhaben")
+        XCTAssertEqual(catalog.views.map(\.isFavorite), [true, false, false])
+        XCTAssertEqual(catalog.views.first { $0.id == "p" }?.isShared, false)
+        XCTAssertEqual(catalog.views.first { $0.id == "z" }?.isShared, true)
+        XCTAssertEqual(catalog.defaultID, "a")
     }
 
     func testTicketsOfAViewCarryTheirParent() async throws {

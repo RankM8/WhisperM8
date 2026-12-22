@@ -24,6 +24,11 @@ struct WhisperM8App: App {
             NSApp.terminate(nil)
         }
 
+        if AppInstance.isTestInstance { AppPreferences.shared.initializeRegieDefaults() }
+        if RegieExample.enabled {
+            do { try RegieExample.seedIfNeeded() }
+            catch { Logger.debug("Regie fixture preparation failed: \(error.localizedDescription)") }
+        }
         // Test-Instanz: keine globalen Hotkeys — sie liefe neben der
         // Produktiv-App und würde deren Diktat-Kürzel doppelt belegen.
         if !AppInstance.isTestInstance {
@@ -375,7 +380,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 run: { modeID, input in await AppState.shared.runQuickAction(modeID: modeID, input: input) },
                 shortcutLabel: { KeyboardShortcuts.getShortcut(for: QuickActionShortcuts.name(for: OutputMode.correctID))?.description }
             )
-            ClipboardHistoryController.shared.start()
+            if !RegieExample.enabled { ClipboardHistoryController.shared.start() }
             // Controller-Steuerung (Standard aus): startet nur, wenn sie in
             // den Einstellungen eingeschaltet ist.
             ControllerRuntime.shared.start()
@@ -487,7 +492,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // wir bewusst aufgegeben, weil er nur durch den "Done"-Button gesetzt
         // wurde und beim Schließen des Wizards stehen blieb → Auto-Onboarding
         // beim nächsten Launch, auch wenn das Setup faktisch abgeschlossen war.
-        if needsOnboarding {
+        if needsOnboarding && !RegieExample.enabled {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 WindowRequestCenter.shared.request(.onboarding)
             }

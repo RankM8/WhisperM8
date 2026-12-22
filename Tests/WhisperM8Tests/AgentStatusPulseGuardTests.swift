@@ -24,7 +24,8 @@ final class AgentStatusPulseGuardTests: XCTestCase {
 
     /// Kachelkopf, Chat-Kopf, Tab-Leiste und Grid haben keinen eigenen Dauer-Puls.
     func testNoRepeatForeverInHeaderTabAndGridViews() throws {
-        for file in ["AgentChatChromeViews.swift", "AgentChatsView+Grid.swift", "AgentChatsView.swift", "AgentChatsSidebarViews.swift"] {
+        for file in ["AgentChatChromeViews.swift", "AgentChatsView+Grid.swift", "AgentChatsView.swift",
+                     "AgentChatsSidebarViews.swift", "SidebarChatLine.swift"] {
             let lines = try source(file)
             XCTAssertFalse(lines.contains { $0.contains("repeatForever") }, "\(file) enthält repeatForever")
         }

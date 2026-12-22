@@ -182,6 +182,9 @@ struct SettingsView: View {
     @Environment(AppState.self) private var appState
     @StateObject private var windowRequestCenter = WindowRequestCenter.shared
     @State private var selection: SettingsPage? = .recording
+    @State private var settingsFilter = ""
+    @State private var previousPages: [(route: SettingsRouteTarget, query: String, revealed: Bool)] = []
+    @State private var labDraft = RegieLabDraft()
     @State private var aiOutputTab: AIOutputPageTab = .account
     @State private var agentChatsTab: AgentChatsSettingsPageTab = .workspace
 
@@ -195,7 +198,7 @@ struct SettingsView: View {
 
     /// Öffnet eine Route eine ausgeblendete Seite, bleibt sie sichtbar (sonst gäbe es keine markierte Zeile).
     private var pageGroups: [SettingsPageGroup] {
-        SettingsNavigation.pageGroups(for: usageProfile, revealAgentPages: revealAgentPages)
+        RegieSettings.groups(for: usageProfile, reveal: revealAgentPages, query: settingsFilter)
     }
 
     static func pageGroups(for profile: AppUsageProfile, revealAgentPages: Bool = false) -> [SettingsPageGroup] {
@@ -209,6 +212,17 @@ struct SettingsView: View {
             // fehlerhaftem Offset starten. Der statische Stack bleibt stabil.
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    HStack {
+                        Button { goBack() } label: { Image(systemName: "chevron.backward") }
+                            .disabled(previousPages.isEmpty).buttonStyle(.plain).help("Back")
+                        TextField("Search settings", text: $settingsFilter)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { if let page = pageGroups.first?.pages.first { navigate(page) } }
+                        if !settingsFilter.isEmpty {
+                            Button { settingsFilter = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain)
+                        }
+                    }
+                    if pageGroups.isEmpty { Text("No matching settings").foregroundStyle(.secondary) }
                     ForEach(pageGroups) { group in
                         sidebarSection(group)
                     }
@@ -226,6 +240,7 @@ struct SettingsView: View {
         } detail: {
             detailView(for: selection ?? .recording)
         }
+        .environment(labDraft)
         .frame(minWidth: 920, minHeight: 620)
         // Bewusst KEIN Auto-Öffnen des Agent-Chat-Hubs bei Sidebar-Auswahl mehr:
         // die Seite „Agent Chats" ist eine normale Settings-Seite; in den Hub
@@ -254,6 +269,8 @@ struct SettingsView: View {
             return
         }
 
+        if selection != target.page { rememberPage() }
+        settingsFilter = ""
         if let aiOutputTab = target.aiOutputTab {
             self.aiOutputTab = aiOutputTab
         }
@@ -270,6 +287,9 @@ struct SettingsView: View {
     private var revealAgentPagesButton: some View {
         Button {
             revealAgentPages.toggle()
+            if !revealAgentPages, let selection, SettingsNavigation.requiresReveal(selection, profile: usageProfile) {
+                navigate(.recording)
+            }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: revealAgentPages ? "chevron.down" : "chevron.right")
@@ -302,11 +322,34 @@ struct SettingsView: View {
         }
     }
 
+    private func rememberPage() {
+        guard let selection else { return }
+        let route = SettingsRouteTarget(page: selection, aiOutputTab: aiOutputTab, agentChatsTab: agentChatsTab)
+        previousPages.append((route, settingsFilter, revealAgentPages))
+        if previousPages.count > 50 { previousPages.removeFirst() }
+    }
+
+    private func navigate(_ page: SettingsPage) {
+        if selection != page { rememberPage() }
+        selection = page
+        settingsFilter = ""
+    }
+
+    private func goBack() {
+        guard let state = previousPages.popLast() else { return }
+        let previous = state.route
+        selection = previous.page
+        if let tab = previous.aiOutputTab { aiOutputTab = tab }
+        if let tab = previous.agentChatsTab { agentChatsTab = tab }
+        settingsFilter = state.query
+        revealAgentPages = state.revealed || SettingsNavigation.requiresReveal(previous.page, profile: usageProfile)
+    }
+
     private func sidebarRow(_ page: SettingsPage) -> some View {
         let isSelected = selection == page
 
         return Button {
-            selection = page
+            navigate(page)
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: page.systemImage)
@@ -314,7 +357,7 @@ struct SettingsView: View {
                     .foregroundStyle(isSelected ? AppTheme.accent : AppTheme.textSecondary)
                     .frame(width: 18)
 
-                Text(settingsLocalized: page.title)
+                Text(settingsLocalized: RegieSettings.title(page))
                     .font(.system(size: 13))
                     .foregroundStyle(isSelected ? AppTheme.accent : AppTheme.textPrimary)
                     .lineLimit(1)
@@ -374,7 +417,9 @@ struct SettingsView: View {
         case .jarvis:
             JarvisCalloutsSettingsPage()
         case .clipboard:
-            ClipboardSettingsPage()
+            if RegieExample.enabled {
+                ContentUnavailableView("Clipboard history is off in this preview", systemImage: "clipboard")
+            } else { ClipboardSettingsPage() }
         case .statistics:
             StatisticsSettingsPage()
         case .controller:
