@@ -181,7 +181,11 @@ struct ChatRelocationSheet: View {
             VStack(alignment: .leading, spacing: 7) {
                 Text(verbatim: kind + " → " + plan.target.name).font(.headline)
                 if let result {
-                    Text("Applied: \(result.moved.count) · Scheduled: \(result.scheduled.count) · Errors: \(result.failures.count)")
+                    Text("Applied: \(result.moved.count) · Scheduled: \(result.scheduled.count) · Blocked: \(plan.blockedCount) · Errors: \(result.errorCount)")
+                    if result.resumeFailureCount > 0 {
+                        Text("Of the applied moves, \(result.resumeFailureCount) failed to restart.")
+                            .foregroundStyle(AppTheme.statusAwaiting)
+                    }
                 } else {
                     Text("Ready: \(allowed.count - waiting) · Scheduled: \(waiting) · Blocked: \(plan.lines.count - allowed.count)")
                 }

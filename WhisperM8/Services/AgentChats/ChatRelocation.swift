@@ -180,6 +180,7 @@ enum ChatRelocation {
         var lines: [Line]
         var proofs: [UUID: RecoveryProof] = [:]
         var allowed: [Line] { lines.filter { $0.action.allowed } }
+        var blockedCount: Int { lines.count - allowed.count }
     }
 
     @Observable final class Result {
@@ -187,6 +188,10 @@ enum ChatRelocation {
         var scheduled = Set<UUID>()
         var failures: [UUID: String] = [:]
         var recovered = Set<UUID>()
+
+        // Ein fehlgeschlagener Neustart ändert die Profilzuordnung nicht zurück.
+        var resumeFailureCount: Int { failures.keys.filter { moved.contains($0) }.count }
+        var errorCount: Int { failures.count - resumeFailureCount }
 
         func finish(_ id: UUID, moved didMove: Bool, failure: String?, recovered didRecover: Bool = false) {
             scheduled.remove(id)

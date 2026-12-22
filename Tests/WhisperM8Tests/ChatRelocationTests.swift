@@ -428,4 +428,20 @@ final class ChatRelocationTests: XCTestCase {
         XCTAssertTrue(selection.toStop.isEmpty)
     }
 
+    func testResumeFailureIsNotAnAdditionalFailedMove() {
+        let result = Move.Result(), first = UUID(), second = UUID()
+        result.scheduled = [first, second]
+        result.finish(first, moved: true, failure: "Stopped")
+        result.finish(second, moved: false, failure: "Unavailable")
+        XCTAssertEqual(result.moved.count, 1)
+        XCTAssertEqual(result.errorCount, 1)
+        XCTAssertEqual(result.resumeFailureCount, 1)
+        let world = World()
+        _ = world.addSession("Atlas", running: false)
+        let plan = Move.Preview(target: .init(mode: .claude, name: "Studio"),
+                                lines: [.init(item: items(world)[0], action: .blocked("Busy"))])
+        XCTAssertEqual(plan.blockedCount, 1)
+        XCTAssertTrue(result.scheduled.isEmpty)
+    }
+
 }

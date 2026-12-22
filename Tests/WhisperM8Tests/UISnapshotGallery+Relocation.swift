@@ -26,7 +26,8 @@ extension UISnapshotGallery {
                 },
                 Fixture(name: "kontoumzug-ergebnis", size: size) {
                     let result = ChatRelocation.Result()
-                    result.moved = [chats[0].id, chats[4].id]
+                    result.moved = [chats[0].id, chats[4].id, chats[7].id]
+                    result.failures[chats[4].id] = String(localized: "The account changed. Check the destination and resume the chat manually.")
                     result.scheduled = [chats[5].id, chats[6].id]
                     result.recovered = [chats[2].id]
                     result.failures[chats[2].id] = String(localized: "Resume requested in the original account.")
