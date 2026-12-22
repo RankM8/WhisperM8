@@ -201,15 +201,39 @@ enum ChatRelocation {
         }
     }
 
+    /// Für einen erneuten Versuch nur das Ziel merken, nie die frühere Freigabe.
+    struct Expiration: Equatable {
+        let sessionID: UUID
+        let destination: Destination
+        let fromBulkMove: Bool
+        let reason: AccountSwitchPlanner.WaitReason
+    }
+
     struct Notice: Identifiable {
         let id = UUID()
         var title: String
         var target: String
         var failure: String?
+        var expiration: Expiration? = nil
     }
 
     @Observable final class History {
         var notices: [Notice] = []
+
+        func resolveClaudeMoves(_ moved: [AccountMoveJournal.Entry]) {
+            guard !notices.isEmpty else { return }
+            for (name, entries) in Dictionary(grouping: moved, by: { $0.toProfile ?? "main" }) {
+                resolveExpirations(for: Set(entries.map(\.sessionID)), to: .init(mode: .claude, name: name))
+            }
+        }
+
+        func resolveExpirations(for ids: Set<UUID>, to destination: Destination) {
+            guard !ids.isEmpty, !notices.isEmpty else { return }
+            notices.removeAll { notice in
+                guard let expired = notice.expiration else { return false }
+                return ids.contains(expired.sessionID) && expired.destination == destination
+            }
+        }
     }
 
     // Nur den Profilnamen aus dem eingefrorenen Startbefehl übernehmen. Ohne

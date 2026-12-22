@@ -522,4 +522,90 @@ final class ChatRelocationTests: XCTestCase {
         XCTAssertTrue(fresh.preventsMove(id, external))
     }
 
+
+    func testPendingSwitchReportsBlockedBeforeAndAfterStopAndOnlyRecoversSafeSource() async throws {
+        for stop in [false, true] {
+            for leaves in [false, true] {
+                let world = World(), spy = Spy()
+                let id = world.addSession("Papier", running: true, status: .idle)
+                let external = try XCTUnwrap(world.sessions.first?.externalSessionID)
+                let c = coordinator(world, spy)
+                c.schedule([(id, .turnRunning)], targetProfile: "Atelier", targetName: "Atelier")
+                spy.onScan = { [weak spy] n in
+                    if n == (stop ? 2 : 1) { spy?.writers = [.init(profileName: "main", pid: 77, sessionID: external)] }
+                    if n > 2 && leaves { spy?.writers = [] }
+                }
+                await c.recheckPending()
+                XCTAssertTrue(c.pending.isEmpty && world.moved.isEmpty)
+                XCTAssertEqual(world.terminated, stop ? [id] : [])
+                XCTAssertEqual(world.resumed, stop && leaves ? [id] : [])
+                let notice = try XCTUnwrap(c.relocationHistory.notices.first)
+                XCTAssertEqual(notice.title, "Papier")
+                XCTAssertEqual(notice.expiration?.sessionID, id)
+                XCTAssertEqual(notice.expiration?.destination.name, "Atelier")
+                XCTAssertTrue(notice.target.contains("Atelier"))
+                let message = try XCTUnwrap(notice.failure)
+                XCTAssertTrue(message.contains(AccountMovePlanner.SkipReason.externalWriter.label))
+                XCTAssertEqual(message.contains(String(localized: "The chat remains stopped.")), stop && !leaves)
+                XCTAssertEqual(message.contains(String(localized: "Resume requested in the original account.")), stop && leaves)
+                await c.recheckPending()
+                XCTAssertEqual(c.relocationHistory.notices.count, 1)
+            }
+        }
+    }
+
+    func testPendingSwitchOnUserStoppedChatReportsBlockWithoutResume() async throws {
+        let world = World(), spy = Spy()
+        let id = world.addSession("Legende", running: false)
+        let c = coordinator(world, spy)
+        c.schedule([(id, .turnRunning)], targetProfile: "Studio", targetName: "Studio")
+        spy.scheduled.insert(try XCTUnwrap(world.sessions.first?.externalSessionID).lowercased())
+        await c.recheckPending()
+        XCTAssertTrue(world.terminated.isEmpty && world.moved.isEmpty && world.resumed.isEmpty)
+        XCTAssertEqual(c.relocationHistory.notices.first?.title, "Legende")
+        XCTAssertNotNil(c.relocationHistory.notices.first?.failure)
+    }
+
+
+    func testPendingSwitchNeverRestartsChangedSourceAndReportsResumeFailure() async throws {
+        for changed in [true, false] {
+            let world = World(), spy = Spy()
+            let id = world.addSession("Atlas", running: true, status: .idle)
+            spy.sourceChanged = changed
+            spy.failResume = !changed
+            if changed {
+                let external = try XCTUnwrap(world.sessions.first?.externalSessionID).lowercased()
+                spy.onScan = { [weak spy] n in
+                    spy?.writers = n == 2 ? [.init(profileName: "main", pid: 82, sessionID: external)] : []
+                }
+            }
+            let c = coordinator(world, spy)
+            c.schedule([(id, .turnRunning)], targetProfile: "Studio", targetName: "Studio")
+            await c.recheckPending()
+            XCTAssertTrue(world.resumed.isEmpty)
+            let notice = try XCTUnwrap(c.relocationHistory.notices.first)
+            XCTAssertNotNil(notice.failure)
+            XCTAssertEqual(notice.expiration != nil, changed)
+            XCTAssertEqual(world.moved.isEmpty, changed)
+        }
+    }
+
+
+    func testDeferredFailureCanBeRetriedOnlyThroughNewPreview() async throws {
+        let world = World(), spy = Spy()
+        let id = world.addSession("Garten", running: true, status: .idle)
+        let c = coordinator(world, spy)
+        spy.scheduled.insert(try XCTUnwrap(world.sessions.first?.externalSessionID).lowercased())
+        c.schedule([(id, .turnRunning)], targetProfile: "Studio", targetName: "Studio")
+        await c.recheckPending()
+        let retry = try XCTUnwrap(c.relocationHistory.notices.first?.expiration)
+        XCTAssertFalse(retry.fromBulkMove)
+        spy.scheduled = []
+        await c.recheckPending()
+        XCTAssertTrue(world.terminated.isEmpty && world.moved.isEmpty)
+        c.schedule([(id, .turnRunning)], targetProfile: "Studio", targetName: "Studio")
+        await c.recheckPending()
+        XCTAssertEqual(world.moved.map(\.sessionID), [id]); XCTAssertTrue(c.relocationHistory.notices.isEmpty)
+    }
+
 }

@@ -37,7 +37,10 @@ extension UISnapshotGallery {
                 Fixture(name: "kontoumzug-meldungen", size: CGSize(width: 410, height: 340)) {
                     let history = ChatRelocation.History()
                     history.notices = [.init(title: "Outline", target: "ChatGPT · main → Desk", failure: nil),
-                        .init(title: "Draft", target: "Claude · main → Studio", failure: String(localized: "Switch no longer safe. Review the chat and create a new preview."))]
+                        .init(title: "Draft", target: "Claude → Studio",
+                              failure: AccountMoveWriters.message(AccountMovePlanner.SkipReason.externalWriter.label, stopped: true),
+                              expiration: .init(sessionID: chats[1].id, destination: .init(mode: .claude, name: "Studio"),
+                                                fromBulkMove: false, reason: .turnRunning))]
                     return AnyView(ChatMoveNoticeList(history: history))
                 },
                 Fixture(name: "kontoumzug-vorschau", size: size) { AnyView(ChatRelocationSheet(inventory: inventory, preview: preview)) }]

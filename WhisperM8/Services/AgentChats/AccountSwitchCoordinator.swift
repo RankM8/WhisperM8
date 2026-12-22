@@ -193,8 +193,7 @@ final class AccountSwitchCoordinator {
         guard !pending.isEmpty else { return }
         let workspace = dependencies.workspace()
         var checked: [UUID: PendingSwitch] = [:]
-        var ready: [String: [UUID]] = [:]
-        var endedOnTheirOwn: [String: [UUID]] = [:]
+        var deferred: [UUID: PendingSwitch] = [:]
         for (id, entry) in pending where !inFlight.contains(id) {
             guard let session = workspace.sessions.first(where: { $0.id == id }),
                   session.status != .archived else {
@@ -224,8 +223,7 @@ final class AccountSwitchCoordinator {
             if !dependencies.isRunning(id) {
                 // Selbst beendet, während er vorgemerkt war: nur umziehen, nicht
                 // neu starten — gestoppt hat ihn der User.
-                endedOnTheirOwn[entry.targetName, default: []].append(id)
-                pending.removeValue(forKey: id)
+                deferred[id] = entry
             } else if let reason = AccountSwitchPlanner.waitReason(
                 status: dependencies.status(id),
                 mayHaveUnsentInput: dependencies.mayHaveUnsentInput(id),
@@ -233,25 +231,102 @@ final class AccountSwitchCoordinator {
             ) {
                 pending[id]?.reason = reason
             } else {
-                ready[entry.targetName, default: []].append(id)
-                pending.removeValue(forKey: id)
+                deferred[id] = entry
             }
         }
         pendingDidChange()
-        for (targetName, ids) in endedOnTheirOwn {
-            let blocked = await dependencies.legacyWriterBlocks(ids, beforeStop: false)
-            _ = moveStopped(ids.filter { blocked[$0] == nil }, targetName: targetName, batchID: UUID())
-        }
-        for (targetName, ids) in ready {
-            Logger.agentStore.info(
-                "account_switch_after_turn count=\(ids.count) target=\(targetName, privacy: .public)")
-            _ = await switchRunning(ids, targetName: targetName, batchID: UUID())
-        }
+        checkingRelocations.formUnion(checked.keys)
+        if !deferred.isEmpty { await runDeferred(deferred) }
         if !checked.isEmpty {
-            checkingRelocations.formUnion(checked.keys)
             await resumeRelocations(checked)
             checkingRelocations.subtract(checked.keys)
         }
+    }
+
+    /// Ein gemeinsamer Scan je Phase. Bis zum letzten Abgleich bleibt der
+    /// Auftrag stornierbar. Ein neuer Turn ändert nur den Wartegrund.
+    private func runDeferred(_ entries: [UUID: PendingSwitch]) async {
+        let ids = Set(entries.keys)
+        inFlight.formUnion(ids)
+        defer { inFlight.subtract(ids); pendingDidChange() }
+        let original = currentSources(ids)
+        let sessions = dependencies.workspace().sessions.filter { ids.contains($0.id) }
+        let items = sessions.compactMap { session -> Move.Item? in
+            guard let source = original[session.id] else { return nil }
+            return Move.Item(source: source, title: session.title, project: "", spaces: [:], active: true,
+                running: dependencies.isRunning(session.id), runningGPT: dependencies.relocation.runningGPT(session.id))
+        }
+        let titles = Dictionary(sessions.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
+        let pids = Dictionary(items.filter(\.running).compactMap { item in
+            dependencies.processID(item.id).map { (item.id, $0) }
+        }, uniquingKeysWith: { first, _ in first })
+        let proofs = await dependencies.relocation.proofs(items.filter(\.running))
+        let before = await dependencies.legacyWriterBlocks(Array(ids), beforeStop: true)
+        let current = currentSources(ids)
+        var ready: [UUID] = [], closed: [UUID] = []
+        let changed = String(localized: "Switch no longer safe. Review the chat and create a new preview.")
+        for (id, entry) in entries where pending[id] == entry {
+            let running = dependencies.isRunning(id)
+            let valid = original[id] != nil && original[id] == current[id] && isEnabled &&
+                (!running || (pids[id] != nil && pids[id] == dependencies.processID(id)))
+            if dependencies.now().timeIntervalSince(entry.since) > Self.maxPendingAge {
+                pending[id] = nil
+                reportDeferred(id, entry, titles[id], String(localized: "Switch expired after 30 minutes. Check the chat and try again."))
+            } else if !valid || before[id] != nil {
+                pending[id] = nil
+                reportDeferred(id, entry, titles[id], before[id] ?? changed)
+            } else if running, let reason = relocationWaitReason(id) {
+                pending[id]?.reason = reason
+            } else {
+                pending[id] = nil
+                if running { ready.append(id) } else { closed.append(id) }
+            }
+        }
+        guard !ready.isEmpty || !closed.isEmpty else { return }
+        let (_, exited) = ready.isEmpty ? ([], Set<UUID>()) : await stopAndWait(ready)
+        for id in ready where !exited.contains(id) {
+            if let entry = entries[id] { reportDeferred(id, entry, titles[id], String(localized: "Process did not exit")) }
+        }
+        let candidates = closed + Array(exited)
+        var failures = await dependencies.legacyWriterBlocks(candidates, beforeStop: false)
+        let after = currentSources(Set(candidates))
+        for id in candidates where after[id] != original[id] || pending[id] != nil { failures[id] = changed }
+        let permitted = candidates.filter { failures[$0] == nil }
+        for (target, group) in Dictionary(grouping: permitted, by: { entries[$0]?.targetName }) {
+            guard let target else { continue }
+            _ = moveStopped(group, targetName: target, batchID: UUID()) { failures[$0] = $1 }
+        }
+        let result = Move.Result()
+        result.failures = failures
+        let failed = items.filter { exited.contains($0.id) && failures[$0.id] != nil }
+        for id in exited where failures[id] == nil {
+            guard let entry = entries[id] else { continue }
+            do { try dependencies.scheduleResume(id) }
+            catch {
+                reportDeferred(id, entry, titles[id], String(localized: "The account changed. Check the destination and resume the chat manually."), retry: false)
+            }
+        }
+        if !failed.isEmpty {
+            // Nie eine zweite Sitzung neben dem Schreiber starten. Ist er inzwischen
+            // weg, muss auch der ursprüngliche Verlauf noch zum selben Login gehören.
+            await recover(failed, mode: .claude, proofs: proofs, result: result)
+        }
+        for id in candidates {
+            guard let entry = entries[id] else { continue }
+            if let failure = result.failures[id] {
+                let message = AccountMoveWriters.message(failure, stopped: exited.contains(id) && !result.recovered.contains(id))
+                reportDeferred(id, entry, titles[id], message)
+            }
+        }
+    }
+
+    private func reportDeferred(_ id: UUID, _ entry: PendingSwitch, _ title: String?, _ failure: String, retry: Bool = true) {
+        let name = title.flatMap { $0.isEmpty ? nil : $0 } ?? String(id.uuidString.prefix(8))
+        let details = Move.Expiration(sessionID: id, destination: .init(mode: .claude, name: entry.targetName),
+                                      fromBulkMove: false, reason: entry.reason)
+        relocationHistory.notices.append(.init(title: name, target: "Claude → " + entry.targetName,
+                                               failure: failure, expiration: retry ? details : nil))
+        Logger.agentStore.warning("account_switch_deferred_failed session=\(id.uuidString, privacy: .public) title=\(name, privacy: .private) reason=\(failure, privacy: .private)")
     }
 
     // MARK: - Kette
@@ -319,13 +394,21 @@ final class AccountSwitchCoordinator {
 
     /// Umzug für Chats, deren Prozess nicht (mehr) läuft — frisch geplant, weil
     /// zwischen Entscheidung und hier Zeit vergangen ist.
-    private func moveStopped(_ ids: [UUID], targetName: String, batchID: UUID) -> AccountMoveService.Outcome {
+    private func moveStopped(_ ids: [UUID], targetName: String, batchID: UUID,
+                             failure: (UUID, String) -> Void = { _, _ in }) -> AccountMoveService.Outcome {
         guard !ids.isEmpty else { return AccountMoveService.Outcome() }
         let workspace = dependencies.workspace()
         let sessions = workspace.sessions.filter { ids.contains($0.id) }
         let plan = dependencies.plan(sessions, workspace.projects, targetName)
         let built = AccountMoveFacts.moves(for: plan, sessions: sessions, projects: workspace.projects)
         var outcome = dependencies.perform(built.moves, batchID)
+        relocationHistory.resolveClaudeMoves(outcome.moved)
+        let moved = Set(outcome.moved.map(\.sessionID))
+        for (move, error) in zip(built.moves.filter({ !moved.contains($0.sessionID) }), outcome.failed) {
+            failure(move.sessionID, error.message)
+        }
+        for item in built.unresolved { failure(item.id, String(localized: "Unknown project folder")) }
+        for item in plan.skipped { failure(item.candidate.id, item.reason.label) }
         outcome.failed += built.unresolved.map { ($0.title, "Projektpfad unbekannt") }
         outcome.failed += plan.skipped.map { ($0.candidate.title, $0.reason.label) }
         return outcome
@@ -450,7 +533,10 @@ extension AccountSwitchCoordinator {
                 try AgentSessionStore().setGPTSessionProfile(ids: ids, profileName: name)
             }, canMonitorTasks: { id in
                 ClaudeBackgroundTaskMonitor.shared.liveTarget(sessionID: id).url != nil
-            }, hasExited: ProcessExitWaiter.hasExited(pid:), runningGPT: Move.runningGPT, proofs: Move.recoveryProofs,
+            }, hasExited: ProcessExitWaiter.hasExited(pid:), runningGPT: Move.runningGPT, proofs: { items in
+                   guard AppInstance.isAppBundleProcess else { return [:] }
+                   return await Move.recoveryProofs(items)
+               },
                writers: AccountMoveWriters.liveRecords,
                activeRuns: {
                    guard AppInstance.isAppBundleProcess else { return [] }
@@ -462,9 +548,9 @@ extension AccountSwitchCoordinator {
 
     /// Nur ein Scan pro Auswahl. Ist der Stand der geplanten Läufe unklar,
     /// bleiben alle betroffenen Verläufe an ihrem bisherigen Ort.
-    private func writerBlocks(_ sources: [Move.Source], target: Move.Destination,
+    private func writerBlocks(_ sources: [Move.Source], mode: Move.Mode,
                               beforeStop: Bool) async -> [UUID: String] {
-        guard target.mode == .claude, !sources.isEmpty else { return [:] }
+        guard mode == .claude, !sources.isEmpty else { return [:] }
         let snapshot = await dependencies.relocation.snapshot()
         var reasons: [UUID: String] = [:]
         for source in sources {
@@ -506,7 +592,7 @@ extension AccountSwitchCoordinator {
         let proofItems = target.mode == .gptNext ? [] : candidates.filter(\.running)
         let proofs = proofItems.isEmpty ? [:] : await dependencies.relocation.proofs(proofItems)
         let problems = await dependencies.relocation.inspect(candidates.map(\.source), target)
-        let blocked = await writerBlocks(candidates.map(\.source), target: target, beforeStop: true)
+        let blocked = await writerBlocks(candidates.map(\.source), mode: target.mode, beforeStop: true)
         let enabled = dependencies.relocation.enabled(target.mode)
         let current = currentSources(seen)
         func action(_ item: Move.Item) -> Move.Action {
@@ -584,7 +670,7 @@ extension AccountSwitchCoordinator {
         if !restart.isEmpty || target.mode == .claude {
             let all = direct + stopped
             let problems = await dependencies.relocation.inspect(all.map(\.source), target)
-            blocked = await writerBlocks(all.map(\.source), target: target, beforeStop: false)
+            blocked = await writerBlocks(all.map(\.source), mode: target.mode, beforeStop: false)
             let current = currentSources(reserved)
             direct = all.filter { item in
                 if let reason = blocked[item.id] {
@@ -607,6 +693,7 @@ extension AccountSwitchCoordinator {
                         cwd: item.source.cwd, fromProfile: AccountMovePlanner.normalize(item.source.claude), toProfile: target.profile)
                 }
                 let outcome = dependencies.perform(moves, UUID())
+                relocationHistory.resolveClaudeMoves(outcome.moved)
                 result.moved.formUnion(outcome.moved.map(\.sessionID))
                 // perform arbeitet in Eingabereihenfolge. Auch identische Titel
                 // dürfen den Fehler nicht dem falschen Chat zuordnen.
@@ -632,7 +719,7 @@ extension AccountSwitchCoordinator {
         }
         // Kein automatischer Wiederanlauf neben einem fremden Schreiber.
         let failed = stopped.filter { !result.moved.contains($0.id) && blocked[$0.id] == nil }
-        if !failed.isEmpty { await recover(failed, preview: preview, result: result) }
+        if !failed.isEmpty { await recover(failed, mode: target.mode, proofs: preview.proofs, result: result) }
         return result
     }
 
@@ -640,19 +727,20 @@ extension AccountSwitchCoordinator {
         String(localized: "Check the process, original account, folder approval and history before manually resuming the chat.")
     }
 
-    private func recover(_ failed: [Move.Item], preview: Move.Preview, result: Move.Result) async {
+    private func recover(_ failed: [Move.Item], mode: Move.Mode, proofs: [UUID: Move.RecoveryProof], result: Move.Result) async {
         let after = await dependencies.relocation.proofs(failed)
-        let blocked = await writerBlocks(failed.map(\.source), target: preview.target, beforeStop: false)
+        let blocked = await writerBlocks(failed.map(\.source), mode: mode, beforeStop: false)
         let current = currentSources(Set(failed.map(\.id)))
         for item in failed {
             let id = item.id
             let problem = result.failures[id] ?? String(localized: "Not applied")
             // Kein Rückschreiben von Stempeln und kein Start auf Verdacht. Insbesondere
             // darf ein anderer vorgemerkter GPT-Stempel nicht unbemerkt aktiv werden.
-            guard blocked[id] == nil, let before = preview.proofs[id], before == after[id], current[id] == item.source,
+            guard blocked[id] == nil, let before = proofs[id], before == after[id], current[id] == item.source,
+                  mode != .claude || !AccountMoveFacts.liveWriter(id, item.source.externalID),
                   !dependencies.isRunning(id), pending[id] == nil,
                   item.runningGPT == nil || item.runningGPT == item.source.gpt,
-                  preview.target.mode == .claude || item.runningGPT != nil else {
+                  mode == .claude || item.runningGPT != nil else {
                 var guidance = Self.manualReturn
                 if let original = item.runningGPT, original != item.source.gpt {
                     let next = item.source.gpt
@@ -700,7 +788,7 @@ extension AccountSwitchCoordinator {
             }
             let proofs = await dependencies.relocation.proofs(items.filter(\.running))
             var problems = await dependencies.relocation.inspect(sources, target)
-            problems.merge(await writerBlocks(sources, target: target, beforeStop: true), uniquingKeysWith: { _, reason in reason })
+            problems.merge(await writerBlocks(sources, mode: target.mode, beforeStop: true), uniquingKeysWith: { _, reason in reason })
             let current = currentSources(Set(sources.map(\.id)))
             var lines: [Move.Line] = []
             var owners: [UUID: Move.Result] = [:]

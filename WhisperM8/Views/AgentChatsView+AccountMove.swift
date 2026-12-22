@@ -7,6 +7,21 @@ import SwiftUI
 extension AgentChatsView {
     // MARK: - Vorschau
 
+    /// Ein erneuter Versuch führt nur zur aktualisierten Vorschau.
+    func retryAccountSwitch(_ expired: ChatRelocation.Expiration) {
+        guard AccountSwitchCoordinator.shared.pending[expired.sessionID] == nil else {
+            errorMessage = String(localized: "Another switch is pending")
+            return
+        }
+        guard !expired.fromBulkMove, expired.destination.mode == .claude,
+              let session = workspace.sessions.first(where: { $0.id == expired.sessionID }),
+              ChatRelocation.eligible(session) else {
+            errorMessage = String(localized: "Chat archived or removed")
+            return
+        }
+        requestAccountMove([session], toProfileNamed: expired.destination.name)
+    }
+
     /// Sammelt die Fakten fuer den Planer — derselbe Baustein wie
     /// `whisperm8 chats move-account`, damit GUI und CLI gleich entscheiden.
     func accountMoveCandidates(for sessions: [AgentChatSession], target: String?, writers: AccountMoveWriters.Snapshot) -> [AccountMovePlanner.Candidate] {
@@ -125,6 +140,7 @@ extension AgentChatsView {
             },
             shouldCancel: { accountMoveCancelRequested }
         )
+        AccountSwitchCoordinator.shared.relocationHistory.resolveClaudeMoves(outcome.moved)
         AccountProfileStore.shared.refresh()
         guard !outcome.wasCancelled, !decision.switchNow.isEmpty || !decision.waitForTurn.isEmpty else {
             accountMovePhase = .finished(outcome)

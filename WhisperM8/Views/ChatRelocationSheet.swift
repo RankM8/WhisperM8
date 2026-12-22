@@ -254,6 +254,7 @@ struct ChatRelocationSheet: View {
 /// Bleibt auch nach dem Schließen des Umzugsdialogs in allen Fenstern erreichbar.
 struct ChatMoveNoticeStrip: View {
     let history: ChatRelocation.History
+    var retry: (ChatRelocation.Expiration) -> Void = { _ in }
     @State private var presented = false
 
     var body: some View {
@@ -269,13 +270,19 @@ struct ChatMoveNoticeStrip: View {
                 }.font(.system(size: 12, weight: .medium)).padding(9).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .popover(isPresented: $presented) { ChatMoveNoticeList(history: history) }
+            .popover(isPresented: $presented) {
+                ChatMoveNoticeList(history: history) { expired in
+                    presented = false
+                    DispatchQueue.main.async { retry(expired) }
+                }
+            }
         }
     }
 }
 
 struct ChatMoveNoticeList: View {
     let history: ChatRelocation.History
+    var retry: (ChatRelocation.Expiration) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -288,8 +295,11 @@ struct ChatMoveNoticeList: View {
                         Text(verbatim: notice.title).fontWeight(.medium)
                         Text(verbatim: notice.target).font(.callout).foregroundStyle(.secondary)
                         if let failure = notice.failure {
-                            Label { Text(verbatim: failure) } icon: {
+                            Label { Text(verbatim: failure).fixedSize(horizontal: false, vertical: true) } icon: {
                                 Image(systemName: "exclamationmark.triangle").foregroundStyle(AppTheme.statusAwaiting)
+                            }
+                            if let expiration = notice.expiration {
+                                Button("Try again") { retry(expiration) }
                             }
                         } else { Label("Applied", systemImage: "checkmark.circle") }
                     }
