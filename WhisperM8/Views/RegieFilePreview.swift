@@ -113,7 +113,7 @@ struct RegieFilePreview: View {
         .onChange(of: request?.id) { if request != nil { consume() } }
         .onChange(of: project?.path) { run(.restore) }
         .onReceive(NotificationCenter.default.publisher(for: ChatFileShelf.changed)) { note in
-            if note.object as? UUID == chatID { run(.restore) }
+            if note.object as? UUID == chatID { refreshAfterRemoval() }
         }
         .onDisappear { active = false; load.stop(); task?.cancel() }
         .alert(Text("Remove from this chat?"), isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }), presenting: removal) { item in
@@ -225,15 +225,29 @@ struct RegieFilePreview: View {
         default: task = job
         }
     }
+    /// Eine Entnahme ändert zunächst nur die Liste. Den Reader samt Webansicht
+    /// erst ersetzen, wenn tatsächlich eine andere Fassung gewählt wurde.
+    private func refreshAfterRemoval() {
+        let token = load.id
+        Task { @MainActor in
+            let state = try? await shelf.state(chatID)
+            guard load.accepts(token, chat: chatID) else { return }
+            if let state, !busy, issue == nil, page?.content != nil, page?.state.current == state.current {
+                page?.state = state
+            } else {
+                expanded = true; focusMode = false; run(.restore)
+            }
+        }
+    }
+
     private func remove(_ item: Removal) {
-        task?.cancel()
-        let token = load.begin(chatID)
-        busy = true
+        let token = load.id
         Task { @MainActor in
             do {
                 let complete = try await shelf.remove(chatID, id: item.file?.id, revision: item.revision, reversible: true)
                 guard load.accepts(token, chat: chatID) else { return }
-                retained = !complete; expanded = true; focusMode = false; search = ""; run(.restore)
+                retained = !complete; search = ""
+                refreshAfterRemoval()
             } catch {
                 guard load.accepts(token, chat: chatID) else { return }
                 busy = false; issue = error as? RegieLocalText.Failure ?? .storage

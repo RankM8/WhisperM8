@@ -513,6 +513,21 @@ final class ChatFileShelfTests: XCTestCase {
         let previous = try XCTUnwrap(result.files.first { $0.id == old.state.selected })
         let bytes = try await shelf.inspect(a, file: previous)
         XCTAssertEqual(bytes.text, "<p>Alt</p>")
+        // Auch eine anschließende CLI-Entnahme darf das laufende Formular nicht ersetzen.
+        _ = try await shelf.remove(a, id: previous.id, revision: result.revision)
+        NotificationCenter.default.post(name: ChatFileShelf.changed, object: a)
+        try await Task.sleep(for: .milliseconds(300))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertTrue(first(WKWebView.self, in: host) === running, "Formular beim Entfernen einer anderen Datei ersetzt")
+        let updated = try await shelf.state(a)
+        _ = try await shelf.remove(a, id: updated.selected, revision: updated.revision)
+        NotificationCenter.default.post(name: ChatFileShelf.changed, object: a)
+        for _ in 0..<60 {
+            host.layoutSubtreeIfNeeded()
+            if first(WKWebView.self, in: host) == nil { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertNil(first(WKWebView.self, in: host), "Entfernte Auswahl darf nicht interaktiv bleiben")
     }
 
     func testInspectionNeverSelectsOrExposesReplacedFiles() async throws {
