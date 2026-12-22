@@ -121,4 +121,13 @@ final class DocsLintTests: XCTestCase {
             XCTAssertTrue(rules.contains(writer), "CLAUDE.md: Ausnahmeliste nennt „\(writer)“ nicht")
         }
     }
+    func testRegieHandtestCoversCurrentFileShelf() throws {
+        let guide = try read("docs/plans/regie-handtest.md")
+        for term in ["Interaktiv", "Rückgängig", "chats files list", "pendingUndo"] {
+            XCTAssertTrue(guide.contains(term), "Fehlender Prüfschritt: \(term)")
+        }
+        XCTAssertFalse(guide.contains("Einmal anzeigen"))
+        XCTAssertFalse(guide.contains("Beispieldokument öffnen"))
+    }
+
 }
