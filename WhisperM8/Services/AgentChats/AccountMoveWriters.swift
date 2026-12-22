@@ -24,3 +24,68 @@ enum AccountMoveWriters {
         return await Task.detached { records(roots: ClaudeSessionRegistry.roots()) }.value
     }
 }
+
+extension AccountMoveWriters {
+    /// Ein Abzug für alle Kandidaten eines Prüfschritts, auch ohne Statusbeobachter.
+    struct Snapshot: Sendable {
+        let records: [String: [ClaudeSessionRecord]]
+        let scheduled: Set<String>?
+        let ledger: ProcessTerminationLedger
+
+        init(records: [ClaudeSessionRecord] = [], scheduled: Set<String>? = [], ledger: ProcessTerminationLedger = .shared) {
+            self.records = Dictionary(grouping: records, by: { $0.sessionID.lowercased() })
+            self.scheduled = scheduled
+            self.ledger = ledger
+        }
+
+        func block(_ id: UUID, external: String?, ownPID: pid_t? = nil) -> AccountMovePlanner.SkipReason? {
+            guard let key = external?.lowercased(), !key.isEmpty else { return nil }
+            guard let scheduled else { return .externalWriter }
+            return AccountMoveFacts.hasWriter(id, external: key, ownPID: ownPID, records: records[key] ?? [],
+                scheduled: scheduled.contains(key), ledger: ledger) ? .externalWriter : nil
+        }
+
+        @MainActor func previewBlock(_ session: AgentChatSession) -> AccountMovePlanner.SkipReason? {
+            let controller = AppInstance.isAppBundleProcess ? AgentTerminalRegistry.shared.controller(for: session.id) : nil
+            return block(session.id, external: session.externalSessionID,
+                         ownPID: controller?.isRunning == true ? controller?.processID : nil)
+        }
+
+        @MainActor func preventsMove(_ id: UUID, _ external: String?) -> Bool {
+            block(id, external: external) != nil || AccountMoveFacts.liveWriter(id, external)
+        }
+    }
+
+    @MainActor static func fresh() async -> Snapshot {
+        await AccountSwitchCoordinator.RelocationDependencies.live.snapshot()
+    }
+}
+
+extension AccountSwitchCoordinator.RelocationDependencies {
+    @MainActor func snapshot() async -> AccountMoveWriters.Snapshot {
+        let runs = try? await activeRuns()
+        return await .init(records: writers(), scheduled: runs, ledger: ledger)
+    }
+}
+
+extension AccountSwitchCoordinator.Dependencies {
+    /// Auch der ältere Einzelwechsel darf weder einen fremden Schreiber stoppen
+    /// noch nach einem blockierten Umzug einen zweiten Prozess anfordern.
+    @MainActor func legacyWriterBlocks(_ ids: [UUID], beforeStop: Bool) async -> [UUID: String] {
+        guard !ids.isEmpty else { return [:] }
+        let dependencies = self
+        let snapshot = await dependencies.relocation.snapshot()
+        let requested = Set(ids)
+        var blocked: [UUID: String] = [:]
+        for session in dependencies.workspace().sessions where requested.contains(session.id) {
+            let id = session.id
+            let own = beforeStop && dependencies.isRunning(id) ? dependencies.processID(id) : nil
+            if let reason = snapshot.block(id, external: session.externalSessionID, ownPID: own) {
+                blocked[id] = reason.label
+            } else if !beforeStop && dependencies.isRunning(id) {
+                blocked[id] = AccountMovePlanner.SkipReason.running.label
+            }
+        }
+        return blocked
+    }
+}

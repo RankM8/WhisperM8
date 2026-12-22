@@ -133,6 +133,7 @@ extension AgentControlRequestHandler {
 
         // Phase 1 — planen und (nur bei echter Ausfuehrung) anhalten. EIN
         // MainActor-Block: Laufzustand, Status und Stop sehen denselben Stand.
+        let previewWriters = await AccountMoveWriters.fresh()
         let phase: MoveAccountPhase = await MainActor.run {
             // Erste Zeile im Block, vor dem ersten Anhalten: Hing die App, bis der
             // Client aufgab, nichts anfangen (WM8-85). Später nicht mehr abbrechen,
@@ -168,7 +169,7 @@ extension AgentControlRequestHandler {
             let plan = AccountMovePlanner.plan(
                 candidates: AccountMoveFacts.candidates(
                     for: sessions, projects: workspace.projects, target: target,
-                    profiles: profiles,
+                    profiles: profiles, writers: previewWriters,
                     isRunning: { registry.controller(for: $0)?.isRunning == true }),
                 targetProfile: target,
                 targetIsLoggedIn: targetIsLoggedIn
@@ -367,6 +368,7 @@ extension AgentControlRequestHandler {
         let attemptIDs = preparation.movableIDs
             + preparation.stopped.map(\.id).filter { exitedIDs.contains($0) }
         let prepared = preparation
+        let executionWriters = await AccountMoveWriters.fresh()
         let executed: [UUID: MoveAccountItem] = await MainActor.run {
             let workspace = AgentWorkspaceUIModel.shared.workspace
             let registry = AgentTerminalRegistry.shared
@@ -378,7 +380,7 @@ extension AgentControlRequestHandler {
             let plan = AccountMovePlanner.plan(
                 candidates: AccountMoveFacts.candidates(
                     for: sessions, projects: workspace.projects, target: prepared.target,
-                    profiles: profiles,
+                    profiles: profiles, writers: executionWriters,
                     isRunning: { registry.controller(for: $0)?.isRunning == true }),
                 targetProfile: prepared.target,
                 targetIsLoggedIn: targetIsLoggedIn
@@ -433,8 +435,8 @@ extension AgentControlRequestHandler {
             let windowStore = AgentWindowStore.shared
             for entry in prepared.stopped where exitedIDs.contains(entry.id) {
                 let id = entry.id
-                guard sessions.contains(where: { $0.id == id }),
-                      registry.controller(for: id)?.isRunning != true else { continue }
+                guard let session = sessions.first(where: { $0.id == id }),
+                      !executionWriters.preventsMove(id, session.externalSessionID) else { continue }
                 do {
                     try store.updateSession(id: id) { $0.shouldLaunchOnOpen = true }
                     if windowStore.windowID(containingTab: id) == nil {

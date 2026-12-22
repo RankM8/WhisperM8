@@ -475,4 +475,48 @@ final class ChatRelocationTests: XCTestCase {
         }
     }
 
+    func testContextMoveRechecksWritersEvenWithEmptyStatusCache() async throws {
+        for running in [false, true] {
+            let world = World(), spy = Spy()
+            let id = world.addSession("Hafen", running: running, status: .idle)
+            let external = try XCTUnwrap(world.sessions.first?.externalSessionID)
+            let c = coordinator(world, spy)
+            let plan = world.dependencies.plan(world.sessions, [world.project], "Studio")
+            let decision = c.decide(plan: plan, targetTrustsProject: { _ in true })
+            XCTAssertEqual(decision.actionableCount, 1)
+            if running {
+                spy.onStopped = { [weak spy] in spy?.scheduled.insert(external.lowercased()) }
+            } else {
+                spy.writers = [.init(profileName: "main", pid: 77, sessionID: external, kind: "interactive")]
+            }
+            let outcome = await c.execute(decision, targetName: "Studio")
+            XCTAssertTrue(world.moved.isEmpty)
+            XCTAssertFalse(world.resumed.contains(id))
+            XCTAssertFalse(outcome.failed.isEmpty)
+        }
+    }
+
+    func testPreviewAndExecutionUseFreshRecordsWithoutStatusWatcher() throws {
+        let world = World()
+        let id = world.addSession("Karte", running: false)
+        let session = try XCTUnwrap(world.sessions.first), external = try XCTUnwrap(session.externalSessionID)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var profiles = ClaudeAccountProfiles()
+        profiles.homeDirectory = folder
+        let root = ClaudeSessionRegistry.Root(profileName: "main", url: folder)
+        func scan() -> AccountMoveWriters.Snapshot {
+            .init(records: AccountMoveWriters.records(roots: [root], alive: { pid, _ in pid == 77 }))
+        }
+        XCTAssertFalse(scan().preventsMove(id, external))
+        let record = #"{"pid":77,"sessionId":"\#(external)","kind":"interactive"}"#
+        try Data(record.utf8).write(to: folder.appendingPathComponent("77.json"))
+        let fresh = scan()
+        let candidates = AccountMoveFacts.candidates(for: [session], projects: [world.project], target: "Studio",
+            profiles: profiles, writers: fresh, isRunning: { _ in false })
+        XCTAssertTrue(candidates[0].externalWriter)
+        XCTAssertTrue(fresh.preventsMove(id, external))
+    }
+
 }

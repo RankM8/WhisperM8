@@ -23,6 +23,7 @@ enum AccountMoveFacts {
         projects: [AgentProject],
         target: String?,
         profiles: ClaudeAccountProfiles = ClaudeAccountProfiles(),
+        writers: AccountMoveWriters.Snapshot = .init(),
         isRunning: (UUID) -> Bool
     ) -> [AccountMovePlanner.Candidate] {
         sessions.map { session in
@@ -42,7 +43,7 @@ enum AccountMoveFacts {
                 kind: session.effectiveKind,
                 isRunning: isRunning(session.id),
                 hasTargetConflict: conflict,
-                externalWriter: liveWriter(session.id, session.externalSessionID, excludingOwnProcess: true)
+                externalWriter: writers.previewBlock(session) != nil || liveWriter(session.id, session.externalSessionID, excludingOwnProcess: true)
             )
         }
     }

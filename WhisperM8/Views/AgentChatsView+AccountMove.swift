@@ -9,11 +9,11 @@ extension AgentChatsView {
 
     /// Sammelt die Fakten fuer den Planer — derselbe Baustein wie
     /// `whisperm8 chats move-account`, damit GUI und CLI gleich entscheiden.
-    func accountMoveCandidates(for sessions: [AgentChatSession], target: String?) -> [AccountMovePlanner.Candidate] {
+    func accountMoveCandidates(for sessions: [AgentChatSession], target: String?, writers: AccountMoveWriters.Snapshot) -> [AccountMovePlanner.Candidate] {
         AccountMoveFacts.candidates(
             for: sessions,
             projects: workspace.projects,
-            target: target,
+            target: target, writers: writers,
             isRunning: { terminalRegistry.controller(for: $0)?.isRunning == true }
         )
     }
@@ -26,22 +26,23 @@ extension AgentChatsView {
         // Hintergrund-Task-Scan laufender Chats off-main vorwärmen (der erste
         // Durchlauf liest das ganze Transcript), dann synchron entscheiden.
         let runningIDs = sessions.map(\.id).filter { terminalRegistry.controller(for: $0)?.isRunning == true }
-        guard !runningIDs.isEmpty else {
-            presentAccountMove(sessions, toProfileNamed: targetName)
-            return
-        }
         Task { @MainActor in
-            await ClaudeBackgroundTaskMonitor.shared.prefetch(liveSessionIDs: runningIDs)
-            presentAccountMove(sessions, toProfileNamed: targetName)
+            if !runningIDs.isEmpty { await ClaudeBackgroundTaskMonitor.shared.prefetch(liveSessionIDs: runningIDs) }
+            let writers = await AccountMoveWriters.fresh()
+            let selected = Set(sessions.map(\.id))
+            let current = workspace.sessions.filter { selected.contains($0.id) && $0.status != .archived }
+            guard !current.isEmpty, pendingAccountMove == nil else { return }
+            presentAccountMove(current, toProfileNamed: targetName, writers: writers)
         }
     }
 
-    private func presentAccountMove(_ sessions: [AgentChatSession], toProfileNamed targetName: String) {
+    private func presentAccountMove(_ sessions: [AgentChatSession], toProfileNamed targetName: String,
+                                    writers: AccountMoveWriters.Snapshot) {
         let target = AccountMovePlanner.normalize(targetName)
         let profiles = ClaudeAccountProfiles()
         let targetIsLoggedIn = target == nil || profiles.profile(named: targetName).isLoggedIn
         let plan = AccountMovePlanner.plan(
-            candidates: accountMoveCandidates(for: sessions, target: target),
+            candidates: accountMoveCandidates(for: sessions, target: target, writers: writers),
             targetProfile: target,
             targetIsLoggedIn: targetIsLoggedIn
         )
@@ -80,6 +81,19 @@ extension AgentChatsView {
     // MARK: - Ausfuehrung
 
     func commitAccountMove(_ pending: PendingAccountMove) {
+        accountMovePhase = .running(done: 0, total: pending.decision.actionableCount)
+        Task { @MainActor in
+            let writers = await AccountMoveWriters.fresh()
+            guard pendingAccountMove?.id == pending.id else { return }
+            if accountMoveCancelRequested {
+                accountMovePhase = .finished(AccountMoveService.Outcome(wasCancelled: true))
+                return
+            }
+            commitAccountMove(pending, writers: writers)
+        }
+    }
+
+    private func commitAccountMove(_ pending: PendingAccountMove, writers: AccountMoveWriters.Snapshot) {
         let decision = pending.decision
         guard decision.actionableCount > 0 else { return }
         let batchID = UUID()
@@ -96,7 +110,9 @@ extension AgentChatsView {
         // Bewegungen sind Dateisystem-Renames innerhalb desselben Volumes.
         // Der Fortschritt wird trotzdem gefuehrt — bei sehr grossen Auswahlen
         // bleibt so sichtbar, wo der Vorgang steht.
-        let outcome = AccountMoveService().perform(
+        var service = AccountMoveService()
+        service.hasWriter = writers.preventsMove
+        let outcome = service.perform(
             moves,
             batchID: batchID,
             progress: { done, total in
@@ -125,6 +141,13 @@ extension AgentChatsView {
 
     /// Nimmt den zuletzt protokollierten Umzug zurueck.
     func undoLastAccountMove() {
+        Task { @MainActor in
+            let writers = await AccountMoveWriters.fresh()
+            undoLastAccountMove(writers: writers)
+        }
+    }
+
+    private func undoLastAccountMove(writers: AccountMoveWriters.Snapshot) {
         let sessionsByID = Dictionary(
             workspace.sessions.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -133,7 +156,9 @@ extension AgentChatsView {
             workspace.projects.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
-        let outcome = AccountMoveService().undoLastBatch(
+        var service = AccountMoveService()
+        service.hasWriter = writers.preventsMove
+        let outcome = service.undoLastBatch(
             isRunning: { terminalRegistry.controller(for: $0)?.isRunning == true },
             cwdResolver: { id in
                 guard let session = sessionsByID[id] else { return nil }

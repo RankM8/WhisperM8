@@ -108,9 +108,11 @@ final class AccountSwitchCoordinator {
     ) async -> AccountMoveService.Outcome {
         var outcome = AccountMoveService.Outcome()
         if !decision.moveNow.isEmpty {
+            let blocked = await dependencies.legacyWriterBlocks(decision.moveNow.map(\.sessionID), beforeStop: false)
             let workspace = dependencies.workspace()
             let plan = AccountMovePlanner.Plan(
-                targetProfile: decision.targetProfile, movable: decision.moveNow, skipped: [])
+                targetProfile: decision.targetProfile, movable: decision.moveNow.filter { blocked[$0.id] == nil }, skipped: [])
+            outcome.failed += decision.moveNow.compactMap { item in blocked[item.id].map { (item.title, $0) } }
             let built = AccountMoveFacts.moves(for: plan, sessions: workspace.sessions, projects: workspace.projects)
             outcome.merge(dependencies.perform(built.moves, batchID))
             outcome.failed += built.unresolved.map { ($0.title, "Projektpfad unbekannt") }
@@ -237,7 +239,8 @@ final class AccountSwitchCoordinator {
         }
         pendingDidChange()
         for (targetName, ids) in endedOnTheirOwn {
-            _ = moveStopped(ids, targetName: targetName, batchID: UUID())
+            let blocked = await dependencies.legacyWriterBlocks(ids, beforeStop: false)
+            _ = moveStopped(ids.filter { blocked[$0] == nil }, targetName: targetName, batchID: UUID())
         }
         for (targetName, ids) in ready {
             Logger.agentStore.info(
@@ -262,18 +265,31 @@ final class AccountSwitchCoordinator {
         inFlight.formUnion(ids)
         defer { inFlight.subtract(ids) }
 
-        let (stopped, exited) = await stopAndWait(ids)
-        var outcome = moveStopped(ids.filter { exited.contains($0) }, targetName: targetName, batchID: batchID)
+        let before = await dependencies.legacyWriterBlocks(ids, beforeStop: true)
+        // Während des Scans kann ein neuer Turn begonnen haben. Erst danach
+        // den letzten Zustand prüfen, ohne weiteres await vor dem Stoppen.
+        let ready = ids.filter { id in
+            guard before[id] == nil else { return false }
+            guard dependencies.isRunning(id), let reason = relocationWaitReason(id) else { return true }
+            schedule([(sessionID: id, reason: reason)], targetProfile: AccountMovePlanner.normalize(targetName), targetName: targetName)
+            return false
+        }
+        let (stopped, exited) = ready.isEmpty ? ([], Set<UUID>()) : await stopAndWait(ready)
+        let after = await dependencies.legacyWriterBlocks(Array(exited), beforeStop: false)
+        var outcome = moveStopped(ready.filter { exited.contains($0) && after[$0] == nil }, targetName: targetName, batchID: batchID)
         let titles = Dictionary(
             dependencies.workspace().sessions.map { ($0.id, $0.title) },
             uniquingKeysWith: { first, _ in first })
+        for (id, reason) in before.merging(after, uniquingKeysWith: { _, last in last }) {
+            outcome.failed.append((titles[id] ?? id.uuidString, reason))
+        }
         for entry in stopped where !exited.contains(entry.id) {
             outcome.failed.append((titles[entry.id] ?? entry.id.uuidString,
                                    "angehalten, aber der Prozess hat sich nicht beendet — nicht umgezogen, nicht neu gestartet"))
             Logger.agentStore.warning(
                 "account_switch_stop_timeout session=\(entry.id.uuidString, privacy: .public)")
         }
-        for id in ids where exited.contains(id) {
+        for id in ready where exited.contains(id) && after[id] == nil {
             try? dependencies.scheduleResume(id)
         }
         return outcome
@@ -449,17 +465,11 @@ extension AccountSwitchCoordinator {
     private func writerBlocks(_ sources: [Move.Source], target: Move.Destination,
                               beforeStop: Bool) async -> Set<UUID> {
         guard target.mode == .claude, !sources.isEmpty else { return [] }
-        guard let runs = try? await dependencies.relocation.activeRuns() else {
-            return Set(sources.compactMap { $0.externalID == nil ? nil : $0.id })
-        }
-        let records = await dependencies.relocation.writers()
-        let bySession = Dictionary(grouping: records, by: { $0.sessionID.lowercased() })
+        let snapshot = await dependencies.relocation.snapshot()
         return Set(sources.compactMap { source in
             guard let external = source.externalID?.lowercased(), !external.isEmpty else { return nil }
             let ownPID = beforeStop && dependencies.isRunning(source.id) ? dependencies.processID(source.id) : nil
-            let blocked = AccountMoveFacts.hasWriter(source.id, external: external, ownPID: ownPID,
-                records: bySession[external] ?? [], scheduled: runs.contains(external), ledger: dependencies.relocation.ledger)
-            return blocked ? source.id : nil
+            return snapshot.block(source.id, external: external, ownPID: ownPID) == nil ? nil : source.id
         })
     }
 
