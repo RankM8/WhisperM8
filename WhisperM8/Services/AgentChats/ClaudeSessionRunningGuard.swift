@@ -51,7 +51,11 @@ enum ClaudeSessionRunningGuard {
         runningForegroundProcess(
             sessionID: sessionID,
             records: records,
-            isBeingTerminated: { ProcessTerminationLedger.shared.isBeingTerminated(pid: $0, forLocalID: localID) }
+            isBeingTerminated: { pid in
+                let ledger = ProcessTerminationLedger.shared
+                guard let localID else { return ledger.isBeingTerminated(pid: pid) }
+                return ledger.isOwnPredecessor(pid: pid, of: localID)
+            }
         )
     }
 
@@ -146,6 +150,14 @@ final class ProcessTerminationLedger: @unchecked Sendable {
         guard let noted = entries[pid], now().timeIntervalSince(noted.at) < window,
               noted.matches(startTime) else { return nil }
         return noted.localID
+    }
+
+    /// Nur der nachweislich eigene Vorgänger darf die Startsperre passieren.
+    /// Startzeit erst bei passendem Vermerk und außerhalb des Locks nachsehen:
+    /// Die Registry kann den alten Eintrag noch führen, die PID schon neu sein.
+    func isOwnPredecessor(pid: Int32, of localID: UUID) -> Bool {
+        guard owner(ofTerminating: pid) == localID else { return false }
+        return owner(ofTerminating: pid, startTime: startTimeOf(pid)) == localID
     }
 
     /// Mit `forLocalID` zählt nur der Prozess desselben Chats (oder einer

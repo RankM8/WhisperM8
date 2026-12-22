@@ -34,11 +34,16 @@ enum AgentSessionReadAlong {
     /// (`claude --bg`) öffnet man gerade durch Anhängen, Subagent-Jobs haben
     /// ihren eigenen Weg; nur normale Claude-Chats lesen mit.
     static func writer(session: AgentChatSession, ownProcessRunning: Bool,
-                       registry: [ClaudeSessionRecord], activeRunTasks: [String: String]) -> Writer? {
+                       registry: [ClaudeSessionRecord], activeRunTasks: [String: String],
+                       isOwnPredecessor: (Int32) -> Bool = { _ in false }) -> Writer? {
         guard !ownProcessRunning, session.provider == .claude, session.effectiveKind == .chat,
               let external = session.externalSessionID?.lowercased(), !external.isEmpty else { return nil }
         let task = activeRunTasks[external]
-        if let record = registry.first(where: { !$0.isBackground && $0.sessionID.lowercased() == external }) {
+        // Beim Neustart ist der Controller schon entfernt, sein Registry-Eintrag
+        // oft noch da. Wie beim Bauen des Startbefehls nur diesen Lauf ausnehmen.
+        if let record = ClaudeSessionRunningGuard.runningForegroundProcess(
+            sessionID: external, records: registry, isBeingTerminated: isOwnPredecessor
+        ) {
             return Writer(pid: record.pid, account: record.profileName, scheduledTask: task)
         }
         return task.map { Writer(pid: nil, account: nil, scheduledTask: $0) }
@@ -48,11 +53,13 @@ enum AgentSessionReadAlong {
     @MainActor
     static func liveWriter(session: AgentChatSession, ownProcessRunning: Bool,
                            registry: ClaudeRegistryStatusSource = .shared,
-                           scheduled: ScheduledTasksOverviewModel = .shared) -> Writer? {
+                           scheduled: ScheduledTasksOverviewModel = .shared,
+                           ledger: ProcessTerminationLedger = .shared) -> Writer? {
         guard let external = session.externalSessionID, !external.isEmpty else { return nil }
         return writer(session: session, ownProcessRunning: ownProcessRunning,
                       registry: registry.records(forExternalSessionID: external),
-                      activeRunTasks: scheduled.activeRunTasksBySession)
+                      activeRunTasks: scheduled.activeRunTasksBySession,
+                      isOwnPredecessor: { ledger.isOwnPredecessor(pid: $0, of: session.id) })
     }
 
     /// Anlässe zum Neuprüfen: Registry-Änderung zu dieser Sitzung oder ein
