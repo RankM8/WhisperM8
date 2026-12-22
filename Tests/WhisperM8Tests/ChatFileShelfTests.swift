@@ -611,4 +611,28 @@ final class ChatFileShelfTests: XCTestCase {
         XCTAssertEqual(modified.problem, .changed); XCTAssertNil(modified.content)
     }
 
+    func testExpiryDuringRemovalConfirmationKeepsHTMLAndNeedsNewConsent() async throws {
+        let shelf = temporary
+        let first = try await shelf.page(a, intent: .picked(make("Alt.md")))
+        let other = try await shelf.page(a, intent: .picked(make("Plan.md")))
+        let active = try await shelf.page(a, intent: .picked(make("Seite.html", "<input>")))
+        _ = try await shelf.remove(a, id: first.state.selected, revision: active.state.revision, reversible: true)
+        let prompt = try await shelf.state(a)
+        let pending = RegieFilePreview.Removal(file: try XCTUnwrap(other.state.current), revision: prompt.revision)
+        _ = try await shelf.finishRemoval(a, token: XCTUnwrap(prompt.undo?.id), restore: false)
+        guard case .changed(let fresh, let next) = try await pending.confirm(shelf, chat: a) else { return XCTFail() }
+        XCTAssertEqual(fresh.current, active.state.current)
+        XCTAssertEqual(fresh.files.count, 2)
+        XCTAssertTrue(pending.keepsReader(from: active, in: fresh))
+        let retry = try XCTUnwrap(next)
+        XCTAssertEqual(retry.file?.id, other.state.selected)
+        XCTAssertNotEqual(retry.revision, pending.revision)
+        guard case .removed = try await retry.confirm(shelf, chat: a) else { return XCTFail() }
+        let remaining = try await shelf.state(a)
+        XCTAssertEqual(remaining.files, [try XCTUnwrap(active.state.current)])
+        guard case .changed(_, nil) = try await pending.confirm(shelf, chat: a) else {
+            return XCTFail("Eine verschwundene Datei darf nicht zum Leeren der Sammlung führen")
+        }
+    }
+
 }

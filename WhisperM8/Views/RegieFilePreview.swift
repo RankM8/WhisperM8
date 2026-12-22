@@ -30,6 +30,7 @@ struct RegieFilePreview: View {
     @State private var task: Task<Void, Never>?
     @State private var issue: RegieLocalText.Failure?
     @State private var removal: Removal?
+    @State private var retryRemoval: Removal?
     @State private var retained = false
     @State private var finishing: UUID?
     @State private var undoRequested: UUID?
@@ -39,10 +40,31 @@ struct RegieFilePreview: View {
     @State private var search = ""
     @State private var expanded = true
 
-    private struct Removal: Identifiable {
+    struct Removal: Identifiable {
         let id = UUID()
         let file: ChatFileShelf.Entry?
         let revision: UUID
+
+        enum Outcome {
+            case removed(Bool)
+            case changed(ChatFileShelf.State, Removal?)
+        }
+
+        func keepsReader(from page: ChatFileShelf.Page?, in state: ChatFileShelf.State) -> Bool {
+            page?.content != nil && page?.state.current == state.current
+        }
+
+        func confirm(_ shelf: ChatFileShelf, chat: UUID) async throws -> Outcome {
+            do {
+                return .removed(try await shelf.remove(chat, id: file?.id, revision: revision, reversible: true))
+            } catch ChatFileShelf.Failure.stale {
+                let state = try await shelf.state(chat)
+                // Nie selbst wiederholen. Ein fehlender Eintrag ist kein „Alle entfernen“.
+                let current = file.flatMap { old in state.files.first { $0.id == old.id } }
+                guard !state.files.isEmpty, file == nil || current != nil else { return .changed(state, nil) }
+                return .changed(state, Removal(file: current, revision: state.revision))
+            }
+        }
     }
 
     var body: some View {
@@ -52,6 +74,7 @@ struct RegieFilePreview: View {
                 if let page, !page.state.files.isEmpty, expanded && !focusMode {
                     ChatShelfList(state: page.state, search: $search, expanded: $expanded,
                                   add: choose, select: { run(.select($0)) }, remove: {
+                        retryRemoval = nil
                         removal = Removal(file: $0, revision: page.state.revision)
                     }, arrange: { arrange($0, state: page.state) }, read: {
                         focusMode = true; run(.select($0))
@@ -66,6 +89,10 @@ struct RegieFilePreview: View {
                 }
                 if let conflict { ShelfConflictNotice(conflict: conflict) { self.conflict = nil } }
                 if retained { Text("A changed local copy was kept.").padding(10) }
+                if let retry = retryRemoval {
+                    ShelfRemovalNotice(review: { retryRemoval = nil; removal = retry },
+                                       cancel: { retryRemoval = nil })
+                }
                 if busy { ProgressView().controlSize(.small).padding() }
                 else if let problem = issue ?? page?.problem {
                     let target = issue == nil ? page?.finderTarget : nil
@@ -203,7 +230,7 @@ struct RegieFilePreview: View {
         guard active else { return }
         task?.cancel()
         let token = load.begin(chatID)
-        issue = nil; busy = true
+        retryRemoval = nil; issue = nil; busy = true
         // Eine bewusst gewählte Aufnahme wird auch bei einem sofortigen Tabwechsel zu Ende
         // geschrieben. Nur das Anzeigeergebnis verfällt mit dem Fensterauftrag.
         let job = Task { @MainActor in
@@ -244,10 +271,18 @@ struct RegieFilePreview: View {
         let token = load.id
         Task { @MainActor in
             do {
-                let complete = try await shelf.remove(chatID, id: item.file?.id, revision: item.revision, reversible: true)
+                let outcome = try await item.confirm(shelf, chat: chatID)
                 guard load.accepts(token, chat: chatID) else { return }
-                retained = !complete; search = ""
-                refreshAfterRemoval()
+                switch outcome {
+                case .removed(let complete):
+                    retained = !complete; search = ""
+                    refreshAfterRemoval()
+                case .changed(let state, let retry):
+                    if !busy, issue == nil, item.keepsReader(from: page, in: state) {
+                        page?.state = state
+                    } else { run(.restore) }
+                    retryRemoval = retry
+                }
             } catch {
                 guard load.accepts(token, chat: chatID) else { return }
                 busy = false; issue = error as? RegieLocalText.Failure ?? .storage
@@ -275,6 +310,21 @@ struct RegieFilePreview: View {
             guard load.accepts(token, chat: chatID), response == .OK, let url = picker.urls.first else { return }
             search = ""; run(.picked(url), selection: picker.urls)
         }
+    }
+}
+
+struct ShelfRemovalNotice: View {
+    let review: () -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("The collection changed. Nothing was removed.").fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Review removal…", action: review)
+                Button("Cancel", action: cancel)
+            }.controlSize(.small)
+        }.padding(8)
     }
 }
 

@@ -43,7 +43,17 @@ extension UISnapshotGallery {
                 Spacer(minLength: 0)
             })
         }
-        return [unsupported, modes, table, conflicts] + [290, 440, 612].map { width in
+        let review = Fixture(name: "chat-dateiablage-rueckfrage", size: CGSize(width: 290, height: 200)) {
+            AnyView(VStack(alignment: .leading, spacing: 0) {
+                ChatSideTabBar(tab: .files, count: 2, choose: { _ in })
+                Divider()
+                ShelfRemovalNotice(review: {}, cancel: {})
+                Divider()
+                ChatHTMLControls(mode: .constant(.interactive))
+                Spacer(minLength: 0)
+            }.font(.system(size: 12)).background(AgentTheme.background))
+        }
+        return [unsupported, modes, table, conflicts, review] + [290, 440, 612].map { width in
             Fixture(name: "chat-dateiablage-\(width)", size: CGSize(width: CGFloat(width), height: 850)) {
                 let names = ["Reiseplan.md", "Abendlicht.png", "Reisekasse.csv", "Packliste für das ganze Wochenende am Lago Maggiore.txt"]
                 let files = names.enumerated().map { i, name in

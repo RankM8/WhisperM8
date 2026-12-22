@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Review removal…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernen erneut prüfen …"
+          }
+        }
+      }
+    },
+    "The collection changed. Nothing was removed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Ablage hat sich geändert. Es wurde nichts entfernt."
+          }
+        }
+      }
+    },
     "Of the applied moves, %lld failed to restart.": {
       "localizations": {
         "de": {
