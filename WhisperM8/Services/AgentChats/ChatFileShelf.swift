@@ -223,7 +223,9 @@ actor ChatFileShelf {
 
     private func saved(_ file: Entry, _ copy: ChatFileDirectory.Copy, _ dir: ChatFileDirectory, thumbnail: Bool = false) throws -> ChatFileContent {
         let target = try Target(dir.location(copy, path: file.path))
-        guard target.stamp == copy.stamp else { throw Failure.changed }
+        // Ein Finder-Etikett ändert die ctime, nicht die gespeicherten Bytes.
+        // Das aktuelle Objekt während des Lesens weiterhin strikt festhalten.
+        guard target.directOwner, target.stamp.bytes == copy.stamp.bytes else { throw Failure.changed }
         let bytes = try RegieLocalText.data(target.url, limit: target.limit, expected: target)
         let content = try ChatFileContent(target: target, bytes: bytes, thumbnail: thumbnail)
         guard content.digest == file.digest else { throw Failure.changed }

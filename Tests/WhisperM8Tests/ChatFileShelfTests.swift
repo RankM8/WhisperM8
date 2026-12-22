@@ -574,4 +574,26 @@ final class ChatFileShelfTests: XCTestCase {
         catch ChatFileShelf.Failure.stale { }
     }
 
+    func testSavedCopySurvivesMetadataButNotChangedContentOrLinks() async throws {
+        let shelf = temporary, source = try make("Blatt.md", "Seite A")
+        _ = try await shelf.page(a, intent: .picked(source))
+        let original = try await shelf.page(a, intent: .restore)
+        let url = try XCTUnwrap(original.content?.target.url), entry = try XCTUnwrap(original.state.current)
+        try FileManager.default.removeItem(at: source)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 42)], ofItemAtPath: url.path)
+        XCTAssertNotEqual(try RegieLocalText.Target(url).stamp, entry.copy?.stamp)
+        let fresh = try await temporary.page(a, intent: .restore)
+        XCTAssertEqual(fresh.content?.text, "Seite A")
+        let inspected = try await shelf.inspect(a, file: entry)
+        XCTAssertEqual(inspected.text, "Seite A")
+        let link = project.appendingPathComponent("Link.md")
+        try FileManager.default.linkItem(at: url, to: link)
+        let linked = try await shelf.page(a, intent: .restore)
+        XCTAssertNil(linked.content)
+        try FileManager.default.removeItem(at: link)
+        try Data("Seite B".utf8).write(to: url)
+        let modified = try await shelf.page(a, intent: .restore)
+        XCTAssertEqual(modified.problem, .changed); XCTAssertNil(modified.content)
+    }
+
 }
