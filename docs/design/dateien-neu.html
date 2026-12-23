@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="de" data-mode="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dateien neu, Entwurf</title>
+<style>
+/* Farbwerte 1:1 aus AppTheme.swift */
+:root{--bg:#fff;--side:#eeeef0;--panel:#fff;--control:#ebebed;--seg:#fff;--hover:rgba(0,0,0,.045);--sel:rgba(94,106,210,.13);
+--line:rgba(0,0,0,.08);--line2:rgba(0,0,0,.13);--t1:rgba(0,0,0,.9);--t2:rgba(0,0,0,.58);--t3:rgba(0,0,0,.5);--acc:#5e6ad2;--ok:#3fa873;--desk:#d9dade}
+[data-mode=dark]{--bg:#0f0f10;--side:#131415;--panel:#1b1c1d;--control:#242426;--seg:#3a3a3d;--hover:rgba(255,255,255,.05);--sel:rgba(124,132,232,.16);
+--line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.12);--t1:rgba(255,255,255,.92);--t2:rgba(255,255,255,.6);--t3:rgba(255,255,255,.48);--acc:#7c84e8;--ok:#4cc38a;--desk:#2a2b2f}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--desk);color:var(--t1);font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.demo{display:flex;gap:16px;align-items:center;padding:8px 14px;color:var(--t2);flex:none}
+.demo b{color:var(--t1);font-weight:600}.demo button{color:var(--t1);background:var(--hover);padding:4px 10px;border-radius:6px}
+.win{flex:1;min-height:0;margin:0 14px 14px;border-radius:12px;overflow:hidden;display:flex;background:var(--bg);position:relative;border:1px solid var(--line2)}
+.left{width:210px;background:var(--side);padding:44px 10px 10px;border-right:1px solid var(--line);flex:none}
+.left p{margin:0 0 4px;padding:6px 8px;border-radius:7px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.left p.on{background:var(--sel);color:var(--t1);font-weight:600}.left p.h{color:var(--t3);margin-top:8px}
+.lights{position:absolute;left:14px;top:14px;display:flex;gap:8px}.lights i{width:12px;height:12px;border-radius:50%;background:var(--line2)}
+.chat{flex:1;min-width:0;padding:48px 22px;font:12.5px/1.65 "SF Mono",ui-monospace,Menlo,monospace;overflow:hidden}
+.chat p{margin:0 0 14px;max-width:62ch}.chat .d{color:var(--t2)}
+.grip{width:9px;margin:0 -4px;cursor:col-resize;z-index:2;flex:none}.grip:hover{background:linear-gradient(90deg,transparent 4px,var(--acc) 4px,var(--acc) 5px,transparent 5px)}
+.right{width:460px;flex:none;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+.tabs{display:flex;gap:4px;height:43px;align-items:stretch;padding:0 10px;border-bottom:1px solid var(--line);flex:none}
+.tabs button{padding:0 8px;color:var(--t2);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs button.on{color:var(--acc);border-color:var(--acc);font-weight:600}.n{color:var(--t3);font-weight:400;font-variant-numeric:tabular-nums;margin-left:4px}
+.bar{display:flex;align-items:center;gap:6px;padding:10px 12px;flex:none}
+.seg{display:flex;background:var(--control);border-radius:8px;padding:2px;min-width:0}
+.seg button{padding:4px 10px;border-radius:6px;color:var(--t2);white-space:nowrap}.seg button.on{background:var(--seg);color:var(--t1);font-weight:600;box-shadow:0 0 0 .5px var(--line)}
+.sp{flex:1}
+.ib{width:30px;height:30px;border-radius:7px;display:grid;place-items:center;color:var(--t2);flex:none}.ib:hover{background:var(--hover);color:var(--t1)}.ib.on{color:var(--acc)}
+.find{display:none;margin:0 12px 10px;background:var(--control);border-radius:8px;align-items:center;gap:8px;padding:0 10px;height:32px;color:var(--t2)}
+.find.on{display:flex}.find input{flex:1;background:none;border:0;outline:0;color:var(--t1);font:inherit}
+.scroll{flex:1;min-height:0;overflow:auto;padding:2px 12px 20px}
+.sec{color:var(--t2);font-weight:600;padding:8px 2px 8px;display:flex;gap:6px}
+.sec{position:sticky;top:-2px;background:var(--bg);z-index:3;align-items:center;min-height:36px}.sec .sp{flex:1}
+.sec input{width:84px;border-radius:8px;accent-color:var(--acc);margin:0}.lnk{color:var(--acc);font-weight:500;padding:3px 6px;border-radius:6px}.lnk:hover{background:var(--hover)}
+.round{color:var(--t2);font-size:12px;padding:2px 2px 6px;display:flex;gap:6px;align-items:center;font-variant-numeric:tabular-nums}.new{color:var(--acc);font-weight:600}
+.grid{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}.grid:after{content:"";flex:99 1 0;height:0}
+.pic{position:relative;text-align:left;min-width:0;border-radius:7px}
+.pic .f{display:block;border-radius:7px;overflow:hidden;background:var(--control);position:relative}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.pic:hover .f{box-shadow:0 0 0 2px var(--line2)}.pic.sel .f{box-shadow:0 0 0 3px var(--acc)}
+.pic .c{display:block;padding:4px 2px 2px;font-size:12px;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chk{position:absolute;left:6px;top:6px;width:20px;height:20px;border-radius:50%;border:1.5px solid #fff;background:rgba(15,15,16,.45);color:transparent;display:none;place-items:center}.chk svg.i{width:12px;height:12px;stroke-width:2.2}
+.picking .chk{display:grid}.sel .chk{background:var(--acc);color:#fff}.row .chk{position:static;border-color:var(--t3);background:none;flex:none}.row .chk svg{color:transparent}.row.sel{background:var(--sel)}.row.sel .chk{background:var(--acc);border-color:var(--acc)}.row.sel .chk svg{color:#fff}
+.abar{display:none;align-items:center;gap:2px;padding:8px 10px;border-top:1px solid var(--line);background:var(--side);flex:none}.abar.on{display:flex}.abar b{font-weight:600;padding:0 6px;white-space:nowrap}
+.pri{background:var(--acc);color:#fff;font-weight:600;border-radius:7px;padding:6px 11px;white-space:nowrap}[data-mode=dark] .pri,.box .pri{background:#5e6ad2}.abar .ib:disabled{opacity:.35;cursor:default}
+.inp{margin-top:26px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);padding:9px 0;min-height:40px;max-width:70ch;overflow-wrap:anywhere}.inp i{font-style:normal;display:inline-block;width:8px;height:16px;background:var(--t2);vertical-align:-3px}
+.pin{position:absolute;right:5px;top:5px;width:20px;height:20px;border-radius:6px;background:rgba(15,15,16,.72);color:#fff;display:grid;place-items:center}
+.row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:6px 8px;border-radius:7px;min-width:0}.row:hover{background:var(--hover)}
+.row b{font-weight:500;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row span{color:var(--t2);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}.row svg{color:var(--t2)}
+.doc{display:none;flex-direction:column;flex:1;min-height:0}.doc.on{display:flex}
+.dh{display:flex;align-items:center;gap:4px;padding:7px 8px;border-bottom:1px solid var(--line);flex:none}.dh b{font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:4px}
+.back{display:flex;align-items:center;gap:4px;color:var(--t2);padding:5px 8px 5px 4px;border-radius:7px}.back:hover{background:var(--hover);color:var(--t1)}
+.txt{overflow:auto;flex:1;padding:22px 24px 40px;font-size:14px;line-height:1.6;color:var(--t1)}.txt>div{max-width:68ch;margin:0 auto}
+.txt h1{font-size:22px;line-height:1.25;margin:0 0 10px;letter-spacing:-.01em}.txt h2{font-size:16px;margin:24px 0 6px}.txt p{margin:0 0 12px}.txt ul{margin:0;padding-left:20px}
+.txt table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}.txt td,.txt th{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}.txt td:last-child,.txt th:last-child{text-align:right}
+.none{color:var(--t2);padding:40px 10px;text-align:center}
+.right.wide{position:absolute;inset:0;width:auto!important;z-index:4;border:0}
+#browse{container-type:inline-size}
+@container (max-width:370px){.bar{gap:0;padding:10px 8px}.seg .n{display:none}.seg button{padding:4px 5px!important;font-size:12px}.ib{width:28px}}
+/* Großansicht: neutral dunkel, damit die Farben des Bilds stimmen */
+.box{position:absolute;inset:0;background:#0f0f10;color:rgba(255,255,255,.92);z-index:9;display:none;flex-direction:column}
+.box.on{display:flex}.box .ib{color:rgba(255,255,255,.7)}.box .ib:hover{background:rgba(255,255,255,.1);color:#fff}.box .ib.on{color:#9aa1f2;background:rgba(124,132,232,.18)}
+.bt{display:flex;align-items:center;gap:4px;height:48px;padding:0 10px 0 16px;flex:none}.bt b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bt small{font-size:12px;color:rgba(255,255,255,.6);margin-left:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pct{min-width:58px;text-align:center;height:30px;border-radius:7px;font-variant-numeric:tabular-nums}.pct:hover{background:rgba(255,255,255,.1)}
+.gap{width:1px;height:18px;background:rgba(255,255,255,.16);margin:0 6px}
+.stage{flex:1;min-height:0;display:flex;position:relative;gap:2px}
+.view{flex:1;min-width:0;position:relative;overflow:hidden;cursor:zoom-in;touch-action:none}.view.z{cursor:grab}.view.z:active{cursor:grabbing}
+.view img{position:absolute;left:0;top:0;transform-origin:0 0;user-select:none;-webkit-user-drag:none;max-width:none}
+.view .l{position:absolute;left:12px;bottom:10px;background:rgba(15,15,16,.75);padding:3px 9px;border-radius:6px;font-size:12px;display:none}.cmp .view .l{display:block}
+.view.act{box-shadow:inset 0 0 0 2px #7c84e8}
+.nav{position:absolute;top:50%;margin-top:-22px;width:44px;height:44px;border-radius:50%;background:rgba(15,15,16,.6);display:grid;place-items:center;z-index:2}.nav:hover{background:rgba(60,60,64,.9)}.nav.p{left:14px}.nav.x{right:14px}.cmp .nav{display:none}
+.film{display:flex;gap:6px;padding:10px 16px 14px;overflow-x:auto;flex:none;justify-content:safe center}
+.film button{height:56px;border-radius:6px;overflow:hidden;opacity:.55;flex:none;position:relative}.film button:hover{opacity:.85}.film button.on{opacity:1;box-shadow:0 0 0 2px #7c84e8}.film img{height:56px;display:block}
+.toast{position:absolute;bottom:92px;left:50%;transform:translateX(-50%);background:var(--panel);color:var(--t1);padding:8px 14px;border-radius:8px;border:1px solid var(--line2);opacity:0;pointer-events:none;transition:opacity .15s;z-index:12}.toast.on{opacity:1}
+@media (max-width:1000px){.left{display:none}.chat{padding-left:18px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="demo"><b>Entwurf: rechte Seite „Dateien“</b><span>Beispielbilder, nichts wird gespeichert</span><span class="sp"></span><button id="mode">Hell ansehen</button></div>
+<div class="win" id="win">
+  <div class="lights"><i></i><i></i><i></i></div>
+  <div class="left"><p class="h">Workspaces</p><p>Reisebuch</p><p class="on">Titelbilder See</p><p>Texte kürzen</p><p>Karte zeichnen</p></div>
+  <div class="chat"><p><span class="d">❯</span> Mach mir neun Vorschläge für das Titelbild, morgens und abends.</p><p>● Neun Bilder sind fertig. Sie liegen rechts unter „Dateien“.</p><p><span class="d">❯</span> Die ersten beiden gefallen mir. Mach mir davon noch sechs Varianten.</p><p>● Sechs Varianten sind da, dazu die Bildliste als Tabelle.</p><div class="inp"><span class="d">❯</span> <span id="inp"></span><i></i></div></div>
+  <div class="grip" id="grip" title="Breite ziehen"></div>
+  <div class="right" id="right">
+    <div class="tabs"><button data-t="Änderungen">Änderungen</button><button class="on">Dateien<span class="n" id="total"></span></button><button data-t="Tickets">Tickets<span class="n">2</span></button></div>
+    <div id="browse" style="display:flex;flex-direction:column;flex:1;min-height:0">
+      <div class="bar"><div class="seg" id="seg"></div><span class="sp"></span>
+        <button class="ib" id="fb" aria-label="Suchen" title="Suchen (⌘F)"><svg class="i"><use href="#s"/></svg></button>
+        <button class="ib" id="pickb" aria-label="Mehrere auswählen" title="Mehrere auswählen (oder ⌘-Klick)"><svg class="i"><use href="#o"/></svg></button>
+        <button class="ib" id="add" aria-label="Datei hinzufügen" title="Datei hinzufügen"><svg class="i"><use href="#p"/></svg></button></div>
+      <label class="find" id="find"><svg class="i"><use href="#s"/></svg><input placeholder="Dateien suchen" aria-label="Dateien suchen"></label>
+      <div class="scroll" id="list"></div>
+      <div class="abar" id="act"><b id="cnt"></b><span class="sp"></span><button class="ib" id="acmp" aria-label="Vergleichen" title="Zwei Bilder vergleichen"><svg class="i"><use href="#v"/></svg></button><button class="ib" id="apin" aria-label="Anheften" title="Oben anheften"><svg class="i"><use href="#a"/></svg></button><button class="ib" data-t="Kopiert" aria-label="Kopieren" title="Kopieren"><svg class="i"><use href="#c"/></svg></button><button class="ib" data-t="Aus der Ablage entfernt, Originale bleiben (Beispiel)" aria-label="Entfernen" title="Aus Ablage entfernen"><svg class="i"><use href="#x"/></svg></button><button class="pri" id="asay">Im Chat nennen</button></div>
+    </div>
+    <div class="doc" id="doc"><div class="dh"><button class="back" id="back"><svg class="i"><use href="#l"/></svg>Dateien</button><b id="dn"></b>
+      <button class="ib" data-t="Text kopiert" aria-label="Kopieren" title="Kopieren"><svg class="i"><use href="#c"/></svg></button>
+      <button class="ib" data-t="Im Finder gezeigt" aria-label="Im Finder zeigen" title="Im Finder zeigen"><svg class="i"><use href="#f"/></svg></button>
+      <button class="ib" id="wide" aria-label="Groß lesen" title="Groß lesen"><svg class="i"><use href="#e"/></svg></button></div><div class="txt"><div id="dt"></div></div></div>
+  </div>
+  <div class="box" id="box" role="dialog" aria-label="Bild groß ansehen">
+    <div class="bt"><b id="bn"></b><small id="bi"></small><span class="sp"></span>
+      <button class="ib" id="zo" aria-label="Verkleinern" title="Verkleinern (−)"><svg class="i"><use href="#m"/></svg></button><button class="pct" id="pct" title="Einpassen oder Originalgröße"></button><button class="ib" id="zi" aria-label="Vergrößern" title="Vergrößern (+)"><svg class="i"><use href="#p"/></svg></button><span class="gap"></span>
+      <button class="ib" id="cmp" aria-label="Zwei Bilder vergleichen" title="Zwei Bilder vergleichen (V)"><svg class="i"><use href="#v"/></svg></button>
+      <button class="ib" id="fav" aria-label="Oben anheften" title="Oben anheften (A)"><svg class="i"><use href="#a"/></svg></button>
+      <button class="pri" id="say" style="margin-right:4px">Im Chat nennen</button><button class="ib" data-t="Bild kopiert" aria-label="Bild kopieren" title="Bild kopieren"><svg class="i"><use href="#c"/></svg></button>
+      <button class="ib" data-t="Im Finder gezeigt" aria-label="Im Finder zeigen" title="Im Finder zeigen"><svg class="i"><use href="#f"/></svg></button><span class="gap"></span>
+      <button class="ib" id="close" aria-label="Schließen" title="Schließen (Esc)"><svg class="i"><use href="#k"/></svg></button></div>
+    <div class="stage" id="stage"><button class="nav p" id="prev" aria-label="Voriges Bild"><svg class="i"><use href="#l"/></svg></button><button class="nav x" id="next" aria-label="Nächstes Bild"><svg class="i"><use href="#r"/></svg></button></div>
+    <div class="film" id="film"></div>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+</div>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="o" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.500"/><path d="m5.500 8 1.800 1.800L10.500 6.500"/></symbol><symbol id="h" viewBox="0 0 16 16"><path d="m3 8.500 3.200 3L13 4.500"/></symbol><symbol id="x" viewBox="0 0 16 16"><path d="M3 4.500h10M6 4.500V3h4v1.500M4.500 4.500l.5 9h6l.5-9"/></symbol><symbol id="s" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></symbol><symbol id="p" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol><symbol id="m" viewBox="0 0 16 16"><path d="M3 8h10"/></symbol>
+<symbol id="g" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></symbol>
+<symbol id="l" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></symbol><symbol id="r" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></symbol><symbol id="k" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></symbol>
+<symbol id="e" viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9"/></symbol><symbol id="c" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.500 4v5A1.500 1.500 0 0 0 4 10.500h1.500"/></symbol>
+<symbol id="f" viewBox="0 0 16 16"><path d="M2 12.500v-9h4l1.500 2H14v7z"/></symbol><symbol id="v" viewBox="0 0 16 16"><rect x="2" y="3" width="5" height="10" rx="1"/><rect x="9" y="3" width="5" height="10" rx="1"/></symbol>
+<symbol id="a" viewBox="0 0 16 16"><path d="M5.500 2.500h5M6.500 2.500v4L4.500 9h7l-2-2.500v-4M8 9v4.500"/></symbol>
+<symbol id="d" viewBox="0 0 16 16"><path d="M4 2h5l3 3v9H4zM9 2v3h3M6 8h4M6 10.500h4"/></symbol><symbol id="t" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6.500h12M2 9.750h12M6.500 3v10"/></symbol></defs></svg>
+<script>
+const $=q=>document.getElementById(q)
+// Beispielbilder als Vektor, damit sie auch stark vergrößert scharf bleiben
+function scene(sky,sun,far,mid,near,w,h,sx,sy,seed){let r=()=>(seed=(seed*16807)%2147483647)/2147483647
+ const ridge=(y,a,c)=>{let d=`M0 ${h}V${y}`,x=0;while(x<w){x+=w*(.05+r()*.09);d+=`L${x|0} ${(y+(r()-.5)*a)|0}`}return `<path d="${d}V${h}Z" fill="${c}"/>`}
+ let trees='';for(let i=0;i<26;i++){let x=r()*w,s=h*(.03+r()*.07),y=h*(.93+r()*.07);trees+=`<path d="M${x|0} ${(y-s*2)|0}l${(s*.45)|0} ${(s*2)|0}h${-(s*.9)|0}z" fill="${near}"/>`}
+ let wave='';for(let i=0;i<14;i++){let y=h*(.73+i*.013),x=sx*w+(r()-.5)*w*.16,l=w*(.03+r()*.1);wave+=`<rect x="${(x-l/2)|0}" y="${y|0}" width="${l|0}" height="${h*.004}" rx="2" fill="${sun}" opacity=".6"/>`}
+ return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="${sky[0]}"/><stop offset=".72" stop-color="${sky[1]}"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#a)"/><circle cx="${sx*w}" cy="${sy*h}" r="${h*.06}" fill="${sun}"/>${ridge(h*.52,h*.2,far)}${ridge(h*.62,h*.12,mid)}<rect y="${h*.71}" width="${w}" height="${h*.3}" fill="${sky[1]}"/><rect y="${h*.71}" width="${w}" height="${h*.3}" fill="${mid}" opacity=".45"/>${wave}${trees}</svg>`)}
+const P=[['01 Morgennebel',['#9fb8c8','#f2dfc6'],'#fff6df','#8ea6b4','#5f7f8c','#22404a',1536,1024,.7,.3],['02 Abendrot',['#3b3a66','#f08a5d'],'#ffe3a8','#8a4f6d','#54365c','#1d1b33',1536,1024,.35,.42],['03 Mittagslicht',['#4f9fd0','#cfe9ee'],'#ffffff','#7fa9a4','#4a8172','#1f4d3f',1536,1024,.55,.16],['04 Mondnacht',['#0d1530','#33507e'],'#eef2ff','#27406c','#182b4f','#090f22',1536,1024,.72,.2],['05 Hochformat Herbst',['#e9b872','#f8e5c0'],'#fffaf0','#c9743f','#8f4a2c','#3c2318',1024,1536,.4,.25],['06 Quadrat Winter',['#a9c3dc','#eef4f8'],'#ffffff','#b7cbdc','#7f9cb6','#2f4a61',1254,1254,.65,.24],['07 Gewitter',['#2f3944','#8c9a94'],'#e7ecd2','#4a5a60','#33434a','#141d22',1536,1024,.25,.3],['08 Panorama',['#ef9f7b','#ffe0b5'],'#fff8e2','#a7747b','#6b5368','#2c2438',2048,820,.6,.34],['09 Frühling',['#7cc3c9','#f7efc9'],'#fffbe0','#9fc27e','#5d9560','#254f38',1536,1024,.45,.24]]
+const V=[['Variante 1 warm',1,0],['Variante 2 kühl',0,3],['Variante 3 hoch',1,4],['Variante 4 Nebel',0,5],['Variante 5 breit',1,7],['Variante 6 Dämmerung',3,1]].map(([n,a,b],i)=>{let x=[...P[a]];x[0]=n;x[1]=[P[a][1][0],P[b][1][1]];x[6]=P[b][6];x[7]=P[b][7];x[8]=.25+i*.1;return x})
+P.unshift(...V)
+const pics=P.map((p,i)=>({name:p[0]+'.png',w:p[6],h:p[7],src:scene(p[1],p[2],p[3],p[4],p[5],p[6],p[7],p[8],p[9],i*977+31),pin:i==7,round:i<6?0:1,mb:(1.2+i*.13).toFixed(1).replace('.',',')+' MB',at:i<6?'21:56':'21:42'}))
+const docs=[['Reiseplan.md','d','1 KB','21:20','<h1>Ein Wochenende am See</h1><p>Zwei Tage am Lago Maggiore. Wir lassen das Auto stehen und entdecken die kleinen Orte am Westufer zu Fuß und mit der Fähre.</p><h2>Samstag: die Inseln</h2><p>Um <b>9:15 Uhr</b> legt das erste Boot in Stresa ab. Zum Mittagessen fahren wir weiter zur Isola dei Pescatori.</p><h2>Sonntag: hoch über dem Wasser</h2><ul><li>Wasser und Sonnencreme einpacken</li><li>Fahrkarten für den Rückweg besorgen</li><li>Vor der Abfahrt noch ein Eis essen</li></ul>'],['Bildliste.csv','t','412 B','21:56','<table><tr><th>Bild</th><th>Grundlage</th></tr><tr><td>Variante 1 warm</td><td>02 Abendrot</td></tr><tr><td>Variante 2 kühl</td><td>01 Morgennebel</td></tr><tr><td>Variante 3 hoch</td><td>02 Abendrot</td></tr></table>'],['Entwurf Titelseite.html','d','18 KB','21:50','<h1>Titelseite</h1><p>HTML-Dateien öffnen sich wie heute sicher ohne Skripte. „Interaktiv“ bleibt erhalten.</p>'],['Reisekasse.csv','t','134 B','21:12','<table><tr><th>Posten</th><th>Betrag</th></tr><tr><td>Fähre</td><td>38,00 €</td></tr><tr><td>Mittagessen</td><td>64,50 €</td></tr><tr><td>Seilbahn</td><td>27,00 €</td></tr></table>'],['Packliste für das ganze Wochenende am Lago Maggiore.txt','d','146 B','21:05','<p>Regenjacke<br>Feste Schuhe<br>Ladekabel<br>Badesachen</p>']].map(d=>({name:d[0],icon:d[1],size:d[2],at:d[3],html:d[4]}))
+let filter='alle',q='',rowH=88,allDocs=false,picking=false,sel=new Set(),cur=0,second=1,compare=false,side=0,z=1,cx=.5,cy=.5,last=null
+$('total').textContent=pics.length+docs.length
+let tt;const toast=m=>{$('toast').textContent=m;$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),1400)}
+const el=(h)=>{let t=document.createElement('template');t.innerHTML=h.trim();return t.content.firstChild}
+const ROUNDS=['Heute, 21:56','Heute, 21:42']
+function mark(x){sel.has(x)?sel.delete(x):sel.add(x);if(!picking)picking=true;draw()}
+function draw(){
+ const pn=[...pics,...docs].filter(x=>x.pin).length,S=[['alle','Alle',pics.length+docs.length],['bilder','Bilder',pics.length],['dok','Dokumente',docs.length]];if(filter=='pin'&&!pn)filter='alle'
+ $('seg').replaceChildren(...S.map(([k,n,c])=>{let b=el(`<button class="${k==filter?'on':''}" aria-pressed="${k==filter}">${n}<span class="n">${c}</span></button>`);b.onclick=()=>{filter=k;draw()};return b}))
+ if(pn){let b=el(`<button class="${filter=='pin'?'on':''}" aria-pressed="${filter=='pin'}" aria-label="Angeheftet" title="Nur Angeheftete" style="display:flex;align-items:center;padding:4px 7px"><svg class="i" style="width:14px;height:14px"><use href="#a"/></svg><span class="n">${pn}</span></button>`);b.onclick=()=>{filter='pin';draw()};$('seg').append(b)}
+ const m=x=>x.name.toLowerCase().includes(q.toLowerCase())&&(filter!='pin'||x.pin),out=[],chk='<span class="chk"><svg class="i"><use href="#h"/></svg></span>'
+ const ps=filter=='dok'?[]:pics.filter(m),ds=(filter=='bilder'?[]:docs.filter(m)).sort((a,b)=>!!b.pin-!!a.pin||b.at.localeCompare(a.at)),cut=filter=='alle'&&!q&&!allDocs&&ds.length>3
+ if(ds.length){let h=el(`<div class="sec">Dokumente<span class="n">${ds.length}</span><span class="sp"></span></div>`);if(filter=='alle'&&!q&&ds.length>3){let b=el(`<button class="lnk">${allDocs?'Weniger':'Alle zeigen'}</button>`);b.onclick=()=>{allDocs=!allDocs;draw()};h.append(b)}out.push(h)
+  ds.slice(0,cut?3:99).forEach(d=>{let b=el(`<button class="row ${sel.has(d)?'sel':''}">${chk}<svg class="i"><use href="#${d.icon}"/></svg><b>${d.name}</b>${d.pin?'<svg class="i" style="width:13px"><use href="#a"/></svg>':''}<span>${d.at}</span></button>`);b.onclick=e=>{if(picking||e.metaKey)return mark(d);$('dn').textContent=d.name;$('dt').innerHTML=d.html;$('browse').style.display='none';$('doc').classList.add('on')};out.push(b)})}
+ if(ps.length){let h=el(`<div class="sec">Bilder<span class="n">${ps.length}</span><span class="sp"></span><input type="range" min="58" max="210" value="${rowH}" aria-label="Größe der Bilder" title="Größe der Bilder"></div>`);h.querySelector('input').oninput=e=>{rowH=+e.target.value;size()};out.push(h)
+  ROUNDS.forEach((t,n)=>{const g=ps.filter(p=>p.round==n).sort((a,b)=>b.pin-a.pin);if(!g.length)return;out.push(el(`<div class="round">${t}, ${g.length} ${g.length==1?'Bild':'Bilder'}${n?'':'<span class="new">Neu</span>'}</div>`))
+   let G=el('<div class="grid"></div>');g.forEach(p=>{let b=el(`<button class="pic ${sel.has(p)?'sel':''}" title="${p.name}"><span class="f"><img alt="" src="${p.src}">${chk}${p.pin?'<span class="pin"><svg class="i" style="width:12px"><use href="#a"/></svg></span>':''}</span><span class="c">${p.name.replace('.png','')}</span></button>`);b.dataset.r=p.w/p.h;b.setAttribute('aria-label',p.name+' groß ansehen');b.onclick=e=>picking||e.metaKey?mark(p):openBox(pics.indexOf(p));G.append(b)});out.push(G)})}
+ const y=$('list').scrollTop;$('list').replaceChildren(...(out.length?out:[el('<div class="none">Keine Datei passt zur Suche.</div>')]));size();$('list').scrollTop=y
+ $('list').classList.toggle('picking',picking);$('pickb').classList.toggle('on',picking);$('act').classList.toggle('on',picking);$('cnt').textContent=sel.size?sel.size+' gewählt':'Dateien anklicken';$('acmp').disabled=[...sel].filter(x=>x.src).length!=2;$('asay').style.visibility=sel.size?'visible':'hidden'
+}
+// Bilder behalten ihr Format und füllen jede Zeile
+function size(){document.querySelectorAll('.pic').forEach(b=>{const a=+b.dataset.r;b.style.flex=`${a} 1 ${a*rowH}px`;b.style.maxWidth=a*rowH*1.75+'px';b.querySelector('.f').style.aspectRatio=a;b.querySelector('.c').style.display=rowH<84?'none':'block'})}
+const say=l=>{$('inp').textContent=($('inp').textContent+' '+l.map(x=>'„'+x.name+'“').join(', ')).trim()+' ';toast('Steht im Eingabefeld, noch nicht gesendet')}
+$('pickb').onclick=()=>{picking=!picking;sel.clear();draw()}
+$('asay').onclick=()=>{say([...sel]);picking=false;sel.clear();draw()}
+$('apin').onclick=()=>{let l=[...sel],on=l.some(x=>!x.pin);l.forEach(x=>x.pin=on);if(l.length){toast(on?'Oben angeheftet':'Nicht mehr angeheftet');picking=false;sel.clear();draw()}}
+$('acmp').onclick=()=>{let l=[...sel].filter(x=>x.src).map(x=>pics.indexOf(x));openBox(l[0]);second=l[1];compare=true;side=1;show()}
+$('say').onclick=()=>{let p=pics[compare&&side?second:cur];shut();say([p])}
+const back=()=>{$('right').classList.remove('wide');$('doc').classList.remove('on');$('browse').style.display='flex'}
+$('back').onclick=back;$('wide').onclick=()=>$('right').classList.toggle('wide')
+$('fb').onclick=()=>{let o=$('find').classList.toggle('on');let i=$('find').querySelector('input');if(o)i.focus();else{i.value=q='';draw()}}
+$('find').querySelector('input').oninput=e=>{q=e.target.value;draw()}
+$('add').onclick=()=>toast('Hier öffnet sich die Dateiauswahl')
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>toast(b.closest('.tabs')?b.dataset.t+' bleibt wie heute, nur in denselben Farben':b.dataset.t))
+$('mode').onclick=()=>{let r=document.documentElement,d=r.dataset.mode=='dark';r.dataset.mode=d?'light':'dark';$('mode').textContent=d?'Dunkel ansehen':'Hell ansehen'}
+$('grip').onpointerdown=e=>{$('grip').setPointerCapture(e.pointerId);let x=e.clientX,w=$('right').offsetWidth;$('grip').onpointermove=m=>$('right').style.width=Math.min(820,Math.max(290,w+x-m.clientX))+'px';$('grip').onpointerup=()=>$('grip').onpointermove=null}
+// Großansicht. z = 1 heißt eingepasst; cx, cy = Bildstelle in der Mitte
+const views=()=>[...$('stage').querySelectorAll('.view')]
+const fit=(v,p)=>Math.min((v.clientWidth-48)/p.w,(v.clientHeight-20)/p.h,1)
+function place(){views().forEach((v,i)=>{const p=pics[i?second:cur],s=fit(v,p)*z,W=p.w*s,H=p.h*s,V=v.clientWidth,h=v.clientHeight,im=v.querySelector('img')
+  const X=W<=V?(V-W)/2:Math.min(0,Math.max(V-W,V/2-cx*W)),Y=H<=h?(h-H)/2:Math.min(0,Math.max(h-H,h/2-cy*H))
+  if(!i||!compare){if(W>V)cx=(V/2-X)/W;if(H>h)cy=(h/2-Y)/H}
+  im.style.width=W+'px';im.style.height=H+'px';im.style.transform=`translate(${X}px,${Y}px)`;v.classList.toggle('z',W>V||H>h);v.classList.toggle('act',compare&&i==side);if(!i)$('pct').textContent=Math.round(s*100)+' %'})}
+function zoom(n,v,e){const o=z;n=Math.min(12,Math.max(1,n));if(v&&e){const im=v.querySelector('img').getBoundingClientRect(),r=v.getBoundingClientRect(),px=(e.clientX-im.left)/im.width,py=(e.clientY-im.top)/im.height,k=n/o;cx=px-(e.clientX-r.left-r.width/2)/(im.width*k);cy=py-(e.clientY-r.top-r.height/2)/(im.height*k)}z=n;if(z==1)cx=cy=.5;place()}
+const full=()=>{let v=views()[0];return 1/fit(v,pics[cur])}
+const toggle=(v,e)=>zoom(z>1.01?1:Math.max(2,full()),v,e)
+function show(){const st=$('stage');views().forEach(v=>v.remove());st.classList.toggle('cmp',compare);(compare?[cur,second]:[cur]).forEach((n,i)=>{const p=pics[n],v=el(`<div class="view"><img alt="${p.name}" src="${p.src}" draggable="false"><span class="l">${p.name}</span></div>`);let drag=null,moved=false
+  v.onwheel=e=>{e.preventDefault();if(e.ctrlKey||e.metaKey||z==1)zoom(z*Math.exp(-e.deltaY*(e.ctrlKey?.012:.004)),v,e);else{let im=v.querySelector('img');cx+=e.deltaX/im.offsetWidth;cy+=e.deltaY/im.offsetHeight;place()}}
+  v.onpointerdown=e=>{drag=[e.clientX,e.clientY,cx,cy];moved=false;v.setPointerCapture(e.pointerId)}
+  v.onpointermove=e=>{if(!drag)return;if(Math.hypot(e.clientX-drag[0],e.clientY-drag[1])>4)moved=true;if(z>1){let im=v.querySelector('img');cx=drag[2]-(e.clientX-drag[0])/im.offsetWidth;cy=drag[3]-(e.clientY-drag[1])/im.offsetHeight;place()}}
+  v.onpointerup=e=>{drag=null;if(moved)return;if(compare&&side!=i){side=i;show();return}toggle(v,e)}
+  st.insertBefore(v,$('next'))})
+ const a=pics[compare&&side?second:cur];$('bn').textContent=compare?'Vergleich':a.name;$('bi').textContent=compare?'Seite anklicken, dann unten ein Bild wählen':`${cur+1} von ${pics.length} · ${a.w} × ${a.h} · ${a.mb}`
+ $('fav').classList.toggle('on',a.pin);$('cmp').classList.toggle('on',compare)
+ $('film').replaceChildren(...pics.map((p,n)=>{let b=el(`<button aria-label="${p.name}" class="${n==cur||(compare&&n==second)?'on':''}"><img alt="" src="${p.src}"></button>`);b.onclick=()=>pick(n);return b}))
+ $('film').querySelectorAll('button')[compare&&side?second:cur].scrollIntoView({block:'nearest',inline:'nearest'});place()}
+function pick(n){n=(n+pics.length)%pics.length;if(compare&&side)second=n;else cur=n;if(!compare){z=1;cx=cy=.5}show()}
+const step=d=>pick((compare&&side?second:cur)+d)
+function openBox(n){cur=n;compare=false;side=0;z=1;cx=cy=.5;$('box').classList.add('on');show();$('close').focus({preventScroll:true})}
+function shut(){$('box').classList.remove('on');draw();let b=[...document.querySelectorAll('.pic')].find(x=>x.getAttribute('aria-label').startsWith(pics[cur].name));b&&b.focus()}
+$('close').onclick=shut;$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('zi').onclick=()=>zoom(z*1.4);$('zo').onclick=()=>zoom(z/1.4);$('pct').onclick=()=>zoom(z>1.01?1:Math.max(1.01,full()))
+$('cmp').onclick=()=>{compare=!compare;side=compare?1:0;if(second==cur)second=(cur+1)%pics.length;z=1;cx=cy=.5;show()}
+$('fav').onclick=()=>{let p=pics[compare&&side?second:cur];p.pin=!p.pin;toast(p.pin?'Oben angeheftet':'Nicht mehr angeheftet');show()}
+addEventListener('resize',()=>$('box').classList.contains('on')&&place())
+addEventListener('keydown',e=>{if(!$('box').classList.contains('on')){if(e.key=='Escape'){if(picking){picking=false;sel.clear();draw()}else if($('right').classList.contains('wide'))$('right').classList.remove('wide');else if($('doc').classList.contains('on'))back()}if(e.metaKey&&e.key=='f'){e.preventDefault();$('fb').click()}return}
+ const k={ArrowLeft:()=>step(-1),ArrowRight:()=>step(1),Escape:shut,' ':shut,'+':()=>zoom(z*1.4),'=':()=>zoom(z*1.4),'-':()=>zoom(z/1.4),v:()=>$('cmp').click(),a:()=>$('fav').click()}[e.key];if(k&&!e.metaKey){e.preventDefault();k()}})
+draw()
+</script>
+</body>
+</html>
