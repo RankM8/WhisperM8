@@ -887,6 +887,33 @@ describe('Wecken lässt der Warteschlange den Vortritt (WM8-64)', () => {
       await clock.settle()
     }
   }
+  // Gegenstück zu testEightHoursOfStatusWithServerFiniteTaskAndUsageLimit:
+  // Nach dem Startauftrag meldet das Journal nur echte Arbeit, auch wenn
+  // ein reiner Stand durch Eingabe oder Werkzeug zum Auftrag geworden ist.
+  for (const scenario of ['server', 'finite', 'limit', 'error', 'input', 'peer', 'write', 'queue']) {
+    test(`Acht Stunden Ansagen: Board-Prompts für ${scenario}`, async ($, on) => {
+      const clock = mock.clock(on, { now: NOW })
+      const genuine = ['finite', 'input', 'peer', 'write', 'queue'].includes(scenario)
+      const events = genuine ? [{ ...done, from: 'idle', to: 'working' }, done] : []
+      const calls = world(on, { watch: [{ event: 'started', cursor: '1:10' }, ...events] })
+      await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true })
+      await clock.settle()
+      await tick(clock, 8 * 3600_000, 30 * 60_000)
+      expect(calls.prompts.length).toBe(genuine ? 1 : 0)
+    })
+  }
+
+  test('Dauerlauf mit bereits aktiver Board-Wache: deren einziger Hinweis bleibt unabhängig', async ($, on) => {
+    const clock = mock.clock(on, { now: NOW })
+    const board = { ...BOARD, entries: BOARD.entries.map(e => e.sessionID === LEAD ? { ...e, status: 'idle', statusSince: done.at } : e) }
+    const calls = world(on, { board, watch: [{ event: 'started', cursor: '1:10' }, { ...done, backgroundTasks: 1 }] })
+    await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true })
+    await clock.settle()
+    await tick(clock, 8 * 3600_000, 30 * 60_000)
+    expect(calls.prompts.length).toBe(1)
+    expect(calls.prompts[0]).toContain('Hintergrund-Lauf läuft noch')
+  })
+
   const plain = [{ at: 0, urgent: false }]
   const urgent = [{ at: 0, urgent: true }]
 
@@ -937,22 +964,21 @@ describe('Wecken lässt der Warteschlange den Vortritt (WM8-64)', () => {
     await clock.advance(500)
     await clock.settle()
     expect(calls.toasts).toEqual(['[Board] „Demo Importlauf“ (e45d0000): wartet auf dich'])
-    expect(calls.argv.some(a => a.includes('speak'))).toBe(false) // Ansagen aus
+    expect(calls.argv.some(a => a.includes('speak') && a.slice(2).join(' ') !== '--mode status')).toBe(false) // Ansagen aus
     await tick(clock, 3 * WAKE_MAX_HOLD_MS)
     expect(calls.prompts).toEqual([])
     expect(calls.toasts.length).toBe(1) // je Zeile einmal
   })
 
-  test('mit eingeschalteten Ansagen wird „wartet auf dich“ dabei auch gesprochen', async ($, on) => {
+  test('kein zweiter Sprecher für eine Frage im Board', async ($, on) => {
     const clock = mock.clock(on, { now: NOW })
-    stateOf(on, { callout: true })
     const calls = world(on, { watch: [{ event: 'started', cursor: '1:10' }, own('working', 'awaitingInput'), waits] })
     await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true })
     await clock.settle()
     await clock.advance(500)
     await clock.settle()
-    const spoken = calls.argv.find(a => a.includes('speak'))
-    expect(spoken?.[spoken.length - 1]).toBe('Demo Importlauf wartet auf dich.')
+    const spoken = calls.argv.find(a => a.includes('speak') && a.slice(2).join(' ') !== '--mode status')
+    expect(spoken).toBeUndefined()
     expect(calls.prompts).toEqual([])
   })
 

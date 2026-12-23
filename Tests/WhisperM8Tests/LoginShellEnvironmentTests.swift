@@ -5,6 +5,27 @@ import XCTest
 final class LoginShellEnvironmentTests: XCTestCase {
     // MARK: - Login Shell Environment
 
+    func testLocalRouterAddressNeverSurvivesWithoutItsHeaders() {
+        let shell = LoginShellEnvironment(pathLoader: { "/usr/bin" })
+        for endpoint in ["http://127.0.0.1:18766", "http://localhost:27182/"] {
+            let inherited = ["ANTHROPIC_BASE_URL": endpoint, "ANTHROPIC_MODEL": "gpt-probe",
+                             "ANTHROPIC_CUSTOM_MODEL_OPTION": "gpt-probe", "WHISPERM8_GPT56_CONTEXT_WINDOW":"200000",
+                             "ANTHROPIC_CUSTOM_HEADERS":"X-WhisperM8-GPT-Profile: Beispiel"]
+            let cleaned = shell.processEnvironment(base: inherited)
+            for key in inherited.keys { XCTAssertNil(cleaned[key], key) }
+        }
+        let own = ["ANTHROPIC_BASE_URL":"https://example.invalid", "ANTHROPIC_MODEL":"claude-probe"]
+        let direct = shell.processEnvironment(base: own)
+        for (key,value) in own { XCTAssertEqual(direct[key], value) }
+    }
+
+    func testAllAppLaunchRecipesUseCleanEnvironment() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let makefile = try String(contentsOf: root.appendingPathComponent("Makefile"))
+        XCTAssertEqual(makefile.components(separatedBy: "@$(OPEN_APP) ").count - 1, 3)
+        XCTAssertFalse(makefile.contains("-u CLAUDECODE open \""))
+    }
+
     func testLoginShellEnvironmentMergesUserPathWithFallback() {
         let env = LoginShellEnvironment(pathLoader: {
             "/Users/test/.mise/shims:/Users/test/bin:/opt/homebrew/bin:/usr/bin:/bin"

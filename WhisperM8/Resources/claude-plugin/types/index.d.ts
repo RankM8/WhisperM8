@@ -81,8 +81,8 @@ declare module 'claude-code' {
        * einen Reload der Mod übersteht.
        */
       wakePending: { id: string; key: string; line: string; at: number; urgent: boolean; name?: string; announced?: boolean }[]
-      /** Callout-Modus der Session: Claude darf am Turn-Ende sprechen. */
-      callout: boolean
+      /** Nur zum einmaligen Übernehmen des alten Ansageschalters. */
+      callout: boolean | null
       /** Tasks der laufenden Session, nach ID sortiert. */
       taskItems: TaskItem[]
       /** Ordner der Task-Liste, beim ersten TaskCreate gefunden; '' = noch unbekannt. */

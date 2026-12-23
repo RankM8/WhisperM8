@@ -1,121 +1,70 @@
-# Gesprochene Ansagen (Voice-Callouts)
-
-Stand: 10.10.2026. Plan und Spike zur ChatGPT-Stimme:
-`docs/plans/whisperm8-plugin.md` §6.
-
-## Was es ist
-
-Ein Chat kann am Turn-Ende eine kurze Ansage laut vorlesen lassen, zum
-Beispiel: „Jarvis: Der Outreach-Chat wartet auf deine Entscheidung zum
-Opener.“ Gedacht für Momente, in denen der User woanders arbeitet und
-zurückgeholt werden soll: der Turn wartet auf ihn, eine längere Aufgabe ist
-fertig, der Chat hängt fest.
-
-- **Jarvis** spricht immer (sein Skill schaltet die Ansagen mit ein).
-- **Andere Claude-Chats** sprechen, sobald der User den Skill
-  `/whisperm8:callout` lädt.
-- **Codex-Chats und Skripte** rufen `whisperm8 speak "<text>"` direkt auf.
+# Gesprochene Ansagen (Voice Callouts)
 
 ## Bedienung
 
-| Wer | Wie |
+Im Menü des Chatkopfs oder der Rasterkachel unter **Gesprochene Ansagen** den Modus wählen. In einem normalen Claude-Chat der App funktionieren auch `/callout` und `/voice-callout`. Beide zeigen ohne Argument die aktuelle Wahl. `/voice` bleibt Diktat.
+
+| Befehl | Verhalten |
 |---|---|
-| Claude (Modell) | Tool `mcp__whisperm8__speak` mit `text` (Skill `whisperm8:callout` regelt das Wann und Wie) |
-| Jeder Prozess | `whisperm8 speak "<text>"` oder `echo … \| whisperm8 speak -` |
-| User | Menüleiste → „Mute Chat Callouts“ (bleibt über Neustarts), `/callout an \| aus` je Session |
-| User (Sidebar) | Glocken-Schalter im Sidebar-Footer auf „Ton aus“ oder „Alles aus“ schweigt ebenfalls (ohne den Menüleisten-Schalter umzulegen) |
-| Stimme | `defaults write com.whisperm8.app speechCalloutVoiceIdentifier <kennung>`; leer = beste deutsche Stimme |
+| `/callout immer` | Kurzes Ergebnis bei jedem erkannten Abschluss und alle erkannten Fragen |
+| `/callout fragen` | Nur Fragen, auch `/callout nur fragen` |
+| `/callout wichtig` | Fragen, ausdrücklich als wichtig oder blockiert gekennzeichnete Antworten und Ergebnisse ab zwei Minuten Arbeit. Auch `/callout an`. |
+| `/callout smart` | Das Modell fasst wichtige Fortschritte, Hindernisse und das Ergebnis so zusammen, dass du nicht mitlesen musst. |
+| `/callout status alle 7 min` | Regelmäßiger Stand während der Arbeit. 2 bis 60 Minuten, anfangs 10. `/callout status` verwendet den gespeicherten Takt. |
+| `/callout Nur neue Testergebnisse und Hindernisse` | Smart mit einem eigenen Wunsch. |
+| `/callout zuruf` | Nur ausdrücklich angeforderte Ansagen, auch `/callout auf zuruf` |
+| `/callout aus` | Bricht Ansagen dieses Chats ab und verwirft die wartenden. Auch ein Zuruf bleibt stumm. |
 
-**Bessere Stimme:** Systemeinstellungen → Bedienungshilfen → Gesprochene
-Inhalte → Systemstimme → Stimmen verwalten → Deutsch → „Anna (Premium)“ oder
-eine andere Premium-/Erweitert-Stimme laden. Die App nimmt sie danach von
-selbst (Premium vor Erweitert vor Standard, nie die Eloquence-Spaßstimmen wie
-„Grandpa“, de-DE vor AT/CH, Anna bei Gleichstand).
+„Sprich nur noch bei Fragen“ oder „Lies mir das einmal vor“ verwendet den Skill `whisperm8:callout`. Anders als der direkte Befehl hängt diese Form davon ab, dass das Modell den Wunsch versteht und das Werkzeug aufruft. „Sag Bescheid, wenn du fertig bist“ ist ein persönlicher Wunsch für Smart: nur beim Ergebnis oder wenn der Chat dich braucht. `/callout status 5` wählt fünf Minuten. `stumm`, `off`, `still`, `nein` und `ruhe` bedeuten `aus`, auch in Formulierungen wie „bitte sei still“. „Stumm, außer bei Fragen“ ist dagegen ein eigener Wunsch. Ein unbekanntes Einzelwort ändert nichts. Beide Befehle sind für die direkte Eingabe bestimmt, nicht für weitergeleitete Aufträge oder die Warteschlange. Ein einmaliger Vorlesewunsch ändert die Einstellung nicht. Bei „Nur Fragen“ sind manuelle Ansagen gesperrt.
 
-## Wie es funktioniert
+Jarvis startet beim ersten Laden des Skills mit „Immer“, andere Chats mit „Auf Zuruf“. Eine Wahl geht vor, auch bei erneutem Laden des Skills. Die App speichert den Modus für die lokale Chatkennung, nicht für den Titel, die externe Kennung oder das Fenster. Ein neu angelegter Chat ist ein anderer Chat. Bei der Übernahme des bisherigen Plugin-Schalters wird ein gespeichertes Aus respektiert.
 
-```
-Skill whisperm8:callout (oder whisperm8:jarvis)
-  → Mod: skill.prompt-Hook schaltet den Modus der Session an ($.state)
-  → Claude ruft am Turn-Ende mcp__whisperm8__speak({ text })
-  → Mod: whisperm8 speak "<text>"   (kehrt zurück, sobald die App angenommen hat)
-  → App: speech.speak über den Control-Socket → SpeechCalloutCenter → Systemstimme
-```
+**Für alle Chats:** Einstellungen → Jarvis & Ansagen → Ansagen stummschalten oder der gleichnamige Schalter der Menüleiste. Die Glocke der Seitenleiste schaltet die Ansagen bei „Ton aus“ und „Alles aus“ ebenfalls stumm. Die Wahl pro Chat bleibt erhalten. **Überspringen** direkt unter dem Stummschalter in der Menüleiste beendet nur den gerade gesprochenen Teil. Ohne laufende Ansage ist der Eintrag deaktiviert. Unter Jarvis & Ansagen lässt sich auch die installierte Systemstimme wählen. Automatisch prüft die App passende Stimmen in der Reihenfolge Premium, Erweitert, Standard. Die Liste von macOS allein genügt nicht: Nur per Kennung ladbare Stimmen stehen zur Auswahl. Fällt die gespeicherte Stimme aus, zeigt die Seite das an und die App wählt automatisch, ohne die Wahl zu überschreiben.
 
-### App (`Services/Shared/SpeechCallouts.swift`)
+Ist die Glocke stumm, weisen die Menüleiste und die Seite **Jarvis & Ansagen** darauf hin. **Ton einschalten** setzt die Glocke auf „Alles an“. Bei „Alles aus“ gelten danach auch wieder die eingestellten Mitteilungen. Der eigene Schalter „Ansagen stummschalten“ bleibt davon unabhängig.
 
-- **`SpeechCalloutCenter`** (eine Warteschlange für alle Sessions):
-  - Nie zwei Ansagen gleichzeitig.
-  - **Nie während einer Diktat-Aufnahme:** Der Aufnahme-Start bricht eine
-    laufende Ansage ab (`holdForRecording`), sie kommt nach der Aufnahme von
-    vorn. 1,5 s Schonfrist decken den Engine-Start ab, bevor `isRecording`
-    gesetzt ist. Danach prüft die App alle 0,5 s, solange etwas wartet.
-  - **Entprellung:** höchstens eine Ansage je Chat in 20 s (`debounced`).
-    Wartet von dem Chat noch eine, ersetzt die neuere sie (`replaced`).
-  - Höchstens 4 wartende Ansagen, die ältesten fallen weg.
-  - **Stumm:** Ansagen werden mit `muted` abgelehnt; Stumm-Schalten bricht die
-    laufende ab und verwirft die wartenden.
-- **`SpeechCalloutText`:** Markdown-Zeichen raus, Zeilenumbrüche zu
-  Leerzeichen, höchstens 280 Zeichen (am Satzende gekürzt, sonst am Wort).
-  Der Name kommt aus dem Chat-Titel, Teil vor dem ersten Doppelpunkt
-  („Jarvis: Supervisor ListM8“ → „Jarvis“), höchstens drei Wörter.
-- **Name nur mit gültigem Token:** Wie beim Board stellt die App den Namen nur
-  voran, wenn `WHISPERM8_SESSION_ID` + Token stimmen. Ohne (Terminal,
-  Skript) spricht sie den Text ohne Namen.
-- **Datenschutz:** Kein Ansagetext im Log oder Audit-Log, nur Länge und
-  Entscheidung (`log stream … category == "speech.callouts"`).
-- **Stimme:** Protokoll `SpeechCalloutEngine`, heute nur
-  `SystemSpeechCalloutEngine` (`AVSpeechSynthesizer`, lokal, kostenlos). Die
-  ChatGPT-Abo-Stimme (S8) ist zurückgestellt, bis wörtliches Vorlesen und
-  Kontingent gemessen sind.
+**Systemstimme von macOS** verwendet die in den Systemeinstellungen unter **Bedienungshilfen → Gesprochene Inhalte** ausgewählte Stimme, auch bei leerer Stimmenliste in der App. Der Knopf unter der Auswahl öffnet die Systemeinstellungen. Welche Stimme verfügbar ist, entscheidet macOS. Eine neue Auswahl gilt ab der nächsten Ansage, nicht mitten im Satz. **Automatisch** und die einzeln wählbaren Stimmen verwenden weiterhin die bisherige Sprachausgabe.
 
-### Mod (`Resources/claude-plugin/hooks/register.tsx`, Abschnitt Voice-Callouts)
+## Eigene Wünsche und regelmäßige Ansagen
 
-- Ohne `WHISPERM8_SESSION_ID` tut sie nichts.
-- Modus in `$.state` (`whisperm8.callout`), übersteht Reload und Neustart der
-  Session. Bei aktivem Modus steht das Tool direkt in der Liste, sonst nur
-  hinter ToolSearch; ein Aufruf bei inaktivem Modus antwortet `aus`.
-- Rückmeldung als Hinweis: „🔊 vorgelesen“ oder „🔇 stumm, nicht vorgelesen“.
-- **Warum nicht `callout.tsx`:** Die Engine folgt `$` und `on` nie über einen
-  Import und erlaubt je Plugin nur einen `session.start` ohne Matcher
-  (`claude plugin validate` lehnt beides ab). Deshalb steht der Teil in
-  derselben Datei wie das Board.
+**Takt und Wunsch …** im Chatkopf öffnet **Einstellungen → Jarvis & Ansagen → Ansagen je Chat** mit dem passenden Chat. Wähle den Takt bei „Regelmäßiger Stand“. Trage unter „Dein Wunsch“ bis zu 300 Zeichen ein und wähle **Speichern**. Zum Löschen leer speichern. Modus, Takt und Wunsch bleiben über `/clear`, Übergabe und Neustart erhalten. Der Wunsch gehört zum Chat und wird an dessen Modell übermittelt. Keine Geheimnisse eintragen.
 
-### CLI
+Bei Smart und regelmäßigem Stand liest die App selbst Fragen. Das Modell meldet Ergebnisse mit `speak`. Hat es nichts angesagt, greift die gleiche Rückfallregel wie bei „Wichtiges“. Bei einem normalen Prompt setzt die Mod die Erinnerung über `prompt.submit` vor dem Absenden, nach Verdichtung auch über `prompt.context`. `turn.start` selbst ist nur beobachtbar. Der Wunsch steht als begrenzte, maskierte Datenzeile in der Erinnerung, nie als eigene Systemanweisung oder Freigabe. Die Mod hält die Wahl im Speicher und vergleicht bei Eingaben eine lokale Änderungskennung, die keinen Wunschtext enthält. Beim Start und nach `/clear` oder einer Wiederaufnahme lädt sie die Wahl im Hintergrund. Schlägt die Abfrage fehl, folgen Versuche nach 2, 10 und 60 Sekunden. Für Hintergrundabfragen gilt eine Frist von 900 ms, für direkte Befehle und die Jarvis-Vorgabe außerhalb eines laufenden Turns fünf Sekunden. Fällt eine Taktabfrage aus, prüft die Mod die App nach einer Minute einmal erneut. Sie wiederholt keinen bereits abgeschickten Weckruf. Eine sofortige erste Eingabe kann den laufenden Abruf abwarten, nie die späteren Wiederholungen. Beim nächsten Prompt teilt sie einen Wechsel einmal mit, auch beim Ausschalten. Ohne Wunsch und ohne diese beiden Modi bekommt das Modell danach keine weitere Erinnerung. Bei „Aus“ bleibt auch ein gespeicherter Wunsch stumm.
 
-`whisperm8 speak` gibt JSON aus: `status` = `queued` (mit `position`),
-`replaced`, `muted`, `debounced` (mit `retryAfterSeconds`). Exit 0 bei
-Annahme (auch stumm oder entprellt), 1 bei leerem Text oder abgeschaltet,
-5 wenn die App nicht läuft.
+Die App verwaltet eine gemeinsame Frist pro Chat. Im laufenden Turn hängt die Mod „Stand jetzt ansagen“ an das nächste geeignete Werkzeugergebnis. Während ein einzelnes Werkzeug noch läuft, ist der Takt deshalb keine sekundengenaue Zusage. Wenn nur eigene Hintergrundarbeit läuft, prüft die Mod vor dem Wecken über den lokalen Socket, ob der aktuelle Chatprozess noch offene Aufgaben hat. Ein solcher Weckruf kann Modellkontingent verbrauchen. Ohne Arbeit läuft kein weiterer Wecktimer. Bei stummer Glocke, Stummschaltung, Diktat, offener Frage oder einem Entwurf wird nicht geweckt. Nach einer Pause gibt es keinen Stapel nachzuholender Meldungen. Bei blockierter Ausgabe oder einem Entwurf wartet die Mod mindestens eine Minute. Bei Stumm und Aus stellt sie keinen weiteren Wecktimer. Ohne eine neue Eingabe oder ein bestätigtes Aufgabenende gibt es höchstens drei aufeinanderfolgende Weckrufe. Beim dritten Stand kündigt der Chat die Pause an. Reine laufende Ausgabe gilt nicht als Abschluss. Bei Nutzungslimit oder einem fehlgeschlagenen Weckruf endet die Serie sofort. Ein reiner Stand erzeugt keinen Abschluss fürs Board, keinen Fertig-Ton und keinen Postfacheintrag. Ein währenddessen vorgemerkter Auftrag wird danach normal zugestellt. Nur wenn die Herkunft der Nachricht die WhisperM8-Mod bestätigt und ihre Kennzeile im Nachrichtenrahmen steht, erkennt die App einen Status- oder Board-Weckruf. Eine zusätzliche Eingabe, ein Schreibwerkzeug oder ein neuer Hintergrundauftrag macht aus einem Stand einen echten Auftrag. Auch eine Schlussfrage, „Wichtig:“ oder „Blockiert:“ zählt als echter Abschluss. Die Mod meldet den Wechsel; die App prüft außerdem den frischen Verlauf einschließlich Eingaben mitten im Turn. Bei unklarer Herkunft oder Wirkung gilt der Abschluss als echt. Die Markierung einer laufenden Statusrunde wird nicht über einen Neustart übernommen. Eine schon laufende Board-Wache bleibt davon unabhängig: Ihr einmaliger Hinweis nach 30 Minuten ist kein Weckruf durch die Ansagen. Die Zahl der Weckrufe bleibt über einen Neustart erhalten. Die lokale Änderungsdatei enthält nur eine zufällige Kennung, keine Sprechwünsche. Das echte Ergebnis meldet sich weiter normal. Nach einem weiteren Werkzeug zählt eine vorherige Ansage nur als Zwischenstand, der die Schlussmeldung nicht unterdrückt. Die tatsächliche Formulierung und Ausführung einer Modellerinnerung liegt beim Modell. Eine Menüänderung liest die Mod spätestens beim nächsten Prompt; `/callout` aktualisiert sie direkt.
 
-## Entwickeln und prüfen
+## Fragen und Ergebnisse
 
-```bash
-swift test --filter SpeechCalloutTests
-make plugin-test        # enthält hooks/callout.test.ts
-whisperm8 speak "Test, eins zwei."   # gegen die laufende App (nach make dev)
-```
+Eine Entscheidung pro `AskUserQuestion` bleibt am einfachsten. Kurze, eigenständig verständliche Frage, je Option Titel und Auswirkung. Empfehlung ausdrücklich mit `(Recommended)` oder `(Empfohlen)` kennzeichnen. Die App erfindet keine Empfehlung. Die erste oder einzige Frage liest die App direkt aus dem Werkzeugaufruf, sobald der Chat bestätigt auf eine Frage wartet. Dafür muss weder das ganze Terminal sichtbar sein noch eine bestimmte Formulierung im Text stehen. Bei mehreren Fragen folgt der nächste Teil erst, wenn die vorherigen Reiter als beantwortet markiert sind und die neue Frage im Dialog steht. Pfeiltasten, Tab und Auswählen innerhalb derselben Frage brechen das Vorlesen nicht ab. Ein tatsächlicher Seitenwechsel oder eine Antwort beendet die alte Ansage. Zurückblättern und die erkannte Abschlussübersicht lösen keine Wiederholung aus. Esc allein beweist nicht, dass die Runde beendet wurde. **Zur Frage: Chatname** in der Menüleiste holt den jeweiligen Chat nur auf Klick nach vorn. Bei mehreren offenen Fragerunden gibt es je Chat einen Eintrag.
 
-## Kill-Switch
+Nach Tastatur-, Controller- oder Diktateingaben im Dialog prüft `CalloutDialogs` den lebendigen unteren Terminalrand über `controllerScreenSnapshot`, auch beim Lesen weiter oben im Verlauf. Die App prüft nach 120 ms und bei Bedarf einmal weitere 300 ms später, nicht fortlaufend und nie bei stummen Ansagen. Nur für diesen Abgleich sind es bis zu 48 Zeilen. In niedrigen Kacheln kann der Anfang des Dialogs unmittelbar oberhalb der sichtbaren Zeilen liegen. Die App ergänzt ihn nur bei aktueller Auswahlfußzeile und ohne dazwischenliegenden älteren Dialog. Hat das Terminal diese Zeilen verworfen, ist keine sichere Zuordnung möglich. Die App sucht den bekannten Fragetext vor den Optionen, auch wenn die Frage selbst eine nummerierte Liste oder den Wortlaut einer Freigabe enthält. Die Schutzregeln für die Texteingabe ändern sich dadurch nicht. Gesprochen wird ausschließlich der bereinigte Text aus dem Aufruf, nie eine Bildschirmzeile oder eine eingegebene Antwort. Nur wenn der Dialog einen Fortschritt belegt, aber die Folgefrage nicht eindeutig zuzuordnen ist, heißt es „Nächste Frage im Chat“. Ohne erkennbaren Dialog und nach der letzten Frage entfällt dieser Hinweis. Das setzt das bekannte Dialoglayout voraus. Der Verlauf allein belegt keinen Reiterwechsel. Wird eine Seite erst nach beiden Prüfungen fertig gezeichnet, folgt der nächste Abgleich erst bei einer weiteren Eingabe.
 
-```bash
-defaults write com.whisperm8.app speechCalloutsEnabled -bool NO
-```
+Normale Fragen als eigene Zeile „Frage: …“ formulieren und Optionen und Empfehlung darunter schreiben. Die App erkennt auch kurze Schlussfragen wie „Ist das okay so?“ und direkte Formulierungen wie „Soll ich …?“ nach einem Ergebnissatz. Erklärende Überschriften wie „Was passiert bei Stromausfall oder Absturz?“ sind keine Rückfrage. Pro Antwort spricht sie höchstens vier freie Fragen. Das bleibt eine Heuristik. Nummerierte Optionen und eine Zeile „Empfehlung: …“ gehören zur Frage, ein anschließender Bericht nicht. Pro Entscheidung sind es höchstens 600 Zeichen, mit Chatnamen höchstens 640. Das Fragetool bekommt für jede der bis zu vier Optionen ein eigenes Budget einschließlich ihrer Auswirkung. Freies Budget erhält der Fragetext, bei sehr langem Kontext hat der letzte Fragesatz Vorrang. Mehrere Fragen bleiben getrennt. Bei Hinweisen auf Zugangsdaten entfallen auch alle Optionen der betroffenen Frage, nicht die nächste Entscheidung. „Token-Verbrauch“ und Mengen wie „2.000 Token“ sind keine Zugangsdaten. Bei „Wichtig:“ und „Blockiert:“ spricht auch der Modus „Wichtiges“. Für Ergebnisse zuerst das Fazit schreiben. Die App nimmt die ersten beiden nicht leeren Zeilen und begrenzt sie auf rund 280 Zeichen. Die schriftliche Antwort bleibt ungekürzt.
 
-Die App lehnt dann jede Ansage ab, der Stumm-Schalter verschwindet aus der
-Menüleiste.
+Kurze Auswahlwörter wie `Rot` und `Blau` bleiben auch mit Backticks hörbar. Die App erkennt sie zum Beispiel in nummerierten Optionen und in einer Frage mit „oder“. Für technische Optionen besser einen allgemein verständlichen Namen voranstellen. Codeblöcke werden schon vor der Fragenerkennung ausgeblendet.
 
-## Grenzen
+Diktat unterbricht die Ausgabe. Während Mikrofonstart, Aufnahme und Transkription schweigt die App. Unterbrochene, noch gültige Ansagen beginnen anschließend von vorn. Die Ansagen senden keine Eingaben. Diktierter Text in einer sicher erkannten offenen Frage bleibt Freitext ohne Enter. Eine Ziffer im Diktat löst keine Freigabe aus.
 
-- Die Systemstimme klingt hörbar synthetisch, besonders die vorinstallierte
-  Standard-Anna. Premium-Stimmen helfen deutlich.
-- Ob das Modell sich an „nur wenn nötig“ hält, regelt allein der Skill. Die
-  App bremst über Entprellung und Höchstlänge.
-- Codex-Chats haben keine Mod: Sie sprechen nur, wenn ihr Prompt oder ein
-  Skill sie `whisperm8 speak` aufrufen lässt.
+## Datenweg und Grenzen
 
-## Betriebswissen aus CLAUDE.md
+* `AgentSessionRuntimeWatcher` wertet für automatische Ansagen das ohnehin gelesene Ende des Verlaufs im Hintergrund aus. Keine neue Abfrage pro Tool, kein vollständiges Einlesen des Gesprächs. Der Ausschnitt ist auf 64 KiB begrenzt. Fehlt eine vollständige Zeile, kann die Ansage ausbleiben.
+* `CalloutObservation` liest die Eingabe von `AskUserQuestion`, nicht die gekürzte Standzeile. Ein passendes `tool_result` schließt den Aufruf. `ChatCallouts` verbindet die Aufrufkennung mit dem Wartezustand der App. Das funktioniert im wartenden Dialog, nicht mit einer Zeitgarantie vor dem Öffnen. `input needed` allein genügt nicht. Bei Freigaben und Plandialogen liest die App keinen Dialoginhalt vor. Eine Freigabe unterbricht den Arbeitsgang, setzt seine Dauer aber nicht zurück.
+* Ein Abschluss braucht einen tatsächlich beobachteten Arbeitsdurchgang und eine neue Textantwort mit Zeitpunkt und Regie-Nachrichtenkennung. Abbrüche und der erste ruhende Zustand nach einer Wiederaufnahme sind keine Fertigmeldung. Bei Hintergrundarbeit bleibt die reine Fertigmeldung aus, außer beim aktiven Board-Inhaber. Fragen zählen in allen automatisch sprechenden Chats auch während laufender Arbeiten. Der Ansagestatus ist unabhängig von „gelesen“ im Postfach.
+* `SpeechCalloutCenter` lässt die laufende Ansage ausreden. Danach kommen offene Fragen und Wartehinweise, die neueste Antwort des aktiven Board-Inhabers und dann übrige Ergebnisse. Eine Frage unterbricht also kein Ergebnis. Bei Diktat wird die laufende Ansage zurückgestellt und beginnt, falls noch aktuell, wieder von vorn. Stumm und „Aus“ stoppen die Ausgabe sofort.
+* Bei mehr als drei gleichzeitig wartenden Chats haben Jarvis’ eigene Fragen und Antworten Vorrang. Dann fasst die App die Zahl und die Namen einmal zusammen. Die Kurzmeldungen entfallen, die eigentlichen Fragen folgen einzeln. Mehrere Teile derselben Fragerunde zählen als ein Chat. Bereits beantwortete Dialoge werden vor der Ausgabe aus der Warteschlange entfernt.
+* Ein Arbeitsstatus ist keine Nutzereingabe. Automatisch zugestellte Aufträge und Board-Weckrufe brechen weder Antworten noch Freitextfragen ab. Tatsächliche Eingaben über Tastatur, Einfügen, Controller oder zugestelltes Diktat überholen die Ansagen genau dieses Chats. Ein beantworteter Dialog verliert seine noch offenen Ansageteile. Ein manuelles Vorlesen unterdrückt keine Rückfrage.
+* Neue Antworten verdrängen noch wartende Ergebnisse desselben Chats, neue freie Fragen auch die älteren freien Fragen. Die Teile eines offenen Fragedialogs bleiben zusammen. Jarvis wird als Inhaber des aktiven Boards erkannt, nicht am Namen. Die Antwort von Jarvis hat kein Ablaufdatum und belegt keinen der vier Plätze für Ergebnisse anderer Chats. Nur diese verfallen nach 30 Sekunden. Für manuelle Ansagen gilt weiter die Pause von 20 Sekunden. Meldet die Stimme kein Ende, bricht die App nach einer längenabhängigen Frist von höchstens 105 Sekunden ab.
+* Für einen wartenden Chat auf einem aktiven Board gibt es nach 1,5 Sekunden ohne eigene Frage einmal „X wartet auf dich“, wenn der zuständige Board-Chat automatisch spricht. Geparkte Einträge und Chats auf „Aus“ bleiben still. Die Kurzmeldung gilt auch für Freigaben und Pläne. Eine eintreffende echte Frage ersetzt die noch wartende Kurzmeldung. Ist die Kurzmeldung bereits zu hören oder zu Ende, folgt trotzdem einmal die vollständige Frage.
+* Nach einem automatischen Board-Auftrag bleibt nur der genaue Wortlaut „Board abgeglichen.“ als Quittung still. Jede andere Schlussantwort folgt der normalen Ansagewahl. Stand ein Ergebnis vor dem letzten Werkzeugaufruf, liest sie stattdessen dieses vor, nie den Inhalt des Werkzeugs. Bei der Archivierung entfallen die Kennungen erledigter Ansagen. Die Chatwahl bleibt für eine spätere Wiederherstellung erhalten. Beim Löschen entfällt auch sie. Ein leerer Workspace gilt nicht als Löschbeleg.
+* `SystemSpeechCalloutEngine` nutzt `AVSpeechSynthesizer`. Der Katalog wird abseits des Hauptthreads normalerweise fünf Minuten zwischengespeichert, die gewählte Stimme beim Abspielen geprüft. Gibt es keine passende Stimme, übernimmt die macOS-Standardstimme. Nach drei Sekunden prüft die App den Katalog erneut, ohne die Ansage zu wiederholen. Bei einer Ersatzstimme steht deren Systemkennung im Log, kein Ansagetext. Die Sprachfunktion übermittelt keinen Text an einen externen Sprachdienst. Die App speichert für die Ansagen Modus, Takt, individuellen Wunsch, zuletzt verarbeitete Kennungen und die höchste bearbeitete Frageseite, keine Bildschirmtexte, Warteschlange oder Audiodaten. Nach Neustart werden angefangene Ansagen nicht nachgeholt. Das normale Gespräch und Werkzeugaufrufe bleiben Teil des jeweiligen Chatverlaufs. Die Filter für Code, Links und erkennbare Geheimnisse ersetzen keine Vertraulichkeitsprüfung. In öffentlichen Räumen stummschalten.
 
-*Am 19.10.2026 wörtlich aus der Projekt-CLAUDE.md übernommen (LR-DOK-008); dort stehen nur noch die Arbeitsregeln. Beim nächsten Überarbeiten dieser Seite in den Fließtext einarbeiten.*
+* Bei der Wahl **Systemstimme von macOS** startet `SaySpeechCalloutEngine` ausschließlich `/usr/bin/say` ohne Stimmparameter. Der Ansagetext geht nur über die Standardeingabe, nicht über Prozessargumente. Abbruch beendet das eigene Kind sofort. Die nächste Stimme wartet auf das Prozessende. Auch beim Beenden und bei erfolgreicher Übergabe mit Neustart stoppt die App die Ausgabe. Für einen Absturz merkt sie sich während der Ausgabe nur Prozessnummer und Startzeit ihres eigenen `say`-Kindes. Beim nächsten Start beendet sie einen verbliebenen Prozess nur, wenn er verwaist ist und Pfad sowie Startzeit in Mikrosekunden übereinstimmen. Bis zum erneuten Start kann die Ansage weiterlaufen. Startfehler und frühe Fehler ohne erkennbaren Fortschritt führen einmal zu „Automatisch“. `say` meldet keinen sicheren Beginn der hörbaren Ausgabe. Die App wertet deshalb `--progress` aus und wiederholt bei Fehlern ab zwei Sekunden vorsichtshalber nicht. Im Log steht nur der Fehlerweg, kein Ansagetext.
+* Wird eine Sammelansage durch Diktat unterbrochen, zählt die App danach neu. Bei höchstens drei verbliebenen Chats folgen nur die einzelnen Meldungen.
 
-- **Voice-Callouts** (seit 10.10.2026, Doku `docs/features/speech-callouts.md`): Ein Chat lässt am Turn-Ende eine kurze Ansage vorlesen — Jarvis immer, andere nach `/whisperm8:callout`, Codex/Skripte per `whisperm8 speak "<text>"`. Die Mod (Abschnitt in `register.tsx`, **nicht** eigene Datei: die Engine folgt `$`/`on` nie über einen Import und erlaubt nur einen `session.start` ohne Matcher je Plugin) bietet das Tool `mcp__whisperm8__speak` und `/callout an|aus`; die App spricht (`SpeechCalloutCenter`, Socket-Methode `speech.speak`): eine Warteschlange für alle Sessions, nie während einer Diktat-Aufnahme (Aufnahme-Start bricht ab, danach von vorn), 20 s Entprellung je Chat, Stumm-Schalter in der Menüleiste, Name des Chats nur mit gültigem Token vorangestellt, nie Ansagetexte im Log. Stimme: `AVSpeechSynthesizer`, beste installierte deutsche (keine Eloquence-Stimmen). ChatGPT-Abo-Stimme (S8) zurückgestellt. Kill-Switch: `defaults write com.whisperm8.app speechCalloutsEnabled -bool NO`.
+## Schnittstellen
+
+`mcp__whisperm8__speak` nimmt `text` allein oder `mode` mit optionalen `minutes` und `wish` entgegen. `mode: show` und `mode: status` ohne `minutes` fragen nur ab. `mode: status` mit `minutes` schaltet regelmäßige Meldungen ein. Für ältere Mods bleibt `whisperm8 speak --mode status` eine reine Abfrage. `whisperm8 speak --configure -` nimmt die Konfiguration als JSON über stdin entgegen, nicht als Argument in der Prozessliste. Die App akzeptiert Modusbefehle nur von einer verifizierten Sitzung für sich selbst. Der Transport bleibt `speech.speak`. Das Plugin liegt in `Resources/claude-plugin/hooks/register.tsx`.
+
+Manuelle CLI-Ansagen sind weiterhin mit `whisperm8 speak "Text"` oder `whisperm8 speak -` über die Standardeingabe möglich. Externe Prozesse ohne Session sprechen ohne Chatnamen. Gebundene Prozesse brauchen ein gültiges Token. Status `queued` oder `replaced` heißt angenommen, nicht nachweislich abgespielt. `aus`, `muted` und `debounced` nicht wiederholen. Bei deaktivierter Funktion (`speechCalloutsEnabled`) ist keine Wiedergabe möglich.
+
+Automatik und Chatmenü gelten für reguläre Claude-Chats, auch mit GPT-Backend. Für andere Laufzeiten gibt es keine gleichwertige automatische Frageerkennung. Die Tests in `ChatCalloutsTests`, `SpeechCalloutTests` und `hooks/callout.test.ts` arbeiten mit Beispieldaten und nachgebildeter Ausgabe.

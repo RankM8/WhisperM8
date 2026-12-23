@@ -3,6 +3,32 @@ import KeyboardShortcuts
 import AVFoundation
 import ApplicationServices
 
+struct CalloutMenuActions: View {
+    @AppStorage(PreferenceKeys.agentAlertLevel) private var alertLevel: AgentAlertLevel = .all
+    @Binding var muted: Bool
+    let playing: Bool
+    let skip: () -> Void
+    var questions: [CalloutDialogs.Target] = []
+    var focus: (UUID) -> Void = { _ in }
+
+    var body: some View {
+        Toggle("Mute Chat Callouts", isOn: $muted)
+        Button("Skip", systemImage: "forward.end", action: skip)
+            .disabled(!playing)
+        ForEach(questions) { target in
+            Button("Go to question: \(target.name)", systemImage: "questionmark.bubble") { focus(target.id) }
+        }
+        if alertLevel.silencesSound {
+            Text("The sidebar bell has muted callouts.")
+            if alertLevel == .off {
+                Button("Turn on sound and notifications") { alertLevel = .all; ChatCallouts.signalSoundChange() }
+            } else {
+                Button("Turn on sound") { alertLevel = .all; ChatCallouts.signalSoundChange() }
+            }
+        }
+    }
+}
+
 struct MenuBarView: View {
     @Environment(AppState.self) private var appState
     @State private var deviceManager = AudioDeviceManager.shared
@@ -164,10 +190,16 @@ struct MenuBarView: View {
         // Ansagen der Agent-Chats (`whisperm8 speak`); weg bei Kill-Switch.
         if speechCallouts.isEnabled {
             Divider()
-            Toggle("Mute Chat Callouts", isOn: Binding(
-                get: { speechCallouts.isMuted },
-                set: { speechCallouts.setMuted($0) }
-            ))
+            CalloutMenuActions(
+                muted: Binding(get: { speechCallouts.isMuted }, set: { speechCallouts.setMuted($0) }),
+                playing: speechCallouts.current != nil,
+                skip: { speechCallouts.skipCurrent() },
+                questions: ChatCallouts.shared.dialogs.targets,
+                focus: { id in
+                    guard ChatCallouts.shared.dialogs.isOpen(id) else { return }
+                    WindowRequestCenter.shared.requestSessionFocus(sessionID: id)
+                }
+            )
         }
 
         // Statusanzeige an der Notch; weg bei Kill-Switch.

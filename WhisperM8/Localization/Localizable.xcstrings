@@ -891,14 +891,39 @@
         }
       }
     },
-    "Switch expired after 30 minutes. Check the chat and try again." : {
+    "Account switch expired" : {
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wechsel nach 30 Minuten abgelaufen. Prüfe den Chat und versuche es erneut."
-          }
-        }
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Kontowechsel abgelaufen" } }
+      }
+    },
+    "Account switch not applied" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Kontowechsel nicht ausgeführt" } }
+      }
+    },
+    "Account switch expired after 30 minutes." : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Der Kontowechsel ist nach 30 Minuten abgelaufen." } }
+      }
+    },
+    "The chat was not confirmed idle." : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Es war nicht sicher, ob der Chat schon fertig war." } }
+      }
+    },
+    "A question or approval was still open." : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Eine Rückfrage oder Freigabe war noch offen." } }
+      }
+    },
+    "The input field was not clearly empty." : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Das Eingabefeld war nicht eindeutig leer." } }
+      }
+    },
+    "Background tasks were still running." : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Im Hintergrund liefen noch Aufgaben." } }
       }
     },
     "Chat archived or removed" : {
@@ -3531,6 +3556,16 @@
         }
       }
     },
+    "Last file change: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Dateiänderung: %@"
+          }
+        }
+      }
+    },
     "Last known count": {
       "localizations": {
         "de": {
@@ -3637,6 +3672,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Limit erreicht"
+          }
+        }
+      }
+    },
+    "Shared checkout: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemeinsamer Stand: %@"
           }
         }
       }
@@ -6237,6 +6282,31 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ lässt sich nicht fortsetzen: Ein Codex-Prozess außerhalb von WhisperM8 (PID %@), vermutlich in einem Terminalfenster, wurde mit diesem Gespräch gestartet und läuft noch. Schließe ihn dort oder nutze „Prozess beenden“. Ein zweiter Codex-Prozess auf demselben Gespräch würde es doppelt führen."
+          }
+        }
+      }
+    },
+    "Also open in chat “%@”. Switch conversations there before moving this chat.": {
+      "localizations": { "de": { "stringUnit": { "state": "translated", "value": "Auch im Chat „%@“ geöffnet. Wechsle dort zuerst die Unterhaltung, bevor du diesen Chat verschiebst." } } }
+    },
+    "The last conversation could not be found. Resume the original in account “%@”?": {
+      "localizations": { "de": { "stringUnit": { "state": "translated", "value": "Das letzte Gespräch wurde nicht gefunden. Das ursprüngliche Gespräch im Konto „%@“ fortsetzen?" } } }
+    },
+    "Neither the last conversation nor the original was found. The current selection has been kept.": {
+      "localizations": { "de": { "stringUnit": { "state": "translated", "value": "Weder das letzte noch das ursprüngliche Gespräch wurde gefunden. Die aktuelle Auswahl bleibt erhalten." } } }
+    },
+    "The original conversation exists in multiple accounts. No account was selected.": {
+      "localizations": { "de": { "stringUnit": { "state": "translated", "value": "Das ursprüngliche Gespräch liegt in mehreren Konten. Es wurde kein Konto ausgewählt." } } }
+    },
+    "Resume original conversation": {
+      "localizations": { "de": { "stringUnit": { "state": "translated", "value": "Ursprüngliches Gespräch fortsetzen" } } }
+    },
+    "This conversation is shared by multiple chats or processes. It cannot be moved to another account.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere Chats oder Prozesse nutzen diese Unterhaltung. Sie kann nicht in ein anderes Konto verschoben werden."
           }
         }
       }
@@ -13991,6 +14061,266 @@
         }
       }
     },
+    "The voice list is unavailable. Callouts use the macOS default voice.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Stimmenliste ist nicht verfügbar. Für Ansagen wird die Standardstimme von macOS verwendet."
+          }
+        }
+      }
+    },
+    "Your saved voice is unavailable. Automatic selection is active instead.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine gespeicherte Stimme ist nicht verfügbar. Die App wählt stattdessen automatisch eine Stimme."
+          }
+        }
+      }
+    },
+    "Skip": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überspringen"
+          }
+        }
+      }
+    },
+    "%lld chats are waiting for you: %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Chats warten auf dich: %@."
+          }
+        }
+      }
+    },
+    "macOS system voice": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systemstimme von macOS"
+          }
+        }
+      }
+    },
+    "Choose the system voice under Accessibility → Spoken Content.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle die Systemstimme unter „Bedienungshilfen“ → „Gesprochene Inhalte“."
+          }
+        }
+      }
+    },
+    "The sidebar bell has muted callouts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Glocke in der Seitenleiste schaltet Ansagen stumm."
+          }
+        }
+      }
+    },
+    "Turning on sound also restores your notification settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Damit schaltest du auch die eingestellten Mitteilungen wieder ein."
+          }
+        }
+      }
+    },
+    "Turn on sound": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton einschalten"
+          }
+        }
+      }
+    },
+    "Turn on sound and notifications": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton und Mitteilungen einschalten"
+          }
+        }
+      }
+    },
+    "Go to question: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur Frage: %@"
+          }
+        }
+      }
+    },
+    "Next question in chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächste Frage im Chat."
+          }
+        }
+      }
+    },
+    "Interval and preference…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Takt und Wunsch …"
+          }
+        }
+      }
+    },
+    "Smart": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smart"
+          }
+        }
+      }
+    },
+    "Regular updates": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regelmäßiger Stand"
+          }
+        }
+      }
+    },
+    "Callouts by chat": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansagen je Chat"
+          }
+        }
+      }
+    },
+    "Open a chat to choose when it speaks.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne einen Chat, um festzulegen, wann er spricht."
+          }
+        }
+      }
+    },
+    "When to speak": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wann sprechen?"
+          }
+        }
+      }
+    },
+    "Update interval": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Takt"
+          }
+        }
+      }
+    },
+    "2 to 60 minutes. No wake-ups while idle or muted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 bis 60 Minuten. Bei Ruhe oder Stummschaltung wird der Chat nicht geweckt."
+          }
+        }
+      }
+    },
+    "Speaking preference (optional)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Wunsch (optional)"
+          }
+        }
+      }
+    },
+    "Saved for this chat and sent to its model. Do not include secrets.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird für diesen Chat gespeichert und an sein Modell übermittelt. Keine vertraulichen Angaben eintragen."
+          }
+        }
+      }
+    },
+    "For example, only tell me about test results.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Beispiel: Sag mir nur die Testergebnisse."
+          }
+        }
+      }
+    },
+    "Hear useful progress, blockers and the result without reading along.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hörst wichtige Fortschritte, Hindernisse und das Ergebnis, ohne mitzulesen."
+          }
+        }
+      }
+    },
+    "While background work runs, each update can use model quota.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei laufender Hintergrundarbeit kann jede Ansage Modellkontingent verbrauchen."
+          }
+        }
+      }
+    },
+    "Mute Chat Callouts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansagen stummschalten"
+          }
+        }
+      }
+    },
     "Mute callouts": {
       "localizations": {
         "de": {
@@ -16240,6 +16570,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ausgabe – verarbeitete Vorschau"
+          }
+        }
+      }
+    },
+    "Outside the project: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Außerhalb des Projekts: %@"
           }
         }
       }
@@ -18554,6 +18894,16 @@
         }
       }
     },
+    "Repository %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repository %@"
+          }
+        }
+      }
+    },
     "Required": {
       "localizations": {
         "de": {
@@ -19784,6 +20134,16 @@
         }
       }
     },
+    "Shell directory: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arbeitsordner der Shell: %@"
+          }
+        }
+      }
+    },
     "Shell ended": {
       "localizations": {
         "de": {
@@ -20690,6 +21050,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wird vor jedem Kommando gesprochen."
+          }
+        }
+      }
+    },
+    "Always": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer"
+          }
+        }
+      }
+    },
+    "Questions only": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Fragen"
+          }
+        }
+      }
+    },
+    "Important updates": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wichtiges"
+          }
+        }
+      }
+    },
+    "On request": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf Zuruf"
           }
         }
       }
@@ -23544,12 +23944,12 @@
         }
       }
     },
-    "These features are still evolving. They never run unless you use the matching skill or CLI command.": {
+    "Choose when each chat speaks in its header menu or with /callout. Jarvis defaults to Always. Other chats speak on request.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Funktionen entwickeln sich noch. Sie laufen nie, solange du den passenden Skill oder CLI-Befehl nicht benutzt."
+            "value": "Wähle im Menü des Chatkopfs oder mit /callout, wann der Chat spricht. Jarvis spricht standardmäßig immer, andere Chats nur auf Zuruf."
           }
         }
       }
@@ -25664,36 +26064,6 @@
         }
       }
     },
-    "Works in the main folder": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arbeitet im Hauptordner"
-          }
-        }
-      }
-    },
-    "Works in the worktree %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arbeitet in der Arbeitskopie %@"
-          }
-        }
-      }
-    },
-    "Works outside the project in %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arbeitet außerhalb des Projekts in %@"
-          }
-        }
-      }
-    },
     "Workspace": {
       "localizations": {
         "de": {
@@ -25740,6 +26110,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Workspaces & Projekte"
+          }
+        }
+      }
+    },
+    "Worktree %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arbeitskopie %@"
           }
         }
       }
@@ -26284,12 +26664,12 @@
         }
       }
     },
-    "e.g. studio-demo": {
+    "e.g. power-user2": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "z. B. studio-demo"
+            "value": "z. B. power-user2"
           }
         }
       }
@@ -31131,6 +31511,106 @@
           "stringUnit": {
             "state": "translated",
             "value": "scheduled-tasks.json ließ sich nicht speichern: %@"
+          }
+        }
+      }
+    },
+    "%lld failures in a row": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Fehler in Folge"
+          }
+        }
+      }
+    },
+    "second attempt": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zweiter Versuch"
+          }
+        }
+      }
+    },
+    "Before starting again, check whether the task already made changes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe vor einem neuen Start, ob die Aufgabe schon etwas geändert hat."
+          }
+        }
+      }
+    },
+    "The profile uses GPT. Turn on the GPT backend in Settings or choose a different profile model.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Profil verwendet GPT. Aktiviere in den Einstellungen das GPT-Backend oder wähle im Profil ein anderes Modell."
+          }
+        }
+      }
+    },
+    "The GPT backend is not ready. Check its status in Settings before starting the task again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das GPT-Backend ist nicht bereit. Prüfe vor einem neuen Start seinen Status in den Einstellungen."
+          }
+        }
+      }
+    },
+    "The local GPT router rejected access. Check the GPT backend in Settings before starting the task again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der lokale GPT-Router hat den Zugriff abgelehnt. Prüfe vor einem neuen Start das GPT-Backend in den Einstellungen."
+          }
+        }
+      }
+    },
+    "The task or its account changed during startup. Check the task before starting it again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Aufgabe oder ihr Konto hat sich beim Start geändert. Prüfe die Aufgabe vor einem neuen Start."
+          }
+        }
+      }
+    },
+    "The service is limiting requests. Check the account limits and wait before trying again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Dienst begrenzt die Anfragen. Prüfe die Kontolimits und warte vor einem neuen Versuch."
+          }
+        }
+      }
+    },
+    "The service rejected the login. Check the account and any partial results before trying again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Dienst hat die Anmeldung abgelehnt. Prüfe vor einem neuen Versuch das Konto und mögliche Teilergebnisse."
+          }
+        }
+      }
+    },
+    "The selected GPT account is signed out. Sign in under Settings › GPT backend before starting the task again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das gewählte GPT-Konto ist abgemeldet. Melde es unter Einstellungen › GPT-Backend an, bevor du die Aufgabe erneut startest."
           }
         }
       }

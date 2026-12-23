@@ -193,6 +193,7 @@ final class LoginShellEnvironment: @unchecked Sendable {
     /// `LANG` nur, wenn sie fehlen.
     func processEnvironment(base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
         var env = base
+        Self.removeInheritedRouter(&env, port: AppPreferences.shared.claudeGPTRouterPort)
 
         // WURZEL-FIX: geerbte `CLAUDE_CODE_*`-Variablen entfernen, BEVOR wir das
         // ENV an einen gespawnten Agenten weiterreichen. Wird WhisperM8 selbst aus
@@ -230,7 +231,6 @@ final class LoginShellEnvironment: @unchecked Sendable {
         // Proxys. Startet WhisperM8 aus einer gestempelten Shell, liefen sonst
         // ALLE main-Sessions ueber das geerbte Konto. Routing nur ueber die
         // expliziten per-Launch-Overrides (AgentCommandBuilder / ProxyManager).
-        env.removeValue(forKey: "ANTHROPIC_CUSTOM_HEADERS")
         env.removeValue(forKey: "CCP_CONFIG_DIR")
         // Gehört zum Router-Env (AgentCommandBuilder) und gilt nur zusammen
         // mit dessen `ANTHROPIC_BASE_URL`. Der Präfix-Filter oben erfasst ihn
@@ -310,6 +310,31 @@ final class LoginShellEnvironment: @unchecked Sendable {
     static let starterTerminalPrefixes = [
         "ITERM", "KITTY_", "GHOSTTY_", "WEZTERM_", "WARP_", "VSCODE_", "TABBY_", "KONSOLE_",
     ]
+
+    /// `open` kann die Umgebung eines Chats an die App weiterreichen. Nie nur
+    /// den Zugang entfernen und damit Kinder an den geschützten Router schicken.
+    /// Eine eigene Basisadresse des Nutzers ist kein WhisperM8-Router.
+    static func removeInheritedRouter(_ env: inout [String: String], port: @autoclosure () -> Int) {
+        let headers = env.removeValue(forKey: "ANTHROPIC_CUSTOM_HEADERS") ?? ""
+        let stamped = headers.localizedCaseInsensitiveContains("X-WhisperM8-")
+            || env["WHISPERM8_GPT56_CONTEXT_WINDOW"] != nil
+            || env["_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL"] != nil
+        var ownRouter = false
+        if let raw = env["ANTHROPIC_BASE_URL"], let url = URLComponents(string: raw),
+           let host = url.host?.lowercased(), ["127.0.0.1", "localhost", "::1", "[::1]"].contains(host),
+           let endpoint = url.port, stamped || endpoint == port() {
+            ownRouter = true
+            env.removeValue(forKey: "ANTHROPIC_BASE_URL")
+        }
+        guard ownRouter || stamped || env["CLAUDECODE"] != nil || env["CLAUDE_CODE_SESSION_ID"] != nil
+                || env["WHISPERM8_SESSION_ID"] != nil else { return }
+        for key in env.keys where key.hasPrefix("ANTHROPIC_CUSTOM_MODEL_OPTION") || key.hasPrefix("ANTHROPIC_DEFAULT_") {
+            env.removeValue(forKey: key)
+        }
+        for key in ["ANTHROPIC_MODEL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "WHISPERM8_GPT56_CONTEXT_WINDOW"] {
+            env.removeValue(forKey: key)
+        }
+    }
 
     static func removeStarterTerminalVariables(_ env: inout [String: String]) {
         // VS Code (und Cursor) setzen `GIT_ASKPASS` auf ihr eigenes Skript, das

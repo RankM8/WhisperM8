@@ -77,6 +77,7 @@ extension AgentAlertLevel {
     static func advance(_ preferences: AppPreferences = .shared) -> AgentAlertLevel {
         let newLevel = nextLevel(preferences)
         preferences.agentAlertLevel = newLevel
+        ChatCallouts.signalSoundChange()
         if newLevel.silencesSound {
             SpeechCalloutCenter.shared.discardAll()
         }

@@ -10,13 +10,25 @@ struct JarvisCalloutsSettingsPage: View {
     @AppStorage(PreferenceKeys.agentChatTasksInNotesEnabled) private var tasksInNotesEnabled = true
     @AppStorage(PreferenceKeys.speechCalloutsEnabled) private var calloutsEnabled = true
     @AppStorage(PreferenceKeys.speechCalloutsMuted) private var calloutsMuted = false
+    @AppStorage(PreferenceKeys.agentAlertLevel) private var alertLevel: AgentAlertLevel = .all
     @AppStorage(PreferenceKeys.speechCalloutVoiceIdentifier) private var voiceIdentifier = ""
     @AppStorage(PreferenceKeys.agentTerminalMetalEnabled) private var metalEnabled = false
     @AppStorage(PreferenceKeys.agentPerfDetailEnabled) private var perfDetailEnabled = false
 
+    var installedVoices: @Sendable () -> [VoiceChoice] = {
+        AVSpeechSynthesisVoice.speechVoices()
+            .filter { SystemSpeechCalloutEngine.loadVoice($0.identifier) != nil }
+            .map { voice in
+                let quality = voice.quality == .premium ? " · Premium" : ""
+                return VoiceChoice(id: voice.identifier, name: "\(voice.name) (\(voice.language))\(quality)")
+            }
+            .sorted { $0.name < $1.name }
+    }
+    var chatSelection: CalloutChatSelection?
     @State private var voices: [VoiceChoice] = []
+    @State private var loaded = false
 
-    struct VoiceChoice: Identifiable, Hashable {
+    struct VoiceChoice: Identifiable, Hashable, Sendable {
         let id: String
         let name: String
     }
@@ -26,7 +38,7 @@ struct JarvisCalloutsSettingsPage: View {
             title: "Jarvis & Callouts",
             subtitle: "Experimental: Jarvis board, per-chat notes and spoken callouts."
         ) {
-            SettingsLabsNotice("These features are still evolving. They never run unless you use the matching skill or CLI command.")
+            SettingsLabsNotice("Choose when each chat speaks in its header menu or with /callout. Jarvis defaults to Always. Other chats speak on request.")
 
             SettingsSection("Jarvis board") {
                 SettingsToggleRow(
@@ -55,21 +67,53 @@ struct JarvisCalloutsSettingsPage: View {
                 SettingsToggleRow(
                     title: "Enable spoken callouts",
                     subtitle: "A chat can read a short announcement aloud when it finishes or needs you. Never during a dictation recording. Mute from the menu bar.",
-                    isOn: $calloutsEnabled
+                    isOn: Binding(get: { calloutsEnabled }, set: { enabled in
+                        calloutsEnabled = enabled
+                        ChatCallouts.signalSoundChange()
+                        if !enabled { SpeechCalloutCenter.shared.discardAll() }
+                    })
                 )
                 SettingsToggleRow(
                     title: "Mute callouts",
                     subtitle: "Announcements are accepted but not spoken. Same switch as in the menu bar.",
-                    isOn: $calloutsMuted
+                    isOn: Binding(get: { calloutsMuted }, set: { muted in
+                        calloutsMuted = muted
+                        SpeechCalloutCenter.shared.setMuted(muted)
+                    })
                 )
+                if alertLevel.silencesSound {
+                    SettingsRow(title: "The sidebar bell has muted callouts.",
+                                subtitle: alertLevel == .off ? "Turning on sound also restores your notification settings." : nil) {
+                        Button("Turn on sound") { alertLevel = .all; ChatCallouts.signalSoundChange() }
+                    }
+                }
                 SettingsPickerRow(
                     title: "Voice",
-                    subtitle: "Automatic picks the best installed voice for the language of the announcement.",
-                    selection: $voiceIdentifier,
-                    options: [""] + voices.map(\.id)
+                    subtitle: voiceHint,
+                    selection: Binding(
+                        get: { Self.availableSelection(voiceIdentifier, choices: voices) },
+                        set: { voiceIdentifier = $0 }
+                    ),
+                    options: ["", SaySpeechCalloutEngine.systemVoice] + voices.map(\.id)
                 ) { identifier in
                     Text(settingsLocalized: voiceName(identifier))
                 }
+                if voiceIdentifier == SaySpeechCalloutEngine.systemVoice {
+                    SettingsRow(title: "Choose the system voice under Accessibility → Spoken Content.") {
+                        Button("Open System Settings") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if let chatSelection {
+                PerChatCalloutSettings(model: chatSelection)
+            } else {
+                PerChatCalloutSettings(model: .shared)
+                    .onAppear { CalloutChatSelection.shared.load() }
             }
 
             SettingsSection("Terminal experiments") {
@@ -85,24 +129,31 @@ struct JarvisCalloutsSettingsPage: View {
                 )
             }
         }
-        .onAppear(perform: loadVoices)
+        .task {
+            let load = installedVoices
+            let choices = await Task.detached(priority: .utility) { load() }.value
+            guard !Task.isCancelled else { return }
+            voices = choices
+            loaded = true
+        }
     }
 
     private func voiceName(_ identifier: String) -> String {
         if identifier.isEmpty { return "Automatic" }
+        if identifier == SaySpeechCalloutEngine.systemVoice { return "macOS system voice" }
         return voices.first(where: { $0.id == identifier })?.name ?? identifier
     }
 
-    private func loadVoices() {
-        let all = AVSpeechSynthesisVoice.speechVoices()
-            .filter { !$0.identifier.contains(".eloquence.") }
-            .map { VoiceChoice(id: $0.identifier, name: "\($0.name) (\($0.language))") }
-            .sorted { $0.name < $1.name }
-        // Eine gespeicherte, nicht (mehr) installierte Stimme bleibt auswählbar.
-        var list = all
-        if !voiceIdentifier.isEmpty, !list.contains(where: { $0.id == voiceIdentifier }) {
-            list.insert(VoiceChoice(id: voiceIdentifier, name: voiceIdentifier), at: 0)
+    static func availableSelection(_ identifier: String, choices: [VoiceChoice]) -> String {
+        identifier == SaySpeechCalloutEngine.systemVoice || choices.contains { $0.id == identifier } ? identifier : ""
+    }
+
+    private var voiceHint: String? {
+        if voiceIdentifier == SaySpeechCalloutEngine.systemVoice { return nil }
+        if loaded && voices.isEmpty { return "The voice list is unavailable. Callouts use the macOS default voice." }
+        if loaded && Self.availableSelection(voiceIdentifier, choices: voices) != voiceIdentifier {
+            return "Your saved voice is unavailable. Automatic selection is active instead."
         }
-        voices = list
+        return "Automatic picks the best installed voice for the language of the announcement."
     }
 }
