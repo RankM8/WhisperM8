@@ -20,6 +20,8 @@ import UniformTypeIdentifiers
     private let board: NSPasteboard
     private let convert: @Sendable (Data) -> Data?
     private var latest = 0
+    /// Ein begonnenes Entpacken lässt sich nicht anhalten. Der nächste Auftrag wartet es ab, statt daneben Speicher zu belegen.
+    private var work: Task<Part, Error>?
 
     init(board: NSPasteboard = .general, convert: @escaping @Sendable (Data) -> Data? = { ShelfCopier.tiff($0) }) {
         self.board = board; self.convert = convert
@@ -35,9 +37,19 @@ import UniformTypeIdentifiers
             // Viele Programme nehmen von Bildern nur PNG oder TIFF an.
             let needsTIFF = file.photo && files.count == 1 && type != .png
             let photo = file.photo, convert = convert
-            let part = try await Task.detached(priority: .userInitiated) {
+            while let running = work {
+                _ = await running.result
+                // Selbst abräumen: Auf einen fertigen Auftrag zu warten gibt den Main Thread nicht her.
+                if work == running { work = nil }
+            }
+            guard mine == latest, active() else { return .dropped }
+            let task = Task.detached(priority: .userInitiated) {
                 Part(text: photo ? nil : try ChatFileContent(target: target, bytes: bytes).text, tiff: needsTIFF ? convert(bytes) : nil)
-            }.value
+            }
+            work = task
+            let result = await task.result
+            if work == task { work = nil }
+            let part = try result.get()
             guard mine == latest, active() else { return .dropped }
             let item = NSPasteboardItem()
             if files.count > 1 { item.setString(target.url.absoluteString, forType: .fileURL) }

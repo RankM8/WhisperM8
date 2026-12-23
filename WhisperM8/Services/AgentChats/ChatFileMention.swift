@@ -82,11 +82,13 @@ extension AgentTerminalController {
         if Self.enterPending(for: sessionID, now: now) || Self.clearedForPaste(sessionID, now: now) { return .delivering }
         if controllerChoiceListOpen(status: status, at: now) { return .menuOpen }
         if codexApprovalOnScreen() { return .board(.awaitingInput) }
+        // Codex' Feld liest die App nicht, seine Listen nennen unten aber die Tasten. agy prüft sich selbst.
+        if command.keyboardProfile == .codexChat { return choiceListOnScreen() ? .menuOpen : nil }
         guard command.keyboardProfile == .claudeCodeChat else { return nil }
         let reading = composerFieldForSendCheck(now: now)
         if reading.dialogVisible { return .board(.awaitingInput) }
         if reading.openView != nil { return .board(.viewOpen) }
         if reading.redrawing { return .board(.inputUncertain) }
-        return reading.field == nil && choiceListHintOnScreen() ? .menuOpen : nil
+        return reading.field == nil && choiceListOnScreen() ? .menuOpen : nil
     }
 }

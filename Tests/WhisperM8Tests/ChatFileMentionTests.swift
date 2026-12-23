@@ -153,6 +153,41 @@ import XCTest
         }
     }
 
+    func testTerseHintsOfChoiceListsBlockToo() throws {
+        let terse = rule + "\n Resume session\n ❯ Reiseplan\n   Titelbild\n enter select · esc cancel"
+        try screen(terse) { fixture, say, writes in
+            XCTAssertNotEqual(say(files, chat: fixture.sessionID, title: "Ole"), .inserted)
+            XCTAssertEqual(writes(), 0)
+        }
+    }
+
+    /// Zu oft sperren wäre auch ein Fehler: Das Feld ist da, nur höher als die 16 Zeilen, die sonst reichen.
+    func testLongDraftAndManyLinesBelowTheFieldStayFree() throws {
+        let draft = rule + "\n❯ Bitte alles prüfen" + (1...13).map { "\n  Zeile \($0) vom Entwurf" }.joined() + "\n" + rule + "\n  opening… · esc to cancel"
+        let agents = rule + "\n❯\u{a0}\u{1b}[s\n" + rule + (1...17).map { "\n  ◯ Prüfer \($0) liest" }.joined() + "\n  esc to interrupt\u{1b}[u"
+        for (name, bottom) in [("langer Entwurf", draft), ("viele Zeilen darunter", agents)] {
+            try screen(bottom) { fixture, say, writes in
+                XCTAssertEqual(say(files, chat: fixture.sessionID, title: "Ole"), .inserted, name)
+                XCTAssertEqual(writes(), 1, name)
+            }
+        }
+    }
+
+    func testCodexChoiceListBlocksAndItsComposerDoesNot() {
+        func block(_ bottom: String) -> ChatFileMention.Block? {
+            let controller = AgentTerminalController(
+                sessionID: UUID(), command: AgentLaunchCommand(executablePath: "/bin/sh", arguments: ["-c", "sleep 30"],
+                                                               workingDirectory: NSTemporaryDirectory(), keyboardProfile: .codexChat),
+                onLaunched: {}, onTerminated: { _ in })
+            controller.start(); defer { controller.terminate() }
+            controller.terminal.getTerminal().resize(cols: 100, rows: 30)
+            controller.terminal.feed(text: String(repeating: "Verlauf\r\n", count: 60) + bottom.replacingOccurrences(of: "\n", with: "\r\n"))
+            return controller.mentionBlock(status: .idle)
+        }
+        XCTAssertNotNil(block("  Select Model\n› 1. gpt-6.3-astra\n  2. gpt-6.3\n\n  Press enter to confirm or esc to go back"))
+        XCTAssertNil(block("• Working (3s • esc to interrupt)\n\n› Schreib den Reiseplan\n\n  100% context left · ? for shortcuts"))
+    }
+
     /// Das Diktat darf weiter bewusst in eine erkannte Frage schreiben: Seine Regeln sind unberührt.
     func testDictationRulesStayAsTheyWere() {
         let id = UUID()

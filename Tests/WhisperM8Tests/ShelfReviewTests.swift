@@ -89,6 +89,26 @@ import XCTest
         XCTAssertNil(shown.undo, "Sichtbar läuft sie weiter")
     }
 
+    func testUndoWaitsWhileTheWindowIsHidden() async throws {
+        let shelf = ChatFileShelf(base: root)
+        let page = try await shelf.page(chat, intent: .picked(write("Plan.md", Data("# Plan".utf8))))
+        _ = try await shelf.remove(chat, id: page.state.selected, revision: page.state.revision, reversible: true)
+        var visible = false
+        let (window, host) = window(RegieFilePreview(project: nil, request: .constant(nil), chatID: chat, shelf: shelf,
+                                                     undoInterval: .milliseconds(300), isWindowVisible: { _ in visible }), CGSize(width: 460, height: 700))
+        defer { window.contentView = nil; window.close() }
+        for _ in 0..<90 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(10)) }
+        let hidden = try await shelf.state(chat)
+        XCTAssertNotNil(hidden.undo)
+        visible = true
+        for _ in 0..<250 {
+            host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(10))
+            if try await shelf.state(chat).undo == nil { break }
+        }
+        let shown = try await shelf.state(chat)
+        XCTAssertNil(shown.undo)
+    }
+
     // MARK: 4 und 5 Kopieren
 
     private func board() -> NSPasteboard { NSPasteboard(name: .init("ShelfReview-" + UUID().uuidString)) }
@@ -114,6 +134,30 @@ import XCTest
         XCTAssertEqual(outcome, .copied)
         XCTAssertNotNil(board.data(forType: .tiff)); XCTAssertEqual(board.data(forType: .init("public.jpeg")), bytes)
         XCTAssertEqual(onMain.withLock { $0 }, false, "Umwandeln gehört nicht auf den Main Thread")
+    }
+
+    /// Gehaltenes ⌘C: höchstens eine Umwandlung zugleich, Überholtes wandelt gar nicht erst um.
+    func testRepeatedCopiesConvertOneAtATime() async throws {
+        let bytes = data(image(30, 20), .jpeg), url = try write("Foto.jpg", bytes)
+        let target = try RegieLocalText.Target(URL(fileURLWithPath: RegiePreviewPlan.localPath(url.path)))
+        let counts = OSAllocatedUnfairLock(initialState: (now: 0, most: 0, total: 0))
+        let copier = ShelfCopier(board: board()) { _ in
+            counts.withLock { $0.now += 1; $0.total += 1; $0.most = max($0.most, $0.now) }
+            usleep(60_000)
+            counts.withLock { $0.now -= 1 }
+            return Data([1])
+        }
+        let file = entry("Foto.jpg")
+        var jobs: [Task<ShelfCopier.Outcome, Error>] = []
+        for _ in 0..<8 {
+            jobs.append(Task { try await copier.copy([file]) { _ in (target, bytes) } })
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        var outcomes: [ShelfCopier.Outcome] = []
+        for job in jobs { outcomes.append(try await job.value) }
+        XCTAssertEqual(outcomes.last, .copied); XCTAssertEqual(outcomes.dropLast().filter { $0 != .dropped }, [])
+        let (_, most, total) = counts.withLock { $0 }
+        XCTAssertEqual(most, 1); XCTAssertLessThanOrEqual(total, 3)
     }
 
     func testSlowCopyNeverOverwritesNewerClipboard() async throws {
@@ -208,6 +252,19 @@ import XCTest
         try await wait { stage.images[files[2].id] != nil }
         try await Task.sleep(for: .milliseconds(40))
         XCTAssertFalse(opened.contains(files[2].id), "Unverändert heißt: nicht noch einmal entpacken")
+    }
+
+    func testFailedPictureIsTriedAgainOnReturn() async throws {
+        let files = (0..<3).map { entry("\($0).png") }, stage = PictureStage()
+        var missing = true
+        stage.open(files, at: files[1].id, source: source { [self] file, _, _ in
+            if file.id == files[1].id, missing { throw PictureFailure(reason: .missing) }
+            return image(30, 20)
+        })
+        try await wait { stage.problems[files[1].id] != nil }
+        stage.step(1); missing = false; stage.step(-1)
+        try await wait("Datei ist wieder da") { stage.images[files[1].id] != nil }
+        XCTAssertNil(stage.problems[files[1].id])
     }
 
     func testFastSteppingCancelsAndBoundsTheWork() async throws {
@@ -347,8 +404,15 @@ import XCTest
         terminal.keys = []
         stage.open(files, at: files[0].id, source: source { [self] _, _, _ in image(30, 20) })
         try await settle(); try key(53, "\u{1b}"); try await settle()
-        try key(0, "a"); try await settle(); try key(1, "s")
-        XCTAssertEqual(terminal.keys, [0, 1])
+        while NSApp.nextEvent(matching: .keyDown, until: .distantPast, inMode: .default, dequeue: true) != nil {}
+        try key(0, "a")
+        XCTAssertTrue(window.firstResponder === terminal)
+        // Sie läuft noch einmal durch die Beobachter der App. Direkt an die Ansicht gereicht, käme etwa
+        // ⇧Eingabe dort unübersetzt an und schickte ab.
+        let again = NSApp.nextEvent(matching: .keyDown, until: Date(timeIntervalSinceNow: 1), inMode: .default, dequeue: true)
+        XCTAssertEqual(again?.keyCode, 0); XCTAssertEqual(terminal.keys, [])
+        try key(1, "s")
+        XCTAssertEqual(terminal.keys, [1])
 
         // Schließen per Maus gibt die Tastatur sofort zurück, auch nach ⌘C, dessen Loslassen nie ankommt.
         terminal.keys = []

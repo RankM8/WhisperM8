@@ -245,7 +245,9 @@ struct PictureStageView: View {
         let command = !event.modifierFlags.intersection([.command, .control, .option]).isEmpty
         if command {
             guard event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "c", let file = stage.active else { return false }
-            source.copy([file]); return true
+            // Gehalten heißt nicht: immer wieder kopieren.
+            if !event.isARepeat { source.copy([file]) }
+            return true
         }
         switch event.keyCode {
         case 123: stage.step(-1)

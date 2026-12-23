@@ -211,10 +211,14 @@ struct RegieFilePreview: View {
                         // Knopf zu sehen ist; war er verdeckt, beginnt die Frist von vorn.
                         let step = min(undoInterval, .milliseconds(250))
                         var left = undoInterval
+                        var shown = true
                         while left > .zero {
-                            try? await Task.sleep(for: step)
+                            // Verdeckt reicht es, einmal je Sekunde nachzusehen.
+                            try? await Task.sleep(for: shown ? step : .seconds(1))
                             guard !Task.isCancelled else { return }
-                            left = !stage.isOpen && isWindowVisible(window.value) ? left - step : undoInterval
+                            let before = shown
+                            shown = !stage.isOpen && isWindowVisible(window.value)
+                            left = shown && before ? left - step : undoInterval
                         }
                         finish(undo.id, restore: false)
                     }

@@ -207,9 +207,10 @@ struct StageKeys: NSViewRepresentable {
         override var acceptsFirstResponder: Bool { true }
         override func keyDown(with event: NSEvent) {
             if event.keyCode == code, event.isARepeat { expire(); return }
-            let window = window
             giveBack()
-            window?.firstResponder?.keyDown(with: event)
+            // Noch einmal durch die Beobachter der App, jetzt mit dem Terminal als Empfänger: Sie
+            // übersetzen etwa ⇧Eingabe und führen die Schätzung zum Entwurf.
+            NSApp.postEvent(event, atStart: true)
         }
         override func keyUp(with event: NSEvent) { if event.keyCode == code { giveBack() } }
         override func resignFirstResponder() -> Bool { if Self.current === self { Self.current = nil }; return true }

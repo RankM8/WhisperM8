@@ -94,6 +94,8 @@ struct PictureLoader {
     /// Nachbarn, die sich nicht vorladen ließen. Erst beim Ansehen gibt es einen neuen Versuch.
     @ObservationIgnored private var passed: Set<UUID> = []
     @ObservationIgnored private var lastVisible: Set<UUID> = []
+    /// Laufende Prüfungen vorgeladener Bilder, je gezeigtem Bild höchstens eine.
+    @ObservationIgnored private var checks: [UUID: Task<Void, Never>] = [:]
 
     var isOpen: Bool { source != nil }
     /// Verdeckt sie den Chat? Dann gehören Klicks, Scrollen und ⌘W ihr.
@@ -131,6 +133,8 @@ struct PictureLoader {
         files = []; first = 0; second = 0; comparing = false; secondSide = false
         zoom = PictureZoom(); images = [:]; problems = [:]
         for job in jobs.values { job.task.cancel() }
+        for check in checks.values { check.cancel() }
+        checks = [:]
         jobs = [:]; wanted = [:]; loaded = [:]; passed = []; lastVisible = []
     }
 
@@ -214,7 +218,12 @@ struct PictureLoader {
             else { loaded[id] = loaded[id].map { min($0, Self.preview) } }
         }
         passed.subtract(visibleIDs)
-        for file in shown where !lastVisible.contains(file.id) && images[file.id] != nil { check(file) }
+        for (id, check) in checks where !visibleIDs.contains(id) { check.cancel(); checks[id] = nil }
+        for file in shown where !lastVisible.contains(file.id) {
+            // Ein früherer Fehler kann behoben sein.
+            problems[file.id] = nil
+            if images[file.id] != nil { check(file) }
+        }
         lastVisible = visibleIDs
         pump()
     }
@@ -222,9 +231,12 @@ struct PictureLoader {
     /// Ein vorgeladenes Bild kann inzwischen ersetzt sein. Wer es ansieht, bekommt die aktuelle Fassung.
     private func check(_ file: ChatFileShelf.Entry) {
         guard let source else { return }
-        Task { [weak self] in
+        checks[file.id]?.cancel()
+        checks[file.id] = Task { [weak self] in
             let same = await source.unchanged(file)
-            guard let self, !same, self.source?.chat == source.chat, let now = self.visible.first(where: { $0.id == file.id }),
+            guard let self, !Task.isCancelled else { return }
+            self.checks[file.id] = nil
+            guard !same, self.source?.chat == source.chat, let now = self.visible.first(where: { $0.id == file.id }),
                   now.sameVersion(file) else { return }
             self.forget(file.id)
             self.pump()
