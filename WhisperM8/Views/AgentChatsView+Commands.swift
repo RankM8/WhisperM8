@@ -58,9 +58,9 @@ extension AgentChatsView {
             backTarget: controllerBackTarget(),
             tickets: controllerTicketsPlace()
         )
-        // Tickets oder das Detail einer geplanten Aufgabe verdecken den Chat:
-        // Bestätigen, Abbrechen und Diktat dürfen ihn dann nicht ungesehen treffen.
-        return snapshot.hidingChats(hidesChatContent)
+        // Tickets, das Detail einer geplanten Aufgabe oder ein großes Bild verdecken den
+        // Chat: Bestätigen, Abbrechen und Diktat dürfen ihn dann nicht ungesehen treffen.
+        return snapshot.hidingChats(hidesChatContent || pictureStage.coversWindow)
     }
 
     // MARK: - Zurück (L2 getippt)

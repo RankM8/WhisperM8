@@ -80,7 +80,7 @@ extension UISnapshotGallery {
         static func stage(_ build: (PictureStage, PictureStageSource) -> Void) -> some View {
             let stage = PictureStage()
             let source = PictureStageSource(chat: UUID(), thumbnails: thumbnails, note: ShelfNote(),
-                                            picture: { _, _ in try await Task.sleep(for: .seconds(60)); throw RegieLocalText.Failure.missing },
+                                            picture: { _, _, _ in try await Task.sleep(for: .seconds(60)); throw RegieLocalText.Failure.missing },
                                             pin: { _ in }, mention: { _ in true }, copy: { _ in }, reveal: { _ in }, info: { _ in }, remove: { _ in })
             build(stage, source)
             for (i, file) in pictures.enumerated() where stage.visible.contains(where: { $0.id == file.id }) {

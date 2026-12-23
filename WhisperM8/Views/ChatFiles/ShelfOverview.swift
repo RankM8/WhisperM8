@@ -243,8 +243,8 @@ struct ShelfOverview: View {
                           thumbnails: thumbnails, actions: actions) { press(file) }.id(file.id)
             }
         }.padding(.bottom, row.endsRound ? ShelfRows.gap + 8 : ShelfRows.gap).onAppear { actions.seen(row.files) }
-            // Ein neues Bild kann in eine Reihe rutschen, die schon steht.
-            .onChange(of: row.files.map(\.id)) { actions.seen(row.files) }
+            // Ein neues oder erneut gezeigtes Bild kann in eine Reihe rutschen, die schon steht.
+            .onChange(of: row.files) { actions.seen(row.files) }
     }
 }
 

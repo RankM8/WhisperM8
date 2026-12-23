@@ -1,4 +1,4 @@
-import CoreGraphics
+import AppKit
 import Observation
 import SwiftUI
 
@@ -22,7 +22,8 @@ import SwiftUI
     let chat: UUID
     let thumbnails: ShelfThumbnails
     let note: ShelfNote
-    let picture: (ChatFileShelf.Entry, Int) async throws -> CGImage
+    /// `true`, wenn der Nutzer das Bild wirklich ansieht. Nur dann darf ein geändertes Original übernommen werden.
+    let picture: (ChatFileShelf.Entry, Int, Bool) async throws -> CGImage
     let pin: (ChatFileShelf.Entry) -> Void
     /// `true`, wenn die Namen im Eingabefeld stehen.
     let mention: ([ChatFileShelf.Entry]) -> Bool
@@ -46,6 +47,9 @@ import SwiftUI
     var zoom = PictureZoom()
     /// Ein Dokument füllt das ganze Fenster.
     var readsWide = false
+    /// ⌘F und Blättern im großen Dokument.
+    @ObservationIgnored var find: (() -> Void)?
+    @ObservationIgnored weak var wideScroll: NSScrollView?
 
     private(set) var images: [UUID: CGImage] = [:]
     private(set) var problems: [UUID: RegieLocalText.Failure] = [:]
@@ -53,6 +57,8 @@ import SwiftUI
     @ObservationIgnored private var loading: [UUID: UUID] = [:]
     /// Gezeigtes und seine Nachbarn. Alles andere darf nicht nachträglich in den Speicher.
     @ObservationIgnored private var kept: Set<UUID> = []
+    /// Größte schon verlangte Kante. Fällt ein Bild kleiner aus als gemerkt, wird es nicht endlos nachgeladen.
+    @ObservationIgnored private var asked: [UUID: Int] = [:]
 
     var isOpen: Bool { source != nil }
     /// Verdeckt sie den Chat? Dann gehören Klicks, Scrollen und ⌘W ihr.
@@ -88,7 +94,7 @@ import SwiftUI
 
     private func reset() {
         files = []; first = 0; second = 0; comparing = false; secondSide = false
-        zoom = PictureZoom(); images = [:]; problems = [:]; loading = [:]; kept = []
+        zoom = PictureZoom(); images = [:]; problems = [:]; loading = [:]; kept = []; asked = [:]
     }
 
     // MARK: Blättern und vergleichen
@@ -159,6 +165,7 @@ import SwiftUI
             keep.contains(id) && (visibleIDs.contains(id) || max(image.width, image.height) <= Self.preview)
         }
         problems = problems.filter { keep.contains($0.key) }
+        asked = asked.filter { images[$0.key] != nil }
         for file in shown + near where images[file.id] == nil { load(file, Self.preview) }
     }
 
@@ -170,16 +177,18 @@ import SwiftUI
         guard let image = images[file.id] else { return }
         let pixels = Self.pixels(file, image)
         guard zoom.needsFullImage(view: view, pixels: pixels, loaded: max(image.width, image.height), scale: scale) else { return }
-        load(file, PictureZoom.fullPixelSize(pixels))
+        let size = PictureZoom.fullPixelSize(pixels)
+        if asked[file.id] ?? 0 < size { load(file, size) }
     }
 
     private func load(_ file: ChatFileShelf.Entry, _ size: Int) {
         guard let source, loading[file.id] == nil else { return }
         let token = UUID()
-        loading[file.id] = token; problems[file.id] = nil
+        loading[file.id] = token; problems[file.id] = nil; asked[file.id] = size
+        let opened = visible.contains { $0.id == file.id }
         Task { [weak self] in
             let result: Result<CGImage, Error>
-            do { result = .success(try await source.picture(file, size)) } catch { result = .failure(error) }
+            do { result = .success(try await source.picture(file, size, opened)) } catch { result = .failure(error) }
             guard let self, self.loading[file.id] == token else { return }
             self.loading[file.id] = nil
             guard self.kept.contains(file.id) else { return }
@@ -190,7 +199,9 @@ import SwiftUI
                     self.images[file.id] = image
                 }
             case .failure(let error):
-                if self.images[file.id] == nil { self.problems[file.id] = error as? RegieLocalText.Failure ?? .storage }
+                guard self.images[file.id] == nil, self.visible.contains(where: { $0.id == file.id }) else { return }
+                // Erst Nachbar, inzwischen angesehen: jetzt gilt es als geöffnet.
+                if opened { self.problems[file.id] = error as? RegieLocalText.Failure ?? .storage } else { self.load(file, size) }
             }
         }
     }

@@ -16,6 +16,27 @@ struct WideColumn: ViewModifier {
     let windowWidth: CGFloat
     func body(content: Content) -> some View {
         content.frame(width: stage.readsWide ? windowWidth : nil)
+            // An der Spalte, nicht am Dokument: Wechselt es oder scheitert das Laden, bleibt die Tastatur hier.
+            .background { if stage.readsWide { StageKeys { key($0) } } }
+    }
+
+    private func key(_ event: NSEvent) -> Bool {
+        if event.modifierFlags.contains(.command) {
+            guard event.charactersIgnoringModifiers == "f", let find = stage.find else { return false }
+            find(); return true
+        }
+        let scroll = stage.wideScroll
+        switch event.keyCode {
+        case 53: stage.readsWide = false
+        case 125: scroll?.scrollLineDown(nil)
+        case 126: scroll?.scrollLineUp(nil)
+        case 121, 49: scroll?.scrollPageDown(nil)
+        case 116: scroll?.scrollPageUp(nil)
+        case 115: scroll?.scrollToBeginningOfDocument(nil)
+        case 119: scroll?.scrollToEndOfDocument(nil)
+        default: return false
+        }
+        return true
     }
 }
 

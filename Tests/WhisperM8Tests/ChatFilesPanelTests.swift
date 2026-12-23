@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 import XCTest
 @testable import WhisperM8
 
@@ -21,7 +22,7 @@ import XCTest
 
     private func source(_ asked: @escaping (ChatFileShelf.Entry, Int) -> Void = { _, _ in }) -> PictureStageSource {
         PictureStageSource(chat: chat, thumbnails: ShelfThumbnails { _, _ in throw RegieLocalText.Failure.missing }, note: ShelfNote(),
-                           picture: { [self] file, size in
+                           picture: { [self] file, size, _ in
                                asked(file, size)
                                let longest = file.pixels?.max() ?? 1, factor = min(1, Double(size) / Double(longest))
                                return image(Int(Double(file.pixels![0]) * factor), Int(Double(file.pixels![1]) * factor))
@@ -64,6 +65,30 @@ import XCTest
         try await wait { stage.images[files[0].id]?.width == 6000 }
         stage.step(1)
         XCTAssertNil(stage.images[files[0].id].flatMap { $0.width > 2048 ? $0 : nil }, "Die volle Auflösung bleibt nicht liegen")
+    }
+
+    func testOnlyAnOpenedPictureMayAdoptAChangedOriginal() async throws {
+        let files = (0..<4).map { entry("\($0).png") }, stage = PictureStage()
+        var adopted: [String] = []
+        let base = source()
+        let strict = PictureStageSource(chat: chat, thumbnails: base.thumbnails, note: base.note, picture: { [self] file, _, opened in
+            guard file.id == files[1].id else { return image(30, 20) }
+            guard opened else { throw RegieLocalText.Failure.changed }
+            adopted.append(file.name); return image(30, 20)
+        }, pin: { _ in }, mention: { _ in true }, copy: { _ in }, reveal: { _ in }, info: { _ in }, remove: { _ in })
+        stage.open(files, at: files[0].id, source: strict)
+        try await wait { stage.images.count == 2 }
+        XCTAssertTrue(adopted.isEmpty, "Vorladen übernimmt nichts"); XCTAssertTrue(stage.problems.isEmpty)
+        stage.step(1)
+        try await wait { stage.images[files[1].id] != nil }
+        XCTAssertEqual(adopted, ["1.png"])
+        // Kleiner als gemerkt: höchstens ein Nachladen, keine Schleife.
+        stage.zoom.level = 8
+        for _ in 0..<5 {
+            stage.loadFull(files[1], view: CGSize(width: 900, height: 600), scale: 2)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertLessThanOrEqual(adopted.count, 2)
     }
 
     func testCompareSharesZoomAndEachSideChoosesItsPicture() {
@@ -182,14 +207,39 @@ import XCTest
         XCTAssertEqual(behind.clicks, 1, "Das große Dokument deckt den Chat ganz ab")
         XCTAssertTrue(window.firstResponder is StageKeys.KeyView)
         // Ein Chat, der dahinter startet, darf die Tastatur nicht behalten: nur echte Terminals zählen.
-        stage.leave(); try await settle()
-        XCTAssertFalse(stage.coversWindow)
+        let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                                    context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+        window.firstResponder?.keyDown(with: escape); try await settle()
+        XCTAssertFalse(stage.coversWindow, "Esc führt in die Spalte zurück")
         try click(200, 300); XCTAssertEqual(behind.clicks, 2)
     }
 
     struct Reader: View {
         let stage: PictureStage, file: ChatFileShelf.Entry
         var body: some View { ChatFileReader(file: file, text: "# Plan", reveal: {}, wide: stage.readsWide, expand: { stage.readsWide.toggle() }) }
+    }
+
+    func testReadingLargeKeepsTheSameWebView() async throws {
+        let stage = PictureStage()
+        let reader = ReaderHTML(stage: stage, file: entry("Seite.html"))
+        let (window, host) = window(HStack(spacing: 0) {
+            Color.clear
+            reader.modifier(WideColumn(stage: stage, windowWidth: 900)).frame(width: 300, alignment: .trailing)
+        }.frame(width: 900, height: 600), CGSize(width: 900, height: 600))
+        defer { window.contentView = nil; window.close() }
+        try await wait("Webansicht") { host.layoutSubtreeIfNeeded(); return find(WKWebView.self, in: host).count == 1 }
+        let web = try XCTUnwrap(find(WKWebView.self, in: host).first)
+        XCTAssertLessThanOrEqual(web.frame.width, 300)
+        stage.readsWide = true
+        try await wait("ganze Breite") { host.layoutSubtreeIfNeeded(); return web.frame.width == 900 }
+        XCTAssertTrue(find(WKWebView.self, in: host).first === web, "laufendes HTML darf nicht neu beginnen")
+        stage.leave()
+        try await wait("zurück in der Spalte") { host.layoutSubtreeIfNeeded(); return web.frame.width == 300 }
+        XCTAssertTrue(find(WKWebView.self, in: host).first === web)
+    }
+    struct ReaderHTML: View {
+        let stage: PictureStage, file: ChatFileShelf.Entry
+        var body: some View { ChatFileReader(file: file, text: "<p>Seite</p>", reveal: {}, wide: stage.readsWide) }
     }
 
     /// Der ganze Weg mit echter Ablage: Der Chat zeigt Bilder, sie stehen als „neu“ in der
@@ -223,6 +273,18 @@ import XCTest
         _ = try await shelf.remove(chat, id: document.state.selected, revision: state.revision)
         NotificationCenter.default.post(name: ChatFileShelf.changed, object: chat)
         try await wait("zurück zur Übersicht") { host.layoutSubtreeIfNeeded(); return reading.opened[chat] == nil }
+
+        // Ein Dokument, das bei geschlossenem Reiter entfernt wurde, öffnet keine Fehlerseite.
+        reading.opened[chat] = UUID()
+        let (again, second) = self.window(Panel(inbox: Inbox(), chat: chat, shelf: shelf, reading: reading, stage: stage), CGSize(width: 460, height: 700))
+        defer { again.contentView = nil; again.close() }
+        try await wait("Übersicht statt Fehler") { second.layoutSubtreeIfNeeded(); return reading.opened[chat] == nil }
+        // Ein Problem macht ein großes Dokument klein: Sonst verdeckte die Meldung den ganzen Chat.
+        stage.readsWide = true
+        let broken = try await shelf.page(chat, intent: .present(write("Paket.zip", Data([1, 2, 3]))))
+        XCTAssertNotNil(broken.problem)
+        inbox.request = RegieFileRequest(chat: chat, url: root.appendingPathComponent("Paket.zip"), page: broken)
+        try await wait("wieder in der Spalte") { host.layoutSubtreeIfNeeded(); return !stage.readsWide }
     }
 
     /// Hundert Bilder: Regler, Scrollen und Vorschaubilder. Grenzen großzügig, die Zahlen stehen im Protokoll.

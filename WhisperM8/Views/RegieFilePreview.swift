@@ -121,16 +121,25 @@ struct RegieFilePreview: View {
                 thumbnails = ShelfThumbnails { [shelf, chatID] in try await shelf.picture(chatID, file: $0, maxPixels: $1).image }
             }
             consume()
+            // Einträge aus älteren Versionen kennen ihre Maße noch nicht.
+            Task { if let next = try? await shelf.measure(chatID), active, next.chat == chatID { refresh() } }
         }
+        .onChange(of: problem != nil) { _, failed in if failed { stage.readsWide = false } }
+        .onChange(of: stage.isOpen) { _, open in if !open { flushSeen() } }
         .onChange(of: request?.id) { if request != nil { consume() } }
         .onChange(of: project?.path) { reload() }
         .onReceive(NotificationCenter.default.publisher(for: ChatFileShelf.changed)) { note in
             if note.object as? UUID == chatID { refresh() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
-            if note.object as? NSWindow === window.value { flushSeen() }
+        // Zeigt der Chat etwas, während ein anderes Programm vorn ist, kommt hier keine Anfrage an.
+        .onReceive(NotificationCenter.default.publisher(for: ChatFileShelf.countChanged)) { note in
+            if note.object as? UUID == chatID { refresh() }
         }
-        .onDisappear { active = false; load.stop(); task?.cancel(); stage.close(); stage.readsWide = false }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in flushSeen() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            if window.value != nil, note.object as? NSWindow === window.value { flushSeen(); refresh() }
+        }
+        .onDisappear { active = false; load.stop(); task?.cancel(); stage.close(); stage.readsWide = false; stage.find = nil }
         .sheet(item: $info) { file in
             ShelfFileInfo(file: file, reveal: { info = nil; DispatchQueue.main.async { inspect(file) } }, done: { info = nil })
         }
@@ -203,8 +212,12 @@ struct RegieFilePreview: View {
     private func reader(_ document: Document) -> some View {
         ChatFileReader(file: document.file, text: document.content.text, reveal: { reveal(document.content.target) },
                        reading: reading, wide: stage.readsWide, back: { closeDocument() },
-                       expand: { stage.readsWide.toggle(); if !stage.readsWide { documentFocused = true } },
-                       actions: actions).id(document.id)
+                       expand: {
+                           // Erst hier: Beim Chatwechsel räumt die alte Ansicht nach dem Aufbau der neuen auf.
+                           stage.find = { closeDocument(); searchRequest += 1 }
+                           stage.readsWide.toggle(); if !stage.readsWide { documentFocused = true }
+                       },
+                       actions: actions, scrolls: { stage.wideScroll = $0 }).id(document.id)
             .background(AppTheme.background)
             .focusable().focusEffectDisabled().focused($documentFocused)
     }
@@ -227,13 +240,12 @@ struct RegieFilePreview: View {
             open: { file in if file.photo { openPicture(file) } else { run(.select(file.id), focus: true) } },
             compare: { a, b in
                 guard let source = stageSource else { return }
-                stage.compare(pictures, a, b, source: source)
+                stage.compare(shown([a, b]), a, b, source: source)
             },
             add: choose,
             sort: { arrange(.order($0)) },
             pin: { files, on in
-                arrange(.pinAll(Set(files.map(\.id)), on))
-                note.show(on ? String(localized: "Pinned to top") : String(localized: "No longer pinned"))
+                arrange(.pinAll(Set(files.map(\.id)), on), done: on ? String(localized: "Pinned to top") : String(localized: "No longer pinned"))
             },
             info: { info = $0 },
             reveal: inspect,
@@ -254,9 +266,13 @@ struct RegieFilePreview: View {
 
     private func openPicture(_ file: ChatFileShelf.Entry) {
         guard let source = stageSource else { return }
-        let shown = pictures
-        // Ein Link aus dem Chat kann ein Bild meinen, das der Filter gerade ausblendet.
-        stage.open(shown.contains { $0.id == file.id } ? shown : (page?.state.files ?? []).filter(\.photo), at: file.id, source: source)
+        stage.open(shown([file.id]), at: file.id, source: source)
+    }
+    /// Zum Blättern: was die Übersicht zeigt. Blendet der Filter eins der gemeinten Bilder aus,
+    /// etwa nach zwei Suchen oder einem Link aus dem Chat, dann alle.
+    private func shown(_ ids: Set<UUID>) -> [ChatFileShelf.Entry] {
+        let visible = pictures
+        return ids.isSubset(of: visible.map(\.id)) ? visible : (page?.state.files ?? []).filter(\.photo)
     }
 
     private var stageSource: PictureStageSource? {
@@ -264,10 +280,11 @@ struct RegieFilePreview: View {
         let actions = actions
         return PictureStageSource(
             chat: chatID, thumbnails: thumbnails, note: note,
-            picture: { file, size in
+            picture: { file, size, opened in
                 do { return try await shelf.picture(chatID, file: file, maxPixels: size).image }
-                catch ChatFileShelf.Failure.changed {
+                catch ChatFileShelf.Failure.changed where opened {
                     // Wie beim Klick auf ein Dokument: Das geänderte Original wird neu geprüft und übernommen.
+                    // Nie für die vorgeladenen Nachbarn, die hat niemand geöffnet.
                     let next = try await shelf.page(chatID, intent: .select(file.id))
                     guard next.content?.image != nil, let entry = next.state.current else { throw next.problem ?? .changed }
                     if active { show(next.state) }
@@ -299,7 +316,7 @@ struct RegieFilePreview: View {
                     let (target, bytes) = try await shelf.verified(chatID, file: file)
                     let item = NSPasteboardItem()
                     if files.count > 1 { item.setString(target.url.absoluteString, forType: .fileURL) }
-                    if !file.photo, let text = String(data: bytes, encoding: .utf8) { item.setString(text, forType: .string) }
+                    if !file.photo, let text = try ChatFileContent(target: target, bytes: bytes).text { item.setString(text, forType: .string) }
                     if file.photo, files.count == 1 {
                         let type = UTType(filenameExtension: file.ext) ?? .png
                         item.setData(bytes, forType: .init(type.identifier))
@@ -321,7 +338,7 @@ struct RegieFilePreview: View {
 
     /// Gesehen ist ein Bild erst, wenn es in der offenen Übersicht des vorderen Fensters steht.
     private func flushSeen() {
-        guard active, showsOverview, NSApp.isActive, window.value?.isKeyWindow == true, let state = page?.state else { return }
+        guard active, showsOverview, !stage.isOpen, NSApp.isActive, window.value?.isKeyWindow == true, let state = page?.state else { return }
         let ids = pendingSeen.intersection(state.unseen ?? [])
         pendingSeen = []
         guard !ids.isEmpty else { return }
@@ -335,33 +352,37 @@ struct RegieFilePreview: View {
     private func show(_ state: ChatFileShelf.State) {
         let unseen = Set(state.unseen ?? [])
         // Kommt Neues dazu, verlieren die schon gesehenen Runden ihre Marke.
-        if !unseen.isSubset(of: fresh) { fresh = unseen }
+        if !unseen.isSubset(of: fresh) {
+            fresh = unseen
+            if page != nil, !browse.picking { topRequest += 1 }
+        }
         if page == nil { page = .init(state: state) } else { page?.state = state }
         browse.keep(state.files)
-        stage.update(state.files.filter(\.photo).filter { file in stage.files.contains { $0.id == file.id } || !browseHides(file) })
+        guard stage.isOpen else { return }
+        let keep = Set(stage.files.map(\.id)).union(pictures.map(\.id))
+        stage.update(state.files.filter { $0.photo && keep.contains($0.id) })
     }
-    private func browseHides(_ file: ChatFileShelf.Entry) -> Bool { !pictures.contains { $0.id == file.id } }
 
     // MARK: Ablage
 
-    private func arrange(_ change: ChatFileShelf.Arrangement) {
+    private func arrange(_ change: ChatFileShelf.Arrangement, done: String? = nil) {
         Task { @MainActor in
             do {
                 // Anheften und Sortieren zerstören nichts: auf dem neuesten Stand anwenden.
                 let state = try await shelf.state(chatID)
                 let next = try await shelf.arrange(chatID, change, revision: state.revision)
-                if active { show(next) }
-            } catch { if active { refresh() } }
+                guard active else { return }
+                apply(next)
+                if let done { note.show(done) }
+            } catch { if active { note.show(ChatFileNotice.message(error as? RegieLocalText.Failure ?? .storage), seconds: 5); refresh() } }
         }
     }
 
     private func inspect(_ file: ChatFileShelf.Entry) {
-        let token = load.id, window = NSApp.keyWindow
         Task { @MainActor in
             do {
-                let target = try await shelf.verified(chatID, file: file).target
-                guard load.accepts(token, chat: chatID), window?.isKeyWindow == true else { return }
-                reveal(target)
+                let target = try await shelf.inspect(chatID, file: file).target
+                if active { reveal(target) }
             } catch { note.show(ChatFileNotice.message(error as? RegieLocalText.Failure ?? .changed), seconds: 5) }
         }
     }
@@ -405,8 +426,7 @@ struct RegieFilePreview: View {
     private func reload() {
         guard active else { return }
         issue = nil
-        let first = page == nil
-        busy = first
+        busy = page == nil
         Task { @MainActor in
             do {
                 let state = try await shelf.state(chatID)
@@ -414,8 +434,6 @@ struct RegieFilePreview: View {
                 page?.problem = nil
                 apply(state); busy = false
             } catch { if active { issue = error as? RegieLocalText.Failure ?? .storage; busy = false } }
-            // Einträge aus älteren Versionen kennen ihre Maße noch nicht.
-            if first, let measured = try? await shelf.measure(chatID), active { show(measured) }
         }
     }
 
@@ -453,10 +471,14 @@ struct RegieFilePreview: View {
         page = next
         page?.content = nil
         show(state)
+        if case .select = intent, next.problem == .stale {
+            // Inzwischen entfernt, etwa während ein anderer Reiter offen war.
+            page?.problem = nil; closeDocument(); return
+        }
         guard next.problem == nil else { document = nil; return }
         guard let file = state.current, let content = next.content else { document = nil; reading.opened[chatID] = nil; return }
         if file.photo || many {
-            // Wer gerade auswählt oder sucht, wird nicht unterbrochen.
+            // Wer gerade auswählt, wird nicht unterbrochen.
             document = nil; reading.opened[chatID] = nil; stage.readsWide = false
             if !browse.picking { topRequest += 1 }
             if case .link = intent, file.photo { openPicture(file) }

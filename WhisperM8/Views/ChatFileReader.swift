@@ -34,6 +34,8 @@ struct ChatFileReader: View {
     var back: () -> Void = {}
     var expand: () -> Void = {}
     var actions = ShelfActions()
+    /// Meldet den Scrollbereich, damit die Tasten im großen Dokument blättern.
+    var scrolls: (NSScrollView) -> Void = { _ in }
     @State private var source = false
     @State private var htmlMode = ChatHTMLMode.preview
     @State private var typography = false
@@ -68,7 +70,6 @@ struct ChatFileReader: View {
                     }
                 }
         }
-        .background { if wide { StageKeys { event in if event.keyCode == 53 { expand(); return true }; return false } } }
         .task {
             guard let text else { return }
             let csv = file.table, tsv = file.ext == "tsv"
@@ -84,6 +85,7 @@ struct ChatFileReader: View {
 
     private func attach(_ view: NSScrollView) {
         scroll.connect(view, reading: reading, key: .init(id: file.id, digest: file.digest, source: raw))
+        scrolls(view)
     }
 
     @ViewBuilder private func document(_ width: CGFloat) -> some View {
