@@ -50,10 +50,9 @@ struct ShelfTable {
 
 struct ShelfGrid: View {
     let table: ShelfTable
-    let colors: ShelfInk
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if table.clipped { Text("Partial table. See Source for all values.").foregroundStyle(colors.dim) }
+            if table.clipped { Text("Partial table. See Source for all values.").foregroundStyle(AppTheme.textSecondary) }
             let count = table.rows.map(\.count).max() ?? 0
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(table.rows.indices, id: \.self) { i in
@@ -64,8 +63,8 @@ struct ShelfGrid: View {
                                 .frame(width: 120, alignment: .leading).padding(9)
                         }
                     }.fontWeight(i == 0 ? .semibold : .regular)
-                        .background(i == 0 ? colors.well : colors.paper)
-                        .overlay(alignment: .bottom) { colors.line.frame(height: 1) }
+                        .background(i == 0 ? AppTheme.control : AppTheme.background)
+                        .overlay(alignment: .bottom) { AppTheme.borderStrong.frame(height: 1) }
                 }
             }.frame(width: CGFloat(count) * 138).clipShape(RoundedRectangle(cornerRadius: 7))
         }.padding(16).font(.system(size: 13).monospacedDigit())
@@ -75,7 +74,6 @@ struct ShelfGrid: View {
 struct ShelfProse: View {
     let text: String
     let width: CGFloat
-    let colors: ShelfInk
     let face: ShelfReading.Face
     let size: CGFloat
     private var point: CGFloat { size - (width < 380 ? 1 : 0) }
@@ -92,42 +90,40 @@ struct ShelfProse: View {
             }
             if blocks.count > TranscriptRenderLimits.maxMarkdownBlocks { more }
         }
-        .font(face == .serif ? Font.custom("Charter", size: point) : Font.custom("Seravek", size: point))
-        .lineSpacing(point * 0.30).foregroundStyle(colors.body).textSelection(.enabled)
+        .font(.system(size: point, design: face == .serif ? .serif : .default))
+        .lineSpacing(point * 0.30).foregroundStyle(AppTheme.textPrimary).textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, min(46, max(17, width * 0.06)))
-        .padding(.top, width < 490 ? 24 : min(42, width * 0.053)).padding(.bottom, 50)
+        .padding(.top, width < 490 ? 22 : min(42, width * 0.053)).padding(.bottom, 50)
         .frame(maxWidth: 620).frame(maxWidth: .infinity)
         .environment(\.openURL, OpenURLAction { _ in .discarded })
     }
     private var more: some View {
-        Text("Partial preview. See Source for the full document.").font(.system(size: 12)).foregroundStyle(colors.dim)
+        Text("Partial preview. See Source for the full document.").font(.system(size: 12)).foregroundStyle(AppTheme.textSecondary)
     }
     @ViewBuilder private func element(_ block: MarkdownBlock, first: Bool) -> some View {
         switch block {
         case .paragraph(let raw): inline(raw)
         case .heading(let level, let raw):
-            let title = min(point * 2.38, max(point * 1.62, width * 0.0595))
-            let fontSize = level == 1 ? title : level == 2 ? point * 1.27 : point * 1.02
-            let heading = face == .plain || level > 2 ? Font.custom("Seravek-Bold", size: fontSize) : Font.custom("IowanOldStyle-Bold", size: fontSize)
-            inline(raw).font(heading)
-                .tracking(-fontSize * 0.028).lineSpacing(0).foregroundStyle(colors.ink)
+            let fontSize = level == 1 ? point * 1.6 : level == 2 ? point * 1.2 : point * 1.02
+            inline(raw).font(.system(size: fontSize, weight: .bold, design: face == .plain ? .default : .serif))
+                .tracking(-fontSize * 0.01).lineSpacing(0).foregroundStyle(AppTheme.textPrimary)
                 .padding(.top, first ? 0 : 10).accessibilityAddTraits(.isHeader)
         case .list(let items, let ordered):
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(Array(items.prefix(TranscriptRenderLimits.maxListItems).enumerated()), id: \.offset) { i, raw in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Group { if ordered { Text(verbatim: "\(i + 1).") } else { Text(verbatim: "•") } }.foregroundStyle(colors.accent).fontWeight(.semibold)
+                        Group { if ordered { Text(verbatim: "\(i + 1).") } else { Text(verbatim: "•") } }.foregroundStyle(AppTheme.textSecondary).fontWeight(.semibold)
                         inline(raw)
                     }
                 }
                 if items.count > TranscriptRenderLimits.maxListItems { more }
             }
-        case .divider: colors.line.frame(height: 1)
-        case .quote(let raw): inline(raw).italic().padding(.leading, 14).foregroundStyle(colors.dim)
+        case .divider: AppTheme.borderStrong.frame(height: 1)
+        case .quote(let raw): inline(raw).italic().padding(.leading, 14).foregroundStyle(AppTheme.textSecondary)
         case .codeFence(_, let raw):
             ScrollView(.horizontal) { Text(verbatim: raw).font(.system(size: max(12, point - 2), design: .monospaced)).padding(12) }
-                .background(colors.well, in: RoundedRectangle(cornerRadius: 7))
+                .background(AppTheme.control, in: RoundedRectangle(cornerRadius: 7))
         case .table(let raw): TranscriptMarkdownView(text: raw)
         }
     }

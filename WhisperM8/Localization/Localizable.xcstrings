@@ -30164,32 +30164,12 @@
         }
       }
     },
-    "Collapse list": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Liste einklappen"
-          }
-        }
-      }
-    },
     "Manage collection": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Ablage verwalten"
-          }
-        }
-      }
-    },
-    "Open in reading mode": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Im Lesemodus öffnen"
           }
         }
       }
@@ -30310,36 +30290,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Text konnte nicht kopiert werden."
-          }
-        }
-      }
-    },
-    "Show file list": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dateiliste einblenden"
-          }
-        }
-      }
-    },
-    "Hide file list": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dateiliste ausblenden"
-          }
-        }
-      }
-    },
-    "Exit reading mode (Esc)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lesemodus beenden (Esc)"
           }
         }
       }
@@ -31764,16 +31714,6 @@
         }
       }
     },
-    "Zoom": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vergrößern oder verkleinern"
-          }
-        }
-      }
-    },
     "Inactive chats": {
       "localizations": {
         "de": {
@@ -32120,16 +32060,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Antwort lesen"
-          }
-        }
-      }
-    },
-    "Reading mode": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lesemodus"
           }
         }
       }
@@ -33121,6 +33051,446 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geschätzt zum Preis von %@"
+          }
+        }
+      }
+    },
+    "1 picture": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Bild"
+          }
+        }
+      }
+    },
+    "%lld pictures": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Bilder"
+          }
+        }
+      }
+    },
+    "%lld selected": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld gewählt"
+          }
+        }
+      }
+    },
+    "Back to files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück zu den Dateien"
+          }
+        }
+      }
+    },
+    "Back to files (Esc)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück zu den Dateien (Esc)"
+          }
+        }
+      }
+    },
+    "Back to the column (Esc)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück in die Spalte (Esc)"
+          }
+        }
+      }
+    },
+    "Click a side, then choose a picture below": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite anklicken, dann unten ein Bild wählen"
+          }
+        }
+      }
+    },
+    "Click files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien anklicken"
+          }
+        }
+      }
+    },
+    "Close (Esc)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen (Esc)"
+          }
+        }
+      }
+    },
+    "Compare": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vergleichen"
+          }
+        }
+      }
+    },
+    "Compare two pictures": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zwei Bilder vergleichen"
+          }
+        }
+      }
+    },
+    "Compare two pictures (V)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zwei Bilder vergleichen (V)"
+          }
+        }
+      }
+    },
+    "Comparison": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vergleich"
+          }
+        }
+      }
+    },
+    "Copy picture": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bild kopieren"
+          }
+        }
+      }
+    },
+    "Could not copy.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopieren fehlgeschlagen."
+          }
+        }
+      }
+    },
+    "Documents": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokumente"
+          }
+        }
+      }
+    },
+    "Pictures": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilder"
+          }
+        }
+      }
+    },
+    "Fit or original size": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einpassen oder Originalgröße"
+          }
+        }
+      }
+    },
+    "In the input field, not sent yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steht im Eingabefeld, noch nicht gesendet"
+          }
+        }
+      }
+    },
+    "Mention in chat": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Chat nennen"
+          }
+        }
+      }
+    },
+    "Next picture": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächstes Bild"
+          }
+        }
+      }
+    },
+    "Previous picture": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voriges Bild"
+          }
+        }
+      }
+    },
+    "No longer pinned": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr angeheftet"
+          }
+        }
+      }
+    },
+    "Pinned to top": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oben angeheftet"
+          }
+        }
+      }
+    },
+    "Nothing was added.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es wurde nichts eingefügt."
+          }
+        }
+      }
+    },
+    "Only the entries and their local copies will be removed. The originals stay where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur die Einträge und ihre lokalen Kopien werden entfernt. Die Originale bleiben, wo sie sind."
+          }
+        }
+      }
+    },
+    "Picture size": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Größe der Bilder"
+          }
+        }
+      }
+    },
+    "Pin to top (A)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oben anheften (A)"
+          }
+        }
+      }
+    },
+    "Unpin (A)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr anheften (A)"
+          }
+        }
+      }
+    },
+    "Pinned only": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Angeheftete"
+          }
+        }
+      }
+    },
+    "Read large": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groß lesen"
+          }
+        }
+      }
+    },
+    "Remove %lld files from this chat?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Dateien aus diesem Chat entfernen?"
+          }
+        }
+      }
+    },
+    "%lld files removed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Dateien entfernt"
+          }
+        }
+      }
+    },
+    "Search files (⌘F)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien suchen (⌘F)"
+          }
+        }
+      }
+    },
+    "Select several files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere auswählen"
+          }
+        }
+      }
+    },
+    "Select several files (or ⌘-click)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere auswählen (oder ⌘-Klick)"
+          }
+        }
+      }
+    },
+    "Sort by, clear collection": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortieren, Ablage leeren"
+          }
+        }
+      }
+    },
+    "View large": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groß ansehen"
+          }
+        }
+      }
+    },
+    "View picture large": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bild groß ansehen"
+          }
+        }
+      }
+    },
+    "Zoom in": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vergrößern"
+          }
+        }
+      }
+    },
+    "Zoom in (+)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vergrößern (+)"
+          }
+        }
+      }
+    },
+    "Zoom out": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verkleinern"
+          }
+        }
+      }
+    },
+    "Zoom out (−)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verkleinern (−)"
+          }
+        }
+      }
+    },
+    "“%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“"
           }
         }
       }

@@ -112,7 +112,7 @@ final class ChatInteractiveHTMLTests: XCTestCase {
         func reader() -> some View {
             let file = ChatFileShelf.Entry(id: UUID(), path: "/Example/Plan.html", date: Date(),
                                            stamp: .init(stat()), digest: Data(), copy: nil)
-            return ChatFileReader(file: file, text: "<button>OK</button>", image: nil, reveal: {}).id(file.id)
+            return ChatFileReader(file: file, text: "<button>OK</button>", reveal: {}).id(file.id)
         }
         let host = NSHostingView(rootView: reader())
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 290, height: 400),

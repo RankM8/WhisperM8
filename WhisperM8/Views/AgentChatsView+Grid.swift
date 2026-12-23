@@ -1081,6 +1081,8 @@ extension AgentChatsView {
         // Events VOR der View-Zustellung und würde sonst nebenbei den
         // Pane-Fokus verschieben.
         guard gridShrinkSelection == nil else { return }
+        // Ein großes Bild oder Dokument liegt über den Kacheln.
+        guard !pictureStage.coversWindow else { return }
         // Während des Ctrl+Tab-Durchlaufs gehört der Klick der Markierung
         // (`TabSwitcherGridPaneMarking` committet bzw. bricht ab).
         guard tabSwitcher == nil else { return }

@@ -8,8 +8,10 @@ import SwiftUI
         let digest: Data
         let source: Bool
     }
-    var face = Face.editorial
-    var size: CGFloat = 16
+    var face = Face.plain
+    var size: CGFloat = 14
+    /// Welches Dokument je Chat offen ist. Überlebt den Wechsel des Reiters, nicht den Neustart.
+    @ObservationIgnored var opened: [UUID: UUID] = [:]
     @ObservationIgnored private var offsets: [Key: CGFloat] = [:]
     func offset(_ key: Key) -> CGFloat { offsets[key] ?? 0 }
     func record(_ key: Key, y: CGFloat, end: CGFloat) {

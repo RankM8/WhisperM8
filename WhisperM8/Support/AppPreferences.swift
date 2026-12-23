@@ -1266,6 +1266,7 @@ enum PreferenceKeys {
     static let ticketBoardEnabled = "ticketBoardEnabled"
     static let linearLinkTarget = "linearLinkTarget"
     static let chatSidePanelOpen = "chatSidePanelOpen"
+    static let chatFilesPictureHeight = "chatFilesPictureHeight"
     static let scheduledTasksEnabled = "scheduledTasksEnabled"
     static let mcpAutoSyncEnabled = "mcpAutoSyncEnabled"
     static let mcpSyncExcludedServers = "mcpSyncExcludedServers"

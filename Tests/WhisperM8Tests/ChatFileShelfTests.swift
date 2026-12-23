@@ -462,8 +462,11 @@ final class ChatFileShelfTests: XCTestCase {
         let second = try await shelf.page(a, intent: .picked(make("B.md", "B")))
         _ = try await shelf.remove(a, id: nil, revision: second.state.revision, reversible: true)
         let current = try await shelf.page(a, intent: .present(make("A.html", "<button>Neu</button>").path))
+        // Das Dokument war in diesem Chat schon offen, etwa vor einem Wechsel des Reiters.
+        let reading = ShelfReading()
+        reading.opened[a] = current.state.selected
         let view = RegieFilePreview(project: nil, request: .constant(nil), chatID: a, shelf: shelf,
-                                    focusMode: .constant(false), undoInterval: .seconds(2))
+                                    reading: reading, undoInterval: .seconds(2))
         let host = NSHostingView(rootView: view.environment(\.accessibilityEnabled, true))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 720),
                               styleMask: .borderless, backing: .buffered, defer: false)

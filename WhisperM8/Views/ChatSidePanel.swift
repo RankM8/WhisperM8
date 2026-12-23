@@ -14,6 +14,8 @@ struct ChatSidePanel: View, Equatable {
     var chatProject: AgentProject? = nil
     var requestID: UUID? = nil
     var fileRequest: Binding<RegieFileRequest?> = .constant(nil)
+    /// Großansicht dieses Fensters. Immer dasselbe Objekt, deshalb nicht im Vergleich.
+    var stage = PictureStage()
     let onOpenPHPStorm: () -> Void
     /// Für Tests: was bei jedem Zeichnen gezeigt wird (`nil` = keine Reiter).
     var onBody: (ChatSideTab?, Int) -> Void = { _, _ in }
@@ -22,7 +24,6 @@ struct ChatSidePanel: View, Equatable {
     @State private var shown = ShownValue<Shown>()
     /// Zählt hoch, wenn sich an der gezeigten Kopfzeile etwas geändert hat.
     @State private var redraws = 0
-    @State private var readingChat: UUID?
     @State private var reading = ShelfReading()
     /// Eingeklappte Ordner je Projektpfad.
     @State private var collapsed: [String: Set<String>] = [:]
@@ -47,16 +48,14 @@ struct ChatSidePanel: View, Equatable {
         // Ein Aufbau für beide Fälle: Kommt oder geht nur die Reiterzeile,
         // bleibt „Changes“ stehen und lädt nicht neu.
         VStack(spacing: 0) {
-            if let current, current.tab != .files || readingChat != current.chat.id {
+            if let current, current.tab != .files || !stage.readsWide {
                 ChatSideTabBar(tab: current.tab, count: current.count, showTickets: ticketsEnabled, chatID: current.chat.id) {
                     tickets.choose($0, chatID: current.chat.id)
                 }
             }
             if let current, current.tab == .files {
                 RegieFilePreview(project: chatProject, request: fileRequest, chatID: current.chat.id,
-                                 reading: reading, focusMode: Binding(get: { readingChat == current.chat.id }, set: {
-                                     readingChat = $0 ? current.chat.id : nil
-                                 })).id(current.chat.id)
+                                 chatTitle: current.chat.title, reading: reading, stage: stage).id(current.chat.id)
             } else if let current, current.tab == .tickets {
                 ChatTicketsPanel(chat: current.chat, tickets: tickets, environment: environment)
             } else {
@@ -64,8 +63,6 @@ struct ChatSidePanel: View, Equatable {
             }
         }
         .background(AgentTheme.background)
-        .onChange(of: current?.chat.id) { readingChat = nil }
-        .onChange(of: current?.tab) { readingChat = nil }
         .onReceive(tickets.changes) {
             if read() != shown.value { redraws += 1 }
         }
@@ -101,13 +98,12 @@ struct ChatSideTabBar: View {
     let choose: (ChatSideTab) -> Void
     @State private var loaded: (chat: UUID, count: Int)?
     @State private var refresh = 0
-    @Environment(\.colorScheme) private var scheme
-    private var colors: ShelfInk { ShelfInk(scheme) }
 
-    static let fontSize: CGFloat = 12
+    static let fontSize: CGFloat = 13
+    static let narrowFontSize: CGFloat = 12
     static let height: CGFloat = 43
-    static let tabPadding: CGFloat = 4
-    static let edge: CGFloat = 8
+    static let tabPadding: CGFloat = 2
+    static let edge: CGFloat = 6
     /// So viel bleibt auch bei der schmalsten Spalte zum Verschieben.
     static let minimumDragWidth: CGFloat = 40
 
@@ -115,17 +111,17 @@ struct ChatSideTabBar: View {
     var body: some View {
         let amount = fileCount ?? (loaded?.chat == chatID ? loaded?.count : nil)
         GeometryReader { frame in
-            let icons = frame.size.width >= 380
-            let tiny = frame.size.width < 280
-            HStack(spacing: icons ? 14 : tiny ? 1 : 5) {
-                button(.changes, Text("Changes"), "arrow.triangle.branch", nil, icons, tiny)
-                button(.files, Text("Files"), "folder", amount, icons, tiny)
-                if showTickets { button(.tickets, Text("Tickets"), "ticket", count > 0 ? count : nil, icons, tiny) }
+            let narrow = frame.size.width < 380
+            let padding = !narrow ? 8 : frame.size.width < 285 ? Self.tabPadding : 5
+            HStack(spacing: narrow ? 1 : 4) {
+                button(.changes, Text("Changes"), nil, narrow, padding)
+                button(.files, Text("Files"), amount, narrow, padding)
+                if showTickets { button(.tickets, Text("Tickets"), count > 0 ? count : nil, narrow, padding) }
                 Spacer(minLength: Self.minimumDragWidth).frame(maxHeight: .infinity).windowDragArea(depth: TabStripBand.height)
-            }.padding(.leading, icons ? 14 : Self.edge)
+            }.padding(.leading, Self.edge)
         }
-        .frame(height: Self.height).background(colors.bar)
-        .overlay(alignment: .bottom) { colors.line.frame(height: 1) }
+        .frame(height: Self.height).background(AppTheme.background)
+        .overlay(alignment: .bottom) { AppTheme.border.frame(height: 1) }
         .accessibilityElement(children: .contain).accessibilityLabel(Text("Right column"))
         .onReceive(NotificationCenter.default.publisher(for: ChatFileShelf.countChanged)) { note in
             if let chatID, note.object as? UUID == chatID { refresh += 1 }
@@ -137,22 +133,19 @@ struct ChatSideTabBar: View {
         }
     }
 
-    private func button(_ target: ChatSideTab, _ title: Text, _ icon: String, _ badge: Int?, _ icons: Bool, _ tiny: Bool) -> some View {
+    private func button(_ target: ChatSideTab, _ title: Text, _ badge: Int?, _ narrow: Bool, _ padding: CGFloat) -> some View {
         let selected = tab == target
         return Button { choose(target) } label: {
-            HStack(spacing: icons ? 6 : 3) {
-                if icons { Image(systemName: icon).accessibilityHidden(true) }
-                title.font(.custom("Seravek-Medium", size: icons ? 13 : 12))
+            HStack(spacing: narrow ? 3 : 4) {
+                title.fontWeight(selected ? .semibold : .medium)
                 if let badge {
-                    Text(verbatim: badge > 99 ? "99+" : String(badge))
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .padding(.horizontal, tiny ? 2 : 4).padding(.vertical, 2)
-                        .background(colors.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
+                    Text(verbatim: badge > 99 ? "99+" : String(badge)).font(.system(size: narrow ? 11 : 13).monospacedDigit())
+                        .foregroundStyle(AppTheme.textSecondary)
                         .accessibilityLabel(Text(verbatim: String(badge))).help(String(badge))
                 }
-            }.foregroundStyle(selected ? colors.accent : colors.dim).lineLimit(1)
-                .padding(.horizontal, tiny ? 1 : 3).frame(height: Self.height).contentShape(Rectangle())
-                .overlay(alignment: .bottom) { if selected { colors.accent.frame(height: 2) } }
+            }.font(.system(size: narrow ? Self.narrowFontSize : Self.fontSize)).foregroundStyle(selected ? AppTheme.accent : AppTheme.textSecondary).lineLimit(1).fixedSize()
+                .padding(.horizontal, padding).frame(height: Self.height).contentShape(Rectangle())
+                .overlay(alignment: .bottom) { if selected { AppTheme.accent.frame(height: 2) } }
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
@@ -163,8 +156,9 @@ struct ChatSideTabBar: View {
             let font = NSFont.systemFont(ofSize: size, weight: .semibold)
             return ceil((text as NSString).size(withAttributes: [.font: font]).width)
         }
-        let badge = count > 0 ? 5 + width("\(count)", 11) : 0
-        let tabs = width(changes, fontSize) + width(files, fontSize) + width(tickets, fontSize) + badge + 6 * tabPadding
-        return panelWidth - edge - tabs - 3 * 2
+        // Zähler an „Dateien“ und an „Tickets“.
+        let badge = count > 0 ? 3 + width("\(count)", 11) : 0
+        let tabs = [changes, files, tickets].reduce(0) { $0 + width($1, narrowFontSize) } + 2 * badge + 6 * tabPadding
+        return panelWidth - edge - tabs - 3
     }
 }

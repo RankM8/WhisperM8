@@ -19,13 +19,25 @@ struct RegieFilePreview: View {
     let project: AgentProject?
     @Binding var request: RegieFileRequest?
     let chatID: UUID
+    var chatTitle = ""
     var shelf: ChatFileShelf = .shared
     var reading = ShelfReading()
-    @Binding var focusMode: Bool
+    var stage = PictureStage()
+    var mention: ChatFileMention?
     var undoInterval: Duration = .seconds(10)
-    @Environment(\.colorScheme) private var scheme
     @State private var searchRequest = 0
+    @State private var topRequest = 0
+    @State private var browse = ShelfBrowse()
+    @State private var thumbnails: ShelfThumbnails?
+    @State private var note = ShelfNote()
+    @State private var info: ChatFileShelf.Entry?
+    /// Runden, die bei diesem Besuch noch „Neu“ heißen, obwohl sie schon zu sehen waren.
+    @State private var fresh: Set<UUID> = []
+    @State private var pendingSeen: Set<UUID> = []
+    @State private var window = ShelfWindow.Box()
     @State private var page: ChatFileShelf.Page?
+    /// Das offene Dokument samt geladener Fassung. `nil` zeigt die Übersicht.
+    @State private var document: Document?
     @State private var load = ChatFileLoad()
     @State private var task: Task<Void, Never>?
     @State private var issue: RegieLocalText.Failure?
@@ -37,13 +49,24 @@ struct RegieFilePreview: View {
     @State private var conflict: ShelfConflict?
     @State private var active = false
     @State private var busy = false
-    @State private var search = ""
-    @State private var expanded = true
+    @FocusState private var documentFocused: Bool
+
+    struct Document {
+        /// Wechselt mit jeder geladenen Fassung, damit HTML immer wieder statisch beginnt.
+        let id = UUID()
+        var file: ChatFileShelf.Entry
+        let content: ChatFileContent
+    }
 
     struct Removal: Identifiable {
         let id = UUID()
-        let file: ChatFileShelf.Entry?
+        /// `nil` meint die ganze Ablage.
+        let files: [ChatFileShelf.Entry]?
         let revision: UUID
+        var file: ChatFileShelf.Entry? { files?.first }
+
+        init(files: [ChatFileShelf.Entry]?, revision: UUID) { self.files = files; self.revision = revision }
+        init(file: ChatFileShelf.Entry?, revision: UUID) { self.init(files: file.map { [$0] }, revision: revision) }
 
         enum Outcome {
             case removed(Bool)
@@ -56,133 +79,290 @@ struct RegieFilePreview: View {
 
         func confirm(_ shelf: ChatFileShelf, chat: UUID) async throws -> Outcome {
             do {
-                return .removed(try await shelf.remove(chat, id: file?.id, revision: revision, reversible: true))
+                return .removed(try await shelf.remove(chat, ids: files.map { Set($0.map(\.id)) }, revision: revision, reversible: true))
             } catch ChatFileShelf.Failure.stale {
                 let state = try await shelf.state(chat)
                 // Nie selbst wiederholen. Ein fehlender Eintrag ist kein „Alle entfernen“.
-                let current = file.flatMap { old in state.files.first { $0.id == old.id } }
-                guard !state.files.isEmpty, file == nil || current != nil else { return .changed(state, nil) }
-                return .changed(state, Removal(file: current, revision: state.revision))
+                let current = files.map { old in old.compactMap { file in state.files.first { $0.id == file.id } } }
+                guard !state.files.isEmpty, current?.isEmpty != true else { return .changed(state, nil) }
+                return .changed(state, Removal(files: current, revision: state.revision))
             }
         }
     }
 
     var body: some View {
-        let colors = ShelfInk(scheme)
-        GeometryReader { frame in
-            VStack(alignment: .leading, spacing: 0) {
-                if let page, !page.state.files.isEmpty, expanded && !focusMode {
-                    ChatShelfList(state: page.state, search: $search, expanded: $expanded,
-                                  add: choose, select: { run(.select($0)) }, remove: {
-                        retryRemoval = nil
-                        removal = Removal(file: $0, revision: page.state.revision)
-                    }, arrange: { arrange($0, state: page.state) }, read: {
-                        focusMode = true; run(.select($0))
-                    }, reveal: inspect, thumbnail: { file in
-                        try? await shelf.inspect(chatID, file: file).image
-                    }, searchRequest: searchRequest, maxListHeight: max(38, min(194, frame.size.height * 0.24)))
-                    colors.line.frame(height: 1)
-                }
-                if let page, page.skipped > 0 && page.content != nil {
-                    Text("Some files could not be added. Select them individually for details.")
-                        .foregroundStyle(colors.dim).padding(8)
-                }
-                if let conflict { ShelfConflictNotice(conflict: conflict) { self.conflict = nil } }
-                if retained { Text("A changed local copy was kept.").padding(10) }
-                if let retry = retryRemoval {
-                    ShelfRemovalNotice(review: { retryRemoval = nil; removal = retry },
-                                       cancel: { retryRemoval = nil })
-                }
-                if busy { ProgressView().controlSize(.small).padding() }
-                else if let problem = issue ?? page?.problem {
-                    let target = issue == nil ? page?.finderTarget : nil
-                    ScrollView {
-                        ChatFileNotice(problem: problem, name: target?.url.lastPathComponent,
-                                       reveal: { if let target { reveal(target) } }, reload: { run(.restore) })
+        VStack(alignment: .leading, spacing: 0) {
+            notices
+            ZStack {
+                if let page {
+                    if page.state.files.isEmpty { ShelfEmpty(add: choose) } else if let thumbnails {
+                        ShelfOverview(state: page.state, browse: $browse, thumbnails: thumbnails, new: fresh.union(page.state.unseen ?? []),
+                                      actions: actions, searchRequest: searchRequest, topRequest: topRequest)
+                            // Bleibt stehen, damit man an dieselbe Stelle zurückkommt.
+                            .opacity(showsOverview ? 1 : 0).allowsHitTesting(showsOverview).disabled(!showsOverview)
+                            .accessibilityHidden(!showsOverview)
                     }
-                } else if let page, let file = page.state.current, let content = page.content {
-                    ChatFileReader(file: file, text: content.text, image: content.image, reveal: { reveal(content.target) },
-                                   reading: reading, folded: !expanded || focusMode, focusMode: focusMode,
-                                   fold: { expanded = !expanded || focusMode; focusMode = false },
-                                   expand: { focusMode.toggle() }).id(load.id)
-                } else if page?.state.files.isEmpty == true { empty }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(colors.panel).font(.system(size: 12))
-            .overlay(alignment: .bottom) {
-                if let undo = page?.state.undo {
-                    HStack(spacing: 10) {
-                        if undo.all { Text("Collection cleared") } else { Text("File removed") }
-                        Button("Undo") { finish(undo.id, restore: true) }.buttonStyle(.link)
-                            .accessibilityIdentifier("fileShelf.undo")
-                            .disabled(finishing == undo.id)
-                    }.padding(10).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-                        .padding(.bottom, 34).task(id: undo.id) {
-                            try? await Task.sleep(for: undoInterval)
-                            if !Task.isCancelled { finish(undo.id, restore: false) }
-                        }
-                }
-            }
+                } else if busy { ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity) }
+                if let problem { problemView(problem) } else if let document { reader(document) }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(AppTheme.background).background(ShelfWindow(box: window)).font(.system(size: 12))
+        .overlay(alignment: .bottom) { messages }
         .onKeyPress(keys: ["f", .escape]) { key in
-            if key.key == .escape {
-                guard focusMode || !expanded else { return .ignored }
-                expanded = true; focusMode = false; return .handled
-            }
-            guard key.modifiers == .command, page?.state.current != nil else { return .ignored }
-            expanded = true; focusMode = false
-            DispatchQueue.main.async { searchRequest += 1 }
+            if key.key == .escape { return leaveDocument() ? .handled : .ignored }
+            guard key.modifiers == .command, page?.state.files.isEmpty == false else { return .ignored }
+            closeDocument(); searchRequest += 1
             return .handled
         }
-        .onChange(of: expanded) { if !expanded && page?.content == nil { expanded = true } }
-        .onChange(of: issue) { if issue != nil { expanded = true; focusMode = false } }
-        .onAppear { active = true; consume() }
-        .onChange(of: request?.id) { if request != nil { consume() } }
-        .onChange(of: project?.path) { run(.restore) }
-        .onReceive(NotificationCenter.default.publisher(for: ChatFileShelf.changed)) { note in
-            if note.object as? UUID == chatID { refreshAfterRemoval() }
+        .onAppear {
+            active = true
+            if thumbnails == nil {
+                thumbnails = ShelfThumbnails { [shelf, chatID] in try await shelf.picture(chatID, file: $0, maxPixels: $1).image }
+            }
+            consume()
         }
-        .onDisappear { active = false; load.stop(); task?.cancel() }
-        .alert(Text("Remove from this chat?"), isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }), presenting: removal) { item in
+        .onChange(of: request?.id) { if request != nil { consume() } }
+        .onChange(of: project?.path) { reload() }
+        .onReceive(NotificationCenter.default.publisher(for: ChatFileShelf.changed)) { note in
+            if note.object as? UUID == chatID { refresh() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            if note.object as? NSWindow === window.value { flushSeen() }
+        }
+        .onDisappear { active = false; load.stop(); task?.cancel(); stage.close(); stage.readsWide = false }
+        .sheet(item: $info) { file in
+            ShelfFileInfo(file: file, reveal: { info = nil; DispatchQueue.main.async { inspect(file) } }, done: { info = nil })
+        }
+        .alert(removalTitle, isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }), presenting: removal) { item in
             Button("Cancel", role: .cancel) {}
             Button("Remove", role: .destructive) { remove(item) }
         } message: { item in
-            if let file = item.file {
-                Text(verbatim: file.name + "\n" + String(localized: "Only the entry and its local copy will be removed. The original stays where it is."))
+            if let files = item.files {
+                Text(verbatim: names(files) + "\n" + (files.count == 1
+                    ? String(localized: "Only the entry and its local copy will be removed. The original stays where it is.")
+                    : String(localized: "Only the entries and their local copies will be removed. The originals stay where they are.")))
             } else {
                 Text("All entries and saved copies in this chat will be removed, including hidden search results. Original files stay where they are.")
             }
         }
     }
 
-    private var empty: some View {
-        let colors = ShelfInk(scheme)
-        return VStack(spacing: 12) {
-            Image(systemName: "folder").font(.system(size: 34)).foregroundStyle(colors.accent).accessibilityHidden(true)
-            Text("Room for your files").font(.custom("IowanOldStyle-Bold", size: 23))
-            Text("Files you ask to see in this chat stay here. You can also add your own.").foregroundStyle(colors.dim)
-            Button(action: choose) { Label("Add file", systemImage: "plus") }.buttonStyle(.borderedProminent).tint(colors.accent)
-            Text("Use ⇧⌘-click on a local file link in the terminal to preview it here.").font(.system(size: 11)).foregroundStyle(colors.dim)
-        }.multilineTextAlignment(.center).padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
+    // MARK: Teile
+
+    private var problem: RegieLocalText.Failure? { issue ?? page?.problem }
+    private var showsOverview: Bool { document == nil && problem == nil }
+
+    private var removalTitle: Text {
+        guard let count = removal?.files?.count, count > 1 else { return Text("Remove from this chat?") }
+        return Text("Remove \(count) files from this chat?")
+    }
+    private func names(_ files: [ChatFileShelf.Entry]) -> String {
+        let shown = files.prefix(6).map(\.name).joined(separator: "\n")
+        return files.count > 6 ? shown + "\n" + String(localized: "and \(files.count - 6) more") : shown
     }
 
-    private func arrange(_ change: ChatFileShelf.Arrangement, state: ChatFileShelf.State) {
-        let token = load.id
+    @ViewBuilder private var notices: some View {
+        if let page, page.skipped > 0 {
+            HStack(alignment: .top) {
+                Text("Some files could not be added. Select them individually for details.").foregroundStyle(AppTheme.textSecondary)
+                Spacer(minLength: 4)
+                Button { self.page?.skipped = 0 } label: { Image(systemName: "xmark").frame(width: 22, height: 22) }
+                    .buttonStyle(.plain).accessibilityLabel(Text("Close")).help(Text("Close"))
+            }.padding(10)
+        }
+        if let conflict { ShelfConflictNotice(conflict: conflict) { self.conflict = nil } }
+        if retained { Text("A changed local copy was kept.").padding(10) }
+        if let retry = retryRemoval {
+            ShelfRemovalNotice(review: { retryRemoval = nil; removal = retry }, cancel: { retryRemoval = nil })
+        }
+    }
+
+    private var messages: some View {
+        VStack(spacing: 8) {
+            if let text = note.text, !stage.isOpen { ShelfNoteLabel(text: text) }
+            if let undo = page?.state.undo {
+                HStack(spacing: 10) {
+                    if undo.all { Text("Collection cleared") }
+                    else if undo.files.count > 1 { Text("\(undo.files.count) files removed") }
+                    else { Text("File removed") }
+                    Button("Undo") { finish(undo.id, restore: true) }.buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(AppTheme.accent)
+                        .accessibilityIdentifier("fileShelf.undo")
+                        .disabled(finishing == undo.id)
+                }.font(.system(size: 13)).padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 8))
+                    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(AppTheme.borderStrong) }
+                    .task(id: undo.id) {
+                        try? await Task.sleep(for: undoInterval)
+                        if !Task.isCancelled { finish(undo.id, restore: false) }
+                    }
+            }
+        }.padding(.bottom, browse.picking && showsOverview ? 58 : 40)
+    }
+
+    private func reader(_ document: Document) -> some View {
+        ChatFileReader(file: document.file, text: document.content.text, reveal: { reveal(document.content.target) },
+                       reading: reading, wide: stage.readsWide, back: { closeDocument() },
+                       expand: { stage.readsWide.toggle(); if !stage.readsWide { documentFocused = true } },
+                       actions: actions).id(document.id)
+            .background(AppTheme.background)
+            .focusable().focusEffectDisabled().focused($documentFocused)
+    }
+
+    private func problemView(_ problem: RegieLocalText.Failure) -> some View {
+        let target = issue == nil ? page?.finderTarget : nil
+        return VStack(spacing: 0) {
+            ShelfDocumentHeader(name: target?.url.lastPathComponent ?? "", wide: stage.readsWide, back: { closeDocument() }) {}
+            ScrollView {
+                ChatFileNotice(problem: problem, name: target?.url.lastPathComponent,
+                               reveal: { if let target { reveal(target) } }, reload: { closeDocument(); reload() })
+            }
+        }.background(AppTheme.background)
+    }
+
+    // MARK: Aktionen
+
+    private var actions: ShelfActions {
+        ShelfActions(
+            open: { file in if file.photo { openPicture(file) } else { run(.select(file.id), focus: true) } },
+            compare: { a, b in
+                guard let source = stageSource else { return }
+                stage.compare(pictures, a, b, source: source)
+            },
+            add: choose,
+            sort: { arrange(.order($0)) },
+            pin: { files, on in
+                arrange(.pinAll(Set(files.map(\.id)), on))
+                note.show(on ? String(localized: "Pinned to top") : String(localized: "No longer pinned"))
+            },
+            info: { info = $0 },
+            reveal: inspect,
+            copy: copy,
+            remove: { files in
+                guard let state = page?.state, files?.isEmpty != true else { return }
+                retryRemoval = nil
+                removal = Removal(files: files, revision: state.revision)
+            },
+            mention: say,
+            seen: { files in pendingSeen.formUnion(files.map(\.id)); flushSeen() })
+    }
+
+    private var pictures: [ChatFileShelf.Entry] {
+        guard let state = page?.state else { return [] }
+        return ShelfContents(state, filter: browse.filter, query: browse.query).pictureFiles
+    }
+
+    private func openPicture(_ file: ChatFileShelf.Entry) {
+        guard let source = stageSource else { return }
+        let shown = pictures
+        // Ein Link aus dem Chat kann ein Bild meinen, das der Filter gerade ausblendet.
+        stage.open(shown.contains { $0.id == file.id } ? shown : (page?.state.files ?? []).filter(\.photo), at: file.id, source: source)
+    }
+
+    private var stageSource: PictureStageSource? {
+        guard let thumbnails else { return nil }
+        let actions = actions
+        return PictureStageSource(
+            chat: chatID, thumbnails: thumbnails, note: note,
+            picture: { file, size in
+                do { return try await shelf.picture(chatID, file: file, maxPixels: size).image }
+                catch ChatFileShelf.Failure.changed {
+                    // Wie beim Klick auf ein Dokument: Das geänderte Original wird neu geprüft und übernommen.
+                    let next = try await shelf.page(chatID, intent: .select(file.id))
+                    guard next.content?.image != nil, let entry = next.state.current else { throw next.problem ?? .changed }
+                    if active { show(next.state) }
+                    return try await shelf.picture(chatID, file: entry, maxPixels: size).image
+                }
+            },
+            pin: { file in actions.pin([file], file.pinned != true) },
+            mention: actions.mention, copy: actions.copy, reveal: actions.reveal, info: actions.info,
+            remove: { actions.remove([$0]) })
+    }
+
+    private func say(_ files: [ChatFileShelf.Entry]) -> Bool {
+        switch (mention ?? .live)(files, chat: chatID, title: chatTitle) {
+        case .inserted:
+            note.show(String(localized: "In the input field, not sent yet"))
+            // Dort schreibt man weiter. Erst wenn die Großansicht die Tastatur abgegeben hat.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { if active, !stage.coversWindow { (mention ?? .live).focus(chatID) } }
+            return true
+        case .refused(let reason): note.show(reason, seconds: 5); return false
+        }
+    }
+
+    /// Ein Dokument als Text, ein Bild als Bild. Mehrere Dateien als Dateien, wie im Finder.
+    private func copy(_ files: [ChatFileShelf.Entry]) {
         Task { @MainActor in
             do {
+                var items: [NSPasteboardItem] = []
+                for file in files {
+                    let (target, bytes) = try await shelf.verified(chatID, file: file)
+                    let item = NSPasteboardItem()
+                    if files.count > 1 { item.setString(target.url.absoluteString, forType: .fileURL) }
+                    if !file.photo, let text = String(data: bytes, encoding: .utf8) { item.setString(text, forType: .string) }
+                    if file.photo, files.count == 1 {
+                        let type = UTType(filenameExtension: file.ext) ?? .png
+                        item.setData(bytes, forType: .init(type.identifier))
+                        // Viele Programme nehmen nur PNG oder TIFF an.
+                        if type != .png, let tiff = NSImage(data: bytes)?.tiffRepresentation { item.setData(tiff, forType: .tiff) }
+                    }
+                    items.append(item)
+                }
+                let board = NSPasteboard.general
+                board.clearContents()
+                let done = board.writeObjects(items)
+                ClipboardInternalWrites.claim(board)
+                note.show(done ? String(localized: "Copied") : String(localized: "Could not copy."))
+            } catch { note.show(ChatFileNotice.message(error as? RegieLocalText.Failure ?? .storage), seconds: 5) }
+        }
+    }
+
+    // MARK: Gesehen
+
+    /// Gesehen ist ein Bild erst, wenn es in der offenen Übersicht des vorderen Fensters steht.
+    private func flushSeen() {
+        guard active, showsOverview, NSApp.isActive, window.value?.isKeyWindow == true, let state = page?.state else { return }
+        let ids = pendingSeen.intersection(state.unseen ?? [])
+        pendingSeen = []
+        guard !ids.isEmpty else { return }
+        Task { @MainActor in
+            guard let next = try? await shelf.markSeen(chatID, ids), active else { return }
+            show(next)
+        }
+    }
+
+    /// Neuer Stand der Ablage, ohne das offene Dokument anzufassen.
+    private func show(_ state: ChatFileShelf.State) {
+        let unseen = Set(state.unseen ?? [])
+        // Kommt Neues dazu, verlieren die schon gesehenen Runden ihre Marke.
+        if !unseen.isSubset(of: fresh) { fresh = unseen }
+        if page == nil { page = .init(state: state) } else { page?.state = state }
+        browse.keep(state.files)
+        stage.update(state.files.filter(\.photo).filter { file in stage.files.contains { $0.id == file.id } || !browseHides(file) })
+    }
+    private func browseHides(_ file: ChatFileShelf.Entry) -> Bool { !pictures.contains { $0.id == file.id } }
+
+    // MARK: Ablage
+
+    private func arrange(_ change: ChatFileShelf.Arrangement) {
+        Task { @MainActor in
+            do {
+                // Anheften und Sortieren zerstören nichts: auf dem neuesten Stand anwenden.
+                let state = try await shelf.state(chatID)
                 let next = try await shelf.arrange(chatID, change, revision: state.revision)
-                guard load.accepts(token, chat: chatID) else { return }
-                if page?.state.selected == next.selected { page?.state = next } else { run(.restore) }
-            } catch { if load.accepts(token, chat: chatID) { run(.restore) } }
+                if active { show(next) }
+            } catch { if active { refresh() } }
         }
     }
 
     private func inspect(_ file: ChatFileShelf.Entry) {
         let token = load.id, window = NSApp.keyWindow
         Task { @MainActor in
-            let result = try? await shelf.inspect(chatID, file: file)
-            guard load.accepts(token, chat: chatID), window?.isKeyWindow == true else { return }
-            if let result { reveal(result.target) } else { issue = .changed }
+            do {
+                let target = try await shelf.verified(chatID, file: file).target
+                guard load.accepts(token, chat: chatID), window?.isKeyWindow == true else { return }
+                reveal(target)
+            } catch { note.show(ChatFileNotice.message(error as? RegieLocalText.Failure ?? .changed), seconds: 5) }
         }
     }
 
@@ -200,19 +380,10 @@ struct RegieFilePreview: View {
                 guard active, page?.state.undo?.id == token else { return }
                 page?.state.undo = nil
                 if !result.complete { retained = true }
-                guard restore else {
-                    if page?.state.current == result.state.current { page?.state = result.state }
-                    return
-                }
-                conflict = ShelfConflict(result)
-                search = ""
+                if restore { conflict = ShelfConflict(result); browse.query = "" }
                 // Nur die Liste hat sich geändert: laufendes HTML, Lesestelle
-                // und Quellansicht der weiterhin ausgewählten Datei erhalten.
-                if !busy, issue == nil, page?.content != nil, page?.state.current == result.state.current {
-                    page?.state = result.state
-                } else {
-                    expanded = true; focusMode = false; run(.restore)
-                }
+                // und Quellansicht des offenen Dokuments bleiben erhalten.
+                apply(result.state)
             } catch {
                 if active && page?.state.undo?.id == token { issue = error as? RegieLocalText.Failure ?? .storage }
             }
@@ -220,13 +391,35 @@ struct RegieFilePreview: View {
     }
 
     private func consume() {
-        guard let incoming = request, incoming.chat == chatID else { run(.restore); return }
-        request = nil; search = ""
+        guard let incoming = request, incoming.chat == chatID else {
+            if let open = reading.opened[chatID] { run(.select(open)) } else { reload() }
+            return
+        }
+        request = nil; browse.endSearch()
         if let page = incoming.page {
             run(.restore, pending: page)
-        } else { run(.link(incoming.url)) }
+        } else { run(.link(incoming.url), focus: true) }
     }
-    private func run(_ intent: ChatFileShelf.Intent, pending: ChatFileShelf.Page? = nil, selection: [URL] = []) {
+
+    /// Nur die Liste, ohne eine Datei zu öffnen.
+    private func reload() {
+        guard active else { return }
+        issue = nil
+        let first = page == nil
+        busy = first
+        Task { @MainActor in
+            do {
+                let state = try await shelf.state(chatID)
+                guard active else { return }
+                page?.problem = nil
+                apply(state); busy = false
+            } catch { if active { issue = error as? RegieLocalText.Failure ?? .storage; busy = false } }
+            // Einträge aus älteren Versionen kennen ihre Maße noch nicht.
+            if first, let measured = try? await shelf.measure(chatID), active { show(measured) }
+        }
+    }
+
+    private func run(_ intent: ChatFileShelf.Intent, pending: ChatFileShelf.Page? = nil, selection: [URL] = [], focus: Bool = false) {
         guard active else { return }
         task?.cancel()
         let token = load.begin(chatID)
@@ -240,8 +433,8 @@ struct RegieFilePreview: View {
                 else if selection.count > 1 { next = try await shelf.pick(chatID, urls: selection) }
                 else { next = try await shelf.page(chatID, intent: intent) }
                 guard load.accepts(token, chat: chatID), !Task.isCancelled else { return }
-                if next.content == nil { expanded = true; focusMode = false }
-                page = next; busy = false
+                busy = false
+                present(next, intent, many: selection.count > 1, focus: focus)
             } catch {
                 guard load.accepts(token, chat: chatID), !Task.isCancelled else { return }
                 issue = error as? RegieLocalText.Failure ?? .storage; busy = false
@@ -252,65 +445,130 @@ struct RegieFilePreview: View {
         default: task = job
         }
     }
-    /// Eine Entnahme ändert zunächst nur die Liste. Den Reader samt Webansicht
-    /// erst ersetzen, wenn tatsächlich eine andere Fassung gewählt wurde.
-    private func refreshAfterRemoval() {
-        let token = load.id
+
+    /// Ein Dokument öffnet sich, Bilder stehen oben in der Galerie. Über das ganze Fenster
+    /// geht ein Bild nur auf Klick, auch wenn der Chat gerade mehrere nacheinander zeigt.
+    private func present(_ next: ChatFileShelf.Page, _ intent: ChatFileShelf.Intent, many: Bool, focus: Bool) {
+        let state = next.state
+        page = next
+        page?.content = nil
+        show(state)
+        guard next.problem == nil else { document = nil; return }
+        guard let file = state.current, let content = next.content else { document = nil; reading.opened[chatID] = nil; return }
+        if file.photo || many {
+            // Wer gerade auswählt oder sucht, wird nicht unterbrochen.
+            document = nil; reading.opened[chatID] = nil; stage.readsWide = false
+            if !browse.picking { topRequest += 1 }
+            if case .link = intent, file.photo { openPicture(file) }
+        } else {
+            // Wer gerade Bilder ansieht, findet das Dokument danach in der Spalte.
+            document = Document(file: file, content: content)
+            reading.opened[chatID] = file.id
+            if focus { DispatchQueue.main.async { documentFocused = true } }
+        }
+    }
+
+    /// Stand nach Entfernen, Rückgängig oder einer Änderung von außen. Das offene Dokument
+    /// samt Webansicht wird nur ersetzt, wenn es wirklich eine andere Fassung hat.
+    private func apply(_ state: ChatFileShelf.State) {
+        show(state)
+        guard let open = document?.file else { return }
+        guard let now = state.files.first(where: { $0.id == open.id }) else { closeDocument(); return }
+        if now.sameVersion(open) { document?.file = now } else if !busy { run(.select(now.id)) }
+    }
+
+    private func refresh() {
         Task { @MainActor in
-            let state = try? await shelf.state(chatID)
-            guard load.accepts(token, chat: chatID) else { return }
-            if let state, !busy, issue == nil, page?.content != nil, page?.state.current == state.current {
-                page?.state = state
-            } else {
-                expanded = true; focusMode = false; run(.restore)
-            }
+            if let state = try? await shelf.state(chatID) { if active { apply(state) } }
+            else if active, page == nil { reload() }
         }
     }
 
     private func remove(_ item: Removal) {
-        let token = load.id
         Task { @MainActor in
             do {
                 let outcome = try await item.confirm(shelf, chat: chatID)
-                guard load.accepts(token, chat: chatID) else { return }
+                guard active else { return }
                 switch outcome {
                 case .removed(let complete):
-                    retained = !complete; search = ""
-                    refreshAfterRemoval()
+                    retained = !complete
+                    browse.endPicking()
+                    // „Rückgängig“ steht in der Spalte, also muss sie zu sehen sein.
+                    stage.close()
+                    refresh()
                 case .changed(let state, let retry):
-                    if !busy, issue == nil, item.keepsReader(from: page, in: state) {
-                        page?.state = state
-                    } else { run(.restore) }
+                    apply(state)
+                    stage.close()
                     retryRemoval = retry
                 }
             } catch {
-                guard load.accepts(token, chat: chatID) else { return }
-                busy = false; issue = error as? RegieLocalText.Failure ?? .storage
+                guard active else { return }
+                issue = error as? RegieLocalText.Failure ?? .storage
             }
         }
     }
+
+    private func closeDocument() {
+        document = nil; issue = nil; page?.problem = nil; page?.finderTarget = nil
+        reading.opened[chatID] = nil; stage.readsWide = false
+        DispatchQueue.main.async { flushSeen() }
+    }
+    /// Esc: erst vom ganzen Fenster zurück in die Spalte, dann zur Übersicht.
+    private func leaveDocument() -> Bool {
+        if stage.readsWide { stage.readsWide = false; return true }
+        guard !showsOverview else { return false }
+        closeDocument(); return true
+    }
+
     private func reveal(_ target: RegieLocalText.Target) {
-        let token = load.id, window = NSApp.keyWindow
+        let window = NSApp.keyWindow
         Task { @MainActor in
             let same = await Task.detached { (try? RegieLocalText.Target(target.url)) == target }.value
-            guard load.accepts(token, chat: chatID), window?.isKeyWindow == true else { return }
-            guard same else { issue = .changed; return }
+            guard active, window?.isKeyWindow == true else { return }
+            guard same else { note.show(ChatFileNotice.message(.changed), seconds: 5); return }
             NSWorkspace.shared.activateFileViewerSelecting([target.url])
         }
     }
     private func choose() {
         guard let window = NSApp.keyWindow else { return }
-        let token = load.id, picker = NSOpenPanel()
+        let picker = NSOpenPanel()
         picker.allowsMultipleSelection = true; picker.canChooseDirectories = false; picker.resolvesAliases = false
         picker.allowedContentTypes = [.item]
         picker.directoryURL = project.map { URL(fileURLWithPath: $0.path, isDirectory: true) }
         picker.prompt = String(localized: "Add to collection")
         picker.message = String(localized: "Temporary files are saved locally. Other files stay in place. Nothing is attached to the chat.")
         picker.beginSheetModal(for: window) { response in
-            guard load.accepts(token, chat: chatID), response == .OK, let url = picker.urls.first else { return }
-            search = ""; run(.picked(url), selection: picker.urls)
+            guard active, response == .OK, let url = picker.urls.first else { return }
+            browse.endSearch(); run(.picked(url), selection: picker.urls, focus: true)
         }
     }
+}
+
+struct ShelfEmpty: View {
+    let add: () -> Void
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "folder").font(.system(size: 30)).foregroundStyle(AppTheme.textSecondary).accessibilityHidden(true)
+            Text("Room for your files").font(.system(size: 17, weight: .semibold))
+            Text("Files you ask to see in this chat stay here. You can also add your own.").foregroundStyle(AppTheme.textSecondary)
+            Button(action: add) { Text("Add file") }.buttonStyle(ShelfPrimaryButton())
+            Text("Use ⇧⌘-click on a local file link in the terminal to preview it here.").foregroundStyle(AppTheme.textSecondary)
+        }.font(.system(size: 13)).foregroundStyle(AppTheme.textPrimary).multilineTextAlignment(.center)
+            .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Merkt sich das eigene Fenster, ohne die Ansicht neu zu zeichnen.
+struct ShelfWindow: NSViewRepresentable {
+    final class Box { weak var value: NSWindow? }
+    let box: Box
+    final class Probe: NSView {
+        var box: Box?
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); box?.value = window }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+    func makeNSView(context: Context) -> Probe { let view = Probe(); view.box = box; return view }
+    func updateNSView(_ view: Probe, context: Context) {}
 }
 
 struct ShelfRemovalNotice: View {
@@ -342,11 +600,10 @@ struct ShelfConflict {
 struct ShelfConflictNotice: View {
     let conflict: ShelfConflict
     let dismiss: () -> Void
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "info.circle").foregroundStyle(ShelfInk(scheme).accent).accessibilityHidden(true)
+            Image(systemName: "info.circle").foregroundStyle(AppTheme.accent).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Newer versions kept").fontWeight(.semibold)
                 let names = conflict.names.joined(separator: ", ")
@@ -359,7 +616,7 @@ struct ShelfConflictNotice: View {
             }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             Button(action: dismiss) { Image(systemName: "xmark").frame(width: 22, height: 22) }
                 .buttonStyle(.plain).accessibilityLabel(Text("Close")).help(Text("Close"))
-        }.font(.system(size: 12)).padding(10).background(ShelfInk(scheme).chosen)
+        }.font(.system(size: 12)).padding(10).background(AppTheme.accentTint)
     }
 }
 
@@ -375,7 +632,7 @@ struct ChatFileNotice: View {
             if let name, problem.offersFinder {
                 Text(verbatim: name).font(.headline).lineLimit(2).truncationMode(.middle)
             }
-            Text(verbatim: message(problem)).foregroundStyle(.secondary)
+            Text(verbatim: Self.message(problem)).foregroundStyle(.secondary)
             if name != nil && problem.offersFinder {
                 Text("Show the file in Finder to open it yourself.").foregroundStyle(.secondary)
                 Button(action: reveal) { Label("Show in Finder", systemImage: "folder") }
@@ -385,7 +642,7 @@ struct ChatFileNotice: View {
         }.font(.system(size: 12)).padding(12).frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func message(_ problem: RegieLocalText.Failure) -> String {
+    static func message(_ problem: RegieLocalText.Failure) -> String {
         switch problem {
         case .missing: return String(localized: "File not found. It may have been moved or deleted. Choose it again or remove the entry.")
         case .changed: return String(localized: "File changed. Choose the file again.")

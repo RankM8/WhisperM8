@@ -118,6 +118,11 @@ extension AgentChatsView {
         let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         guard modifiers == .command,
               event.charactersIgnoringModifiers == "w" else { return event }
+        // Ein großes Bild oder Dokument verdeckt den Chat: ⌘W schließt es, nie den Tab dahinter.
+        if pictureStage.coversWindow {
+            pictureStage.leave()
+            return nil
+        }
         // Tickets verdecken den gewählten Tab: ⌘W schließt dann die Tickets.
         if isTicketsModeActive {
             windowStore.setTicketsMode(false, in: windowID)
@@ -616,6 +621,8 @@ extension AgentChatsView {
     func refreshWindowMovability(atWindowPoint point: CGPoint) {
         guard let window = hostWindow,
               let contentView = window.contentView else { return }
+        // Die Griffflächen liegen unter der Großansicht; dort sind oben nur Knöpfe.
+        guard !pictureStage.coversWindow else { return setWindowMovable(false) }
         let windowWidth = contentView.bounds.width
         let ranges = WindowMovability.resizeHandleRanges(
             sidebarWidth: isSidebarVisible ? currentSidebarWidth(windowWidth: windowWidth) : nil,
@@ -658,6 +665,7 @@ extension AgentChatsView {
         guard event.clickCount == 2,
               let window = hostWindow,
               event.window === window,
+              !pictureStage.coversWindow,
               let contentView = window.contentView else { return event }
 
         // Bandhöhe zentral in `TabStripBand.height` (34pt, Chrome-Redesign).
@@ -693,6 +701,8 @@ extension AgentChatsView {
     func installTabStripScrollMonitorIfNeeded() {
         guard tabStripScrollMonitor == nil else { return }
         tabStripScrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+            // Über einem großen Bild gehört Scrollen dem Bild, nicht den Tabs darunter.
+            if event.window === hostWindow, pictureStage.coversWindow { return event }
             guard let event = handleTabStripScroll(event) else { return nil }
             return handleTabSwipeScroll(event)
         }

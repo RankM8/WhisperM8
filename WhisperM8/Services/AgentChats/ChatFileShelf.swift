@@ -19,12 +19,19 @@ actor ChatFileShelf {
         // Eine gerettete Fassung bleibt über ihre eigene ID erreichbar. Der
         // ursprüngliche Pfad dient nur noch der Herkunft und den Schutzprüfungen.
         var earlierCopy: Bool?
+        /// Breite und Höhe eines Bilds, damit die Galerie vor dem ersten
+        /// Vorschaubild richtig steht. Ältere Einträge misst `measure` nach.
+        var pixels: [Int]?
         var name: String {
             let filename = (path as NSString).lastPathComponent
             guard earlierCopy == true else { return filename }
             return String(localized: "Earlier copy") + " · " + filename
         }
         var ext: String { (path as NSString).pathExtension.lowercased() }
+        /// Dieselbe geprüfte Fassung, auch wenn inzwischen Pin oder Maße dazukamen.
+        func sameVersion(_ other: Entry) -> Bool {
+            id == other.id && path == other.path && stamp == other.stamp && digest == other.digest && copy == other.copy
+        }
     }
     enum Order: String, Codable, CaseIterable { case recent, name, type }
     struct Removed: Codable, Equatable, Identifiable {
@@ -51,6 +58,8 @@ actor ChatFileShelf {
         // Optional: Der bisherige Index bleibt ohne Migration lesbar.
         var order: Order?
         var undo: Removed?
+        /// Bilder, die der Chat gezeigt und der Nutzer hier noch nicht gesehen hat.
+        var unseen: [UUID]?
         var current: Entry? { files.first { $0.id == selected } }
     }
     struct Page {
@@ -88,6 +97,17 @@ actor ChatFileShelf {
     }
     func state(_ chat: UUID) throws -> State { try directory(chat).read(chat: chat) }
 
+    /// Merker ohne neue Revision (Maße, gesehen). Schreibt nur bei einer Änderung.
+    func update(_ chat: UUID, _ change: (inout State) -> Void) throws -> State? {
+        let dir = try directory(chat, create: false)
+        let old = try dir.read(chat: chat)
+        var state = old
+        change(&state)
+        guard state != old else { return nil }
+        try dir.save(state)
+        return state
+    }
+
     func folder(_ chat: UUID, valid: Check = { true }) throws -> String {
         let dir = try directory(chat)
         var state = try dir.read(chat: chat)
@@ -110,7 +130,7 @@ actor ChatFileShelf {
         Task { @MainActor in NotificationCenter.default.post(name: Self.countChanged, object: chat) }
     }
 
-    enum Arrangement { case pin(UUID, Bool), order(Order) }
+    enum Arrangement { case pin(UUID, Bool), pinAll(Set<UUID>, Bool), order(Order) }
     func arrange(_ chat: UUID, _ change: Arrangement, revision: UUID) throws -> State {
         let dir = try directory(chat)
         var state = try dir.read(chat: chat)
@@ -119,6 +139,9 @@ actor ChatFileShelf {
         case let .pin(id, value):
             guard let i = state.files.firstIndex(where: { $0.id == id }) else { throw Failure.stale }
             state.files[i].pinned = value
+        case let .pinAll(ids, value):
+            guard !ids.isEmpty, ids.isSubset(of: state.files.map(\.id)) else { throw Failure.stale }
+            for i in state.files.indices where ids.contains(state.files[i].id) { state.files[i].pinned = value }
         case .order(let order): state.order = order
         }
         state.revision = UUID()
@@ -130,21 +153,29 @@ actor ChatFileShelf {
     // Auch nach einem Fensterwechsel bleibt ihre einzige Kopie wiederherstellbar.
     func remove(_ chat: UUID, id: UUID?, revision: UUID, reversible: Bool = false, confirmedUndo: UUID? = nil,
                 valid: Check = { true }) throws -> Bool {
+        try remove(chat, ids: id.map { [$0] }, revision: revision, reversible: reversible, confirmedUndo: confirmedUndo, valid: valid)
+    }
+
+    /// `nil` heißt die ganze Ablage. Eine leere oder teils unbekannte Auswahl ist nie „alles“.
+    func remove(_ chat: UUID, ids: Set<UUID>?, revision: UUID, reversible: Bool = false, confirmedUndo: UUID? = nil,
+                valid: Check = { true }) throws -> Bool {
         let dir = try directory(chat)
         var state = try dir.read(chat: chat)
         guard state.revision == revision else { throw Failure.stale }
-        let removed = state.files.filter { id == nil || $0.id == id }
-        let clear = !reversible && id == nil
+        let removed = state.files.filter { ids?.contains($0.id) != false }
+        guard ids == nil || removed.count == ids?.count else { throw Failure.stale }
+        let clear = !reversible && ids == nil
         guard !clear || confirmedUndo == state.undo?.id,
               !removed.isEmpty || (clear && state.undo != nil), valid(), !Task.isCancelled else { throw Failure.stale }
         var expired: [Entry] = []
-        if reversible || id == nil {
+        if reversible || ids == nil {
             expired = state.undo?.files ?? []
             let lostSelection = removed.first { $0.id == state.selected }?.id
-            state.undo = reversible ? Removed(files: removed, selected: lostSelection, all: id == nil) : nil
+            state.undo = reversible ? Removed(files: removed, selected: lostSelection, all: ids == nil) : nil
         }
         if !reversible { expired += removed }
-        state.files.removeAll { id == nil || $0.id == id }
+        state.files.removeAll { ids?.contains($0.id) != false }
+        state.unseen?.removeAll { ids?.contains($0) != false }
         if state.current == nil { state.selected = state.files.first?.id }
         state.revision = UUID()
         try dir.save(state)
@@ -175,7 +206,8 @@ actor ChatFileShelf {
                 // Eine private Kopie dagegen kann die letzte alte Fassung sein.
                 guard let copy = old.copy else { continue }
                 let entry = Entry(id: idTaken ? UUID() : old.id, path: old.path, date: old.date,
-                                  stamp: old.stamp, digest: old.digest, copy: copy, pinned: old.pinned, earlierCopy: true)
+                                  stamp: old.stamp, digest: old.digest, copy: copy, pinned: old.pinned, earlierCopy: true,
+                                  pixels: old.pixels)
                 state.files.append(entry)
                 ids.insert(entry.id)
                 savedEarlier = true
@@ -208,28 +240,37 @@ actor ChatFileShelf {
     /// Für Miniaturen und Finder keine Auswahl ändern und nie eine Quelle
     /// außerhalb der gespeicherten, aktuell geprüften Einträge nachladen.
     func inspect(_ chat: UUID, file: Entry) throws -> ChatFileContent {
+        let (target, bytes) = try verified(chat, file: file)
+        return try ChatFileContent(target: target, bytes: bytes, thumbnail: true)
+    }
+
+    /// Bytes genau der Fassung, die im Index steht. Jede Abweichung ist ein Fehler.
+    func verified(_ chat: UUID, file: Entry) throws -> (target: Target, bytes: Data) {
         let dir = try directory(chat, create: false)
         let state = try dir.read(chat: chat)
-        guard !Task.isCancelled, state.files.contains(file), RegiePreviewPlan.ordinary(file.path) else { throw Failure.stale }
-        if let copy = file.copy { return try saved(file, copy, dir, thumbnail: true) }
+        guard !Task.isCancelled, state.files.contains(where: { $0.sameVersion(file) }), RegiePreviewPlan.ordinary(file.path)
+        else { throw Failure.stale }
+        if let copy = file.copy { return try savedBytes(file, copy, dir) }
         let output = state.output?.verified(in: temporary)
         let plan = try RegiePreviewPlan.prepare(path: file.path, output: output)
         guard plan.supported, plan.target.stamp == file.stamp else { throw Failure.changed }
         let bytes = try RegieLocalText.data(plan.target.url, limit: plan.target.limit, expected: plan.target)
-        let result = try ChatFileContent(target: plan.target, bytes: bytes, thumbnail: true)
-        guard result.digest == file.digest, output == state.output?.verified(in: temporary) else { throw Failure.changed }
-        return result
+        guard ChatFileContent.digest(bytes) == file.digest, output == state.output?.verified(in: temporary) else { throw Failure.changed }
+        return (plan.target, bytes)
     }
 
-    private func saved(_ file: Entry, _ copy: ChatFileDirectory.Copy, _ dir: ChatFileDirectory, thumbnail: Bool = false) throws -> ChatFileContent {
+    private func savedBytes(_ file: Entry, _ copy: ChatFileDirectory.Copy, _ dir: ChatFileDirectory) throws -> (target: Target, bytes: Data) {
         let target = try Target(dir.location(copy, path: file.path))
         // Ein Finder-Etikett ändert die ctime, nicht die gespeicherten Bytes.
         // Das aktuelle Objekt während des Lesens weiterhin strikt festhalten.
         guard target.directOwner, target.stamp.bytes == copy.stamp.bytes else { throw Failure.changed }
         let bytes = try RegieLocalText.data(target.url, limit: target.limit, expected: target)
-        let content = try ChatFileContent(target: target, bytes: bytes, thumbnail: thumbnail)
-        guard content.digest == file.digest else { throw Failure.changed }
-        return content
+        guard ChatFileContent.digest(bytes) == file.digest else { throw Failure.changed }
+        return (target, bytes)
+    }
+    private func saved(_ file: Entry, _ copy: ChatFileDirectory.Copy, _ dir: ChatFileDirectory) throws -> ChatFileContent {
+        let (target, bytes) = try savedBytes(file, copy, dir)
+        return try ChatFileContent(target: target, bytes: bytes)
     }
 
     /// Zwischen Socket und sichtbarem Panel kann eine neuere Fassung vorliegen.
@@ -311,7 +352,7 @@ actor ChatFileShelf {
                 if let i = state.files.firstIndex(where: { $0.id == state.selected }), state.files[i].stamp != target.stamp {
                     let old = state.files[i]
                     state.files[i] = Entry(id: old.id, path: old.path, date: old.date, stamp: target.stamp,
-                                           digest: content.digest, copy: nil, pinned: old.pinned)
+                                           digest: content.digest, copy: nil, pinned: old.pinned, pixels: content.pixels)
                     state.revision = UUID()
                     try dir.save(state)
                     page.state = state
@@ -329,9 +370,13 @@ actor ChatFileShelf {
                 }
             }
             let entry = Entry(id: previous?.id ?? UUID(), path: actual, date: Date(), stamp: target.stamp,
-                              digest: content.digest, copy: copy, pinned: previous?.pinned)
+                              digest: content.digest, copy: copy, pinned: previous?.pinned, pixels: content.pixels)
             state.files.removeAll { $0.id == entry.id }
             state.files.insert(entry, at: 0)
+            // „Neu“ ist nur, was der Chat zeigt, nicht was der Nutzer selbst holt.
+            var unseen = (state.unseen ?? []).filter { $0 != entry.id }
+            if case .present = intent, target.isImage { unseen.append(entry.id) }
+            state.unseen = unseen.isEmpty ? nil : unseen
             state.undo?.selected = nil
             state.selected = entry.id; state.revision = UUID()
             do {

@@ -45,6 +45,15 @@ enum RegieMedia {
         let data = try RegieLocalText.data(url, limit: 24 * 1024 * 1024, expected: expected)
         return try photo(data)
     }
+    /// Maße aus dem Dateikopf, ohne das Bild zu entpacken. Gedrehte Fotos zählen aufrecht.
+    static func pixels(_ data: Data) -> [Int]? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = info[kCGImagePropertyPixelWidth] as? Int, let height = info[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0 else { return nil }
+        let turned = (info[kCGImagePropertyOrientation] as? Int ?? 1) > 4
+        return turned ? [height, width] : [width, height]
+    }
     static func photo(_ data: Data, maxPixelSize: Int = 2048) throws -> CGImage {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let type = CGImageSourceGetType(source) as String?,

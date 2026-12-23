@@ -115,6 +115,8 @@ struct AgentChatsView: View {
     @State var regieScope: UUID?
     @State var regieSaved = false
     @State var regieFileRequest: RegieFileRequest?
+    /// Bilder und große Dokumente über dem ganzen Fenster (WM8-184).
+    @State var pictureStage = PictureStage()
     @State var regieReading: RegieReading?
     @State var regieCollapsed = RegieMailGroup.secondary
     @State var regieSearchFolds: Set<RegieMailGroup> = []
@@ -567,24 +569,30 @@ struct AgentChatsView: View {
                         chatProject: selectedSessionProject,
                         requestID: regieFileRequest?.id,
                         fileRequest: $regieFileRequest,
+                        stage: pictureStage,
                         onOpenPHPStorm: openSelectedProjectInPHPStorm
                     )
                     .equatable()
-                    .frame(width: currentInspectorWidth(windowWidth: geo.size.width))
+                    .modifier(WideColumn(stage: pictureStage, windowWidth: geo.size.width))
+                    .frame(width: currentInspectorWidth(windowWidth: geo.size.width), alignment: .trailing)
                     .overlay(alignment: .leading) {
-                        SidebarResizeHandle(
-                            onDragChanged: { translation in
-                                handleInspectorDrag(translation: translation, windowWidth: geo.size.width)
-                            },
-                            onDragEnded: commitInspectorDrag,
-                            onDoubleClick: resetInspectorWidth
-                        )
+                        HiddenWhileWide(stage: pictureStage) {
+                            SidebarResizeHandle(
+                                onDragChanged: { translation in
+                                    handleInspectorDrag(translation: translation, windowWidth: geo.size.width)
+                                },
+                                onDragEnded: commitInspectorDrag,
+                                onDoubleClick: resetInspectorWidth
+                            )
+                        }
                         .offset(x: -4.5)
                     }
-                    .zIndex(1)
+                    // Über der Seitenleiste: Ein groß gelesenes Dokument deckt auch sie ab.
+                    .zIndex(2)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay { PictureStageHost(stage: pictureStage) }
             .controllerMenuCardOverlay(windowID: windowID)
         }
         // Bewusst KEINE feste Mindestgröße mehr — der User soll das Fenster

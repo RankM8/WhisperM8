@@ -114,13 +114,18 @@ struct ChatFileContent {
     let digest: Data
     var text: String?
     var image: CGImage?
+    /// Breite und Höhe des Originals, wie es aufrecht zu sehen ist.
+    var pixels: [Int]?
+
+    static func digest(_ bytes: Data) -> Data { Data(SHA256.hash(data: bytes)) }
 
     init(target: RegieLocalText.Target, bytes: Data, thumbnail: Bool = false) throws {
         self.target = target
-        digest = Data(SHA256.hash(data: bytes))
+        digest = Self.digest(bytes)
         if target.isImage {
             do { image = try RegieMedia.photo(bytes, maxPixelSize: thumbnail ? 64 : 2048) }
             catch { throw RegieLocalText.Failure.image }
+            pixels = RegieMedia.pixels(bytes)
         } else {
             guard !bytes.contains(0), let string = String(data: bytes, encoding: .utf8) else { throw RegieLocalText.Failure.encoding }
             guard ClipboardSecretMasker.mask(string).maskedCount == 0,

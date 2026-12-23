@@ -37,7 +37,7 @@ final class ShelfReadingTests: XCTestCase {
         let reading = ShelfReading()
         let key = ShelfReading.Key(id: file.id, digest: file.digest, source: false)
         let paragraphs = String(repeating: "## Inseln\n\nEin langer Absatz über schöne Inseln.\n\n", count: 28)
-        let host = NSHostingView(rootView: ChatFileReader(file: file, text: paragraphs, image: nil, reveal: {}, reading: reading).id(UUID()))
+        let host = NSHostingView(rootView: ChatFileReader(file: file, text: paragraphs, reveal: {}, reading: reading).id(UUID()))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 520), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = host
         defer { window.contentView = nil; window.close() }
@@ -51,7 +51,7 @@ final class ShelfReadingTests: XCTestCase {
         scroll.contentView.scroll(to: CGPoint(x: 0, y: 300)); scroll.reflectScrolledClipView(scroll.contentView)
         try await Task.sleep(for: .milliseconds(60))
         XCTAssertEqual(reading.offset(key), 300, accuracy: 2)
-        host.rootView = ChatFileReader(file: file, text: paragraphs, image: nil, reveal: {}, reading: reading).id(UUID())
+        host.rootView = ChatFileReader(file: file, text: paragraphs, reveal: {}, reading: reading).id(UUID())
         host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(120))
         let restored = try XCTUnwrap(find(host))
         XCTAssertEqual(restored.contentView.bounds.minY, 300, accuracy: 2)
