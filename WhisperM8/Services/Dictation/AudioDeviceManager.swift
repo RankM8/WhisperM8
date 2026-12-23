@@ -1,13 +1,12 @@
 import Foundation
 import CoreAudio
 
-struct AudioDevice: Identifiable, Equatable, Hashable {
+struct AudioDevice: Identifiable, Equatable, Hashable, AudioInputCandidate {
     let id: AudioDeviceID
     let uid: String
     let name: String
     let isDefault: Bool
-
-    static let systemDefault = AudioDevice(id: 0, uid: "", name: "System Default", isDefault: false)
+    let transport: AudioTransport
 }
 
 // C-Style Callback für Default Device Changes (muss außerhalb der Klasse sein)
@@ -61,38 +60,31 @@ class AudioDeviceManager {
         }
     }
 
-    /// Returns the AudioDeviceID for the selected device, or nil for System Default
-    /// NOTE: Returns nil for Bluetooth devices - they need macOS Aggregate Device to work properly
+    /// Gerät, das Diktat und Voice Gate direkt öffnen; `nil` = System-Standard
+    /// (Regeln: `AudioInputPolicy.dictationMicrophone`).
     var selectedDeviceID: AudioDeviceID? {
-        guard let uid = selectedDeviceUID, !uid.isEmpty else {
-            Logger.debug("[AudioDeviceManager] selectedDeviceID: nil (System Default)")
-            return nil
-        }
-        let device = availableDevices.first { $0.uid == uid }
-
-        // If device not found, fall back to System Default
-        guard let device = device else {
-            Logger.debug("[AudioDeviceManager] selectedDeviceID: nil - device with UID '\(uid)' NOT FOUND, using System Default")
-            return nil
-        }
-
-        // Check if it's a Bluetooth device (UID contains MAC address pattern or is not built-in)
-        // Bluetooth devices need macOS Aggregate Device to switch to HFP mode for microphone
-        let isBluetoothDevice = uid.contains(":input") ||
-                                uid.contains("-") && !uid.hasPrefix("BuiltIn") && !uid.hasPrefix("AppleHDA")
-
-        if isBluetoothDevice {
-            Logger.debug("[AudioDeviceManager] selectedDeviceID: nil - '\(device.name)' is Bluetooth device, using System Default for proper HFP mode")
-            return nil
-        }
-
-        Logger.debug("[AudioDeviceManager] selectedDeviceID: \(device.id) for UID '\(uid)' -> '\(device.name)'")
-        return device.id
+        // Direkt nach dem App-Start ist die Liste noch leer.
+        let devices = availableDevices.isEmpty ? readInputDevices() : availableDevices
+        let device = AudioInputPolicy.dictationMicrophone(
+            selection: selectedDeviceUID, devices: devices, isLidClosed: LidState.isClosed()
+        )
+        Logger.debug("[AudioDeviceManager] selectedDeviceID: \(device.map { "\($0.id) (\($0.name))" } ?? "nil (System Default)")")
+        return device?.id
     }
 
-    /// Returns true if "System Default" is selected
-    var isUsingSystemDefault: Bool {
-        selectedDeviceUID == nil || selectedDeviceUID?.isEmpty == true
+    /// Was „Automatisch“ gerade bedeutet, für die Anzeige.
+    var automaticDevice: AudioDevice? {
+        AudioInputPolicy.preferredMicrophone(selection: nil, devices: availableDevices, isLidClosed: LidState.isClosed())
+    }
+
+    /// Bluetooth-Mikrofone lassen sich nur über den System-Eingang aufnehmen.
+    var isBluetoothSelected: Bool {
+        availableDevices.first { $0.uid == selectedDeviceUID }?.transport == .bluetooth
+    }
+
+    /// UID des aktuellen System-Eingangs, leer ohne Eingabegerät.
+    var systemMicrophoneUID: String {
+        availableDevices.first { $0.id == currentDefaultDeviceID }?.uid ?? ""
     }
 
     private init() {
@@ -112,7 +104,13 @@ class AudioDeviceManager {
 
     func refreshDevices() {
         Logger.debug("[AudioDeviceManager] refreshDevices() called")
+        let inputDevices = readInputDevices()
+        Task { @MainActor in
+            self.availableDevices = inputDevices
+        }
+    }
 
+    private func readInputDevices() -> [AudioDevice] {
         var propertyAddress = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDevices,
             mScope: kAudioObjectPropertyScopeGlobal,
@@ -130,7 +128,7 @@ class AudioDeviceManager {
 
         guard status == noErr else {
             Logger.debug("[AudioDeviceManager] Failed to get devices data size: \(status)")
-            return
+            return []
         }
 
         let deviceCount = Int(dataSize) / MemoryLayout<AudioDeviceID>.size
@@ -147,7 +145,7 @@ class AudioDeviceManager {
 
         guard status == noErr else {
             Logger.debug("[AudioDeviceManager] Failed to get devices: \(status)")
-            return
+            return []
         }
 
         let defaultInputID = getDefaultInputDeviceID()
@@ -161,7 +159,8 @@ class AudioDeviceManager {
                 id: deviceID,
                 uid: uid,
                 name: name,
-                isDefault: deviceID == defaultInputID
+                isDefault: deviceID == defaultInputID,
+                transport: AudioTransport.of(deviceID: deviceID)
             )
         }
 
@@ -170,9 +169,7 @@ class AudioDeviceManager {
             Logger.debug("  - [\(device.id)] \(device.name) (UID: \(device.uid)) \(device.isDefault ? "[DEFAULT]" : "")")
         }
 
-        Task { @MainActor in
-            self.availableDevices = inputDevices
-        }
+        return inputDevices
     }
 
     func startDeviceChangeListener() {

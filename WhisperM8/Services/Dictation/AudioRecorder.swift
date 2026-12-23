@@ -138,7 +138,9 @@ class AudioRecorder {
         if let deviceID = deviceID {
             Logger.debug("[AudioRecorder] Setting specific input device: \(deviceID)")
             let result = setInputDevice(deviceID, for: avEngine)
-            Logger.debug("[AudioRecorder] setInputDevice result: \(result)")
+            if result != noErr {
+                Logger.info("[AudioRecorder] Mikrofon \(deviceID) ließ sich nicht binden (status \(result)), Aufnahme läuft über den System-Standard")
+            }
         } else {
             Logger.debug("[AudioRecorder] Using System Default - not setting specific device")
             let currentDefault = deviceManager.getDefaultInputDeviceID()

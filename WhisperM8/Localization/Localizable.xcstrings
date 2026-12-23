@@ -1,2257 +1,192 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "A background agent is using this chat.": {
+    "Dictation Microphone": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Hintergrund-Agent verwendet diesen Chat."
+            "value": "Diktat-Mikrofon"
           }
         }
       }
     },
-    "The chat remains stopped.": {
+    "System Microphone": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Chat bleibt angehalten."
+            "value": "System-Mikrofon"
           }
         }
       }
     },
-    "The schedule could not be read. Check it before moving chats.": {
+    "Repair Audio": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Aufgabenplan ist nicht lesbar. Prüfe ihn vor dem Umzug."
+            "value": "Audio reparieren"
           }
         }
       }
     },
-    "Review removal…": {
+    "Repair Now": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entfernen erneut prüfen …"
+            "value": "Jetzt reparieren"
           }
         }
       }
     },
-    "The collection changed. Nothing was removed.": {
+    "Automatic (%@)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Ablage hat sich geändert. Es wurde nichts entfernt."
+            "value": "Automatisch (%@)"
           }
         }
       }
     },
-    "Of the applied moves, %lld failed to restart.": {
+    "Same as system": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Davon mit fehlgeschlagenem Neustart: %lld."
+            "value": "Wie im System"
           }
         }
       }
     },
-    "Another process or a scheduled task is using this chat.": {
+    "WhisperM8 always records with this microphone, whatever the system uses. Automatic takes the built-in one, or a wired one when the lid is closed. AirPods switch to headset mode while they record.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein anderer Prozess oder eine geplante Aufgabe verwendet diesen Chat."
+            "value": "WhisperM8 nimmt immer mit diesem Mikrofon auf, egal was das System benutzt. Automatisch nimmt das eingebaute, bei geschlossenem Deckel ein kabelgebundenes. AirPods wechseln beim Aufnehmen in den Headset-Modus."
           }
         }
       }
     },
-    "Earlier copy": {
+    "Bring Bluetooth headphones back to stereo": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Frühere Kopie"
+            "value": "Bluetooth-Kopfhörer zurück auf Stereo holen"
           }
         }
       }
     },
-    "Newer versions kept": {
+    "When no app uses a microphone anymore but the headphones stay in headset mode, WhisperM8 switches the system microphone to one without Bluetooth.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neuere Fassungen behalten"
+            "value": "Nutzt keine App mehr ein Mikrofon und die Kopfhörer hängen trotzdem im Headset-Modus, stellt WhisperM8 das System-Mikrofon auf eines ohne Bluetooth um."
           }
         }
       }
     },
-    "Previous saved versions are listed as “Earlier copy”. Other files were restored.": {
+    "Does the same right away. Also in the menu bar.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die alten gesicherten Fassungen findest du unter „Frühere Kopie“. Die übrigen Dateien sind wieder da."
+            "value": "Macht dasselbe sofort. Auch in der Menüleiste."
           }
         }
       }
     },
-    "These files were added again. Other files were restored.": {
+    "Your headphones are back in stereo.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Dateien wurden erneut hinzugefügt. Die übrigen Dateien sind wieder da."
+            "value": "Deine Kopfhörer sind wieder in Stereo."
           }
         }
       }
     },
-    "Some files could not be added. Select them individually for details.": {
+    "Nothing to repair: the output is not in headset mode.": {
       "localizations": {
-        "de": { "stringUnit": { "state": "translated", "value": "Einige Dateien konnten nicht hinzugefügt werden. Wähle sie einzeln aus, um den Grund zu sehen." } }
-      }
-    },
-    "Table": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tabelle"
-          }
-        }
-      }
-    },
-    "Original": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Original"
-          }
-        }
-      }
-    },
-    "Sort by": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sortieren nach"
-          }
-        }
-      }
-    },
-    "Recently added": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zuletzt hinzugefügt"
-          }
-        }
-      }
-    },
-    "File name": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dateiname"
-          }
-        }
-      }
-    },
-    "File type": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dateityp"
-          }
-        }
-      }
-    },
-    "Collapse list": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Liste einklappen"
-          }
-        }
-      }
-    },
-    "Manage collection": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ablage verwalten"
-          }
-        }
-      }
-    },
-    "Open in reading mode": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Im Lesemodus öffnen"
-          }
-        }
-      }
-    },
-    "Pin to top": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Oben anheften"
-          }
-        }
-      }
-    },
-    "File information": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dateiinformationen"
-          }
-        }
-      }
-    },
-    "File actions": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dateiaktionen"
-          }
-        }
-      }
-    },
-    "Room for your files": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Platz für deine Dateien"
-          }
-        }
-      }
-    },
-    "Files you ask to see in this chat stay here. You can also add your own.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Was du dir in diesem Chat zeigen lässt, bleibt hier. Oder füge selbst eine Datei hinzu."
-          }
-        }
-      }
-    },
-    "File removed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Datei entfernt"
-          }
-        }
-      }
-    },
-    "Collection cleared": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ablage geleert"
-          }
-        }
-      }
-    },
-    "Partial table. See Source for all values.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tabellenausschnitt. Alle Werte stehen im Quelltext."
-          }
-        }
-      }
-    },
-    "Partial preview. See Source for the full document.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gekürzte Vorschau. Das vollständige Dokument steht im Quelltext."
-          }
-        }
-      }
-    },
-    "This table could not be parsed. Switch to Source.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Tabelle lässt sich nicht lesen. Wechsle zum Quelltext."
-          }
-        }
-      }
-    },
-    "Text copied": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text kopiert"
-          }
-        }
-      }
-    },
-    "Could not copy text.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text konnte nicht kopiert werden."
-          }
-        }
-      }
-    },
-    "Show file list": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dateiliste einblenden"
-          }
-        }
-      }
-    },
-    "Hide file list": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dateiliste ausblenden"
-          }
-        }
-      }
-    },
-    "Exit reading mode (Esc)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lesemodus beenden (Esc)"
-          }
-        }
-      }
-    },
-    "Font and size": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schrift und Größe"
-          }
-        }
-      }
-    },
-    "Copy contents": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inhalt kopieren"
-          }
-        }
-      }
-    },
-    "Smaller": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kleiner"
-          }
-        }
-      }
-    },
-    "Larger": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Größer"
-          }
-        }
-      }
-    },
-    "Typeface": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schriftart"
-          }
-        }
-      }
-    },
-    "Editorial": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Redaktionell"
-          }
-        }
-      }
-    },
-    "Sans serif": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ohne Serifen"
-          }
-        }
-      }
-    },
-    "Book": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buchschrift"
-          }
-        }
-      }
-    },
-    "Reading progress": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leseposition"
-          }
-        }
-      }
-    },
-    "1 word": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 Wort"
-          }
-        }
-      }
-    },
-    "%lld words": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Wörter"
-          }
-        }
-      }
-    },
-    "HTML view": {
-      "localizations": {
-        "de": { "stringUnit": { "state": "translated", "value": "HTML-Ansicht" } }
-      }
-    },
-    "Interactive": {
-      "localizations": {
-        "de": { "stringUnit": { "state": "translated", "value": "Interaktiv" } }
-      }
-    },
-    "Offline · Embedded scripts only": {
-      "localizations": {
-        "de": { "stringUnit": { "state": "translated", "value": "Offline · Nur eingebettete Skripte" } }
-      }
-    },
-    "Scripts off. Only use Interactive for files you trust.": {
-      "localizations": {
-        "de": { "stringUnit": { "state": "translated", "value": "Skripte aus. „Interaktiv“ nur für vertraute Dateien wählen." } }
-      }
-    },
-    "Interactive preview unavailable. Switch back to Preview or Source.": {
-      "localizations": {
-        "de": { "stringUnit": { "state": "translated", "value": "Interaktive Ansicht nicht verfügbar. Wechsle zu „Vorschau“ oder „Quelltext“." } }
-      }
-    },
-    "Back to collection" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zurück zur Ablage"
-          }
-        }
-      }
-    },
-    "Show the file in Finder to open it yourself." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Im Finder kannst du die Datei selbst öffnen."
-          }
-        }
-      }
-    },
-    "macOS denied access to this file." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS hat den Zugriff auf diese Datei verweigert."
-          }
-        }
-      }
-    },
-    "This file type has no built-in preview." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Für diesen Dateityp gibt es keine Vorschau in der App."
-          }
-        }
-      }
-    },
-    "The document is binary or is not valid UTF-8 text." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Datei enthält Binärdaten oder ist kein gültiger UTF-8-Text."
-          }
-        }
-      }
-    },
-    "The image is damaged or uses an unsupported format." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Bild ist beschädigt oder hat ein nicht unterstütztes Format."
-          }
-        }
-      }
-    },
-    "This file is too large. Text is limited to 512 KiB and images to 24 MiB." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Datei ist zu groß. Die Grenze liegt bei 512 KiB für Text und 24 MiB für Bilder."
-          }
-        }
-      }
-    },
-    "No local preview available. Choose a UTF-8 document or a supported image, not a link or network file." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine lokale Vorschau möglich. Wähle ein UTF-8-Dokument oder ein unterstütztes Bild, keinen Verweis und keine Netzwerkdatei."
-          }
-        }
-      }
-    },
-    "A changed local copy was kept." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eine veränderte lokale Kopie wurde behalten."
-          }
-        }
-      }
-    },
-    "Remove from this chat?" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aus diesem Chat entfernen?"
-          }
-        }
-      }
-    },
-    "Only the entry and its local copy will be removed. The original stays where it is." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nur der Eintrag und seine lokale Kopie werden entfernt. Das Original bleibt erhalten."
-          }
-        }
-      }
-    },
-    "All entries and saved copies in this chat will be removed, including hidden search results. Original files stay where they are." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Einträge und gesicherten Kopien dieses Chats werden entfernt, auch die durch die Suche ausgeblendeten. Die Originaldateien bleiben erhalten."
-          }
-        }
-      }
-    },
-    "Temporary files are saved locally. Other files stay in place. Nothing is attached to the chat." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Temporäre Dateien werden lokal gesichert. Andere Dateien bleiben an ihrem Ort. Der Chat bekommt keinen Anhang."
-          }
-        }
-      }
-    },
-    "Add to collection" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zur Ablage hinzufügen"
-          }
-        }
-      }
-    },
-    "File not found. It may have been moved or deleted. Choose it again or remove the entry." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Datei nicht gefunden. Sie wurde vielleicht verschoben oder gelöscht. Wähle sie erneut oder entferne den Eintrag."
-          }
-        }
-      }
-    },
-    "Private paths, links and possible credentials cannot be added." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Pfade, Verweise und mögliche Zugangsdaten können nicht hinzugefügt werden."
-          }
-        }
-      }
-    },
-    "The private collection could not be read or saved." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die private Ablage konnte nicht gelesen oder gespeichert werden."
-          }
-        }
-      }
-    },
-    "The collection has changed. Reload before continuing." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Ablage hat sich geändert. Bitte zuerst neu laden."
-          }
-        }
-      }
-    },
-    "Collection" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ablage"
-          }
-        }
-      }
-    },
-    "Add file" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Datei hinzufügen"
-          }
-        }
-      }
-    },
-    "Clear collection" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ablage leeren"
-          }
-        }
-      }
-    },
-    "Search files" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dateien suchen"
-          }
-        }
-      }
-    },
-    "Clear search" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Suche leeren"
-          }
-        }
-      }
-    },
-    "No matching files" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine passenden Dateien"
-          }
-        }
-      }
-    },
-    "Saved copy" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gesicherte Kopie"
-          }
-        }
-      }
-    },
-    "Remove from collection" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aus Ablage entfernen"
-          }
-        }
-      }
-    },
-    "ChatGPT was using %@. Before resuming, change the next launch from %@ back to %@." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ChatGPT lief über %@. Stelle vor dem Fortsetzen den nächsten Start von %@ zurück auf %@."
-          }
-        }
-      }
-    },
-    "The account changed. Check the destination and resume the chat manually." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Konto wurde gewechselt. Prüfe das Ziel und setze den Chat manuell fort."
-          }
-        }
-      }
-    },
-    "Clear results" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ergebnisse löschen"
-          }
-        }
-      }
-    },
-    "Scheduled chat moves" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vorgemerkte Chatumzüge"
-          }
-        }
-      }
-    },
-    "Chat moves: %lld · Errors: %lld" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chatumzüge: %lld · Fehler: %lld"
-          }
-        }
-      }
-    },
-    "Moved, resume failed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Umgezogen, Fortsetzen fehlgeschlagen"
-          }
-        }
-      }
-    },
-    "Original account" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ursprüngliches Konto"
-          }
-        }
-      }
-    },
-    "Scheduled results also appear above Limits in the sidebar." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ergebnisse vorgemerkter Wechsel erscheinen auch über „Limits“ in der Seitenleiste."
-          }
-        }
-      }
-    },
-    "Before: %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vorher: %@"
-          }
-        }
-      }
-    },
-    "Next launch: %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nächster Start: %@"
-          }
-        }
-      }
-    },
-    "Running: %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Läuft mit: %@"
-          }
-        }
-      }
-    },
-    "Resume requested in the original account." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fortsetzung im ursprünglichen Konto angefordert."
-          }
-        }
-      }
-    },
-    "Check the process, original account, folder approval and history before manually resuming the chat." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prüfe vor dem manuellen Fortsetzen, ob der Prozess beendet ist und ob das ursprüngliche Konto, die Ordnerfreigabe und der Verlauf stimmen."
-          }
-        }
-      }
-    },
-    "Switch no longer safe. Review the chat and create a new preview." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wechsel nicht mehr sicher. Prüfe den Chat und öffne die Vorschau erneut."
-          }
-        }
-      }
-    },
-    "Account switch expired" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Kontowechsel abgelaufen" } }
-      }
-    },
-    "Account switch not applied" : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Kontowechsel nicht ausgeführt" } }
-      }
-    },
-    "Account switch expired after 30 minutes." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Der Kontowechsel ist nach 30 Minuten abgelaufen." } }
-      }
-    },
-    "The chat was not confirmed idle." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Es war nicht sicher, ob der Chat schon fertig war." } }
-      }
-    },
-    "A question or approval was still open." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Eine Rückfrage oder Freigabe war noch offen." } }
-      }
-    },
-    "The input field was not clearly empty." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Das Eingabefeld war nicht eindeutig leer." } }
-      }
-    },
-    "Background tasks were still running." : {
-      "localizations" : {
-        "de" : { "stringUnit" : { "state" : "translated", "value" : "Im Hintergrund liefen noch Aufgaben." } }
-      }
-    },
-    "Chat archived or removed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chat archiviert oder entfernt"
-          }
-        }
-      }
-    },
-    "Switch cancelled" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wechsel abgebrochen"
-          }
-        }
-      }
-    },
-    "Already set for next launch. Choose safe restart to switch sooner." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Für den nächsten Start bereits gewählt. Für einen früheren Wechsel den sicheren Neustart wählen."
-          }
-        }
-      }
-    },
-    "Without a restart" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ohne Neustart"
-          }
-        }
-      }
-    },
-    "Idle, no draft or pending tasks" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ruht, kein Entwurf oder offene Aufgaben"
-          }
-        }
-      }
-    },
-    "No running process" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kein laufender Prozess"
-          }
-        }
-      }
-    },
-    "Move chats…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chats umziehen …"
-          }
-        }
-      }
-    },
-    "Move chats" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chats umziehen"
-          }
-        }
-      }
-    },
-    "Claude profile" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Claude-Profil"
-          }
-        }
-      }
-    },
-    "Checking chats…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chats werden geprüft …"
-          }
-        }
-      }
-    },
-    "Assignment" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zuordnung"
-          }
-        }
-      }
-    },
-    "Active chats" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktive Chats"
-          }
-        }
-      }
-    },
-    "All non-archived chats" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle nicht archivierten Chats"
-          }
-        }
-      }
-    },
-    "From" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Von"
-          }
-        }
-      }
-    },
-    "To" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nach"
-          }
-        }
-      }
-    },
-    "Choose account" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Konto wählen"
-          }
-        }
-      }
-    },
-    "No signed-in target account available" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kein angemeldetes Zielkonto verfügbar"
-          }
-        }
-      }
-    },
-    "Switch" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wechsel"
-          }
-        }
-      }
-    },
-    "Next launch" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Beim nächsten Start"
-          }
-        }
-      }
-    },
-    "Safe restart after the reply" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sicherer Neustart nach der Antwort"
-          }
-        }
-      }
-    },
-    "All workspaces" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Workspaces"
-          }
-        }
-      }
-    },
-    "Select all matches" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Treffer auswählen"
-          }
-        }
-      }
-    },
-    "Deselect matches" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Treffer abwählen"
-          }
-        }
-      }
-    },
-    "%lld of %lld selected" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld von %lld ausgewählt"
-          }
-        }
-      }
-    },
-    "Running" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Läuft"
-          }
-        }
-      }
-    },
-    "Closed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geschlossen"
-          }
-        }
-      }
-    },
-    "Claude Code chats only. Defaults and models stay unchanged." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nur Claude-Code-Chats. Standardkonten und Modelle bleiben unverändert."
-          }
-        }
-      }
-    },
-    "Applied: %lld · Scheduled: %lld · Blocked: %lld · Errors: %lld" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Übernommen: %lld · Vorgemerkt: %lld · Gesperrt: %lld · Fehler: %lld"
-          }
-        }
-      }
-    },
-    "Ready: %lld · Scheduled: %lld · Blocked: %lld" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bereit: %lld · Vorgemerkt: %lld · Blockiert: %lld"
-          }
-        }
-      }
-    },
-    "Only the next launch uses this ChatGPT account. No chats will stop." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das ChatGPT-Konto gilt ab dem nächsten Start. Kein Chat wird angehalten."
-          }
-        }
-      }
-    },
-    "Idle chats restart. Busy chats wait up to 30 minutes for a safe switch." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ruhende Chats starten neu. Beschäftigte Chats warten bis zu 30 Minuten auf einen sicheren Wechsel."
-          }
-        }
-      }
-    },
-    "Chat history moves to the new profile. ChatGPT assignments stay unchanged." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Verlauf zieht ins neue Profil um. Die ChatGPT-Zuordnung bleibt erhalten."
-          }
-        }
-      }
-    },
-    "Status changed. Check the updated preview." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Status hat sich geändert. Prüfe die neue Vorschau."
-          }
-        }
-      }
-    },
-    "Applied" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Übernommen"
-          }
-        }
-      }
-    },
-    "Not applied" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht übernommen"
-          }
-        }
-      }
-    },
-    "Confirm move" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Umzug bestätigen"
-          }
-        }
-      }
-    },
-    "Unknown project" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unbekanntes Projekt"
-          }
-        }
-      }
-    },
-    "Move now" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sofort umziehen"
-          }
-        }
-      }
-    },
-    "Restart now" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jetzt neu starten"
-          }
-        }
-      }
-    },
-    "Unknown project folder" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Projektordner unbekannt"
-          }
-        }
-      }
-    },
-    "Project folder not approved for this Claude profile" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Projektordner für dieses Claude-Profil nicht freigegeben"
-          }
-        }
-      }
-    },
-    "Chat or settings changed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chat oder Einstellungen geändert"
-          }
-        }
-      }
-    },
-    "Another switch is pending" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein anderer Wechsel ist bereits vorgemerkt oder läuft"
-          }
-        }
-      }
-    },
-    "Safe restart unavailable" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sicherer Neustart nicht möglich"
-          }
-        }
-      }
-    },
-    "Process did not exit" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prozess wurde nicht beendet"
-          }
-        }
-      }
-    },
-    "Views, %lld" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ansichten, %lld"
-          }
-        }
-      }
-    },
-    "All views from Linear: search, pin as tab, show" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Ansichten aus Linear: suchen, als Reiter anheften, zeigen"
-          }
-        }
-      }
-    },
-    "Default view, always a tab" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Standardansicht, immer ein Reiter"
-          }
-        }
-      }
-    },
-    "Remove from tabs" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aus den Reitern nehmen"
-          }
-        }
-      }
-    },
-    "Pin as tab" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Als Reiter anheften"
-          }
-        }
-      }
-    },
-    "No view matches “%@”." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine Ansicht passt zu „%@“."
-          }
-        }
-      }
-    },
-    "↑ ↓ choose · Return shows · Esc closes" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "↑ ↓ wählen · Return zeigt · Esc schließt"
-          }
-        }
-      }
-    },
-    "As tabs" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Als Reiter"
-          }
-        }
-      }
-    },
-    "Team %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Team %@"
-          }
-        }
-      }
-    },
-    "Personal" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Persönlich"
-          }
-        }
-      }
-    },
-    "Whole workspace" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ganzer Workspace"
-          }
-        }
-      }
-    },
-    "Other teams" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Andere Teams"
-          }
-        }
-      }
-    },
-    "Favorite in Linear" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Favorit in Linear"
-          }
-        }
-      }
-    },
-    "Search views" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ansichten suchen"
-          }
-        }
-      }
-    },
-    "Waits for you" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wartet auf dich"
-          }
-        }
-      }
-    },
-    "Clipboard history is off in this preview": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zwischenablage-Verlauf in dieser Vorschau deaktiviert"
-          }
-        }
-      }
-    },
-    "File changed. Choose the file again.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Datei wurde geändert. Bitte erneut auswählen."
-          }
-        }
-      }
-    },
-    "Show accounts": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Konten anzeigen"
-          }
-        }
-      }
-    },
-    "Sign-in is disabled in this preview.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Anmeldung ist in dieser Vorschau deaktiviert."
-          }
-        }
-      }
-    },
-    "Source only for large documents.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Große Dokumente werden als Quelltext angezeigt."
-          }
-        }
-      }
-    },
-    "This preview requires an active chat.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Vorschau benötigt einen aktiven Chat."
-          }
-        }
-      }
-    },
-    "All inbox projects": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle Projekte"
-          }
-        }
-      }
-    },
-    "Search inbox": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Postfach durchsuchen"
-          }
-        }
-      }
-    },
-    "Example only. No task will run.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur ein Beispiel. Es wird keine Aufgabe ausgeführt."
-          }
-        }
-      }
-    },
-    "Examples": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beispiele"
-          }
-        }
-      }
-    },
-    "Hide tab strip": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tab-Leiste ausblenden"
-          }
-        }
-      }
-    },
-    "Scheduled": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geplant"
-          }
-        }
-      }
-    },
-    "Cannot preview this file. Use a local UTF-8 file up to 512 KB or an image up to 24 MB.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine Vorschau möglich. Wähle eine lokale UTF-8-Datei bis 512 KB oder ein Bild bis 24 MB."
-          }
-        }
-      }
-    },
-    "Ask in the chat: “Show me the file here.”": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sag im Chat: „Zeig mir die Datei hier.“"
-          }
-        }
-      }
-    },
-    "Or choose a file yourself. The preview stays local.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Oder wähle selbst eine Datei. Die Vorschau bleibt lokal."
-          }
-        }
-      }
-    },
-    "Choose a document or photo. The preview is not sent to the chat.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle ein Dokument oder Foto. Die Vorschau wird nicht an den Chat gesendet."
-          }
-        }
-      }
-    },
-    "Local HTML · scripts and network disabled": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lokales HTML · Skripte und Netz aus"
-          }
-        }
-      }
-    },
-    "Open sample HTML": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beispielseite öffnen"
-          }
-        }
-      }
-    },
-    "Open sample image": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beispielbild öffnen"
-          }
-        }
-      }
-    },
-    "Preview this file?": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Datei anzeigen?"
-          }
-        }
-      }
-    },
-    "Use ⇧⌘-click on a local file link in the terminal to preview it here.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mit ⇧⌘-Klick auf einen lokalen Dateilink im Terminal öffnest du hier die Vorschau."
-          }
-        }
-      }
-    },
-    "Zoom": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vergrößern oder verkleinern"
-          }
-        }
-      }
-    },
-    "Inactive chats": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inaktive Chats"
-          }
-        }
-      }
-    },
-    "No matching chats": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine passenden Chats"
-          }
-        }
-      }
-    },
-    "Show workspace chats": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Workspace-Chats anzeigen"
-          }
-        }
-      }
-    },
-    "Search chats": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chats durchsuchen"
-          }
-        }
-      }
-    },
-    "Add to round": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zur Runde hinzufügen"
-          }
-        }
-      }
-    },
-    "Another reply": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weitere Antwort"
-          }
-        }
-      }
-    },
-    "Appearance, notch, pill, updates, keyboard cleaning": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erscheinungsbild, Notch, Pille, Updates, Tastaturreinigung"
-          }
-        }
-      }
-    },
-    "Back to round": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zurück zur Runde"
-          }
-        }
-      }
-    },
-    "Cannot preview this file. Choose a regular UTF-8 file up to 512 KB.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine Vorschau möglich. Wähle eine normale UTF-8-Datei bis 512 KB."
-          }
-        }
-      }
-    },
-    "Choose file…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Datei wählen …"
-          }
-        }
-      }
-    },
-    "Claude profiles": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Claude-Profile"
-          }
-        }
-      }
-    },
-    "Close file": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Datei schließen"
-          }
-        }
-      }
-    },
-    "Codex, modes, templates, test lab, thinking, speed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codex, Modi, Vorlagen, Testlabor, Denkstufe, Geschwindigkeit"
-          }
-        }
-      }
-    },
-    "Errors": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fehler"
-          }
-        }
-      }
-    },
-    "Example cases": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beispielmeldungen"
-          }
-        }
-      }
-    },
-    "For later": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für später"
-          }
-        }
-      }
-    },
-    "Inbox": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Postfach"
-          }
-        }
-      }
-    },
-    "Mark as read": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Als gelesen markieren"
-          }
-        }
-      }
-    },
-    "Microphone, hotkey, audio ducking, auto-paste": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mikrofon, Tastenkürzel, Hotkey, Audioabsenkung, automatisches Einfügen"
-          }
-        }
-      }
-    },
-    "Model and thinking apply to new Codex chats. Speed also applies on resume. Each setting follows dictation until you change it here.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Modell und Denkstufe gelten für neue Codex-Chats. Die Geschwindigkeit gilt auch beim Fortsetzen. Jeder Wert folgt den Diktatvorgaben, bis du ihn hier änderst."
-          }
-        }
-      }
-    },
-    "New replies": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Antworten"
-          }
-        }
-      }
-    },
-    "New reply": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Antwort"
-          }
-        }
-      }
-    },
-    "No matching settings": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine passenden Einstellungen"
-          }
-        }
-      }
-    },
-    "No open items": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine offenen Meldungen"
-          }
-        }
-      }
-    },
-    "No saved replies": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine gemerkten Antworten"
-          }
-        }
-      }
-    },
-    "Older chats": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ältere Chats"
-          }
-        }
-      }
-    },
-    "Only this file will be shown. No folder access or chat attachment.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur diese Datei anzeigen. Kein Ordnerzugriff und kein Anhang im Chat."
-          }
-        }
-      }
-    },
-    "Open chats": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Offene Chats"
-          }
-        }
-      }
-    },
-    "Open sample document": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beispieldokument öffnen"
-          }
-        }
-      }
-    },
-    "Other active chats": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weitere aktive Chats"
-          }
-        }
-      }
-    },
-    "Other chats": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weitere Chats"
-          }
-        }
-      }
-    },
-    "Post-processing": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nacharbeit"
-          }
-        }
-      }
-    },
-    "Preview once": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Einmal anzeigen"
-          }
-        }
-      }
-    },
-    "Read and save reply": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Antwort lesen und merken"
-          }
-        }
-      }
-    },
-    "Read reply": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Antwort lesen"
-          }
-        }
-      }
-    },
-    "Reading mode": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lesemodus"
-          }
-        }
-      }
-    },
-    "Regie · Test": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regie · Test"
-          }
-        }
-      }
-    },
-    "Remove bookmark": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merker entfernen"
-          }
-        }
-      }
-    },
-    "Reply saved": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Antwort gemerkt"
-          }
-        }
-      }
-    },
-    "Reveal chat pages": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chatseiten zeigen"
-          }
-        }
-      }
-    },
-    "Save for later": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für später merken"
-          }
-        }
-      }
-    },
-    "Search settings": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Einstellungen suchen"
-          }
-        }
-      }
-    },
-    "Select a local text file for this chat. Only you can see the preview.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle eine lokale Textdatei aus. Der Chat erhält ihren Inhalt nicht."
-          }
-        }
-      }
-    },
-    "Show fewer": {
-      "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weniger anzeigen"
+            "value": "Nichts zu reparieren: Der Ausgang ist nicht im Headset-Modus."
           }
         }
       }
     },
-    "Show source": {
+    "The system microphone is already not a Bluetooth device. Another app is probably keeping the headset mode on.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quelltext anzeigen"
+            "value": "Das System-Mikrofon ist schon kein Bluetooth-Gerät. Vermutlich hält eine andere App den Headset-Modus."
           }
         }
       }
     },
-    "Show tab strip": {
+    "Not while you are dictating. Try again afterwards.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tab-Leiste anzeigen"
+            "value": "Nicht während eines Diktats. Versuch es danach noch einmal."
           }
         }
       }
     },
-    "Source": {
+    "Nothing changed: %@ is using a microphone.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quelltext"
+            "value": "Nichts geändert: %@ nutzt ein Mikrofon."
           }
         }
       }
     },
-    "Tabs and Codex chat defaults": {
+    "Nothing changed: an app is using a microphone.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tabs und Startwerte für Codex-Chats"
+            "value": "Nichts geändert: Eine App nutzt ein Mikrofon."
           }
         }
       }
     },
-    "Tabs, notifications, stay awake, grid, Codex": {
+    "Nothing changed: there is no other microphone to switch to.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tabs, Benachrichtigungen, Wachhalten, Raster, Codex"
+            "value": "Nichts geändert: Es gibt kein anderes Mikrofon zum Umstellen."
           }
         }
       }
     },
-    "Test data": {
+    "The system microphone was switched, but the output is still in headset mode.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beispieldaten"
+            "value": "Das System-Mikrofon ist umgestellt, der Ausgang aber noch im Headset-Modus."
           }
         }
       }
     },
-    "This reply is no longer available in the local history.": {
+    "macOS did not accept the new system microphone.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Antwort ist im lokalen Verlauf nicht mehr verfügbar."
+            "value": "macOS hat das neue System-Mikrofon nicht angenommen."
           }
         }
       }
@@ -3556,12 +1491,22 @@
         }
       }
     },
-    "Last file change: %@": {
+    "Custom range": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Letzte Dateiänderung: %@"
+            "value": "Eigener Zeitraum"
+          }
+        }
+      }
+    },
+    "From": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von"
           }
         }
       }
@@ -3582,6 +1527,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ab %@"
+          }
+        }
+      }
+    },
+    "Last month": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzter Monat"
+          }
+        }
+      }
+    },
+    "Last week": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Woche"
+          }
+        }
+      }
+    },
+    "last week": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "letzte Woche"
+          }
+        }
+      }
+    },
+    "Month before: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monat davor: %@"
+          }
+        }
+      }
+    },
+    "Same span before: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeitraum davor: %@"
+          }
+        }
+      }
+    },
+    "This month": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Monat"
+          }
+        }
+      }
+    },
+    "This week": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Woche"
+          }
+        }
+      }
+    },
+    "To": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis"
           }
         }
       }
@@ -3672,16 +1697,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Limit erreicht"
-          }
-        }
-      }
-    },
-    "Shared checkout: %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gemeinsamer Stand: %@"
           }
         }
       }
@@ -6286,31 +4301,6 @@
         }
       }
     },
-    "Also open in chat “%@”. Switch conversations there before moving this chat.": {
-      "localizations": { "de": { "stringUnit": { "state": "translated", "value": "Auch im Chat „%@“ geöffnet. Wechsle dort zuerst die Unterhaltung, bevor du diesen Chat verschiebst." } } }
-    },
-    "The last conversation could not be found. Resume the original in account “%@”?": {
-      "localizations": { "de": { "stringUnit": { "state": "translated", "value": "Das letzte Gespräch wurde nicht gefunden. Das ursprüngliche Gespräch im Konto „%@“ fortsetzen?" } } }
-    },
-    "Neither the last conversation nor the original was found. The current selection has been kept.": {
-      "localizations": { "de": { "stringUnit": { "state": "translated", "value": "Weder das letzte noch das ursprüngliche Gespräch wurde gefunden. Die aktuelle Auswahl bleibt erhalten." } } }
-    },
-    "The original conversation exists in multiple accounts. No account was selected.": {
-      "localizations": { "de": { "stringUnit": { "state": "translated", "value": "Das ursprüngliche Gespräch liegt in mehreren Konten. Es wurde kein Konto ausgewählt." } } }
-    },
-    "Resume original conversation": {
-      "localizations": { "de": { "stringUnit": { "state": "translated", "value": "Ursprüngliches Gespräch fortsetzen" } } }
-    },
-    "This conversation is shared by multiple chats or processes. It cannot be moved to another account.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mehrere Chats oder Prozesse nutzen diese Unterhaltung. Sie kann nicht in ein anderes Konto verschoben werden."
-          }
-        }
-      }
-    },
     "Cannot resume %@: the chat “%@” is starting this conversation right now. A second start would run the same conversation twice. Close one of the two chats, or try again in a few seconds.": {
       "localizations": {
         "de": {
@@ -6447,16 +4437,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Änderungen"
-          }
-        }
-      }
-    },
-    "Changes apply to the next recording. Bluetooth devices may fall back to System Default.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Änderungen gelten ab der nächsten Aufnahme. Bluetooth-Geräte können auf den Systemstandard zurückfallen."
           }
         }
       }
@@ -11911,16 +9891,6 @@
         }
       }
     },
-    "Input Device": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eingabegerät"
-          }
-        }
-      }
-    },
     "Input — raw transcript": {
       "localizations": {
         "de": {
@@ -14057,266 +12027,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stumm- und Frei-Wort klingen fast gleich – eine Fehlerkennung würde das Gegenteil von dem tun, was du willst."
-          }
-        }
-      }
-    },
-    "The voice list is unavailable. Callouts use the macOS default voice.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Stimmenliste ist nicht verfügbar. Für Ansagen wird die Standardstimme von macOS verwendet."
-          }
-        }
-      }
-    },
-    "Your saved voice is unavailable. Automatic selection is active instead.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deine gespeicherte Stimme ist nicht verfügbar. Die App wählt stattdessen automatisch eine Stimme."
-          }
-        }
-      }
-    },
-    "Skip": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Überspringen"
-          }
-        }
-      }
-    },
-    "%lld chats are waiting for you: %@.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Chats warten auf dich: %@."
-          }
-        }
-      }
-    },
-    "macOS system voice": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Systemstimme von macOS"
-          }
-        }
-      }
-    },
-    "Choose the system voice under Accessibility → Spoken Content.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle die Systemstimme unter „Bedienungshilfen“ → „Gesprochene Inhalte“."
-          }
-        }
-      }
-    },
-    "The sidebar bell has muted callouts.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Glocke in der Seitenleiste schaltet Ansagen stumm."
-          }
-        }
-      }
-    },
-    "Turning on sound also restores your notification settings.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Damit schaltest du auch die eingestellten Mitteilungen wieder ein."
-          }
-        }
-      }
-    },
-    "Turn on sound": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ton einschalten"
-          }
-        }
-      }
-    },
-    "Turn on sound and notifications": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ton und Mitteilungen einschalten"
-          }
-        }
-      }
-    },
-    "Go to question: %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zur Frage: %@"
-          }
-        }
-      }
-    },
-    "Next question in chat.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nächste Frage im Chat."
-          }
-        }
-      }
-    },
-    "Interval and preference…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Takt und Wunsch …"
-          }
-        }
-      }
-    },
-    "Smart": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Smart"
-          }
-        }
-      }
-    },
-    "Regular updates": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regelmäßiger Stand"
-          }
-        }
-      }
-    },
-    "Callouts by chat": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ansagen je Chat"
-          }
-        }
-      }
-    },
-    "Open a chat to choose when it speaks.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Öffne einen Chat, um festzulegen, wann er spricht."
-          }
-        }
-      }
-    },
-    "When to speak": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wann sprechen?"
-          }
-        }
-      }
-    },
-    "Update interval": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Takt"
-          }
-        }
-      }
-    },
-    "2 to 60 minutes. No wake-ups while idle or muted.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "2 bis 60 Minuten. Bei Ruhe oder Stummschaltung wird der Chat nicht geweckt."
-          }
-        }
-      }
-    },
-    "Speaking preference (optional)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dein Wunsch (optional)"
-          }
-        }
-      }
-    },
-    "Saved for this chat and sent to its model. Do not include secrets.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wird für diesen Chat gespeichert und an sein Modell übermittelt. Keine vertraulichen Angaben eintragen."
-          }
-        }
-      }
-    },
-    "For example, only tell me about test results.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zum Beispiel: Sag mir nur die Testergebnisse."
-          }
-        }
-      }
-    },
-    "Hear useful progress, blockers and the result without reading along.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Du hörst wichtige Fortschritte, Hindernisse und das Ergebnis, ohne mitzulesen."
-          }
-        }
-      }
-    },
-    "While background work runs, each update can use model quota.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bei laufender Hintergrundarbeit kann jede Ansage Modellkontingent verbrauchen."
-          }
-        }
-      }
-    },
-    "Mute Chat Callouts": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ansagen stummschalten"
           }
         }
       }
@@ -16574,16 +14284,6 @@
         }
       }
     },
-    "Outside the project: %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Außerhalb des Projekts: %@"
-          }
-        }
-      }
-    },
     "Overlay UI": {
       "localizations": {
         "de": {
@@ -16934,12 +14634,32 @@
         }
       }
     },
+    "Per hour": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro Stunde"
+          }
+        }
+      }
+    },
     "Per hour, today": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Pro Stunde, heute"
+          }
+        }
+      }
+    },
+    "Per hour, yesterday": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro Stunde, gestern"
           }
         }
       }
@@ -18894,16 +16614,6 @@
         }
       }
     },
-    "Repository %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Repository %@"
-          }
-        }
-      }
-    },
     "Required": {
       "localizations": {
         "de": {
@@ -19390,16 +17100,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Läuft — wird angehalten, verschoben und im Tab fortgesetzt (%lld)"
-          }
-        }
-      }
-    },
-    "Show all projects": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle Projekte zeigen"
           }
         }
       }
@@ -20130,16 +17830,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Teilen…"
-          }
-        }
-      }
-    },
-    "Shell directory: %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arbeitsordner der Shell: %@"
           }
         }
       }
@@ -21050,46 +18740,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wird vor jedem Kommando gesprochen."
-          }
-        }
-      }
-    },
-    "Always": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Immer"
-          }
-        }
-      }
-    },
-    "Questions only": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur Fragen"
-          }
-        }
-      }
-    },
-    "Important updates": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wichtiges"
-          }
-        }
-      }
-    },
-    "On request": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auf Zuruf"
           }
         }
       }
@@ -23944,16 +21594,6 @@
         }
       }
     },
-    "Choose when each chat speaks in its header menu or with /callout. Jarvis defaults to Always. Other chats speak on request.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle im Menü des Chatkopfs oder mit /callout, wann der Chat spricht. Jarvis spricht standardmäßig immer, andere Chats nur auf Zuruf."
-          }
-        }
-      }
-    },
     "They appear after the first run. Counted are your commits in the project folders of your chats (local git log, once an hour) and, if gh is signed in, your pull requests.": {
       "localizations": {
         "de": {
@@ -25454,6 +23094,16 @@
         }
       }
     },
+    "Week before: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Woche davor: %@"
+          }
+        }
+      }
+    },
     "WhisperM8 leaves out %@: agy always runs with its interface, and the app sets the first task, the conversation and these settings itself.": {
       "localizations": {
         "de": {
@@ -26114,16 +23764,6 @@
         }
       }
     },
-    "Worktree %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arbeitskopie %@"
-          }
-        }
-      }
-    },
     "Worktree next to the project": {
       "localizations": {
         "de": {
@@ -26220,6 +23860,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gelb"
+          }
+        }
+      }
+    },
+    "Yesterday": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestern"
+          }
+        }
+      }
+    },
+    "yesterday": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gestern"
+          }
+        }
+      }
+    },
+    "Day before: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag davor: %@"
           }
         }
       }
@@ -26920,17 +24590,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "gerade eben"
-          }
-        }
-      }
-    },
-    "d": {
-      "comment": "Days since last chat activity, e.g. 2d",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "T"
           }
         }
       }
@@ -29795,16 +27454,6 @@
         }
       }
     },
-    "All open tickets": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle offenen Tickets"
-          }
-        }
-      }
-    },
     "All open tickets · grouped by status · %lld tickets": {
       "localizations": {
         "de": {
@@ -29851,36 +27500,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zurück zur Liste"
-          }
-        }
-      }
-    },
-    "Drag to resize the chat list. Double-click for the automatic height.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ziehen ändert die Höhe der Chatliste. Doppelklick stellt die automatische Höhe wieder her."
-          }
-        }
-      }
-    },
-    "Height of the chat list": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Höhe der Chatliste"
-          }
-        }
-      }
-    },
-    "Automatic height": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatische Höhe"
           }
         }
       }
@@ -31515,106 +29134,6 @@
         }
       }
     },
-    "%lld failures in a row": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Fehler in Folge"
-          }
-        }
-      }
-    },
-    "second attempt": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "zweiter Versuch"
-          }
-        }
-      }
-    },
-    "Before starting again, check whether the task already made changes.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prüfe vor einem neuen Start, ob die Aufgabe schon etwas geändert hat."
-          }
-        }
-      }
-    },
-    "The profile uses GPT. Turn on the GPT backend in Settings or choose a different profile model.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Profil verwendet GPT. Aktiviere in den Einstellungen das GPT-Backend oder wähle im Profil ein anderes Modell."
-          }
-        }
-      }
-    },
-    "The GPT backend is not ready. Check its status in Settings before starting the task again.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das GPT-Backend ist nicht bereit. Prüfe vor einem neuen Start seinen Status in den Einstellungen."
-          }
-        }
-      }
-    },
-    "The local GPT router rejected access. Check the GPT backend in Settings before starting the task again.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der lokale GPT-Router hat den Zugriff abgelehnt. Prüfe vor einem neuen Start das GPT-Backend in den Einstellungen."
-          }
-        }
-      }
-    },
-    "The task or its account changed during startup. Check the task before starting it again.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Aufgabe oder ihr Konto hat sich beim Start geändert. Prüfe die Aufgabe vor einem neuen Start."
-          }
-        }
-      }
-    },
-    "The service is limiting requests. Check the account limits and wait before trying again.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Dienst begrenzt die Anfragen. Prüfe die Kontolimits und warte vor einem neuen Versuch."
-          }
-        }
-      }
-    },
-    "The service rejected the login. Check the account and any partial results before trying again.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Dienst hat die Anmeldung abgelehnt. Prüfe vor einem neuen Versuch das Konto und mögliche Teilergebnisse."
-          }
-        }
-      }
-    },
-    "The selected GPT account is signed out. Sign in under Settings › GPT backend before starting the task again.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das gewählte GPT-Konto ist abgemeldet. Melde es unter Einstellungen › GPT-Backend an, bevor du die Aufgabe erneut startest."
-          }
-        }
-      }
-    },
     "Scheduled task failed": {
       "localizations": {
         "de": {
@@ -32461,6 +29980,2907 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zurücksetzungen, Stand %@"
+          }
+        }
+      }
+    },
+    "A background agent is using this chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Hintergrund-Agent verwendet diesen Chat."
+          }
+        }
+      }
+    },
+    "The chat remains stopped.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat bleibt angehalten."
+          }
+        }
+      }
+    },
+    "The schedule could not be read. Check it before moving chats.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Aufgabenplan ist nicht lesbar. Prüfe ihn vor dem Umzug."
+          }
+        }
+      }
+    },
+    "Review removal…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernen erneut prüfen …"
+          }
+        }
+      }
+    },
+    "The collection changed. Nothing was removed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Ablage hat sich geändert. Es wurde nichts entfernt."
+          }
+        }
+      }
+    },
+    "Of the applied moves, %lld failed to restart.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Davon mit fehlgeschlagenem Neustart: %lld."
+          }
+        }
+      }
+    },
+    "Another process or a scheduled task is using this chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein anderer Prozess oder eine geplante Aufgabe verwendet diesen Chat."
+          }
+        }
+      }
+    },
+    "Earlier copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frühere Kopie"
+          }
+        }
+      }
+    },
+    "Newer versions kept": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuere Fassungen behalten"
+          }
+        }
+      }
+    },
+    "Previous saved versions are listed as “Earlier copy”. Other files were restored.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die alten gesicherten Fassungen findest du unter „Frühere Kopie“. Die übrigen Dateien sind wieder da."
+          }
+        }
+      }
+    },
+    "These files were added again. Other files were restored.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Dateien wurden erneut hinzugefügt. Die übrigen Dateien sind wieder da."
+          }
+        }
+      }
+    },
+    "Some files could not be added. Select them individually for details.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Dateien konnten nicht hinzugefügt werden. Wähle sie einzeln aus, um den Grund zu sehen."
+          }
+        }
+      }
+    },
+    "Table": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabelle"
+          }
+        }
+      }
+    },
+    "Original": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original"
+          }
+        }
+      }
+    },
+    "Sort by": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortieren nach"
+          }
+        }
+      }
+    },
+    "Recently added": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt hinzugefügt"
+          }
+        }
+      }
+    },
+    "File name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateiname"
+          }
+        }
+      }
+    },
+    "File type": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateityp"
+          }
+        }
+      }
+    },
+    "Collapse list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste einklappen"
+          }
+        }
+      }
+    },
+    "Manage collection": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ablage verwalten"
+          }
+        }
+      }
+    },
+    "Open in reading mode": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Lesemodus öffnen"
+          }
+        }
+      }
+    },
+    "Pin to top": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oben anheften"
+          }
+        }
+      }
+    },
+    "File information": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateiinformationen"
+          }
+        }
+      }
+    },
+    "File actions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateiaktionen"
+          }
+        }
+      }
+    },
+    "Room for your files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platz für deine Dateien"
+          }
+        }
+      }
+    },
+    "Files you ask to see in this chat stay here. You can also add your own.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was du dir in diesem Chat zeigen lässt, bleibt hier. Oder füge selbst eine Datei hinzu."
+          }
+        }
+      }
+    },
+    "File removed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datei entfernt"
+          }
+        }
+      }
+    },
+    "Collection cleared": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ablage geleert"
+          }
+        }
+      }
+    },
+    "Partial table. See Source for all values.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabellenausschnitt. Alle Werte stehen im Quelltext."
+          }
+        }
+      }
+    },
+    "Partial preview. See Source for the full document.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gekürzte Vorschau. Das vollständige Dokument steht im Quelltext."
+          }
+        }
+      }
+    },
+    "This table could not be parsed. Switch to Source.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Tabelle lässt sich nicht lesen. Wechsle zum Quelltext."
+          }
+        }
+      }
+    },
+    "Text copied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text kopiert"
+          }
+        }
+      }
+    },
+    "Could not copy text.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text konnte nicht kopiert werden."
+          }
+        }
+      }
+    },
+    "Show file list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateiliste einblenden"
+          }
+        }
+      }
+    },
+    "Hide file list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateiliste ausblenden"
+          }
+        }
+      }
+    },
+    "Exit reading mode (Esc)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lesemodus beenden (Esc)"
+          }
+        }
+      }
+    },
+    "Font and size": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schrift und Größe"
+          }
+        }
+      }
+    },
+    "Copy contents": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inhalt kopieren"
+          }
+        }
+      }
+    },
+    "Smaller": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kleiner"
+          }
+        }
+      }
+    },
+    "Larger": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Größer"
+          }
+        }
+      }
+    },
+    "Typeface": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriftart"
+          }
+        }
+      }
+    },
+    "Editorial": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redaktionell"
+          }
+        }
+      }
+    },
+    "Sans serif": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Serifen"
+          }
+        }
+      }
+    },
+    "Book": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buchschrift"
+          }
+        }
+      }
+    },
+    "Reading progress": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leseposition"
+          }
+        }
+      }
+    },
+    "1 word": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Wort"
+          }
+        }
+      }
+    },
+    "%lld words": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Wörter"
+          }
+        }
+      }
+    },
+    "HTML view": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTML-Ansicht"
+          }
+        }
+      }
+    },
+    "Interactive": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interaktiv"
+          }
+        }
+      }
+    },
+    "Offline · Embedded scripts only": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline · Nur eingebettete Skripte"
+          }
+        }
+      }
+    },
+    "Scripts off. Only use Interactive for files you trust.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skripte aus. „Interaktiv“ nur für vertraute Dateien wählen."
+          }
+        }
+      }
+    },
+    "Interactive preview unavailable. Switch back to Preview or Source.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interaktive Ansicht nicht verfügbar. Wechsle zu „Vorschau“ oder „Quelltext“."
+          }
+        }
+      }
+    },
+    "Back to collection": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück zur Ablage"
+          }
+        }
+      }
+    },
+    "Show the file in Finder to open it yourself.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Finder kannst du die Datei selbst öffnen."
+          }
+        }
+      }
+    },
+    "macOS denied access to this file.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS hat den Zugriff auf diese Datei verweigert."
+          }
+        }
+      }
+    },
+    "This file type has no built-in preview.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für diesen Dateityp gibt es keine Vorschau in der App."
+          }
+        }
+      }
+    },
+    "The document is binary or is not valid UTF-8 text.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei enthält Binärdaten oder ist kein gültiger UTF-8-Text."
+          }
+        }
+      }
+    },
+    "The image is damaged or uses an unsupported format.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Bild ist beschädigt oder hat ein nicht unterstütztes Format."
+          }
+        }
+      }
+    },
+    "This file is too large. Text is limited to 512 KiB and images to 24 MiB.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei ist zu groß. Die Grenze liegt bei 512 KiB für Text und 24 MiB für Bilder."
+          }
+        }
+      }
+    },
+    "No local preview available. Choose a UTF-8 document or a supported image, not a link or network file.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine lokale Vorschau möglich. Wähle ein UTF-8-Dokument oder ein unterstütztes Bild, keinen Verweis und keine Netzwerkdatei."
+          }
+        }
+      }
+    },
+    "A changed local copy was kept.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine veränderte lokale Kopie wurde behalten."
+          }
+        }
+      }
+    },
+    "Remove from this chat?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus diesem Chat entfernen?"
+          }
+        }
+      }
+    },
+    "Only the entry and its local copy will be removed. The original stays where it is.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur der Eintrag und seine lokale Kopie werden entfernt. Das Original bleibt erhalten."
+          }
+        }
+      }
+    },
+    "All entries and saved copies in this chat will be removed, including hidden search results. Original files stay where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Einträge und gesicherten Kopien dieses Chats werden entfernt, auch die durch die Suche ausgeblendeten. Die Originaldateien bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Temporary files are saved locally. Other files stay in place. Nothing is attached to the chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporäre Dateien werden lokal gesichert. Andere Dateien bleiben an ihrem Ort. Der Chat bekommt keinen Anhang."
+          }
+        }
+      }
+    },
+    "Add to collection": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur Ablage hinzufügen"
+          }
+        }
+      }
+    },
+    "File not found. It may have been moved or deleted. Choose it again or remove the entry.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datei nicht gefunden. Sie wurde vielleicht verschoben oder gelöscht. Wähle sie erneut oder entferne den Eintrag."
+          }
+        }
+      }
+    },
+    "Private paths, links and possible credentials cannot be added.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private Pfade, Verweise und mögliche Zugangsdaten können nicht hinzugefügt werden."
+          }
+        }
+      }
+    },
+    "The private collection could not be read or saved.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die private Ablage konnte nicht gelesen oder gespeichert werden."
+          }
+        }
+      }
+    },
+    "The collection has changed. Reload before continuing.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Ablage hat sich geändert. Bitte zuerst neu laden."
+          }
+        }
+      }
+    },
+    "Collection": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ablage"
+          }
+        }
+      }
+    },
+    "Add file": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datei hinzufügen"
+          }
+        }
+      }
+    },
+    "Clear collection": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ablage leeren"
+          }
+        }
+      }
+    },
+    "Search files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien suchen"
+          }
+        }
+      }
+    },
+    "Clear search": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche leeren"
+          }
+        }
+      }
+    },
+    "No matching files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine passenden Dateien"
+          }
+        }
+      }
+    },
+    "Saved copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesicherte Kopie"
+          }
+        }
+      }
+    },
+    "Remove from collection": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus Ablage entfernen"
+          }
+        }
+      }
+    },
+    "ChatGPT was using %@. Before resuming, change the next launch from %@ back to %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT lief über %@. Stelle vor dem Fortsetzen den nächsten Start von %@ zurück auf %@."
+          }
+        }
+      }
+    },
+    "The account changed. Check the destination and resume the chat manually.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Konto wurde gewechselt. Prüfe das Ziel und setze den Chat manuell fort."
+          }
+        }
+      }
+    },
+    "Clear results": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ergebnisse löschen"
+          }
+        }
+      }
+    },
+    "Scheduled chat moves": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorgemerkte Chatumzüge"
+          }
+        }
+      }
+    },
+    "Chat moves: %lld · Errors: %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chatumzüge: %lld · Fehler: %lld"
+          }
+        }
+      }
+    },
+    "Moved, resume failed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umgezogen, Fortsetzen fehlgeschlagen"
+          }
+        }
+      }
+    },
+    "Original account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ursprüngliches Konto"
+          }
+        }
+      }
+    },
+    "Scheduled results also appear above Limits in the sidebar.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ergebnisse vorgemerkter Wechsel erscheinen auch über „Limits“ in der Seitenleiste."
+          }
+        }
+      }
+    },
+    "Before: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorher: %@"
+          }
+        }
+      }
+    },
+    "Next launch: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächster Start: %@"
+          }
+        }
+      }
+    },
+    "Running: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Läuft mit: %@"
+          }
+        }
+      }
+    },
+    "Resume requested in the original account.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortsetzung im ursprünglichen Konto angefordert."
+          }
+        }
+      }
+    },
+    "Check the process, original account, folder approval and history before manually resuming the chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe vor dem manuellen Fortsetzen, ob der Prozess beendet ist und ob das ursprüngliche Konto, die Ordnerfreigabe und der Verlauf stimmen."
+          }
+        }
+      }
+    },
+    "Switch no longer safe. Review the chat and create a new preview.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wechsel nicht mehr sicher. Prüfe den Chat und öffne die Vorschau erneut."
+          }
+        }
+      }
+    },
+    "Account switch expired": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontowechsel abgelaufen"
+          }
+        }
+      }
+    },
+    "Account switch not applied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontowechsel nicht ausgeführt"
+          }
+        }
+      }
+    },
+    "Account switch expired after 30 minutes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Kontowechsel ist nach 30 Minuten abgelaufen."
+          }
+        }
+      }
+    },
+    "The chat was not confirmed idle.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es war nicht sicher, ob der Chat schon fertig war."
+          }
+        }
+      }
+    },
+    "A question or approval was still open.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Rückfrage oder Freigabe war noch offen."
+          }
+        }
+      }
+    },
+    "The input field was not clearly empty.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Eingabefeld war nicht eindeutig leer."
+          }
+        }
+      }
+    },
+    "Background tasks were still running.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Hintergrund liefen noch Aufgaben."
+          }
+        }
+      }
+    },
+    "Chat archived or removed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat archiviert oder entfernt"
+          }
+        }
+      }
+    },
+    "Switch cancelled": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wechsel abgebrochen"
+          }
+        }
+      }
+    },
+    "Already set for next launch. Choose safe restart to switch sooner.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für den nächsten Start bereits gewählt. Für einen früheren Wechsel den sicheren Neustart wählen."
+          }
+        }
+      }
+    },
+    "Without a restart": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Neustart"
+          }
+        }
+      }
+    },
+    "Idle, no draft or pending tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruht, kein Entwurf oder offene Aufgaben"
+          }
+        }
+      }
+    },
+    "No running process": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein laufender Prozess"
+          }
+        }
+      }
+    },
+    "Move chats…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chats umziehen …"
+          }
+        }
+      }
+    },
+    "Move chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chats umziehen"
+          }
+        }
+      }
+    },
+    "Claude profile": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude-Profil"
+          }
+        }
+      }
+    },
+    "Checking chats…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chats werden geprüft …"
+          }
+        }
+      }
+    },
+    "Assignment": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuordnung"
+          }
+        }
+      }
+    },
+    "Active chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktive Chats"
+          }
+        }
+      }
+    },
+    "All non-archived chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle nicht archivierten Chats"
+          }
+        }
+      }
+    },
+    "Choose account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto wählen"
+          }
+        }
+      }
+    },
+    "No signed-in target account available": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein angemeldetes Zielkonto verfügbar"
+          }
+        }
+      }
+    },
+    "Switch": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wechsel"
+          }
+        }
+      }
+    },
+    "Next launch": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim nächsten Start"
+          }
+        }
+      }
+    },
+    "Safe restart after the reply": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherer Neustart nach der Antwort"
+          }
+        }
+      }
+    },
+    "All workspaces": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Workspaces"
+          }
+        }
+      }
+    },
+    "Select all matches": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Treffer auswählen"
+          }
+        }
+      }
+    },
+    "Deselect matches": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treffer abwählen"
+          }
+        }
+      }
+    },
+    "%lld of %lld selected": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %lld ausgewählt"
+          }
+        }
+      }
+    },
+    "Running": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Läuft"
+          }
+        }
+      }
+    },
+    "Closed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschlossen"
+          }
+        }
+      }
+    },
+    "Claude Code chats only. Defaults and models stay unchanged.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Claude-Code-Chats. Standardkonten und Modelle bleiben unverändert."
+          }
+        }
+      }
+    },
+    "Applied: %lld · Scheduled: %lld · Blocked: %lld · Errors: %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übernommen: %lld · Vorgemerkt: %lld · Gesperrt: %lld · Fehler: %lld"
+          }
+        }
+      }
+    },
+    "Ready: %lld · Scheduled: %lld · Blocked: %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereit: %lld · Vorgemerkt: %lld · Blockiert: %lld"
+          }
+        }
+      }
+    },
+    "Only the next launch uses this ChatGPT account. No chats will stop.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ChatGPT-Konto gilt ab dem nächsten Start. Kein Chat wird angehalten."
+          }
+        }
+      }
+    },
+    "Idle chats restart. Busy chats wait up to 30 minutes for a safe switch.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruhende Chats starten neu. Beschäftigte Chats warten bis zu 30 Minuten auf einen sicheren Wechsel."
+          }
+        }
+      }
+    },
+    "Chat history moves to the new profile. ChatGPT assignments stay unchanged.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Verlauf zieht ins neue Profil um. Die ChatGPT-Zuordnung bleibt erhalten."
+          }
+        }
+      }
+    },
+    "Status changed. Check the updated preview.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Status hat sich geändert. Prüfe die neue Vorschau."
+          }
+        }
+      }
+    },
+    "Applied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übernommen"
+          }
+        }
+      }
+    },
+    "Not applied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht übernommen"
+          }
+        }
+      }
+    },
+    "Confirm move": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umzug bestätigen"
+          }
+        }
+      }
+    },
+    "Unknown project": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbekanntes Projekt"
+          }
+        }
+      }
+    },
+    "Move now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sofort umziehen"
+          }
+        }
+      }
+    },
+    "Restart now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt neu starten"
+          }
+        }
+      }
+    },
+    "Unknown project folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projektordner unbekannt"
+          }
+        }
+      }
+    },
+    "Project folder not approved for this Claude profile": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projektordner für dieses Claude-Profil nicht freigegeben"
+          }
+        }
+      }
+    },
+    "Chat or settings changed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat oder Einstellungen geändert"
+          }
+        }
+      }
+    },
+    "Another switch is pending": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein anderer Wechsel ist bereits vorgemerkt oder läuft"
+          }
+        }
+      }
+    },
+    "Safe restart unavailable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherer Neustart nicht möglich"
+          }
+        }
+      }
+    },
+    "Process did not exit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prozess wurde nicht beendet"
+          }
+        }
+      }
+    },
+    "Views, %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansichten, %lld"
+          }
+        }
+      }
+    },
+    "All views from Linear: search, pin as tab, show": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Ansichten aus Linear: suchen, als Reiter anheften, zeigen"
+          }
+        }
+      }
+    },
+    "Default view, always a tab": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standardansicht, immer ein Reiter"
+          }
+        }
+      }
+    },
+    "Remove from tabs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus den Reitern nehmen"
+          }
+        }
+      }
+    },
+    "Pin as tab": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Reiter anheften"
+          }
+        }
+      }
+    },
+    "No view matches “%@”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Ansicht passt zu „%@“."
+          }
+        }
+      }
+    },
+    "↑ ↓ choose · Return shows · Esc closes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "↑ ↓ wählen · Return zeigt · Esc schließt"
+          }
+        }
+      }
+    },
+    "As tabs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Reiter"
+          }
+        }
+      }
+    },
+    "Team %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Team %@"
+          }
+        }
+      }
+    },
+    "Personal": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Persönlich"
+          }
+        }
+      }
+    },
+    "Whole workspace": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ganzer Workspace"
+          }
+        }
+      }
+    },
+    "Other teams": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Teams"
+          }
+        }
+      }
+    },
+    "Favorite in Linear": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorit in Linear"
+          }
+        }
+      }
+    },
+    "Search views": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansichten suchen"
+          }
+        }
+      }
+    },
+    "Waits for you": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet auf dich"
+          }
+        }
+      }
+    },
+    "Clipboard history is off in this preview": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zwischenablage-Verlauf in dieser Vorschau deaktiviert"
+          }
+        }
+      }
+    },
+    "File changed. Choose the file again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei wurde geändert. Bitte erneut auswählen."
+          }
+        }
+      }
+    },
+    "Show accounts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konten anzeigen"
+          }
+        }
+      }
+    },
+    "Sign-in is disabled in this preview.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Anmeldung ist in dieser Vorschau deaktiviert."
+          }
+        }
+      }
+    },
+    "Source only for large documents.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Große Dokumente werden als Quelltext angezeigt."
+          }
+        }
+      }
+    },
+    "This preview requires an active chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Vorschau benötigt einen aktiven Chat."
+          }
+        }
+      }
+    },
+    "All inbox projects": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Projekte"
+          }
+        }
+      }
+    },
+    "Search inbox": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postfach durchsuchen"
+          }
+        }
+      }
+    },
+    "Example only. No task will run.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur ein Beispiel. Es wird keine Aufgabe ausgeführt."
+          }
+        }
+      }
+    },
+    "Examples": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispiele"
+          }
+        }
+      }
+    },
+    "Hide tab strip": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab-Leiste ausblenden"
+          }
+        }
+      }
+    },
+    "Scheduled": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geplant"
+          }
+        }
+      }
+    },
+    "Cannot preview this file. Use a local UTF-8 file up to 512 KB or an image up to 24 MB.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Vorschau möglich. Wähle eine lokale UTF-8-Datei bis 512 KB oder ein Bild bis 24 MB."
+          }
+        }
+      }
+    },
+    "Ask in the chat: “Show me the file here.”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sag im Chat: „Zeig mir die Datei hier.“"
+          }
+        }
+      }
+    },
+    "Or choose a file yourself. The preview stays local.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oder wähle selbst eine Datei. Die Vorschau bleibt lokal."
+          }
+        }
+      }
+    },
+    "Choose a document or photo. The preview is not sent to the chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle ein Dokument oder Foto. Die Vorschau wird nicht an den Chat gesendet."
+          }
+        }
+      }
+    },
+    "Local HTML · scripts and network disabled": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokales HTML · Skripte und Netz aus"
+          }
+        }
+      }
+    },
+    "Open sample HTML": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielseite öffnen"
+          }
+        }
+      }
+    },
+    "Open sample image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielbild öffnen"
+          }
+        }
+      }
+    },
+    "Preview this file?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei anzeigen?"
+          }
+        }
+      }
+    },
+    "Use ⇧⌘-click on a local file link in the terminal to preview it here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit ⇧⌘-Klick auf einen lokalen Dateilink im Terminal öffnest du hier die Vorschau."
+          }
+        }
+      }
+    },
+    "Zoom": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vergrößern oder verkleinern"
+          }
+        }
+      }
+    },
+    "Inactive chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inaktive Chats"
+          }
+        }
+      }
+    },
+    "No matching chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine passenden Chats"
+          }
+        }
+      }
+    },
+    "Show workspace chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workspace-Chats anzeigen"
+          }
+        }
+      }
+    },
+    "Search chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chats durchsuchen"
+          }
+        }
+      }
+    },
+    "Add to round": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur Runde hinzufügen"
+          }
+        }
+      }
+    },
+    "Another reply": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere Antwort"
+          }
+        }
+      }
+    },
+    "Appearance, notch, pill, updates, keyboard cleaning": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erscheinungsbild, Notch, Pille, Updates, Tastaturreinigung"
+          }
+        }
+      }
+    },
+    "Back to round": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück zur Runde"
+          }
+        }
+      }
+    },
+    "Cannot preview this file. Choose a regular UTF-8 file up to 512 KB.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Vorschau möglich. Wähle eine normale UTF-8-Datei bis 512 KB."
+          }
+        }
+      }
+    },
+    "Choose file…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datei wählen …"
+          }
+        }
+      }
+    },
+    "Claude profiles": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude-Profile"
+          }
+        }
+      }
+    },
+    "Close file": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datei schließen"
+          }
+        }
+      }
+    },
+    "Codex, modes, templates, test lab, thinking, speed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex, Modi, Vorlagen, Testlabor, Denkstufe, Geschwindigkeit"
+          }
+        }
+      }
+    },
+    "Errors": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehler"
+          }
+        }
+      }
+    },
+    "Example cases": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielmeldungen"
+          }
+        }
+      }
+    },
+    "For later": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für später"
+          }
+        }
+      }
+    },
+    "Inbox": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postfach"
+          }
+        }
+      }
+    },
+    "Mark as read": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als gelesen markieren"
+          }
+        }
+      }
+    },
+    "Microphone, hotkey, audio ducking, auto-paste": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mikrofon, Tastenkürzel, Hotkey, Audioabsenkung, automatisches Einfügen"
+          }
+        }
+      }
+    },
+    "Model and thinking apply to new Codex chats. Speed also applies on resume. Each setting follows dictation until you change it here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modell und Denkstufe gelten für neue Codex-Chats. Die Geschwindigkeit gilt auch beim Fortsetzen. Jeder Wert folgt den Diktatvorgaben, bis du ihn hier änderst."
+          }
+        }
+      }
+    },
+    "New replies": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Antworten"
+          }
+        }
+      }
+    },
+    "New reply": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Antwort"
+          }
+        }
+      }
+    },
+    "No matching settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine passenden Einstellungen"
+          }
+        }
+      }
+    },
+    "No open items": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine offenen Meldungen"
+          }
+        }
+      }
+    },
+    "No saved replies": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine gemerkten Antworten"
+          }
+        }
+      }
+    },
+    "Older chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ältere Chats"
+          }
+        }
+      }
+    },
+    "Only this file will be shown. No folder access or chat attachment.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur diese Datei anzeigen. Kein Ordnerzugriff und kein Anhang im Chat."
+          }
+        }
+      }
+    },
+    "Open chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offene Chats"
+          }
+        }
+      }
+    },
+    "Open sample document": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispieldokument öffnen"
+          }
+        }
+      }
+    },
+    "Other active chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere aktive Chats"
+          }
+        }
+      }
+    },
+    "Other chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere Chats"
+          }
+        }
+      }
+    },
+    "Post-processing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nacharbeit"
+          }
+        }
+      }
+    },
+    "Preview once": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einmal anzeigen"
+          }
+        }
+      }
+    },
+    "Read and save reply": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort lesen und merken"
+          }
+        }
+      }
+    },
+    "Read reply": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort lesen"
+          }
+        }
+      }
+    },
+    "Reading mode": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lesemodus"
+          }
+        }
+      }
+    },
+    "Regie · Test": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regie · Test"
+          }
+        }
+      }
+    },
+    "Remove bookmark": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merker entfernen"
+          }
+        }
+      }
+    },
+    "Reply saved": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort gemerkt"
+          }
+        }
+      }
+    },
+    "Reveal chat pages": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chatseiten zeigen"
+          }
+        }
+      }
+    },
+    "Save for later": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für später merken"
+          }
+        }
+      }
+    },
+    "Search settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen suchen"
+          }
+        }
+      }
+    },
+    "Select a local text file for this chat. Only you can see the preview.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle eine lokale Textdatei aus. Der Chat erhält ihren Inhalt nicht."
+          }
+        }
+      }
+    },
+    "Show fewer": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weniger anzeigen"
+          }
+        }
+      }
+    },
+    "Show source": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quelltext anzeigen"
+          }
+        }
+      }
+    },
+    "Show tab strip": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab-Leiste anzeigen"
+          }
+        }
+      }
+    },
+    "Source": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quelltext"
+          }
+        }
+      }
+    },
+    "Tabs and Codex chat defaults": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabs und Startwerte für Codex-Chats"
+          }
+        }
+      }
+    },
+    "Tabs, notifications, stay awake, grid, Codex": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabs, Benachrichtigungen, Wachhalten, Raster, Codex"
+          }
+        }
+      }
+    },
+    "Test data": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispieldaten"
+          }
+        }
+      }
+    },
+    "This reply is no longer available in the local history.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Antwort ist im lokalen Verlauf nicht mehr verfügbar."
+          }
+        }
+      }
+    },
+    "Last file change: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Dateiänderung: %@"
+          }
+        }
+      }
+    },
+    "Shared checkout: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemeinsamer Stand: %@"
+          }
+        }
+      }
+    },
+    "Also open in chat “%@”. Switch conversations there before moving this chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch im Chat „%@“ geöffnet. Wechsle dort zuerst die Unterhaltung, bevor du diesen Chat verschiebst."
+          }
+        }
+      }
+    },
+    "The last conversation could not be found. Resume the original in account “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das letzte Gespräch wurde nicht gefunden. Das ursprüngliche Gespräch im Konto „%@“ fortsetzen?"
+          }
+        }
+      }
+    },
+    "Neither the last conversation nor the original was found. The current selection has been kept.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weder das letzte noch das ursprüngliche Gespräch wurde gefunden. Die aktuelle Auswahl bleibt erhalten."
+          }
+        }
+      }
+    },
+    "The original conversation exists in multiple accounts. No account was selected.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ursprüngliche Gespräch liegt in mehreren Konten. Es wurde kein Konto ausgewählt."
+          }
+        }
+      }
+    },
+    "Resume original conversation": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ursprüngliches Gespräch fortsetzen"
+          }
+        }
+      }
+    },
+    "This conversation is shared by multiple chats or processes. It cannot be moved to another account.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere Chats oder Prozesse nutzen diese Unterhaltung. Sie kann nicht in ein anderes Konto verschoben werden."
+          }
+        }
+      }
+    },
+    "The voice list is unavailable. Callouts use the macOS default voice.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Stimmenliste ist nicht verfügbar. Für Ansagen wird die Standardstimme von macOS verwendet."
+          }
+        }
+      }
+    },
+    "Your saved voice is unavailable. Automatic selection is active instead.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine gespeicherte Stimme ist nicht verfügbar. Die App wählt stattdessen automatisch eine Stimme."
+          }
+        }
+      }
+    },
+    "Skip": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überspringen"
+          }
+        }
+      }
+    },
+    "%lld chats are waiting for you: %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Chats warten auf dich: %@."
+          }
+        }
+      }
+    },
+    "macOS system voice": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systemstimme von macOS"
+          }
+        }
+      }
+    },
+    "Choose the system voice under Accessibility → Spoken Content.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle die Systemstimme unter „Bedienungshilfen“ → „Gesprochene Inhalte“."
+          }
+        }
+      }
+    },
+    "The sidebar bell has muted callouts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Glocke in der Seitenleiste schaltet Ansagen stumm."
+          }
+        }
+      }
+    },
+    "Turning on sound also restores your notification settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Damit schaltest du auch die eingestellten Mitteilungen wieder ein."
+          }
+        }
+      }
+    },
+    "Turn on sound": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton einschalten"
+          }
+        }
+      }
+    },
+    "Turn on sound and notifications": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton und Mitteilungen einschalten"
+          }
+        }
+      }
+    },
+    "Go to question: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur Frage: %@"
+          }
+        }
+      }
+    },
+    "Next question in chat.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächste Frage im Chat."
+          }
+        }
+      }
+    },
+    "Interval and preference…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Takt und Wunsch …"
+          }
+        }
+      }
+    },
+    "Smart": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smart"
+          }
+        }
+      }
+    },
+    "Regular updates": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regelmäßiger Stand"
+          }
+        }
+      }
+    },
+    "Callouts by chat": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansagen je Chat"
+          }
+        }
+      }
+    },
+    "Open a chat to choose when it speaks.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne einen Chat, um festzulegen, wann er spricht."
+          }
+        }
+      }
+    },
+    "When to speak": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wann sprechen?"
+          }
+        }
+      }
+    },
+    "Update interval": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Takt"
+          }
+        }
+      }
+    },
+    "2 to 60 minutes. No wake-ups while idle or muted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 bis 60 Minuten. Bei Ruhe oder Stummschaltung wird der Chat nicht geweckt."
+          }
+        }
+      }
+    },
+    "Speaking preference (optional)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Wunsch (optional)"
+          }
+        }
+      }
+    },
+    "Saved for this chat and sent to its model. Do not include secrets.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird für diesen Chat gespeichert und an sein Modell übermittelt. Keine vertraulichen Angaben eintragen."
+          }
+        }
+      }
+    },
+    "For example, only tell me about test results.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Beispiel: Sag mir nur die Testergebnisse."
+          }
+        }
+      }
+    },
+    "Hear useful progress, blockers and the result without reading along.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hörst wichtige Fortschritte, Hindernisse und das Ergebnis, ohne mitzulesen."
+          }
+        }
+      }
+    },
+    "While background work runs, each update can use model quota.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei laufender Hintergrundarbeit kann jede Ansage Modellkontingent verbrauchen."
+          }
+        }
+      }
+    },
+    "Mute Chat Callouts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansagen stummschalten"
+          }
+        }
+      }
+    },
+    "Outside the project: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Außerhalb des Projekts: %@"
+          }
+        }
+      }
+    },
+    "Repository %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repository %@"
+          }
+        }
+      }
+    },
+    "Show all projects": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Projekte zeigen"
+          }
+        }
+      }
+    },
+    "Shell directory: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arbeitsordner der Shell: %@"
+          }
+        }
+      }
+    },
+    "Always": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer"
+          }
+        }
+      }
+    },
+    "Questions only": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Fragen"
+          }
+        }
+      }
+    },
+    "Important updates": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wichtiges"
+          }
+        }
+      }
+    },
+    "On request": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf Zuruf"
+          }
+        }
+      }
+    },
+    "Choose when each chat speaks in its header menu or with /callout. Jarvis defaults to Always. Other chats speak on request.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle im Menü des Chatkopfs oder mit /callout, wann der Chat spricht. Jarvis spricht standardmäßig immer, andere Chats nur auf Zuruf."
+          }
+        }
+      }
+    },
+    "Worktree %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arbeitskopie %@"
+          }
+        }
+      }
+    },
+    "d": {
+      "comment": "Days since last chat activity, e.g. 2d",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "T"
+          }
+        }
+      }
+    },
+    "All open tickets": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle offenen Tickets"
+          }
+        }
+      }
+    },
+    "Drag to resize the chat list. Double-click for the automatic height.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziehen ändert die Höhe der Chatliste. Doppelklick stellt die automatische Höhe wieder her."
+          }
+        }
+      }
+    },
+    "Height of the chat list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Höhe der Chatliste"
+          }
+        }
+      }
+    },
+    "Automatic height": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatische Höhe"
+          }
+        }
+      }
+    },
+    "%lld failures in a row": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Fehler in Folge"
+          }
+        }
+      }
+    },
+    "second attempt": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zweiter Versuch"
+          }
+        }
+      }
+    },
+    "Before starting again, check whether the task already made changes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe vor einem neuen Start, ob die Aufgabe schon etwas geändert hat."
+          }
+        }
+      }
+    },
+    "The profile uses GPT. Turn on the GPT backend in Settings or choose a different profile model.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Profil verwendet GPT. Aktiviere in den Einstellungen das GPT-Backend oder wähle im Profil ein anderes Modell."
+          }
+        }
+      }
+    },
+    "The GPT backend is not ready. Check its status in Settings before starting the task again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das GPT-Backend ist nicht bereit. Prüfe vor einem neuen Start seinen Status in den Einstellungen."
+          }
+        }
+      }
+    },
+    "The local GPT router rejected access. Check the GPT backend in Settings before starting the task again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der lokale GPT-Router hat den Zugriff abgelehnt. Prüfe vor einem neuen Start das GPT-Backend in den Einstellungen."
+          }
+        }
+      }
+    },
+    "The task or its account changed during startup. Check the task before starting it again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Aufgabe oder ihr Konto hat sich beim Start geändert. Prüfe die Aufgabe vor einem neuen Start."
+          }
+        }
+      }
+    },
+    "The service is limiting requests. Check the account limits and wait before trying again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Dienst begrenzt die Anfragen. Prüfe die Kontolimits und warte vor einem neuen Versuch."
+          }
+        }
+      }
+    },
+    "The service rejected the login. Check the account and any partial results before trying again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Dienst hat die Anmeldung abgelehnt. Prüfe vor einem neuen Versuch das Konto und mögliche Teilergebnisse."
+          }
+        }
+      }
+    },
+    "The selected GPT account is signed out. Sign in under Settings › GPT backend before starting the task again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das gewählte GPT-Konto ist abgemeldet. Melde es unter Einstellungen › GPT-Backend an, bevor du die Aufgabe erneut startest."
+          }
+        }
+      }
+    },
+    "To account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach"
           }
         }
       }

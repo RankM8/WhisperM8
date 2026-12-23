@@ -97,7 +97,8 @@ zur [Agent-Chats-UI-Doku](../../agent-chats/ui/).
 
 Die Menübar zeigt den aktuellen Recording-Zustand als `Recording...`,
 `Transcribing...` oder `Ready`, die letzte Transkription, den letzten Fehler,
-den konfigurierten Hotkey und den Input-Device-Picker. Sie startet oder stoppt
+den konfigurierten Hotkey, Diktat- und System-Mikrofon sowie „Repair Audio“
+([mikrofon-waechter.md](mikrofon-waechter.md)). Sie startet oder stoppt
 die Aufnahme nicht selbst; der eigentliche Toggle läuft über den
 KeyboardShortcuts-Hotkey.
 
@@ -137,7 +138,7 @@ in [audio-ducking.md](audio-ducking.md).
 - `WhisperM8/Services/Dictation/PasteService.swift` schreibt Text und Anhänge ins Pasteboard und sendet Cmd+V per CGEvent an die vorher aktive App.
 - `WhisperM8/Windows/RecordingPanel.swift` stellt das nicht aktivierende Overlay-Panel, den Controller, Hover-Handling, Hit-Testing und Positionspersistenz bereit.
 - `WhisperM8/Views/RecordingPillView.swift` rendert die sichtbare Pill mit Waveform, Timer, Modus, Kontext, Screenshot-/Clip-Aktionen und Stop-/Cancel-Buttons.
-- `WhisperM8/Views/MenuBarView.swift` zeigt Status, Hotkey, Input-Device-Picker, letzte Transkription und Fehler in der Menübar.
+- `WhisperM8/Views/MenuBarView.swift` zeigt Status, Hotkey, Mikrofonwahl, letzte Transkription und Fehler in der Menübar.
 
 ## Keywords
 
@@ -146,7 +147,7 @@ Tap-to-toggle, Overlay, Recording-Pill, Mini-Pill, Full-Pill, Waveform,
 Pegelanzeige, Transkription, Improve, Codex-Nachbearbeitung, Auto-Paste,
 Zwischenablage, Clipboard, Agent Chat, Task-Modus, Kontext, Screenshot,
 Screen-Clip, FailedRecordings, Retry, Aufnahme sichern, Audio-Ducking,
-Input Device, Menübar, `toggleRecording`, `AppState`, `RecordingCoordinator`,
+Mikrofonwahl, Menübar, `toggleRecording`, `AppState`, `RecordingCoordinator`,
 `RecordingCoordinator+Transcription`, `RecordingCoordinator+Failure`,
 `RecordingCoordinator+Clipboard`, `RecordingCoordinator+Context`,
 `RecordingCoordinator+UI`, `AudioRecorder`, `AudioDeviceManager`,

@@ -74,7 +74,7 @@ struct ChatRelocationSheet: View {
                         }
                     }
                     Image(systemName: "arrow.right").accessibilityHidden(true)
-                    Picker("To", selection: $target) {
+                    Picker("To account", selection: $target) {
                         Text("Choose account").tag("")
                         ForEach(targets, id: \.self) { name in Text(verbatim: name).tag(name) }
                     }
