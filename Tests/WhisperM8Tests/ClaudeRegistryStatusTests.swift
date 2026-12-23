@@ -117,6 +117,8 @@ final class ClaudeRegistryStatusTests: XCTestCase {
         coordinator.sharedMemoryFragmentResolver = { _, _ in nil }
         coordinator.isRegistryStatusEnabled = { flag.value }
         coordinator.registryRecordLookup = { _ in nil }
+        coordinator.foregroundIdentity = { _, _ in (Date(timeIntervalSince1970: 1_791_886_337), "ai2") }
+        coordinator.deliverQueued = { _ in }
         coordinator.registryAwaitingNotificationDelay = 0
         coordinator.claudeVersionProvider = { ClaudeCLIVersion(components: [2, 1, 303]) }
         coordinator.hasRunningTerminal = { _ in true }
@@ -136,7 +138,7 @@ final class ClaudeRegistryStatusTests: XCTestCase {
             name: "repo-ab", rawStatus: status, status: ClaudeRegistryStatus(rawValue: status),
             waitingFor: waitingFor, statusUpdatedAt: updatedAt,
             messagingSocketPath: "/tmp/cc-socks/4711.sock",
-            procStart: nil, version: "2.1.302")
+            procStart: "Tue Oct 13 10:12:17 2026", version: "2.1.302")
     }
 
     private func hook(_ name: ClaudeHookEvent.EventName, tool: String? = nil) -> ClaudeHookEvent {

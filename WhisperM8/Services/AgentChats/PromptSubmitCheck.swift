@@ -14,11 +14,20 @@ struct ComposerFieldReading: Equatable {
     /// Agent-Liste, `/config`, Verlaufssuche. Ein Enter träfe dort die
     /// Ansicht, nicht das Feld.
     var openView: String? = nil
+    /// Ein Dialog oder ein noch nicht fertig gezeichneter Bildschirm ist kein
+    /// Beleg für ein leeres Feld, auch wenn der Status schon „ruht“ meldet.
+    var dialogVisible = false
+    var redrawing = false
+    /// Datei-Paste: Bis der Anhang erscheint, ist auch ein vollständig
+    /// gezeichnetes leeres Feld kein Gegenbeweis zur letzten Eingabe.
+    var inputMayBeLoading = false
 
     static let unreadable = ComposerFieldReading(field: nil, atBottom: false)
 
+    var fieldObscured: Bool { openView != nil || dialogVisible || redrawing }
+
     /// Nur unten darf ein sichtbar leeres Feld die Schätzung überstimmen.
-    var fieldForRelease: ControllerPromptField? { atBottom ? field : nil }
+    var fieldForRelease: ControllerPromptField? { atBottom && !fieldObscured && !inputMayBeLoading ? field : nil }
 
     /// Ansichten, die der Controller-Leser nicht kennt, in denen das Enter einer
     /// Zustellung aber etwas auslöste (WM8-123). Abgelesen an Claude Code

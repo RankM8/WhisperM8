@@ -55,11 +55,17 @@ extension AgentSessionStore {
         let attached = attachedSessionIDsProvider()
         var boundIndexByID: [String: Int] = [:]
         for index in workspace.sessions.indices where workspace.sessions[index].provider == .claude {
+            for old in workspace.sessions[index].supersededExternalSessionIDs ?? [] { skipped.insert(old.lowercased()) }
+            // Ein bestätigter Wechsel erzeugt keine zweite Indexzeile. Für den
+            // alten Verlauf bleibt der ursprüngliche Chat reserviert. Die neue
+            // Sitzung aktualisiert ihren eigenen Indexeintrag, falls vorhanden.
+            if let confirmed = workspace.sessions[index].confirmedExternalSessionID {
+                skipped.insert(confirmed.lowercased())
+                if let original = workspace.sessions[index].originalExternalSessionID { skipped.insert(original.lowercased()) }
+                continue
+            }
             if let id = workspace.sessions[index].externalSessionID?.lowercased() {
                 if boundIndexByID[id] == nil { boundIndexByID[id] = index }
-            }
-            for old in workspace.sessions[index].supersededExternalSessionIDs ?? [] {
-                skipped.insert(old.lowercased())
             }
         }
 
@@ -97,6 +103,38 @@ extension AgentSessionStore {
         }
         // Gebundene IDs aktualisiert der Merge ganz normal.
         return skipped.subtracting(boundIndexByID.keys)
+    }
+
+    /// Unter dem Store-Lock entscheiden: Der Index kann gerade noch einen
+    /// Halter angelegt haben. Nur beim Besuch eines fremden Gesprächs bleibt
+    /// die bisherige Bindung neben der bestätigten Auswahl stehen.
+    func bindForegroundConversation(localID: UUID, newID: String, profile: String) throws -> Bool {
+        try mutateWorkspace { workspace in
+            guard let index = workspace.sessions.firstIndex(where: { $0.id == localID }) else { return false }
+            var chat = workspace.sessions[index]
+            guard chat.provider == .claude, chat.effectiveKind == .chat, chat.status != .archived,
+                  chat.externalSessionID?.caseInsensitiveCompare(newID) != .orderedSame else { return false }
+            let original = chat.originalExternalSessionID
+            let returning = original?.caseInsensitiveCompare(newID) == .orderedSame
+            let owned = !returning && workspace.sessions.contains { other in
+                other.id != localID && other.provider == .claude && other.effectiveKind == .chat &&
+                    (other.originalExternalSessionID?.caseInsensitiveCompare(newID) == .orderedSame ||
+                     other.confirmedExternalSessionID?.caseInsensitiveCompare(newID) == .orderedSame)
+            }
+            if owned || returning || original?.isEmpty != false {
+                chat.confirmForegroundSession(newID)
+            } else {
+                // Nach einem Besuch nicht die fremde Kennung als abgelöst markieren.
+                chat.externalSessionID = original
+                Self.rebindToRespawnFork(&chat, newID: newID)
+                chat.supersededExternalSessionIDs?.removeAll { $0.caseInsensitiveCompare(newID) == .orderedSame }
+            }
+            chat.hasLaunchedInitialPrompt = true
+            chat.claudeProfileName = AccountMovePlanner.normalize(profile)
+            chat.lastActivityAt = Date()
+            workspace.sessions[index] = chat
+            return true
+        }
     }
 
     /// Chat auf den Abzweig umbinden und die alte ID als abgelöst merken.
@@ -166,7 +204,7 @@ struct AgentSessionDuplicateGroup: Equatable {
         var byKey: [String: [AgentChatSession]] = [:]
         // Agent View setzt keine Sitzung fort, auch wenn ihr Eintrag eine ID
         // trägt: kein Doppel (Altlasten-Vorschau 13.11.2026, 3 Paare).
-        for session in workspace.sessions where session.status != .archived && !session.isAgentView {
+        for session in workspace.sessions where session.status != .archived && !session.isAgentView && session.confirmedExternalSessionID == nil {
             guard let id = session.externalSessionID, !id.isEmpty else { continue }
             byKey["\(session.provider.rawValue)|\(id.lowercased())", default: []].append(session)
         }
@@ -193,6 +231,11 @@ struct AgentSessionDuplicateGroup: Equatable {
     ) -> [AgentChatSession] {
         let proof = Dictionary(sessions.map { ($0.id, evidence($0)) }, uniquingKeysWith: { first, _ in first })
         return sessions.sorted { lhs, rhs in
+            // Ein Besuch derselben Sitzung ist kein Eigentumsbeleg, selbst
+            // wenn der letzte Hook des Besuchers neuer ist.
+            if (lhs.confirmedExternalSessionID == nil) != (rhs.confirmedExternalSessionID == nil) {
+                return keeperPrecedes(lhs, rhs)
+            }
             let left = proof[lhs.id]!, right = proof[rhs.id]!
             if left != right { return left > right }
             return keeperPrecedes(lhs, rhs)
@@ -205,6 +248,9 @@ struct AgentSessionDuplicateGroup: Equatable {
     /// bei Gleichstand fest nach UUID. Nachrangig nach dem Beleg aus der
     /// Hook-Event-Datei (`keeperOrder`).
     static func keeperPrecedes(_ lhs: AgentChatSession, _ rhs: AgentChatSession) -> Bool {
+        if (lhs.confirmedExternalSessionID == nil) != (rhs.confirmedExternalSessionID == nil) {
+            return lhs.confirmedExternalSessionID == nil
+        }
         if lhs.isManuallyCreated != rhs.isManuallyCreated { return lhs.isManuallyCreated }
         if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
         return lhs.id.uuidString < rhs.id.uuidString

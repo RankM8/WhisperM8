@@ -210,9 +210,7 @@ final class WindowRequestCenter: ObservableObject {
         windowStore.expandProject(session.projectID)
         if session.isSubagentJob,
            let parentExternalID = session.subagentParentSessionID,
-           let parent = workspace.sessions.first(where: {
-               !$0.isSubagentJob && $0.externalSessionID == parentExternalID
-           }) {
+           let parent = AgentSidebarModelBuilder.subagentParents(in: workspace.sessions)[parentExternalID.lowercased()] {
             windowStore.expandSubagentChildren(parent.id)
         }
         sessionFocusRequest = AgentSessionFocusRequest(

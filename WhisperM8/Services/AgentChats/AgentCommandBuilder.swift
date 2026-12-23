@@ -257,8 +257,7 @@ struct AgentCommandBuilder {
     var unboundResumeResolver: (AgentChatSession, AgentProject) -> String? = { session, project in
         // Läuft auf dem Main-Thread: nur das Dateiende lesen und keine ID nehmen,
         // die schon ein anderer Chat trägt (Ersatz-Chat).
-        let bound = Set(AgentSessionStore().loadWorkspace().sessions
-            .filter { $0.id != session.id }.compactMap(\.externalSessionID))
+        let bound = AgentSessionStore.externalIDsBound(in: AgentSessionStore().loadWorkspace(), except: session.id)
         return ClaudeExternalIDRecovery.unboundResumeCandidate(
             eventFileURL: ClaudeHookPaths().eventFileURL(localSessionID: session.id),
             projectPath: project.path,
@@ -923,8 +922,11 @@ struct AgentCommandBuilder {
             Logger.claudeBinding.notice("resume_unbound_recovered localID=\(session.id.uuidString, privacy: .public) id=\(recovered, privacy: .public)")
         }
 
-        let resumeTranscriptURL = resumeSessionID.flatMap {
-            claudeTranscriptLocator($0, project.path)
+        let resumeTranscriptURL = resumeSessionID.flatMap { id in
+            if let profile = session.confirmedProfile {
+                return AgentTranscriptLocator.locateClaude(externalSessionID: id, cwd: project.path, profile: profile)
+            }
+            return claudeTranscriptLocator(id, project.path)
         }
         // Ein Read pro Launch: beide Resume-Stempel (GPT-Legacy und nativer
         // 1M-Alias) lesen dasselbe letzte Assistant-Modell.

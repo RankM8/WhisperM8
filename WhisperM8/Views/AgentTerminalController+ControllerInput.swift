@@ -43,12 +43,18 @@ extension AgentTerminalController {
     /// (Text oder Diktat, mit oder ohne Senden). Kreuz darf bei arbeitendem
     /// Chat nur nach einer solchen Eingabe Enter schicken (`confirmAllowed`).
     func noteControllerDraftInput(submitted: Bool, now: Date = Date()) {
+        ChatCallouts.shared.userInput(sessionID)
         controllerMarks.recordDraftInput(submitted: submitted, at: now)
     }
 
     /// Merker nach einer Taste vom Controller (aus `sendKey`, nach der
     /// Absicherung); Regeln in `ControllerTerminalMarks.recordControllerKey`.
     func noteControllerKey(_ key: TerminalControlKey, status: AgentSessionRuntimeStatus?, now: Date) {
+        if [TerminalControlKey.enter, .sendNow, .space, .backspace, .deleteWord, .killLineStart, .newline, .imagePaste].contains(key) {
+            ChatCallouts.shared.userInput(sessionID)
+        } else if [TerminalControlKey.up, .down, .left, .right, .tab, .backTab, .escape].contains(key) {
+            ChatCallouts.shared.dialogKey(sessionID, escape: key == .escape)
+        }
         let isClaude = command.keyboardProfile == .claudeCodeChat
         var choosing: Bool?
         if isClaude, [TerminalControlKey.up, .down, .left, .right].contains(key) {
@@ -63,6 +69,12 @@ extension AgentTerminalController {
     /// (hebt eine frische Controller-Eingabe auf, Befund 5 nach Runde 3),
     /// Enter und Escape schließen eine Auswahl des Menüs.
     func noteKeyboardKeyForController(_ event: NSEvent, now: Date = Date()) {
+        if ChatCallouts.isTyping(keyCode: event.keyCode, modifiers: event.modifierFlags, characters: event.characters) {
+            ChatCallouts.shared.userInput(sessionID)
+        } else if [48, 53, 123, 124, 125, 126].contains(event.keyCode),
+                  event.modifierFlags.intersection([.command, .control]).isEmpty {
+            ChatCallouts.shared.dialogKey(sessionID, escape: event.keyCode == 53)
+        }
         controllerMarks.recordKeyboard(keyCode: event.keyCode, modifiers: event.modifierFlags, at: now)
     }
 

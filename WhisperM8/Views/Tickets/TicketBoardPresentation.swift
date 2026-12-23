@@ -86,7 +86,7 @@ final class TicketBoardViewModel {
         case list
     }
 
-    /// Liste ist der Standard (16.11.2026, WM8-125); das Board bleibt umschaltbar.
+    /// Liste ist der Standard (Giuliano, 16.11.2026, WM8-125); das Board bleibt umschaltbar.
     var mode: Mode = .list {
         didSet { if mode != oldValue { onControllerViewChange?() } }
     }

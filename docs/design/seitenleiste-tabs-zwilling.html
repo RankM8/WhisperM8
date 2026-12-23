@@ -21,7 +21,7 @@
   --borderStrong:rgba(255,255,255,.10); --t1:rgba(255,255,255,.92); --t2:rgba(255,255,255,.55);
   --t3:rgba(255,255,255,.38); --accent:#7c84e8; --accentTint:rgba(124,132,232,.16);
   --accentSoft:rgba(124,132,232,.09); --working:#4cc38a; --awaiting:#e9b949; --error:#e5594f;
-  --segActive:#3c3d3f; --elsewhere:#9e73f2; --idle:rgba(255,255,255,.209);
+  --segActive:#3c3d3f; --elsewhere:#b399ed; --idle:rgba(255,255,255,.209);
 }
 [data-theme="light"] .app {
   --bg:#ffffff; --sidebar:#eeeef0; --header:#f2f2f4; --surface:#ffffff; --panel:#ffffff;
@@ -30,7 +30,7 @@
   --borderStrong:rgba(0,0,0,.13); --t1:rgba(0,0,0,.90); --t2:rgba(0,0,0,.58);
   --t3:rgba(0,0,0,.42); --accent:#5e6ad2; --accentTint:rgba(94,106,210,.13);
   --accentSoft:rgba(94,106,210,.07); --working:#3fa873; --awaiting:#c9962a; --error:#d6473d;
-  --segActive:#ffffff; --elsewhere:#9e73f2; --idle:rgba(0,0,0,.231);
+  --segActive:#ffffff; --elsewhere:#6841a6; --idle:rgba(0,0,0,.231);
 }
 
 /* ---------- Seite (nicht Teil der App) ---------- */
@@ -201,7 +201,7 @@ table.t td, table.t th { border-bottom:1px solid rgba(127,127,127,.25); padding:
 
 /* Arbeitskopie-Marke (AgentWorkingCopyMarker) */
 .wc { color:var(--elsewhere); display:inline-grid; place-items:center; flex:none; }
-.wcb { display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:600; padding:1px 5px; border-radius:3px; color:var(--t3);
+.wcb { display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:600; padding:1px 5px; border-radius:3px; color:var(--t2);
   background:color-mix(in srgb, currentColor 14%, transparent); box-shadow:inset 0 0 0 .5px color-mix(in srgb, currentColor 30%, transparent); white-space:nowrap; }
 .wcb.loud { color:var(--elsewhere); } .wcb .mono { font:11px ui-monospace, "SF Mono", Menlo, monospace; }
 /* Subagent-Chip */
@@ -327,7 +327,7 @@ table.t td, table.t th { border-bottom:1px solid rgba(127,127,127,.25); padding:
     <tr><td>Am Limit (Sanduhr, „Limit bis …“)</td><td>Branch feat/WM8-69-chat-am-limit (64a08245)</td><td>noch nicht in main; im Zwilling schon gezeigt, weil es mit dem nächsten Merge kommt</td></tr>
     <tr><td>Zeilen ohne Anzeige rechts</td><td>Bildschirmfoto: akquise-ai, Jarvis (ListM8), Claude Chat</td><td>Im Foto steht dort weder Punkt noch Zeit. Laut Code müsste mindestens die Zeit stehen. Im Zwilling als „bereit“ (grauer Punkt) gezeigt; Ursache in der App offen (siehe Doku)</td></tr>
     <tr><td>Tab-Leiste</td><td>AgentChatsView.swift (projectChatStrip), ChatTabButton</td><td>Fußkurven als SVG nachgezeichnet; Hover-Fläche und Gruppenstrich wie im Code</td></tr>
-    <tr><td>Arbeitskopie (WM8-60, in main)</td><td>AgentWorkingCopyMarker (Zeile, Tab), AgentWorkingCopyBadge (Chat-Kopf, Kachel)</td><td>keine: Zeile und Tab zeigen nur ein Symbol und nur, wenn der Chat in einer Arbeitskopie oder im Hauptordner auf einem anderen Branch arbeitet; der Kopf zeigt immer die Marke, grau „Hauptordner“ oder lila mit Branch. Zu sehen unter „alle Zustände“</td></tr>
+    <tr><td>Arbeitskopie (WM8-170, Git-Ort)</td><td>AgentWorkingCopyMarker (Zeile, Tab), AgentWorkingCopyBadge (Chat-Kopf, Kachel)</td><td>Unter „alle Zustände“: Git-Unterordner lila mit Ordnersymbol und Repo-Name, Arbeitskopie lila mit Stapel, Hauptordner auch auf Feature-Branch grau. Ohne bestätigtes Git keine Marke. Der Tooltip nennt die letzte Dateiänderung oder den Arbeitsordner der Shell.</td></tr>
     <tr><td>Fußleiste, Kopfzeile, Inhalt</td><td>SidebarFooterBar, anchoredChatStatusRow</td><td>nur Kulisse, vereinfacht</td></tr>
   </table>
 </section>
@@ -388,9 +388,12 @@ function buildScenario(kind){
     S.w6.st='awaiting'; S.w6.ago=2;
     S.w7.st='idle'; S.w7.limit='04:20'; S.w7.ago=7;
     S.l6.st='errored'; S.l6.ago=19;
-    S.w3.wc={kind:'worktree', name:'wm8-61-arbeitskopie', branch:'feat/WM8-61-marke'};
+    S.w3.wc={kind:'worktree', source:'write', name:'wm8-61-arbeitskopie', branch:'feat/WM8-61-marke'};
     S.w1.wc={kind:'worktree', name:'wm8-75-diktat', branch:'fix/WM8-75-enter'};
-    S.w5.wc={kind:'main', branch:'feat/neustart-integration'};
+    S.w4.wc={kind:'folder'};
+    S.w6.wc={kind:'repo', name:'shop', branch:'main'};
+    S.w7.wc={kind:'repo', name:'lager', branch:'main'};
+    S.w5.wc={kind:'main', source:'shell', branch:'feat/neustart-integration'};
     S.l1.sub={n:5,run:3,err:1,unread:0};
     S.b1.st='stopped'; S.b1.ago=120;
     pinned = ['b1'];
@@ -478,13 +481,19 @@ function statusHTML(s, compact){
     default: return compact ? '<span class="st"></span>' : `<span class="st rel">${relText(s.ago)}</span>`;
   }
 }
-const wcLoud = s => s.wc && (s.wc.kind!=='main' || s.wc.branch);
-const wcText = s => s.wc.kind==='main' ? `Arbeitet im Hauptordner${s.wc.branch?', Branch '+s.wc.branch:''}` : `Arbeitet in der Arbeitskopie ${s.wc.name}, Branch ${s.wc.branch}`;
-const wcHTML = s => wcLoud(s) ? `<span class="wc" title="${esc(wcText(s))}">${s.wc.kind==='main'?I.branch:I.wt}</span>` : '';
-// AgentWorkingCopyBadge im Chat-Kopf: grau „Hauptordner“ auf dem Standard-Branch, sonst lila mit Branch
-function wcBadge(s){ const wc = s.wc || {kind:'main'}; const loud = wc.kind!=='main' || wc.branch;
-  const place = wc.kind==='main' ? 'Hauptordner' : wc.name;
-  return `<span class="wcb${loud?' loud':''}" title="${esc(s.wc?wcText(s):'Arbeitet im Hauptordner')}">${wc.kind==='main'?I.folder:I.wt}<span>${esc(place)}</span>${wc.branch?`<span style="opacity:.6">·</span><span class="mono">${esc(wc.branch)}</span>`:''}</span>`; }
+const wcVisible = s => s.wc && s.wc.kind!=='folder' && (s.wc.kind!=='main' || s.wc.source);
+const wcLoud = s => wcVisible(s) && s.wc.kind!=='main';
+const wcIcon = wc => wc.kind==='worktree' ? I.wt : I.folder;
+function wcText(s){
+  const wc = s.wc;
+  const place = wc.kind==='main' ? 'Hauptordner' : wc.kind==='repo' ? `Repository ${wc.name}` : `Arbeitskopie ${wc.name}`;
+  return (wc.source==='write' ? 'Letzte Dateiänderung: ' : 'Arbeitsordner der Shell: ') + place + (wc.branch?', Branch '+wc.branch:'');
+}
+const wcHTML = s => wcLoud(s) ? `<span class="wc" title="${esc(wcText(s))}">${wcIcon(s.wc)}</span>` : '';
+function wcBadge(s){
+  if (!wcVisible(s)) return '';
+  const wc = s.wc, place = wc.kind==='main' ? 'Hauptordner' : wc.name;
+  return `<span class="wcb${wcLoud(s)?' loud':''}" title="${esc(wcText(s))}">${wcIcon(wc)}<span>${esc(place)}</span>${wc.branch?`<span style="opacity:.6">·</span><span class="mono">${esc(wc.branch)}</span>`:''}</span>`; }
 function subChip(s){
   if (!s.sub) return '';
   const u = s.sub.unread ? '<span class="ud"></span>' : '';
@@ -764,7 +773,7 @@ function tabItems(){
     items.push({ type:'group', key:k, ids: order.filter(x=>groupKeyOf(x)===k) }); }
   return { pinnedTabs, items };
 }
-function idealTabW(s, sel){ return Math.min(T.max, Math.max(T.min, 8+13+6+textW(s.title, sel)+(s.wc?16:0)+6+18+8)); }
+function idealTabW(s, sel){ return Math.min(T.max, Math.max(T.min, 8+13+6+textW(s.title, sel)+(wcLoud(s)?16:0)+6+18+8)); }
 
 function layoutTabs(viewport){
   const { pinnedTabs, items } = tabItems();

@@ -61,7 +61,7 @@ Das gilt für jeden Erstellungsweg gleichermaßen: GUI, CLI und Jarvis.
 ```bash
 whisperm8 chats new --project whisperm8 --title "Analyse"            # aktives Profil
 whisperm8 chats new --project whisperm8 --title "Analyse" --account main      # ausdrücklich Haupt-Account
-whisperm8 chats new --project whisperm8 --title "Analyse" --account Atelier # ausdrücklich Zusatzkonto
+whisperm8 chats new --project whisperm8 --title "Analyse" --account PowerUser # ausdrücklich Zusatzkonto
 ```
 
 **Startmodell für Claude Code:** `whisperm8 chats new --project /pfad/zur/arbeitskopie --provider claude --model gpt-6.3-astra --prompt "Prüfe das Layout"` startet Claude Code, nicht die Codex-CLI. Die Modell-ID ist ein Beispiel. `--account` bezeichnet weiterhin das Claude-Profil, das GPT-Konto wird wie beim Start aus der Oberfläche gewählt.
@@ -111,7 +111,7 @@ steht nicht im Audit. `chats show --json` nennt für jeden laufenden Tab (Termin
 obersten Prozesses im PTY unter `runtime.pid`. `chats send` erreicht einen laufenden Terminal-Tab ohne Marker-Zeile.
 
 Die Erfolgsmeldung nennt das Konto und woher es kommt
-(`Konto: Werkstatt (aktiv in den Einstellungen)` bzw. `(--account)`), im
+(`Konto: RankM8 (aktiv in den Einstellungen)` bzw. `(--account)`), im
 `--json`-Modus stehen `session.account` (immer der Name, auch `main`) und
 `session.accountSource` (`active` · `explicit` · `killSwitch`). Codex-Chats
 haben kein Claude-Konto: dort ist `session.account` `null` (bis 13.11.2026
@@ -154,8 +154,8 @@ falschen Konto entstandene Session lässt sich nur noch per Transcript-Umzug
 korrigieren. Die Prüfung läuft im Control-Server vor dem Anlegen und abseits
 des Main Threads (`ClaudeAccountProfiles.resolveNewChatAccount`, ein
 `security`-Aufruf); ist der Keychain gerade nicht lesbar, blockiert sie nicht.
-Profilnamen sind unabhängig von Groß-/Kleinschreibung (`--account werkstatt`
-→ `Werkstatt`). Der Stempel bekommt immer den echten Ordnernamen: Claude bildet
+Profilnamen sind unabhängig von Groß-/Kleinschreibung (`--account rankm8`
+→ `RankM8`). Der Stempel bekommt immer den echten Ordnernamen: Claude bildet
 den Keychain-Namen aus dem unveränderten `CLAUDE_CONFIG_DIR`, ein klein
 geschriebener Pfad stünde auf APFS zwar im richtigen Ordner, aber ohne Login da.
 
@@ -179,33 +179,37 @@ Chats — genauer dort, wo sein Transcript liegt, denn nur dort findet
 
 ### Konto eines Chats ablesen
 
-`list --json` und `show --json` führen je Chat das Feld `account`: den Namen des
-Claude-Kontos, `"main"` für das Hauptkonto, `null` für Codex-, Terminal- und
-Agent-View-Tabs. Maßgeblich ist der Ort, an dem das Transcript liegt — dorthin
-folgt auch der nächste Start (Resume-Selbstheilung im `AgentCommandBuilder`).
-Weicht der gespeicherte Stempel davon ab, steht er zusätzlich unter
-`accountStamp`. Vor der ersten Antwort (noch kein Transcript) gilt der Stempel.
-`show` zeigt dasselbe als Zeile `Konto`. Das rohe Stempelfeld bleibt unter
-`detail.claudeProfileName` (`null` = main).
+`list --json` und `show --json` führen je Chat das Feld `workingCopy`. Die CLI
+liest wie der Chat-Kopf nur den gespeicherten Stand. `source` erklärt den Beleg:
 
-### Arbeitsordner eines Chats ablesen
+- `write`: letzte erfolgreiche Dateiänderung im gelesenen Verlaufsende. Nur
+  `Edit`, `Write` und `NotebookEdit` mit absolutem Pfad und passendem Ergebnis
+  ohne Fehler zählen. Die jüngste Bestätigung gewinnt. Temporäre Dateien und
+  Scratch-Ordner, Befehle, Lesezugriffe und Auftragstext zählen nicht.
+- `shell`: ohne solchen Beleg gilt der letzte gemeldete Arbeitsordner (`cwd`).
+  Der Auftrag für `../demo-thema` oder `git -C ../demo-thema status` allein
+  verändert ihn nicht. Eine bestätigte Änderung dort kann dagegen `worktree`
+  ergeben, obwohl die Shell im Hauptordner bleibt.
+- `shared`: Ein anderer Chat hat dieselbe gespeicherte Wurzel bestätigt.
+  Das ist kein eigener Schreibbeleg. Bei älteren Einträgen kann `source` fehlen
+  oder `null` sein. Ohne Beobachtung, bei ungeprüften alten Hauptordnern und
+  nachweislich vermischten Wurzeln ist `workingCopy` selbst `null`.
 
-`list --json` und `show --json` führen je Chat das Feld `workingCopy`: wo der
-Chat zuletzt gearbeitet hat, mit `kind` (`main` = Hauptordner des Projekts,
-`worktree` = Arbeitskopie, `other` = Ordner außerhalb des Projekts), `name`
-(Name der Arbeitskopie bzw. des Ordners, im Hauptordner `null`), `path`,
-`branch`, `detached` (`true`, wenn HEAD auf einen Commit statt auf einen Branch
-zeigt), `defaultBranch` (aus `origin/HEAD`) und `isDefaultBranch`. Die beiden
-letzten tragen weiter das alte Urteil über den Standard-Branch, färben aber seit
-WM8-73 nichts mehr: Die Marke unterscheidet nur noch den Ordner. Ohne
-bisherige Beobachtung ist das ganze Feld `null`. `chats list` zeigt es knapp
-in der Spalte `ORT`: `main@<branch>` (Hauptordner, Branch immer genannt),
-`main` (Hauptordner ohne bekannten Branch), `main@detached` (losgelöster HEAD),
-`wt:<name>@<branch>`, `other:<name>`; nennt der Name den Branch schon, steht er
-nur einmal da. Chats im selben Ordner teilen sich den Branch-Stand, solange er
-an der Wurzel des Ordners gelesen wurde (nicht aus einem Submodul).
-`show` zeigt eine Zeile `Ort`. Die App leitet den Wert aus dem Verlaufsende
-ab, nicht aus dem Startordner; ruhende Chats behalten den letzten Stand.
+`kind` ist `main` (Hauptordner), `repo` (normales Kind-Repository), `worktree`
+(verknüpfte Arbeitskopie), `folder` (kein Git im Projekt bestätigt) oder `other`
+(außerhalb, auch Arbeitskopien eines anderen Projekts). Die CLI kann den Ort
+auch ohne Git nennen, die Oberfläche zeigt dann keine Marke. `name` nennt
+Kind-Repo, Arbeitskopie oder fremden Ordner, sonst `null`. `path` ist die
+Git-Wurzel, ohne Git der stabile Projektpfad oder der fremde Ordner. Weitere
+Felder: `branch`, `detached`, `defaultBranch` (aus `origin/HEAD`) und
+`isDefaultBranch`. Der Branch bestimmt nicht die Farbe.
+
+`chats list` zeigt in `ORT` etwa `main@feat/demo`, `main@detached`,
+`repo:shop@main`, `repo:lager@main`, `wt:entwurf@main`, `folder` oder
+`other:skizze`. Enthält der Name den Branch bereits, steht er nur einmal da.
+`show` nennt in `Ort` auch die Herkunft. Es gibt keine Suche nach Kindern.
+Chats an derselben Wurzel teilen sich den Git-Stand. Ein manueller Branchwechsel
+wird erst beim nächsten relevanten Lesen des Verlaufs erkannt.
 
 ### Bestehende Chats umziehen
 
@@ -254,7 +258,7 @@ Dieselbe Kette wie das Kontextmenü (`AccountMoveFacts` → `AccountMovePlanner`
 Skip-Regeln, dasselbe Journal — „Letzten Kontowechsel rückgängig machen" in
 der App nimmt einen CLI-Umzug genauso zurück. `--to main` zieht zurück in den
 Haupt-Account; ein unbekanntes Profil scheitert mit Exit 3 und nennt die
-vorhandenen, die Schreibweise ist egal (`--to werkstatt` → `Werkstatt`). Ein Ziel
+vorhandenen, die Schreibweise ist egal (`--to rankm8` → `RankM8`). Ein Ziel
 ohne Login **oder mit abgelaufenem Login** sperrt den Umzug
 (`skipped`/`targetNotLoggedIn`, `result.targetLoginProblem` = `notLoggedIn`
 bzw. `loginEnded`) — der Chat stünde sonst im Zielkonto vor dem Login.
@@ -310,6 +314,13 @@ den Ordner nie im Trust-Dialog freigegeben hat — der unbeobachtete Neustart
 landete sonst in Claudes Dialog mit Vorauswahl „No, exit"; diese Chats bleiben
 blockiert (`stopBlocked: "trustMissing"`, auch schon in der Vorschau).
 
+**Geteilte Unterhaltung:** Zwei lebende Prozesse oder zwei sichtbare, nicht
+archivierte Chats mit derselben Sitzung sperren den Kontowechsel vor dem Stopp
+und vor dem Verschieben (`sharedConversation`, auch mit `--force`). Bei einem
+weiteren sichtbaren Chat nennt die Meldung dessen Titel. Ein ausgeblendeter
+Indexeintrag allein sperrt nicht. Nach einem Datei-Umzug und beim Rückgängigmachen
+werden die Profilverweise auf dieselbe Datei gemeinsam angepasst.
+
 **Fehlende Freigabe hält auch ruhende Chats auf** (seit 13.11.2026): Ohne
 `--force` hält `--stop-and-resume` keinen laufenden Chat an, dessen Ordner das
 Zielkonto nie freigegeben hat — auch keinen ruhenden. Die CLI wird meist
@@ -324,8 +335,11 @@ Als beschäftigt gilt dieselbe Regel wie in der App
 (`AccountMoveStopResumePlanner.isBusy` → `AccountSwitchPlanner.waitReason`):
 arbeitet, wartet auf eine Antwort (Permission-Dialog), unbekannter Status oder
 offene Hintergrund-Tasks. Bis 13.11.2026 zählte die CLI nur „arbeitet" und
-hielt einen Chat mitten in einer Rückfrage sofort an. Vormerkungen sind flüchtig (App-Neustart verwirft sie), aufheben
-geht im Kontextmenü („Kontowechsel zu … aufheben"). `--force` hält auch
+hielt einen Chat mitten in einer Rückfrage sofort an. Eine Prozessübergabe beim
+Neustart übernimmt die Vormerkung samt Startzeit. Nach 30 Minuten verfällt sie.
+Die Seitenleiste nennt Chat und letzten Wartegrund. „Erneut versuchen“ öffnet
+nur eine neue Vorschau. Aufheben geht im Kontextmenü („Kontowechsel zu …
+aufheben“). `--force` hält auch
 arbeitende Chats sofort an. Das Vormerken gibt es nur, solange
 `accountSwitchAfterTurnEnabled` an ist (Standard). Kill-Switch:
 `defaults write com.whisperm8.app accountSwitchAfterTurnEnabled -bool NO`
@@ -495,8 +509,9 @@ Zustellungen sieht die App dagegen vollständig; die Schätzung irrt in die
 sichere Richtung (Fehlalarm = Wartezeit oder ein Ctrl+C in ein leeres Feld).
 Seit WM8-100 liest die App bei Claude-Chats zusätzlich das Feld am Bildschirm
 ab (`ControllerScreenReading`, derselbe Leser wie für den Controller und
-WM8-75), aber nur als zweite Sicherung: Ist kein Feld zu erkennen (Dialog,
-offene Ansicht, Vollbild, Codex), gilt allein die Schätzung.
+WM8-75), aber nur als zweite Sicherung: Ist kein Feld zu erkennen, gilt für
+den Entwurf die Schätzung. Erkannte Dialoge und offene Ansichten sperren
+unabhängig davon den Kontowechsel.
 
 **Getippter Entwurf sperrt auch hochgescrollt (WM8-123, 16.11.2026):** Für
 `send` und die Warteschlange liest die App das Feld eines Claude-Chats vom
@@ -545,7 +560,7 @@ und Status-Punkte bleiben unberührt). Sie ist eine Überlagerung und verschiebt
 nichts: Als eigene Zeile über dem Terminal änderte sie dessen Höhe, Claude
 zeichnete neu und das Bild sprang, oft mitten beim Tippen. Oben rechts, weil
 Claudes Feld und Ausgabe links beginnen; ein Streifen über die ganze Breite
-verdeckte in einem kurzen Chat genau das Eingabefeld (Entscheidung,
+verdeckte in einem kurzen Chat genau das Eingabefeld (Entscheidung Giuliano,
 16.11.2026). Eine Zeile, 11 pt. An engen Stellen (Board-Spalte, schmale
 Kachel) steht die Kurzfassung „1 wartet · Text im Feld“ bzw. „1 wartet ·
 Ansicht offen“ (`ViewThatFits`), erst wenn auch die nicht passt, wird gekürzt.
@@ -584,6 +599,30 @@ weil das nächste Turn-Ende erst nach einem laufenden Hintergrund-Befehl
 gekommen wäre. Sichtbarer Text bleibt ein Entwurf; nicht ablesbar heißt wie
 bisher: die Schätzung entscheidet.
 
+**Leeres Feld nach Übergabe (WM8-183, 22.12.2026):** Claude Code 2.1.354
+zeichnet hinter `❯` ein geschütztes Leerzeichen (`U+00A0`). Die App erkannte
+den Rahmen und das leere Feld, erwartete den Cursor aber eine Spalte zu weit
+links. Damit blieb ein vermuteter Entwurf auch nach der Übernahme gesperrt.
+`ControllerScreenReading.promptStart` zählt das Zeichen beim sonst leeren
+Prompt mit. Steht dort Text oder ein Vorschlag, bleibt die Prüfung streng.
+Das gilt für `send`, die Warteschlange und den Kontowechsel. Während eines
+synchronisierten Bildschirmaufbaus darf ein Zwischenbild keinen vermuteten
+Entwurf freigeben. Vor dem Kontowechsel sperren sichtbare Menüs, Rückfragen
+und Freigaben auch dann, wenn der Status noch „ruht“ meldet.
+
+Nach dem Tippen oder Einfügen wartet die App fünf Sekunden, bevor ein leeres
+Feld die Schätzung widerlegen darf. Springt die Uhr zurück, gilt die Frist
+als abgelaufen. Einfügen per Cmd+V, Ctrl+V oder „Bearbeiten > Einfügen“ zählt
+wie Tippen, auch bei einem Bild ohne Text. Nach einer beantworteten Rückfrage
+räumt der nächste Turn diesen Vermerk auf. Ein von der App eingefügter Entwurf
+bleibt dagegen geschützt. Ein Bildpfad kann so lange unsichtbar
+bleiben, bis die CLI den Anhang eingelesen hat. Die Warteschlange prüft nach
+Ablauf der Frist erneut, auch ohne Turn. Der Zeitpunkt der letzten Eingabe
+geht bei der Chatübergabe mit. Ein grauer Vorschlag ist kein Beleg für ein
+leeres Feld und lässt das verzögerte Enter weiter auf den Anhang warten.
+Für Emoji und zusammengesetzte Zeichen liest die App die Zeichentabelle
+des Terminals, nicht nur den Wert der einzelnen Zelle.
+
 **Eingefügter Text bleibt Entwurf, auch über einen Turn-Start (WM8-121,
 16.11.2026):** Legt die App Text ins Feld, ohne abzuschicken (Diktat ohne
 Senden, „→ Jarvis“ und Triage am Ticket, `send --no-submit`, Report, Datei-Drop,
@@ -618,10 +657,11 @@ ein Absenden den Vermerk frei. `move-account --stop-and-resume` und der
 Kontowechsel nach dem Turn behandeln den eingefügten Text nach einem selbst
 begonnenen Turn ebenfalls als Entwurf, lesen aber seit WM8-123 das Feld wie die
 Warteschlange (`ComposerDraftOnScreen`, `mayHaveUnsentInputForAccountSwitch`):
-Sichtbar leer bei unten stehender Ansicht gibt frei, sichtbarer Text hält auch
-hochgescrollt, eine offene Ansicht von Claude zählt als nicht ablesbar, sonst
-gilt die Schätzung. Vorher hielt ein Diktat ohne Senden,
-das man mit der Rücktaste wieder gelöscht hatte, den Wechsel bis zum
+Eine offene Ansicht von Claude sperrt den Kontowechsel immer. Andernfalls gibt
+ein sichtbar leeres Feld nach der Schutzfrist nur bei unten stehender Ansicht
+frei. Sichtbarer Text hält auch hochgescrollt, sonst gilt die Schätzung.
+Vorher hielt ein Diktat ohne Senden,
+das Giuliano mit der Rücktaste wieder gelöscht hatte, den Wechsel bis zum
 nächsten Enter auf (höchstens 30 Minuten). Gelesen wird nur bei einem
 ruhenden Chat, also höchstens alle 2 s je vorgemerktem Wechsel 16 Zeilen.
 
@@ -966,7 +1006,7 @@ Warteschlange nach dem Start zustellte. Deshalb:
   meldet, gehen meist an den Freigabe-Dialog; zählt der Status nach der
   Antwort aber noch nach, landen sie schon im Feld. Deshalb lassen dort nur
   typische Antworten den Auftrag unberührt (Enter, ESC, Tab, Leertaste,
-  Pfeile, Ziffern, y, n, Kürzel außer Cmd+V); jede andere Taste macht ihn zum
+  Pfeile, Ziffern, y, n, Kürzel außer Cmd+V, Ctrl+V und Löschkürzeln); jede andere Taste macht ihn zum
   Text des Users. Wer nach der Freigabe sofort nur Ziffern, y oder n tippt,
   bevor der Status nachzieht, den sieht der Tracker nicht; deshalb vergleicht
   `submit` zusätzlich das Feld (seit 16.11.2026 abends): Der Vermerk trägt den
@@ -1111,7 +1151,7 @@ dafür sicherer.
   nie den Schutz einer offenen Rückfrage; die beantwortet nur `--answer`.
 - **Terminal-Tabs** bekommen Text ohne Einfüge-Klammern, wenn das Programm sie
   nicht angefordert hat (WM8-47, siehe oben).
-- **Einzeln stornieren (WM8-64).** `chats dequeue <ref> 1234abcd` nimmt
+- **Einzeln stornieren (WM8-64).** `chats dequeue <ref> 3f9a1c2e` nimmt
   einzelne offene Aufträge heraus, per ID, auch gekürzt ab vier Zeichen
   (`chats queue` zeigt die ersten acht). Das ist der sichere Weg. Eine Nummer
   aus `chats queue` (`chats dequeue <ref> 2`) geht auch, verschiebt sich aber,
@@ -1119,7 +1159,7 @@ dafür sicherer.
   gelesene Liste, storniert dann nur genau diese IDs; ein inzwischen neu
   vorgemerkter Auftrag geht nie mit. Passt eine Angabe nicht (Nummer zu groß,
   ID unbekannt oder mehrdeutig), wird nichts storniert (Exit 3). Eine Kurz-ID
-  nur aus Ziffern (`01234567`) gilt als ID, sobald sie ab vier Zeichen auf genau
+  nur aus Ziffern (`02476228`) gilt als ID, sobald sie ab vier Zeichen auf genau
   einen offenen Auftrag passt; sonst als Nummer (WM8-119). Die Ausgabe
   nennt je storniertem Auftrag Kurz-ID und Textanfang (JSON `items`).
   `--all` und `--id <UUID>` bleiben.
@@ -1140,9 +1180,9 @@ dafür sicherer.
 
 - **Fester Name je Claude-Chat (2b).** Die App startet Claude-Chats im Vordergrund mit `claude --name <name>`
   (Hintergrund-Chats und das Anhängen an einen Hintergrund-Lauf bekommen keinen Namen): Kopf des Titels bis
-  „·“ oder „:“ als Kürzel (höchstens 24 Zeichen), dazu acht Zeichen der Chat-ID (`mio-abcd1235`); ein
+  „·“ oder „:“ als Kürzel (höchstens 24 Zeichen), dazu acht Zeichen der Chat-ID (`gus-f0d79f2c`); ein
   Platzhalter wie „Neue Session“ oder „Claude Chat“ ergibt `chat-<id>`. Supervisor-Chats („Jarvis: Supervisor
-  <Projekt>“) tragen das Projekt mit (`jarvis-whisperm8-abcd1234`, WM8-119): Vorher hießen alle `jarvis-…`, und
+  <Projekt>“) tragen das Projekt mit (`jarvis-whisperm8-a37d241b`, WM8-119): Vorher hießen alle `jarvis-…`, und
   ein Chat aus einem anderen Projekt fand per Name den falschen Supervisor. Gilt ab dem nächsten Start. Nur ab Claude Code 2.1.325 (gemessen, auch mit `--resume`) und nur bei bekannter Version;
   Notbremse `claudeNativeNameEnabled`. Ein `--name` aus den Einstellungen gewinnt.
   - Claude schreibt den Namen als `custom-title` in den Verlauf. Die Titel-Übernahme übergeht ihn
@@ -1181,7 +1221,7 @@ alle angestauten Anfragen ab: sechsmal dieselbe Meldung in einer Warteschlange. 
   die Anfrage vielleicht schon ausgeführt. Nie blind wiederholen, erst `chats queue` bzw.
   `chats tail` prüfen. Exit 5 heißt nur noch: App nicht erreichbar, nichts gesendet.
 - Offen, nicht gebaut: gleichen Text desselben Absenders an dasselbe Ziel binnen 10 Minuten ablehnen. Das träfe
-  auch gewollte Wiederholungen; darüber entscheidet der Nutzer.
+  auch gewollte Wiederholungen; darüber entscheidet Giuliano.
 
 ### Chat am Nutzungslimit (WM8-69)
 
@@ -1319,9 +1359,9 @@ Agent braucht, um vor einer Aussage zu **prüfen** statt zu **vermuten**:
 ```jsonc
 // workspace list
 {"id":"…","name":"Recherche","capacity":4,          // unverändert
- "hostWindowID":"ABCD1237-…",   // null = keinem Fenster zugeordnet
+ "hostWindowID":"3D41A097-…",   // null = keinem Fenster zugeordnet
  "gridVisible":true,            // zeigt das Host-Fenster gerade das Grid?
- "slots":[{"index":1,"sessionID":"…","ref":"abcd1236",
+ "slots":[{"index":1,"sessionID":"…","ref":"c595df2e",
            "title":"whisperm8/CLI","hostWindowID":"…","rendered":true},
           {"index":2}]}         // leerer Slot: nur der Index
 
@@ -1392,10 +1432,25 @@ Privacy-Default). Nur die App schreibt; `chats audit` liest.
 ## Skill
 
 `whisperm8-chats` (`WhisperM8/Resources/whisperm8-chats-skill.md`): macht aus Befehlen
-Verhalten. Autonomie-Stufen (Beobachten/Zuarbeiten/Supervisor), Send-Gate über
-AskUserQuestion, Ein-Hop-Regel, Batch-Aufräumen, Lagebild ohne Jarvis-Modus
-(`snapshot → since → tail → berichten`; den Dauerbetrieb trägt der Skill
-`jarvis` mit dem Board). Interrupt nur nach expliziter User-Freigabe.
+Verhalten. Bestätigung vor jedem Text an einen fremden Chat, Ein-Hop-Regel, Dateien im eigenen Chat,
+Lagebild ohne Jarvis-Modus (den Dauerbetrieb trägt der Skill `jarvis` mit dem Board).
+Interrupt nur nach expliziter User-Freigabe. Seit 22.12.2026 steht im Skill nur noch, was
+jeder Aufruf braucht; Einzelheiten liegen in Nachschlage-Dateien
+(`whisperm8-chats-skill-ref-*.md`, im Plugin `references/`): Zustellung, Konten, Archiv,
+nativer Weg, geplante Aufgaben. `jarvis` und `tickets` sind genauso aufgebaut. Eine neue
+Nachschlage-Datei braucht Einträge in `Package.swift`, im Makefile (`_bundle`), in
+`CLISkillExporter` und in `scripts/sync-skills.sh`; `SkillTextsGuardTests` prüft, dass jede
+Datei eingetragen ist und im Skill genannt wird.
+
+**Bestätigung vor dem Senden** (Entscheidung vom 22.12.2026, „Ja, auch beim Vormerken“): Sie gilt für
+`send`, `enqueue`, `resume` mit Auftrag und natives `SendMessage` gleich. Vorher nannte die Regel nur `send`
+und `SendMessage`, ein vorgemerkter Auftrag ging ohne Rückfrage durch. Ohne Rückfrage bleiben Meldungen an den
+eigenen Supervisor über den im Auftrag genannten Rückweg und Aufträge, die der Nutzer schon freigegeben hat.
+Die Regel steht in Skill und Hilfe, die CLI erzwingt sie nicht.
+
+**Bauen und prüfen:** Zwei kurze Skills nur im Plugin tragen die Arbeitsregeln, die sonst in jedem Auftrag
+stünden: `whisperm8:bauen` (`whisperm8-bauen-skill.md`) und `whisperm8:pruefen` (`whisperm8-pruefen-skill.md`).
+Der Auftrag des Supervisors nennt den passenden am Anfang; Projektregeln haben Vorrang.
 
 **Freigabeliste für Lese-Befehle** (in `permissions.allow` der
 Claude-Code-Einstellungen; Mutationen bewusst nicht):
@@ -1414,6 +1469,7 @@ Claude-Code-Einstellungen; Mutationen bewusst nicht):
       "Bash(whisperm8 chats queue:*)",
       "Bash(whisperm8 chats address:*)",
       "Bash(whisperm8 chats audit:*)",
+      "Bash(whisperm8 chats accounts:*)",
       "Bash(whisperm8 chats archived:*)",
       "Bash(whisperm8 chats duplicates:*)"
     ]
@@ -1429,20 +1485,22 @@ Befehlsanfang das Board.
 `chats send` nicht, ergänzt es aber über alle Konten. Die native **Erkennung**
 liest nur `<CLAUDE_CONFIG_DIR>/sessions/<pid>.json` des eigenen Profils (von
 7 laufenden Chats in drei Konten waren nur die 2 im selben Konto sichtbar,
-unter abgeleiteten Namen wie `atelier-00`). Die **Zustellung** dagegen geht über
+unter abgeleiteten Namen wie `listm8-00`). Die **Zustellung** dagegen geht über
 alle Konten: Die Postfächer liegen gemeinsam in `/tmp/cc-socks/<pid>.sock`,
 `SendMessage` nimmt `to: "uds:<pfad>"`, und auf macOS verlangt der Empfänger
-kein Token (live geprüft 17.10.: zwischen drei verschiedenen Profilen zugestellt,
+kein Token (live geprüft 17.10.: PowerUser → ai2 und → PowerUser2 zugestellt,
 Antworten und `notify_when_idle` kamen zurück).
 
 `whisperm8 chats address <ref> [--json]` ist das fehlende Adressbuch
-(`ChatsAddressCommand` + `ClaudeSessionRegistry`, liest nur Claudes Registry
-aller Konten, app-unabhängig): stdout = `uds:`-Adresse, `--json` zusätzlich
+(`ChatsAddressCommand` + `ClaudeSessionRegistry`): stdout = `uds:`-Adresse, `--json` zusätzlich
 nativer Name, Konto, Status, PID. Exit 4 mit Grund (`notClaude`, `notBound`,
 `notRunning`, `noInbox`), wenn der Chat nicht nativ erreichbar ist. Die
 Zuordnung läuft über `externalSessionID` ↔ `sessionId`; ein Eintrag zählt nur,
 wenn die PID lebt und ihre Startzeit zu `procStart` passt (Claude schreibt sie
-in UTC). Der Skill nimmt `SendMessage` für Rückfragen an laufende Claude-Chats
+in UTC). Bei mehreren Chats oder Prozessen mit derselben Kennung brauchen
+Status und Adresse die eindeutige Tab-PID aus `sessions.live`. Fehlt dieser
+Beleg, gibt `address` keine Adresse aus. Für eindeutige Sitzungen bleibt der
+Registry-Abruf ohne laufende App möglich. Der Skill nimmt `SendMessage` für Rückfragen an laufende Claude-Chats
 (Antwortkanal, `notify_when_idle`), `chats send`/`enqueue` für Codex,
 geschlossene Chats, Arbeitsaufträge und „erst nach dem Turn“. Grenzen:
 Rechte-Modus-Parität (Bypass vs. Rest → Nachricht wird im Ziel zur Freigabe
@@ -1470,4 +1528,4 @@ deshalb vollwertig. Plan: `docs/plans/claude-status-aus-registry.md`.
 
 *Am 19.10.2026 wörtlich aus der Projekt-CLAUDE.md übernommen (LR-DOK-008); dort stehen nur noch die Arbeitsregeln. Beim nächsten Überarbeiten dieser Seite in den Fließtext einarbeiten.*
 
-- **Agent-Chats-CLI (`whisperm8 chats`, „Jarvis")**: Jeder Chat kann alle Sessions sehen/verwalten. Lese-Befehle (`list`/`overview`/`show`/`tail`/`wait`/`audit`) laufen app-unabhängig direkt von Disk (`ChatsWorkspaceReader` + `ChatsStatusProbe` mit denselben puren Bausteinen wie der Runtime-Watcher). Handeln-Befehle (`send`/`interrupt`/`open`/`new`/`rename`/`group`/`archive`/`move-account`) gehen über einen BSD-Unix-Domain-Socket (`AgentControlServer`, Start in `applicationDidFinishLaunching`) an die laufende App — Workspace-Single-Writer bleibt die App. Identität via `WHISPERM8_SESSION_ID`+Token (beim PTY-Spawn injiziert). `send` ist TOCTOU-frei (Guards + Bracketed Paste in einem MainActor-Block). Skill `whisperm8-chats` steuert das Verhalten (Send-Gate, Ein-Hop-Regel). `move-account --to <profil>` zieht bestehende Claude-Chats über dieselbe Kette wie das Kontextmenü um (`AccountMoveFacts` → Planer → Service → Journal, also per App rückgängig machbar); `--stop-and-resume` hält laufende Chats an, zieht erst nach nachweislichem Prozessende um und merkt den Neustart vor — working und vermuteter Composer-Entwurf (`TerminalComposerDraftTracker`) werden seit 11.10.2026 nach dem Turn gewechselt (`scheduled`, s. „Kontowechsel ohne Stoppen"), sofort nur mit `--force`, die eigene Session nie. Doku: `docs/features/agent-chats-cli.md`, Plan: `docs/plans/whisperm8-chats-cli/`. Lock, Listen-Socket und angenommene Verbindungen des Servers (ebenso `FileEventSource`, Hook-Bridge, Job-Store-Lock) sind **close-on-exec** — vorher erbte jeder Chat-Prozess (SwiftTerm `forkpty`+`execve` schließt nichts) den Lock und hielt ihn nach einem Neustart bis zu ~19 s, ein langlebiger Prozess aus einer Chat-Shell hätte ihn unbegrenzt gehalten (Analyse 11.10.2026). Kill-Switch: `defaults write com.whisperm8.app agentControlServerEnabled -bool NO`.
+- **Agent-Chats-CLI (`whisperm8 chats`, „Jarvis")**: Jeder Chat kann alle Sessions sehen/verwalten. Lese-Befehle (`list`/`overview`/`show`/`tail`/`wait`/`audit`) laufen app-unabhängig direkt von Disk (`ChatsWorkspaceReader` + `ChatsStatusProbe` mit denselben puren Bausteinen wie der Runtime-Watcher). Handeln-Befehle (`send`/`interrupt`/`open`/`new`/`rename`/`group`/`archive`/`move-account`) gehen über einen BSD-Unix-Domain-Socket (`AgentControlServer`, Start in `applicationDidFinishLaunching`) an die laufende App — Workspace-Single-Writer bleibt die App. Identität via `WHISPERM8_SESSION_ID`+Token (beim PTY-Spawn injiziert). `send` ist TOCTOU-frei (Guards + Bracketed Paste in einem MainActor-Block). Skill `whisperm8-chats` steuert das Verhalten (Bestätigung vor `send`/`enqueue`/`resume` mit Auftrag, Ein-Hop-Regel). `move-account --to <profil>` zieht bestehende Claude-Chats über dieselbe Kette wie das Kontextmenü um (`AccountMoveFacts` → Planer → Service → Journal, also per App rückgängig machbar); `--stop-and-resume` hält laufende Chats an, zieht erst nach nachweislichem Prozessende um und merkt den Neustart vor — working und vermuteter Composer-Entwurf (`TerminalComposerDraftTracker`) werden seit 11.10.2026 nach dem Turn gewechselt (`scheduled`, s. „Kontowechsel ohne Stoppen"), sofort nur mit `--force`, die eigene Session nie. Doku: `docs/features/agent-chats-cli.md`, Plan: `docs/plans/whisperm8-chats-cli/`. Lock, Listen-Socket und angenommene Verbindungen des Servers (ebenso `FileEventSource`, Hook-Bridge, Job-Store-Lock) sind **close-on-exec** — vorher erbte jeder Chat-Prozess (SwiftTerm `forkpty`+`execve` schließt nichts) den Lock und hielt ihn nach einem Neustart bis zu ~19 s, ein langlebiger Prozess aus einer Chat-Shell hätte ihn unbegrenzt gehalten (Analyse 11.10.2026). Kill-Switch: `defaults write com.whisperm8.app agentControlServerEnabled -bool NO`.

@@ -522,8 +522,8 @@ struct SubagentJobDetailView: View {
     /// ohne Auto-Enter — der User schickt selbst ab).
     private func sendReportToParentChat() {
         guard let parentExtID = session.subagentParentSessionID, !parentExtID.isEmpty else { return }
-        guard let parent = AgentSessionStore().loadWorkspace().sessions
-            .first(where: { !$0.isSubagentJob && $0.externalSessionID == parentExtID }) else {
+        let parents = AgentSidebarModelBuilder.subagentParents(in: AgentSessionStore().loadWorkspace().sessions)
+        guard let parent = parents[parentExtID.lowercased()] else {
             errorMessage = String(localized: "Parent session not found — was it deleted?")
             return
         }

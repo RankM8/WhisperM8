@@ -206,7 +206,13 @@ Anbieteranfrage.
 
 Ergebnisse vorgemerkter Wechsel aktualisieren den offenen Dialog und bleiben nach dessen
 Schließen über **Limits** in der Seitenleiste abrufbar, bis die Hinweise gelöscht werden oder
-die App endet. Bei einem Zielausfall nach dem Stopp prüft die App die ursprüngliche Zuordnung,
+die App endet. Verfällt eine Vormerkung nach 30 Minuten, nennt der Hinweis den
+Chat und den letzten Wartegrund. Das gilt auch für Einzelwechsel und die CLI.
+Ein Klick zeigt alle Ergebnisse. **Erneut versuchen** prüft das Ziel für genau
+diesen Chat neu und öffnet die Vorschau. Erst die Bestätigung löst den Wechsel aus.
+Gelingt der Wechsel, verschwindet der Ablaufhinweis für diesen Chat und dieses Ziel.
+
+Bei einem Zielausfall nach dem Stopp prüft die App die ursprüngliche Zuordnung,
 den Login, die Freigabe und die Verlaufsdatei erneut. Nur bei unveränderter, nutzbarer Quelle
 fordert sie die Fortsetzung im alten Konto an. Andernfalls bleibt der Chat gestoppt. Vor einer
 manuellen Fortsetzung zuerst Prozessende, Profil, nächsten ChatGPT-Start und Verlauf prüfen.

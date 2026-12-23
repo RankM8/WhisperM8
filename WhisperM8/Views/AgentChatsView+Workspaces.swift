@@ -50,6 +50,8 @@ struct ProjectViewLiveSync: View {
             hasher.combine(session.isManuallyCreated)
             hasher.combine(session.isSubagentJob)
             hasher.combine(session.externalSessionID)
+            hasher.combine(session.originalExternalSessionID)
+            hasher.combine(session.supersededExternalSessionIDs)
             hasher.combine(session.subagentParentSessionID)
         }
         return hasher.finalize()

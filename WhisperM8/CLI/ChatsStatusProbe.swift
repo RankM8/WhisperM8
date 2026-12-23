@@ -61,7 +61,7 @@ enum ChatsStatusProbe {
                                 transcriptPath: nil, transcriptSizeBytes: nil, availability: .available)
     }
 
-    static func probe(entry: ChatsSessionEntry, now: Date = Date()) -> ChatsRuntimeInfo {
+    static func probe(entry: ChatsSessionEntry, now: Date = Date(), live: ChatsLiveSnapshot? = nil) -> ChatsRuntimeInfo {
         let session = entry.session
         // Antigravity: Status aus der Statusdatei, die agys Statuszeile im
         // Tab dieses Chats schreibt (gibt es nur, solange agy läuft).
@@ -86,10 +86,33 @@ enum ChatsStatusProbe {
             let estimate = probeTranscript(session: session, projectPath: entry.projectPath, now: now)
             guard session.provider == .claude, registryEnabled(),
                   let ext = session.externalSessionID, !ext.isEmpty else { return estimate }
-            return overlayRegistry(estimate, record: registryCache.index(now: now)[ext])
+            let records = registryCache.index(now: now)[ext.lowercased()] ?? []
+            let ambiguous = entry.sharesConversation || records.count > 1
+            let snapshot = live ?? (ambiguous ? liveCache.index(now: now) : nil)
+            return resolveRegistry(estimate, entry: entry, records: records, snapshot: snapshot)
         case .subagentJob:
             return probeTranscript(session: session, projectPath: entry.projectPath, now: now)
         }
+    }
+
+    static func resolveRegistry(_ estimate: ChatsRuntimeInfo, entry: ChatsSessionEntry,
+                                records: [ClaudeSessionRecord], snapshot: ChatsLiveSnapshot?) -> ChatsRuntimeInfo {
+        let session = entry.session
+        let ambiguous = entry.sharesConversation || records.count > 1
+        let own = ChatsRegistrySelection.record(for: entry, records: records, live: snapshot)
+        if ambiguous, own == nil {
+            // Eine ruhende Datei bleibt ein brauchbarer Ruhebeleg. Arbeit oder
+            // eine Rückfrage könnten dagegen zum anderen Tab gehören.
+            let live = snapshot?[session.id]
+            if live?.runtimeStatus == nil, live?.isAttachedPTY != true,
+               estimate.status == .idle || estimate.status == .stopped { return estimate }
+            var result = estimate
+            result.status = live?.runtimeStatus
+            result.source = result.status == nil ? "unknown" : "app"
+            result.since = nil
+            return result
+        }
+        return overlayRegistry(estimate, record: own)
     }
 
     // MARK: - Claudes Registry
@@ -101,8 +124,10 @@ enum ChatsStatusProbe {
     static var registryEnabled: () -> Bool = { appPreferences.isClaudeRegistryStatusEnabled }
 
     static let registryCache = ChatsRegistryCache {
-        ClaudeSessionRegistry.indexBySessionID(ClaudeSessionRegistry.scan(roots: ClaudeSessionRegistry.roots()))
+        Dictionary(grouping: ClaudeSessionRegistry.scan(roots: ClaudeSessionRegistry.roots()), by: { $0.sessionID.lowercased() })
     }
+
+    private static let liveCache = ChatsTimedCache<ChatsLiveSnapshot?> { ChatsLiveMerge.fetch() }
 
     // MARK: - Codex-Prozesse
 
@@ -134,10 +159,10 @@ enum ChatsStatusProbe {
     }
 
     /// Alle Einträge parallel proben (TaskGroup) — Budget: < 2 s bei 50 Sessions.
-    static func probeAll(entries: [ChatsSessionEntry], now: Date = Date()) async -> [UUID: ChatsRuntimeInfo] {
+    static func probeAll(entries: [ChatsSessionEntry], now: Date = Date(), live: ChatsLiveSnapshot? = nil) async -> [UUID: ChatsRuntimeInfo] {
         await withTaskGroup(of: (UUID, ChatsRuntimeInfo).self) { group in
             for entry in entries {
-                group.addTask { (entry.session.id, probe(entry: entry, now: now)) }
+                group.addTask { (entry.session.id, probe(entry: entry, now: now, live: live)) }
             }
             var result: [UUID: ChatsRuntimeInfo] = [:]
             for await (id, info) in group {
@@ -471,9 +496,39 @@ final class ThrottledTranscriptIndex<Value>: @unchecked Sendable {
     }
 }
 
+/// Status und Adresse dürfen bei geteilten Kennungen nie den jüngsten
+/// Schreiber raten. Der Control-Socket kennt die PID genau dieses Tabs.
+enum ChatsRegistrySelection {
+    static func record(for entry: ChatsSessionEntry, records: [ClaudeSessionRecord],
+                       live: ChatsLiveSnapshot?) -> ClaudeSessionRecord? {
+        let chat = entry.session
+        guard chat.provider == .claude, let key = chat.externalSessionID?.lowercased(), !key.isEmpty else { return nil }
+        let matches = records.filter { $0.sessionID.lowercased() == key }
+        if chat.isBackgroundChat {
+            let workers = matches.filter { $0.isBackground && $0.jobID == chat.backgroundShortID && $0.jobID != nil }
+            return workers.count == 1 ? workers.first : nil
+        }
+        guard chat.effectiveKind == .chat else { return nil }
+        let ownPID = live?[chat.id]?.pid
+        if entry.sharesConversation || matches.count > 1 || ownPID != nil {
+            guard let live, let pid = ownPID, pid > 0, live[chat.id]?.isAttachedPTY == true,
+                  !live.entries.contains(where: { $0.key != chat.id && $0.value.pid == pid }) else { return nil }
+            let own = matches.filter { $0.pid == pid }
+            guard own.count == 1, let record = own.first, record.kind == "interactive", record.jobID == nil,
+                  AccountMovePlanner.normalize(chat.claudeProfileName) == AccountMovePlanner.normalize(record.profileName)
+            else { return nil }
+            return record
+        }
+        guard matches.count == 1, let record = matches.first, !record.isBackground,
+              AccountMovePlanner.normalize(chat.claudeProfileName) == AccountMovePlanner.normalize(record.profileName),
+              live?.entries.contains(where: { $0.key != chat.id && $0.value.pid == record.pid }) != true else { return nil }
+        return record
+    }
+}
+
 /// Registry-Index für einen CLI-Lauf: höchstens 1 s alt, damit `wait`-
 /// Schleifen frische Werte sehen und `list` nicht je Session neu scannt.
-typealias ChatsRegistryCache = ChatsTimedCache<[String: ClaudeSessionRecord]>
+typealias ChatsRegistryCache = ChatsTimedCache<[String: [ClaudeSessionRecord]]>
 
 /// Ein Index, der je CLI-Lauf höchstens `maxAge` alt wird (Registry,
 /// Codex-Prozesse).

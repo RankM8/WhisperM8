@@ -359,7 +359,7 @@ enum ChatsBoardCommand {
         var live: ChatsLiveSnapshot?
         if !sessions.isEmpty {
             live = ChatsLiveMerge.fetch()
-            let estimates = await ChatsStatusProbe.probeAll(entries: Array(sessions.values), now: context.now)
+            let estimates = await ChatsStatusProbe.probeAll(entries: Array(sessions.values), now: context.now, live: live)
             for (id, estimate) in estimates {
                 runtime[id] = ChatsLiveMerge.merge(estimate: estimate, live: live?[id])
             }

@@ -131,6 +131,7 @@ struct AgentChatsView: View {
     /// `accountMoveCancelRequested` wird VOR jeder Session geprueft — der
     /// Abbruch wirkt nach dem aktuellen Chat, nie mitten im Move.
     @State var pendingAccountMove: PendingAccountMove?
+    @State var retryAccountPreview: AccountSwitchCoordinator.RetryPreview?
     @State var accountMovePhase: AgentMoveToAccountSheet.Phase = .preview
     @State var accountMoveCancelRequested = false
     @StateObject var terminalRegistry = AgentTerminalRegistry.shared
@@ -746,6 +747,9 @@ struct AgentChatsView: View {
         }
         .sheet(item: $missingCLIPrompt) { prompt in
             AgentCLIMissingSheet(prompt: prompt, onClose: { missingCLIPrompt = nil })
+        }
+        .sheet(item: $retryAccountPreview) { retry in
+            ChatRelocationSheet(inventory: retry.inventory, preview: retry.preview)
         }
         .sheet(item: $pendingAccountMove) { pending in
             AgentMoveToAccountSheet(
@@ -1776,8 +1780,12 @@ struct AgentChatsView: View {
                                 ProjectAvatar(project: project, size: 14)
                                 Text(verbatim: project.name).lineLimit(1).font(.system(size: 11))
                                     .foregroundStyle(AgentTheme.textSecondary)
+                                if let copy = selectedSession?.displayedWorkingCopy { AgentWorkingCopyBadge(copy: copy) }
                             }.fixedSize().help(project.path)
-                            ProjectAvatar(project: project, size: 14).help(project.name)
+                            HStack(spacing: 4) {
+                                ProjectAvatar(project: project, size: 14).help(project.name)
+                                if let copy = selectedSession?.displayedWorkingCopy { AgentWorkingCopyBadge(copy: copy) }
+                            }
                         }
                     }
                 }
@@ -1988,9 +1996,9 @@ struct AgentChatsView: View {
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(AgentTheme.textSecondary)
                     .lineLimit(1)
-                if let copy = selectedSession?.workingCopy {
+                if let copy = selectedSession?.displayedWorkingCopy {
                     AgentWorkingCopyBadge(copy: copy)
-                } else if let branch = project.lastBranch, !branch.isEmpty {
+                } else if selectedSession == nil, let branch = project.lastBranch, !branch.isEmpty {
                     Image(systemName: "arrow.triangle.branch")
                         .font(.system(size: 9))
                         .foregroundStyle(AgentTheme.textTertiary)
@@ -2002,12 +2010,12 @@ struct AgentChatsView: View {
                 Text("·")
                     .font(.system(size: 11))
                     .foregroundStyle(AgentTheme.textTertiary)
-                Text(selectedSession?.workingCopy?.displayPath ?? project.path)
+                Text(selectedSession?.displayedWorkingCopy?.displayPath ?? project.path)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(AgentTheme.textTertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .help(selectedSession?.workingCopy?.displayPath ?? project.path)
+                    .help(selectedSession?.displayedWorkingCopy?.displayPath ?? project.path)
             }
         } else {
             Color.clear.frame(height: 12)

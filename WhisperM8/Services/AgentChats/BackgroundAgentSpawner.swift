@@ -236,6 +236,9 @@ protocol ProcessRunner {
 /// Default-Implementierung mit `Foundation.Process`. Wird im Test durch
 /// einen Mock ersetzt, damit wir keine echten `claude`-Aufrufe machen.
 struct DefaultProcessRunner: ProcessRunner {
+    /// Für Vorabprüfungen, die bereits eine bereinigte Login-Shell-Umgebung haben.
+    var baseEnvironment: [String: String]?
+
     func run(
         executable: String,
         arguments: [String],
@@ -257,7 +260,7 @@ struct DefaultProcessRunner: ProcessRunner {
             // Korrigierter PATH (LoginShellEnvironment), damit Claude intern
             // gespawnte Tools (git, Hooks, ...) gefunden werden — das rohe
             // launchd-Env der GUI-App hat nur die System-Pfade.
-            var env = LoginShellEnvironment.shared.processEnvironment()
+            var env = baseEnvironment ?? LoginShellEnvironment.shared.processEnvironment()
             env["NO_COLOR"] = "1"
             env["CLICOLOR"] = "0"
             // Router-Env wird bewusst doppelt transportiert: hier direkt an den

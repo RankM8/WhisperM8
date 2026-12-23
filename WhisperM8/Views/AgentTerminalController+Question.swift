@@ -28,6 +28,7 @@ extension AgentTerminalController {
         // Ohne Bracketed Paste kämen die Zeichen einzeln an — eine „1“ wäre
         // dann eine Auswahl.
         guard isRunning, terminal.getTerminal().bracketedPasteMode, questionAcceptsText() else { return false }
+        ChatCallouts.shared.dialogText(sessionID)
         terminal.send(txt: TerminalPasteSanitizer.bracketedPastePayload(text))
         return true
     }

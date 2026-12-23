@@ -113,12 +113,15 @@ final class InsertedTextDraftTrackerTests: XCTestCase {
                                         sendsInterruptOnStop: true)
         manifest.hasComposerDraft = true
         manifest.composerInsertedText = true
+        manifest.composerLastInputAt = 1_800_000_000.25
         let decoded = try JSONDecoder().decode(HandoverManifest.self, from: JSONEncoder().encode(manifest))
         XCTAssertEqual(decoded.composerInsertedText, true)
+        XCTAssertEqual(decoded.composerLastInputAt, manifest.composerLastInputAt)
         let older = try JSONDecoder().decode(
             HandoverManifest.self,
             from: Data(#"{"chatID":"c","kind":"claude","pid":7,"cols":80,"rows":24,"sendsInterruptOnStop":false}"#.utf8))
         XCTAssertNil(older.composerInsertedText)
+        XCTAssertNil(older.composerLastInputAt)
     }
 }
 
@@ -145,9 +148,13 @@ final class InsertedTextQueueGateTests: XCTestCase {
         XCTAssertEqual(decide(insertedThenTurn, field: nil, profile: .codexChat), .draftPending)
     }
 
-    /// Weg ins Freie: Ein sichtbar leeres Feld gibt die Meldung frei.
+    /// Während des Einlesens ist ein leeres Feld kein Beleg, danach schon.
     func testVisiblyEmptyFieldReleasesTheQueue() {
-        XCTAssertEqual(decide(insertedThenTurn, field: .emptyField), .deliver)
+        XCTAssertEqual(decide(insertedThenTurn, field: .emptyField), .draftPending)
+        var stale = TerminalComposerDraftTracker()
+        stale.recordTextInserted(at: .distantPast)
+        stale.recordSubmittedByTurnStart()
+        XCTAssertEqual(decide(stale, field: .emptyField), .deliver)
     }
 
     func testVisibleTextStillHolds() {
@@ -173,6 +180,10 @@ final class InsertedTextQueueGateTests: XCTestCase {
         var tracker = TerminalComposerDraftTracker()
         tracker.recordTerminalKey(keyCode: 0, modifiers: [], status: .idle,
                                   restoresPromptOnInterrupt: true, now: Date())
+        tracker.recordSubmittedByTurnStart()
+        XCTAssertEqual(decide(tracker, field: .emptyField), .draftPending, "noch in der Schutzfrist")
+        tracker.recordTerminalKey(keyCode: 0, modifiers: [], status: .idle,
+                                  restoresPromptOnInterrupt: true, now: .distantPast)
         tracker.recordSubmittedByTurnStart()
         XCTAssertEqual(decide(tracker, field: nil), .deliver)
         XCTAssertEqual(decide(tracker, field: .withText), .draftPending)

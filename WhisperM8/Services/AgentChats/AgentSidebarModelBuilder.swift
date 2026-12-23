@@ -515,6 +515,28 @@ struct AgentSidebarModelBuilder {
         return result
     }
 
+    /// Ein Job behält den Chat, in dem er entstanden ist. Für jede Kennung
+    /// zählt zuerst der ursprüngliche Halter, dann ein abgelöster Verlauf,
+    /// zuletzt ein Tab, der die Unterhaltung nur vorübergehend zeigt.
+    static func subagentParents(in sessions: [AgentChatSession]) -> [String: AgentChatSession] {
+        var parents: [String: AgentChatSession] = [:]
+        var ranks: [String: Int] = [:]
+        func add(_ key: String?, _ chat: AgentChatSession, rank: Int) {
+            guard let key = key?.lowercased(), !key.isEmpty else { return }
+            if let present = parents[key], let existing = ranks[key] {
+                guard rank < existing || (rank == existing && AgentSessionDuplicateGroup.keeperPrecedes(chat, present)) else { return }
+            }
+            ranks[key] = rank
+            parents[key] = chat
+        }
+        for chat in sessions where chat.isManuallyCreated && chat.status != .archived && !chat.isSubagentJob {
+            add(chat.originalExternalSessionID, chat, rank: 0)
+            for old in chat.supersededExternalSessionIDs ?? [] { add(old, chat, rank: 1) }
+            add(chat.confirmedExternalSessionID, chat, rank: 2)
+        }
+        return parents
+    }
+
     /// Gruppiert `.subagentJob`-Sessions unter ihre Parent-Session (Match:
     /// `subagentParentSessionID` == Claude-`externalSessionID` des Parents).
     /// Kinder ohne auffindbaren, sichtbaren Parent (Parent archiviert, nie
@@ -523,25 +545,13 @@ struct AgentSidebarModelBuilder {
     static func subagentChildren(
         workspaceSessions: [AgentChatSession]
     ) -> (byParentLocalID: [UUID: [AgentChatSession]], orphans: [AgentChatSession]) {
-        // Nur Parents, deren Row überhaupt rendert (manuell + nicht
-        // archiviert) — sonst hinge das Kind unerreichbar unter einer
-        // unsichtbaren Zeile.
-        var parentIDByExternalID: [String: UUID] = [:]
-        for session in workspaceSessions {
-            guard !session.isSubagentJob,
-                  session.isManuallyCreated,
-                  session.status != .archived,
-                  let externalID = session.externalSessionID, !externalID.isEmpty
-            else { continue }
-            parentIDByExternalID[externalID] = session.id
-        }
-
+        let parents = subagentParents(in: workspaceSessions)
         var byParent: [UUID: [AgentChatSession]] = [:]
         var orphans: [AgentChatSession] = []
         for session in workspaceSessions {
             guard session.isSubagentJob, session.status != .archived else { continue }
             if let parentExtID = session.subagentParentSessionID,
-               let parentID = parentIDByExternalID[parentExtID] {
+               let parentID = parents[parentExtID.lowercased()]?.id {
                 byParent[parentID, default: []].append(session)
             } else {
                 orphans.append(session)

@@ -106,11 +106,13 @@ struct ClaudeBackgroundTaskTracker {
 
     private static let startMarkers = [Data("backgroundTaskId".utf8), Data("async_launched".utf8)]
     private static let endMarker = Data("<task-notification>".utf8)
+    private static let stopMarker = Data("\"task_type\"".utf8)
 
     private mutating func scan(line: Data) {
         let mayStart = Self.startMarkers.contains { line.range(of: $0) != nil }
         let mayEnd = line.range(of: Self.endMarker) != nil
-        guard mayStart || mayEnd,
+        let mayStop = line.range(of: Self.stopMarker) != nil
+        guard mayStart || mayEnd || mayStop,
               let object = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else { return }
         let type = object["type"] as? String
         if mayStart, type == "user", let result = object["toolUseResult"] as? [String: Any] {
@@ -119,6 +121,15 @@ struct ClaudeBackgroundTaskTracker {
             if let id, !id.isEmpty {
                 started[id] = Self.timestamp(object["timestamp"] as? String) ?? .distantPast
             }
+        }
+        // TaskStop liefert bei Erfolg die gestoppte ID, auch wenn keine
+        // gesonderte task-notification mehr erscheint. Kein zitiertes stdout.
+        if mayStop, type == "user", object["isSidechain"] as? Bool != true,
+           let result = object["toolUseResult"] as? [String: Any], result["task_type"] is String,
+           result["message"] is String, let id = result["task_id"] as? String, started[id] != nil,
+           let blocks = (object["message"] as? [String: Any])?["content"] as? [[String: Any]],
+           blocks.contains(where: { $0["type"] as? String == "tool_result" && $0["is_error"] as? Bool != true }) {
+            finished.insert(id)
         }
         if mayEnd, let text = Self.notificationText(object, type: type) {
             finished.formUnion(Self.taskIDs(in: text))
@@ -198,6 +209,15 @@ final class ClaudeBackgroundTaskMonitor: @unchecked Sendable {
     static let turnEndReadLimit: UInt64 = 2 * 1024 * 1024
 
     /// Tracker herausnehmen, außerhalb des Locks aktualisieren, zurücklegen.
+    /// Ein Weckruf kostet Modellkontingent. Ohne frische Ablesung darf ein
+    /// alter Treffer aus dem Cache keinen neuen Turn starten. Nur off-main.
+    func hasCalloutWork(_ id: UUID, url: URL, since start: Date) -> Bool {
+        var tracker = lock.withLock { trackers[id] ?? ClaudeBackgroundTaskTracker() }
+        guard tracker.update(from: url) else { return false }
+        store(tracker, for: id)
+        return !tracker.openTaskIDs(startedAfter: start).isEmpty
+    }
+
     private func updatedTracker(sessionID: UUID, transcriptURL: URL) -> ClaudeBackgroundTaskTracker {
         lock.lock()
         var tracker = trackers[sessionID] ?? ClaudeBackgroundTaskTracker()

@@ -12,7 +12,7 @@ extension AgentSessionStatusCoordinator {
         case bind
         /// Neue ID merken, erst beim ersten Turn-Event dieser ID übernehmen.
         case postpone
-        /// Background-Fork einer bereits gebundenen Session — nie binden.
+        /// Der Hook allein darf einen Fork einer gebundenen Sitzung nicht übernehmen.
         case ignoreFork
         /// Nichts zu tun (ID schon gebunden).
         case unchanged
@@ -28,7 +28,8 @@ extension AgentSessionStatusCoordinator {
     /// Datei und hatte seinen Verlauf „verloren".
     ///
     /// - Erstbindung (noch keine ID, auch WhisperM8-Forks) → sofort.
-    /// - `fork` bei bereits gebundener ID kommt vom bg-Fork → ignorieren.
+    /// - `fork` bei bereits gebundener ID zunächst ignorieren. Nur ein
+    ///   bestätigter Wechsel im selben Vordergrundprozess hebt die Sperre auf.
     ///   Früher „zurückstellen" — mit nur EINEM Pending-Platz überschrieb ein
     ///   nach der leeren Vordergrund-Session eintreffender Fork den Platz, und
     ///   sein erster Turn band den Chat an den Background-Agent (Review
@@ -53,7 +54,7 @@ extension AgentSessionStatusCoordinator {
         currentIDRunsInOtherProcess: Bool = false
     ) -> ExternalIDBindingDecision {
         guard let currentID, !currentID.isEmpty else { return .bind }
-        if currentID == newID { return .unchanged }
+        if sameSessionID(currentID, newID) { return .unchanged }
         if source == "fork" { return .ignoreFork }
         if currentIDRunsInOtherProcess { return .bind }
         if !currentTranscriptExists { return .bind }
@@ -80,53 +81,149 @@ extension AgentSessionStatusCoordinator {
         }
     }
 
-    // MARK: Bindung übernommener Chats (Bindungs-Befund, Punkt d)
+    // MARK: Prozess und Gespräch
 
-
-    /// Gehört der Registry-Eintrag zum Prozess eines übernommenen Chats?
-    func adoptedOwner(of record: ClaudeSessionRecord) -> UUID? {
-        adoptedSessions.first { terminalProcessID($0) == record.pid }
+    /// Die ID ist kein Prozessschlüssel. Zwei Terminals dürfen denselben
+    /// Verlauf anzeigen, ihre Registry-Ereignisse gehören aber jeweils nur einem.
+    func foregroundOwner(of record: ClaudeSessionRecord) -> UUID? {
+        if let owner = registryRecords.first(where: { $0.value.pid == record.pid && terminalProcessID($0.key) == record.pid }) {
+            return owner.key
+        }
+        let key = record.sessionID.lowercased()
+        return adoptedSessions.first { terminalProcessID($0) == record.pid }
+            ?? forkExternalIDs.first { $0.value.contains(key) && terminalProcessID($0.key) == record.pid }?.key
+            ?? pendingExternalIDs.first { Self.sameSessionID($0.value, record.sessionID) && terminalProcessID($0.key) == record.pid }?.key
     }
 
-    /// Nach der Übernahme kennt Claudes Registry die Sitzung des Prozesses
-    /// genau. Weicht die gespeicherte ID ab, gilt dieselbe Regel wie beim
-    /// SessionStart: Läuft die gespeicherte ID in einem anderen
-    /// Vordergrund-Prozess, war sie nie die eigene (Altlast der
-    /// Rückfall-Bindung) und wird sofort ersetzt; sonst ist die neue ID wie nach
-    /// `/clear` zurückgestellt und bindet mit dem ersten echten Turn. Eine
-    /// Fork-ID bindet nie. `localID`, wenn der Eintrag jetzt zum Chat gehört.
-    func reconcileAdoptedBinding(localID: UUID, record: ClaudeSessionRecord) -> UUID? {
-        let currentID = store.loadWorkspace().sessions.first { $0.id == localID }?.externalSessionID
-        if let currentID, currentID.caseInsensitiveCompare(record.sessionID) == .orderedSame { return localID }
-        guard forkExternalIDs[localID]?.contains(record.sessionID) != true else { return nil }
-        let runsElsewhere = currentID.map {
-            Self.runsInOtherForegroundProcess(sessionID: $0, ownProcessID: record.pid,
-                                              records: foregroundRecordsLookup($0),
-                                              isBeingTerminated: { [isBeingTerminated] in isBeingTerminated($0, localID) })
-        } ?? false
-        if currentID?.isEmpty != false || runsElsewhere {
-            pendingExternalIDs[localID] = nil
-            Logger.claudeBinding.notice(
-                "binding_adopted_corrected localID=\(localID.uuidString, privacy: .public) old=\(currentID ?? "nil", privacy: .public) new=\(record.sessionID, privacy: .public)")
-            setExternalSessionID(localID: localID, newID: record.sessionID)
-            return localID
+    /// Der Hook kann nach dem Registry-Ereignis eintreffen. Der nächste Scan
+    /// prüft verbliebene Marken auch dann, wenn die Datei unverändert blieb.
+    func checkCachedFork(localID: UUID, id: String) {
+        guard isRegistryStatusEnabled(), let pid = terminalProcessID(localID),
+              let record = foregroundRecordsLookup(id).first(where: { $0.pid == pid && Self.sameSessionID($0.sessionID, id) })
+        else { return }
+        handleRegistryRecord(record)
+    }
+
+    func reconcileForkBindings(_ records: [Int32: ClaudeSessionRecord]) {
+        // Die Quelle kann schon vor der Übergabe laufen. Auch ohne Hook
+        // muss ein unveränderter Eintrag den übernommenen Tab erreichen.
+        for id in adoptedSessions where registryRecords[id] == nil {
+            if let pid = terminalProcessID(id), let record = records[pid] { handleRegistryRecord(record) }
         }
-        pendingExternalIDs[localID] = record.sessionID
-        return bindPendingExternalID(from: record) == nil ? nil : localID
+        for (id, marks) in forkExternalIDs {
+            guard let pid = terminalProcessID(id), let record = records[pid],
+                  marks.contains(record.sessionID.lowercased()) else { continue }
+            handleRegistryRecord(record)
+        }
+    }
+
+    func statusForAccountSwitch(_ id: UUID) -> AgentSessionRuntimeStatus? {
+        if case .launching = states[id] { return nil }
+        // Leeres /clear stellt nur die Verlaufsbindung zurück. Ob der Tab
+        // tatsächlich ruht, meldet weiterhin sein eigener Prozess.
+        if let pending = pendingExternalIDs[id], let record = registryRecords[id],
+           record.sessionID == pending, record.status != .idle { return nil }
+        return statusStore.status(for: id)
+    }
+
+    /// Der reduzierte Hook-Satz allein belegt keinen Registry-Eintrag.
+    private func usesRegistryBinding(_ id: UUID, candidate: String? = nil) -> Bool {
+        guard isRegistryStatusEnabled() else { return false }
+        if registryLiveSessions.contains(id) { return true }
+        guard let candidate, let pid = terminalProcessID(id) else { return false }
+        return foregroundRecordsLookup(candidate).contains {
+            $0.pid == pid && $0.kind == "interactive" && $0.status != nil && Self.sameSessionID($0.sessionID, candidate)
+        }
+    }
+
+    /// Nur der eigene Prozess entscheidet über den Status. Die bisherige
+    /// Sitzung bleibt nach einem leeren /clear oder /background fortsetzbar,
+    /// bis die neue Sitzung tatsächlich verwendet wird.
+    enum ConversationChange { case unchanged, deferred, switched }
+
+    func reconcileForegroundBinding(localID: UUID, record: ClaudeSessionRecord) -> ConversationChange? {
+        let previous = registryRecords[localID]
+        if let previous, previous.pid == record.pid,
+           Self.sameSessionID(previous.sessionID, record.sessionID), pendingExternalIDs[localID] == nil,
+           forkExternalIDs[localID]?.contains(record.sessionID.lowercased()) != true {
+            guard previous.profileName == record.profileName, previous.procStart == record.procStart,
+                  previous.kind == record.kind, record.jobID == nil else { return nil }
+            return .unchanged
+        }
+        let workspace = store.loadWorkspace()
+        guard let session = workspace.sessions.first(where: { $0.id == localID }),
+              session.provider == .claude, session.effectiveKind == .chat, session.status != .archived else { return nil }
+        let current = session.externalSessionID ?? ""
+        let next = record.sessionID
+        if Self.sameSessionID(current, next) {
+            if let previous, !Self.sameSessionID(previous.sessionID, next) {
+                guard confirmsForegroundProcess(record, localID: localID, previous: previous) else { return nil }
+                pendingExternalIDs[localID] = nil
+                attachWatch(sessionID: localID)
+                return .switched
+            }
+            return .unchanged
+        }
+        guard confirmsForegroundProcess(record, localID: localID, previous: previous) else { return nil }
+        let marked = forkExternalIDs[localID]?.contains(next.lowercased()) == true
+        let inUse = record.status == .busy || record.status == .waiting
+        let returning = session.originalExternalSessionID.map { Self.sameSessionID($0, next) } == true
+            || session.supersededExternalSessionIDs?.contains(where: { Self.sameSessionID($0, next) }) == true
+        let known = !marked && !inUse && !returning && workspace.sessions.contains {
+            $0.id != localID && $0.provider == .claude && $0.effectiveKind == .chat &&
+                (Self.sameSessionID($0.originalExternalSessionID ?? "", next) ||
+                 Self.sameSessionID($0.confirmedExternalSessionID ?? "", next))
+        }
+        let foreignOriginal = previous == nil && Self.runsInOtherForegroundProcess(
+            sessionID: current, ownProcessID: record.pid, records: foregroundRecordsLookup(current),
+            isBeingTerminated: { [isBeingTerminated] in isBeingTerminated($0, localID) })
+        guard marked || returning || inUse || current.isEmpty || foreignOriginal || known else {
+            pendingExternalIDs[localID] = next
+            return .deferred
+        }
+        guard setExternalSessionID(localID: localID, newID: next, adoptRecord: false,
+                                   confirmedProfile: record.profileName) else { return .deferred }
+        pendingExternalIDs[localID] = nil
+        return .switched
+    }
+
+    private func confirmsForegroundProcess(_ record: ClaudeSessionRecord, localID: UUID,
+                                           previous: ClaudeSessionRecord?) -> Bool {
+        guard record.kind == "interactive", record.jobID == nil, record.status != nil,
+              !record.sessionID.isEmpty, !record.sessionID.contains("/"), let stamp = record.procStart,
+              !isBeingTerminated(record.pid, localID),
+              !states.keys.contains(where: { $0 != localID && terminalProcessID($0) == record.pid }),
+              let identity = foregroundIdentity(localID, record.pid), identity.profile == record.profileName,
+              ClaudeSessionRegistry.parseProcStartCandidates(stamp).contains(where: {
+                  abs($0.timeIntervalSince(identity.start)) < 2
+              }),
+              let updated = record.statusUpdatedAt, updated >= identity.start.addingTimeInterval(-2),
+              updated >= (previous?.statusUpdatedAt ?? .distantPast) else { return false }
+        return true
     }
 
     /// Nimmt `id` aus der Fork-Merkliste des Chats (LR-AK-020).
     func releaseForkMark(localID: UUID, id: String) {
-        guard forkExternalIDs[localID]?.contains(id) == true else { return }
-        forkExternalIDs[localID]?.remove(id)
+        guard forkExternalIDs[localID]?.remove(id.lowercased()) != nil else { return }
         if forkExternalIDs[localID]?.isEmpty == true { forkExternalIDs[localID] = nil }
     }
 
     func bindExternalSessionID(localID: UUID, event: ClaudeHookEvent) {
         guard let newID = event.sessionID, !newID.isEmpty else { return }
-        let currentID = store.loadWorkspace().sessions
-            .first(where: { $0.id == localID })?.externalSessionID
-        let isReplacement = currentID.map { !$0.isEmpty && $0 != newID && event.source != "fork" } ?? false
+        let workspace = store.loadWorkspace()
+        let currentID = workspace.sessions.first(where: { $0.id == localID })?.externalSessionID
+        let isReplacement = currentID.map { !$0.isEmpty && !Self.sameSessionID($0, newID) && event.source != "fork" } ?? false
+        // Ein Resume im laufenden Terminal braucht denselben Prozessbeleg wie
+        // ein Fork. Ohne Registry gelten weiter die bisherigen Hook-Regeln.
+        if isReplacement, event.source == "resume", usesRegistryBinding(localID, candidate: newID) {
+            markForkAndCheckRegistry(localID: localID, newID: newID)
+            return
+        }
+        if isReplacement, event.source == "clear", usesRegistryBinding(localID) {
+            pendingExternalIDs[localID] = newID
+            checkCachedFork(localID: localID, id: newID)
+            return
+        }
         let runsElsewhere = isReplacement && Self.runsInOtherForegroundProcess(
             sessionID: currentID ?? "", ownProcessID: terminalProcessID(localID),
             records: foregroundRecordsLookup(currentID ?? ""),
@@ -155,31 +252,42 @@ extension AgentSessionStatusCoordinator {
             pendingExternalIDs[localID] = nil
             setExternalSessionID(localID: localID, newID: newID)
         case .ignoreFork:
-            forkExternalIDs[localID, default: []].insert(newID)
-            if pendingExternalIDs[localID] == newID { pendingExternalIDs[localID] = nil }
-            Logger.claudeBinding.notice("binding_fork_ignored localID=\(localID.uuidString, privacy: .public) fork=\(newID, privacy: .public)")
+            markForkAndCheckRegistry(localID: localID, newID: newID)
         case .postpone:
-            guard forkExternalIDs[localID]?.contains(newID) != true else { return }
+            guard forkExternalIDs[localID]?.contains(newID.lowercased()) != true else { return }
             pendingExternalIDs[localID] = newID
             Logger.claudeBinding.notice("binding_postponed localID=\(localID.uuidString, privacy: .public) current=\(currentID ?? "nil", privacy: .public) new=\(newID, privacy: .public) source=\(event.source ?? "nil", privacy: .public)")
         }
+    }
+
+    private func markForkAndCheckRegistry(localID: UUID, newID: String) {
+        let key = newID.lowercased()
+        forkExternalIDs[localID, default: []].insert(key)
+        if pendingExternalIDs[localID]?.lowercased() == key { pendingExternalIDs[localID] = nil }
+        checkCachedFork(localID: localID, id: newID)
+        guard forkExternalIDs[localID]?.contains(key) == true else { return }
+        Logger.claudeBinding.notice("binding_fork_ignored localID=\(localID.uuidString, privacy: .public) fork=\(newID, privacy: .public)")
     }
 
     /// Zurückgestellte ID: übernehmen, sobald sie einen echten Turn zeigt
     /// (Prompt, Tool, Stop) — dann schreibt sie nachweislich ein Transcript.
     /// Endet sie vorher, wird sie verworfen.
     func resolvePendingBinding(localID: UUID, event: ClaudeHookEvent) {
-        guard let pendingID = pendingExternalIDs[localID],
-              event.sessionID == pendingID else { return }
+        guard let pendingID = pendingExternalIDs[localID], event.sessionID == pendingID,
+              forkExternalIDs[localID]?.contains(pendingID.lowercased()) != true else { return }
         switch event.hookEventName {
         case .sessionEnd:
             pendingExternalIDs[localID] = nil
-            forkExternalIDs[localID] = nil
+            if !usesRegistryBinding(localID) { forkExternalIDs[localID] = nil }
             Logger.claudeBinding.info("binding_postponed_dropped localID=\(localID.uuidString, privacy: .public) id=\(pendingID, privacy: .public)")
         case .userPromptSubmit, .preToolUse, .postToolUse, .postToolUseFailure,
              .permissionRequest, .stop:
-            pendingExternalIDs[localID] = nil
-            setExternalSessionID(localID: localID, newID: pendingID)
+            if usesRegistryBinding(localID) {
+                checkCachedFork(localID: localID, id: pendingID)
+            } else {
+                pendingExternalIDs[localID] = nil
+                setExternalSessionID(localID: localID, newID: pendingID)
+            }
         case .sessionStart, .notification, .other, .taskCreated, .taskCompleted:
             break
         }
@@ -205,31 +313,37 @@ extension AgentSessionStatusCoordinator {
             globFallback: false) != nil
     }
 
-    func setExternalSessionID(localID: UUID, newID: String) {
-        // Eine gebundene ID ist kein Fork mehr (LR-AK-020): bindet der Chat später
-        // genau diese ID (`/resume` auf den Fork, Recovery), würden sonst alle ihre
-        // Hooks verworfen.
-        releaseForkMark(localID: localID, id: newID)
+    @discardableResult
+    func setExternalSessionID(localID: UUID, newID: String, adoptRecord: Bool = true,
+                              confirmedProfile: String? = nil) -> Bool {
         do {
             var didChange = false
-            try store.updateSession(id: localID) { session in
-                let old = session.externalSessionID
-                guard old != newID else { return }
-                session.externalSessionID = newID
-                didChange = true
-                Logger.claudeBinding.info("binding_launch_id_set localID=\(localID.uuidString, privacy: .public) old=\(old ?? "nil", privacy: .public) new=\(newID, privacy: .public)")
+            if let confirmedProfile {
+                didChange = try store.bindForegroundConversation(localID: localID, newID: newID, profile: confirmedProfile)
+            } else {
+                try store.updateSession(id: localID) { session in
+                    guard !Self.sameSessionID(session.externalSessionID ?? "", newID) else { return }
+                    session.externalSessionID = newID
+                    didChange = true
+                }
             }
             if didChange {
                 // Crash-safe: das Binding ist die wichtigste Einzelmutation —
                 // geht es im Debounce-Fenster verloren, ist die Session nach
                 // App-Tod eine unsichtbare Waise (Review-Befund 2026-07-13).
                 store.flushNow(reason: "binding")
+                releaseForkMark(localID: localID, id: newID)
+                if confirmedProfile != nil { ClaudeBackgroundTaskMonitor.shared.forget(sessionID: localID) }
                 terminalExternalIDUpdater(localID, newID)
-                attachWatch(sessionID: localID)
-                adoptRegistryRecord(sessionID: localID)
+                activityStore.setTranscriptDetail(nil, for: localID)
+                activityStore.setAwaiting(nil, toolName: nil, for: localID)
+                attachWatch(sessionID: localID, externalID: newID)
+                if adoptRecord { adoptRegistryRecord(sessionID: localID) }
             }
+            return didChange
         } catch {
             Logger.claudeBinding.warning("binding_launch_set_failed localID=\(localID.uuidString, privacy: .public) error=\(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
 }

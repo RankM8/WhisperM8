@@ -63,7 +63,7 @@ final class InsertedTextQueueFlowTests: XCTestCase {
     /// ist, geht die Meldung beim nächsten Versuch raus.
     func testEmptyFieldAtTheBottomReleasesAStaleMark() throws {
         f.drawClaude(fieldText: "Triage: WM8-12 schließen")
-        controller.noteComposerTextInserted()
+        controller.noteComposerTextInserted(at: .distantPast)
         f.ownTurn()
         f.drawClaude(fieldText: "")              // per Rücktaste geleert
         f.scrollUp()

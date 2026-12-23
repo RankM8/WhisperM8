@@ -243,8 +243,8 @@ final class AgentSidebarSortedTests: XCTestCase {
     }
 
     func testWorktreeChatsSortIntoTheMainProjectBlocks() {
-        let main = project("atelier")
-        var worktree = AgentProject(name: "atelier-formen", path: "/tmp/atelier-formen", createdManually: true)
+        let main = project("akquise-ai")
+        var worktree = AgentProject(name: "akquise-ai-kurse", path: "/tmp/akquise-ai-kurse", createdManually: true)
         worktree.parentProjectID = main.id
         let mainChat = chat("Haupt", in: main, sortIndex: 0)
         let worktreeChat = chat("Kurse", in: worktree, sortIndex: 1)

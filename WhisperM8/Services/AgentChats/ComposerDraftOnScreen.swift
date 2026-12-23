@@ -7,7 +7,8 @@ import Foundation
 /// Wechsel bis zum nächsten Enter auf (die Rücktaste ändert die Schätzung
 /// nicht). Dieselbe Zuordnung wie Board-Chat und Warteschlange: sichtbar leer
 /// gibt frei (nur, wenn die Ansicht unten steht), sichtbarer Text hält (auch
-/// hochgescrollt), sonst entscheidet die Schätzung.
+/// hochgescrollt). Eine offene Ansicht sperrt den Wechsel unabhängig von der
+/// Schätzung. Sonst entscheidet bei unbekanntem Feld die Schätzung.
 enum ComposerDraftOnScreen {
     static func mayHaveUnsentInput(estimate: Bool, field: BoardChatFieldVisibility) -> Bool {
         switch field {
@@ -17,9 +18,9 @@ enum ComposerDraftOnScreen {
         }
     }
 
-    /// Feld für den Kontowechsel. Eine offene Ansicht von Claude zählt als
-    /// „nicht ablesbar“: Das Feld der Agent-Liste sieht aus wie ein leeres
-    /// Eingabefeld und gäbe sonst frei (wie in der Warteschlange).
+    /// Eine offene Ansicht sperrt den Kontowechsel bereits vor der Feldprüfung
+    /// (`fieldObscured`). Ihr eigenes Feld, etwa das der Agent-Liste, liefert
+    /// auch für sich genommen keinen Beleg für ein leeres Eingabefeld.
     static func field(reading: ComposerFieldReading, profile: TerminalKeyboardProfile,
                       clearsBeforeSubmit: Bool) -> BoardChatFieldVisibility {
         guard reading.openView == nil else { return .unknown }
@@ -42,11 +43,16 @@ extension AgentTerminalController {
     /// (`composerFieldForSendCheck`, wie die Warteschlange). Kosten: bei einem
     /// ruhenden Claude-Chat eine Ablesung der untersten 16 Zeilen je Prüfung,
     /// also höchstens alle 2 s je vorgemerktem Chat; sonst nur die Schätzung.
-    func mayHaveUnsentInputForAccountSwitch(status: AgentSessionRuntimeStatus?) -> Bool {
+    func mayHaveUnsentInputForAccountSwitch(status: AgentSessionRuntimeStatus?, now: Date = Date()) -> Bool {
         let estimate = composerDraft.mayHaveUnsentInput
         guard ComposerDraftOnScreen.readsScreen(status: status) else { return estimate }
+        if Self.enterPending(for: sessionID, now: now) { return true }
+        let reading = composerFieldForSendCheck(now: now)
+        // Anders als beim Senden folgt beim Wechsel keine weitere Prüfung vor
+        // dem Stoppen. Ein sichtbarer Dialog zählt auch vor der Statusmeldung.
+        if reading.fieldObscured || reading.inputMayBeLoading { return true }
         let field = ComposerDraftOnScreen.field(
-            reading: composerFieldForSendCheck(), profile: command.keyboardProfile,
+            reading: reading, profile: command.keyboardProfile,
             clearsBeforeSubmit: composerDraft.shouldClearBeforeSubmit)
         return ComposerDraftOnScreen.mayHaveUnsentInput(estimate: estimate, field: field)
     }

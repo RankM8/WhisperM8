@@ -19,6 +19,7 @@ actor AgentTranscriptCache {
         let externalSessionID: String
         let cwd: String
         let tailBytes: Int
+        var confirmedProfile: String? = nil
     }
 
     private struct Entry {
@@ -169,6 +170,9 @@ actor AgentTranscriptCache {
     private static func transcriptURL(for key: Key) -> URL? {
         switch key.provider {
         case .claude:
+            if let profile = key.confirmedProfile {
+                return AgentTranscriptLocator.locateClaude(externalSessionID: key.externalSessionID, cwd: key.cwd, profile: profile)
+            }
             // Über alle Roots (main + Profile), ohne Glob — vorher nur `~/.claude`:
             // für Chats von Zusatzkonten war die Identität immer leer und der
             // Cache traf nie (Analyse 11.10.2026).
@@ -196,6 +200,10 @@ actor AgentTranscriptCache {
     private static func read(key: Key) -> AgentChatTranscript? {
         switch key.provider {
         case .claude:
+            if key.confirmedProfile != nil {
+                guard let file = transcriptURL(for: key) else { return nil }
+                return ClaudeTranscriptReader.readTail(fileURL: file, tailBytes: key.tailBytes)
+            }
             return ClaudeTranscriptReader.readTail(
                 cwd: key.cwd, sessionID: key.externalSessionID, tailBytes: key.tailBytes
             )

@@ -42,6 +42,7 @@ struct AgentSessionDetailView: View {
 
     @State private var store = AgentSessionStore()
     @State private var errorMessage: String?
+    @State private var originalOffer: (chat: AgentChatSession, profile: String)?
     /// Hinweis aus dem Rückfall der Übernahme (Punkt 11): steht im selben
     /// Banner, übersteht aber den erfolgreichen Start, bis man ihn schließt.
     @State private var fallbackNotice: String?
@@ -190,6 +191,14 @@ struct AgentSessionDetailView: View {
                     Text(Self.codexTerminalQuitMessage(pid: process.pid))
                 }
             }
+            if let offered = originalOffer, offered.chat.id == session.id, controller?.isRunning != true {
+                HStack {
+                    Text("The last conversation could not be found. Resume the original in account “\(offered.profile)”?")
+                    Spacer()
+                    Button("Resume original conversation") { resumeOriginal(offered.chat, profile: offered.profile) }
+                    Button("Cancel") { originalOffer = nil }
+                }.padding(10)
+            }
             if let missingCLI, controller == nil {
                 AgentCLIMissingView(cli: missingCLI, onInstalled: { self.missingCLI = nil })
             } else if let controller {
@@ -255,6 +264,7 @@ struct AgentSessionDetailView: View {
             loadTranscriptIfNeeded()
         }
         .onChange(of: session.id) { _, _ in
+            originalOffer = nil
             errorMessage = nil
             fallbackNotice = HandoverFallbackLaunchQueue.shared.takeNotice(for: session.id)
             codexEndable = nil
@@ -285,7 +295,10 @@ struct AgentSessionDetailView: View {
             refreshReadAlong()
         }
         .onChange(of: terminalRegistry.controller(for: session.id) != nil) { _, _ in refreshReadAlong() }
-        .onChange(of: session.externalSessionID) { _, _ in refreshReadAlong() }
+        .onChange(of: session.externalSessionID) { _, _ in
+            refreshReadAlong()
+            loadTranscriptIfNeeded()
+        }
         .task(id: session.id) { refreshReadAlong() }
         .task(id: isReadingAlong ? session.id : nil) {
             guard isReadingAlong else { return }
@@ -392,6 +405,7 @@ struct AgentSessionDetailView: View {
         let provider = session.provider
         let cwd = project.path
         let targetSessionID = session.id
+        let confirmedProfile = session.confirmedProfile
         let tailBytes = transcriptTailBytes
         // Spinner nur beim Erst-Load — beim Nachladen von Verlauf bleibt
         // der bestehende Inhalt stehen (kein Flackern).
@@ -408,13 +422,13 @@ struct AgentSessionDetailView: View {
                     provider: provider,
                     externalSessionID: externalID,
                     cwd: cwd,
-                    tailBytes: tailBytes
+                    tailBytes: tailBytes, confirmedProfile: confirmedProfile
                 )
             )
             await MainActor.run {
                 // Falls der User waehrend des Loads umgeschaltet hat,
                 // diese Antwort verwerfen.
-                guard targetSessionID == session.id else { return }
+                guard targetSessionID == session.id, externalID == session.externalSessionID else { return }
                 cachedTranscript = transcript
                 isLoadingTranscript = false
                 // Nachlade-Feedback: „✓ N geladen" bzw. Anfang erreicht —
@@ -643,7 +657,10 @@ struct AgentSessionDetailView: View {
             }
 
             let resumeRepairPreparation: ResumeRepairPreparation
-            if !launchSession.isAgentView,
+            if launchSession.confirmedExternalSessionID != nil {
+                let location = await ClaudeExternalIDRecovery.originalLocation(for: launchSession, cwd: projectPath)
+                resumeRepairPreparation = location == .selectedAvailable ? .noRepairNeeded : .missingConfirmed(location)
+            } else if !launchSession.isAgentView,
                !launchSession.isTerminal,
                launchSession.provider == .claude,
                launchSession.hasLaunchedInitialPrompt,
@@ -685,6 +702,18 @@ struct AgentSessionDetailView: View {
                     // Fokus-Trigger frei — sonst bleibt die Session
                     // dauerhaft launch-verriegelt.
                     focusLaunchInFlight = false
+                    return
+                }
+                if case .missingConfirmed(let location) = resumeRepairPreparation {
+                    focusLaunchInFlight = false
+                    guard currentSession.confirmedExternalSessionID == launchSession.confirmedExternalSessionID,
+                          currentSession.originalExternalSessionID == launchSession.originalExternalSessionID,
+                          currentSession.claudeProfileName == launchSession.claudeProfileName,
+                          currentSession.projectID == launchSession.projectID, controller?.isRunning != true else { return }
+                    do {
+                        try store.updateSession(id: currentSession.id) { $0.shouldLaunchOnOpen = false }
+                        showOriginalChoice(currentSession, location: location)
+                    } catch { errorMessage = error.localizedDescription }
                     return
                 }
                 prepareCommand(
@@ -830,6 +859,7 @@ struct AgentSessionDetailView: View {
             if launchPreparation.hooksActive && !command.isBackgroundAttachFallback {
                 onClaudeHookLaunched(launchSession.id)
             }
+            originalOffer = nil
             errorMessage = nil
             codexEndable = nil
         } catch {
@@ -852,6 +882,31 @@ struct AgentSessionDetailView: View {
             // blockiert `focusLaunchInFlight` jeden weiteren Versuch, bis
             // irgendwann doch ein Controller erscheint.
             focusLaunchInFlight = false
+        }
+    }
+
+    private func showOriginalChoice(_ chat: AgentChatSession, location: ClaudeExternalIDRecovery.OriginalLocation) {
+        originalOffer = nil
+        errorMessage = location.message
+        if case .found(let profile) = location { originalOffer = (chat, profile) }
+    }
+
+    private func resumeOriginal(_ offered: AgentChatSession, profile: String) {
+        guard !focusLaunchInFlight, controller?.isRunning != true else { return }
+        originalOffer = nil
+        // Seit dem Angebot kann eine Kopie hinzugekommen oder der Verlauf
+        // umgezogen sein. Die Zustimmung gilt nur dem angezeigten Konto.
+        Task { @MainActor in
+            let location = await ClaudeExternalIDRecovery.originalLocation(for: offered, cwd: project.path)
+            guard !focusLaunchInFlight, controller?.isRunning != true, !terminalRegistry.refusesNewStarts,
+                  session.id == offered.id else { return }
+            guard location == .found(profile) else {
+                showOriginalChoice(offered, location: location)
+                return
+            }
+            do {
+                if try store.returnToOriginalConversation(offered, profile: profile) { onStateChanged() }
+            } catch { errorMessage = error.localizedDescription }
         }
     }
 
@@ -903,6 +958,14 @@ struct AgentSessionDetailView: View {
                 Logger.claudeBinding.notice("resume_rebound localID=\(session.id.uuidString, privacy: .public) old=\(oldID, privacy: .public) new=\(newID, privacy: .public)")
                 onExternalSessionIDBound(session.id)
                 onStateChanged()
+            case .offerOriginal:
+                // Ein Indexfund allein sagt nichts über weitere Kopien aus.
+                Task { @MainActor in
+                    let location = await ClaudeExternalIDRecovery.originalLocation(for: repair.session, cwd: project.path)
+                    guard controller?.isRunning != true, session.id == repair.session.id else { return }
+                    showOriginalChoice(repair.session, location: location)
+                }
+                throw AgentResumeTranscriptMissingError(externalSessionID: externalID)
             case .resetInvalid(let oldID):
                 Logger.claudeBinding.notice("resume_transcript_missing localID=\(session.id.uuidString, privacy: .public) old=\(oldID, privacy: .public)")
                 onStateChanged()
@@ -1180,6 +1243,7 @@ struct AgentSessionDetailView: View {
 
 private enum ResumeRepairPreparation {
     case noRepairNeeded
+    case missingConfirmed(ClaudeExternalIDRecovery.OriginalLocation)
     case scanResult([IndexedAgentSession])
 }
 

@@ -122,6 +122,7 @@ final class HandoverRestartService {
             isTerminatingAfterHandover = true
             registry.refuseNewStarts()
             if terminate {
+                SpeechCalloutCenter.shared.shutdown()
                 // Erst die Antwort an die CLI rausgehen lassen, dann beenden.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { NSApp.terminate(nil) }
             }
@@ -214,7 +215,9 @@ enum HandoverManifestFactory {
         manifest.title = session.title
         manifest.hookCursor = AgentSessionStatusCoordinator.shared.hookCursor(sessionID: session.id)
         manifest.hasComposerDraft = controller.composerDraft.fieldMayHaveText
+            || (kind == .claude && controller.composerDraft.remainingInputGrace(now: handoverTime) > 0)
         manifest.composerInsertedText = controller.composerDraft.mayHoldInsertedText
+        manifest.composerLastInputAt = controller.composerDraft.lastInputAt?.timeIntervalSince1970
         if let withheld = controller.composerDraft.submittableWithheldDelivery {
             manifest.composerWithheldDelivery = true
             manifest.composerWithheldQueueID = withheld.queuedPromptID?.uuidString

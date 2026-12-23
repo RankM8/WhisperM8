@@ -44,7 +44,7 @@ struct RegieReply: Codable, Hashable, Identifiable {
         guard let external = session.externalSessionID, !external.isEmpty, (session.effectiveKind == .chat || session.isBackgroundChat) else { return nil }
         let sizes = exact == nil ? [524288] : [524288, 2097152, 8388608]
         for bytes in sizes {
-            let key = AgentTranscriptCache.Key(provider: session.provider, externalSessionID: external, cwd: path, tailBytes: bytes)
+            let key = AgentTranscriptCache.Key(provider: session.provider, externalSessionID: external, cwd: path, tailBytes: bytes, confirmedProfile: session.confirmedProfile)
             guard !Task.isCancelled, let transcript = await AgentTranscriptCache.shared.transcript(for: key) else { return nil }
             if let match = resolve(in: transcript.messages, exact: exact) { return match }
             if !transcript.hasTruncatedHead { break }

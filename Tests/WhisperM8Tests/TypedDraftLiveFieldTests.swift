@@ -147,7 +147,7 @@ final class TypedDraftLiveFieldTests: XCTestCase {
     /// Hochgescrollt gibt ein sichtbar leeres Feld nichts frei, unten schon.
     func testEmptyFieldReleasesOnlyAtTheBottom() {
         f.draw(bottom: field(""))
-        controller.noteComposerTextInserted()
+        controller.noteComposerTextInserted(at: .distantPast)
         f.scrollUp()
         let scrolled = controller.composerFieldForSendCheck()
         XCTAssertTrue(PromptSubmitCheck.fieldVisiblyEmpty(field: scrolled.field, profile: .claudeCodeChat),

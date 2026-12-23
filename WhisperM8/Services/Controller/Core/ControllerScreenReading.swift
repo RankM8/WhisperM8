@@ -375,13 +375,19 @@ enum ControllerScreenReading {
     /// sta“ zwischen den Linien, darunter „! for shell mode“). Ohne ihn fand der
     /// Leser dort kein Feld, und ein halb getippter Befehl ging mit einer
     /// Meldung als Shell-Befehl hinaus (WM8-123).
-    static func promptStart(_ line: String) -> Int? {
+    static func promptStart(_ line: String, plain: String? = nil) -> Int? {
         let characters = Array(line)
         var index = 0
         while index < characters.count, characters[index] == " " || characters[index] == "│" { index += 1 }
         guard index < characters.count, ["❯", ">", "!"].contains(characters[index]) else { return nil }
         index += 1
-        if index < characters.count, characters[index] == " " { index += 1 }
+        if index < characters.count, characters[index] == " " { return index + 1 }
+        // Hinter ❯ steht in Claude Code 2.1.354 ein geschütztes Leerzeichen.
+        // Auch beim grauen Vorschlag steht der Cursor am Anfang. Das verzögerte
+        // Enter muss dann noch auf den Paste warten. Sichtbarer Entwurf mit
+        // Cursor davor: `hasText` darf ihn nicht als Platzhalter behandeln.
+        if characters[index - 1] == "❯", index < characters.count, characters[index] == "\u{a0}",
+           (plain ?? line).dropFirst(index + 1).allSatisfy({ $0 == " " }) { return index + 1 }
         return index
     }
 
@@ -390,7 +396,7 @@ enum ControllerScreenReading {
         let rows = box.lower - box.upper - 1
         // Wo der Text beginnt, sagt die volle Zeile (das „❯“ ist abgeblendet);
         // ob Text dasteht, die Fassung ohne Abgeblendetes.
-        let start = promptStart(lines[firstRow].full) ?? 0
+        let start = promptStart(lines[firstRow].full, plain: lines[firstRow].plain) ?? 0
         var content = String(Array(lines[firstRow].plain).dropFirst(start))
         for row in (firstRow + 1)..<box.lower { content += " " + lines[row].plain }
         let isEmpty = content.replacingOccurrences(of: "│", with: " ")
@@ -398,8 +404,11 @@ enum ControllerScreenReading {
         // Dieselbe Prüfung über die volle Fassung: auch Abgeblendetes zählt.
         var full = String(Array(lines[firstRow].full).dropFirst(start))
         for row in (firstRow + 1)..<box.lower { full += " " + lines[row].full }
-        let isBlank = full.replacingOccurrences(of: "│", with: " ")
-            .trimmingCharacters(in: .whitespaces).isEmpty
+        // Im rahmenlosen Prompt zählt selbst ein abgeblendeter senkrechter
+        // Strich als Inhalt. Nur beim alten Kasten gehört er zum Rahmen.
+        let isBlank = lines[firstRow].full.hasPrefix("❯\u{a0}")
+            ? full.allSatisfy { $0 == " " }
+            : full.replacingOccurrences(of: "│", with: " ").trimmingCharacters(in: .whitespaces).isEmpty
         var cursorRow: Int?
         var cursorAtStart = false
         if let cursor, cursor.row >= firstRow, cursor.row < box.lower {

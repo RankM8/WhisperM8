@@ -129,7 +129,7 @@ final class ChatTicketsTests: XCTestCase {
         XCTAssertNotNil(tickets.mark(chatID: chat, title: "WM8-1 Ole")?.issue)
         tickets.keepIssue(chatID: chat, title: "WM8-1 Ole")
         XCTAssertNil(tickets.mark(chatID: chat, title: "WM8-1 Ole")?.issue)
-        XCTAssertNotNil(tickets.mark(chatID: chat, title: "WM8-1 Mio")?.issue)
+        XCTAssertNotNil(tickets.mark(chatID: chat, title: "WM8-1 Kai")?.issue)
     }
 
     // MARK: Reiter

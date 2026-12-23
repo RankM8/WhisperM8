@@ -474,14 +474,15 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
     }
 
     /// Text wurde auf anderem Weg in die TUI gelegt (Datei-Drop).
-    func noteComposerTextInserted() {
-        composerDraft.recordTextInserted()
+    func noteComposerTextInserted(at now: Date = Date()) {
+        ChatCallouts.shared.userInput(sessionID)
+        composerDraft.recordTextInserted(at: now)
     }
 
     /// Übernahme nach dem Neustart: Das Manifest meldet einen Entwurf.
-    func noteComposerDraftAdopted(insertedText: Bool,
+    func noteComposerDraftAdopted(insertedText: Bool, lastInputAt: Date? = nil,
                                   withheldDelivery: TerminalComposerDraftTracker.WithheldDelivery? = nil) {
-        composerDraft.recordDraftAdopted(insertedText: insertedText, withheldDelivery: withheldDelivery)
+        composerDraft.recordDraftAdopted(insertedText: insertedText, withheldDelivery: withheldDelivery, lastInputAt: lastInputAt)
     }
 
     /// Enter eines Auftrags zurückgehalten; `claimWithheldDelivery` sagt, wem er gehört (WM8-123).
@@ -763,7 +764,13 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
             attachedTo: terminal,
             profile: command.keyboardProfile
         )
-        terminal.onPaste = { [weak self] in self?.noteAntigravityActivity(withText: $0) }
+        terminal.onPaste = { [weak self] hasText in
+            guard let self else { return }
+            if hasText { ChatCallouts.shared.userInput(self.sessionID) }
+            self.noteAntigravityActivity(withText: hasText)
+            // „Bearbeiten > Einfügen“ kommt ohne Taste, ein Bild auch ohne Text.
+            if self.command.keyboardProfile == .claudeCodeChat { self.composerDraft.recordUserPaste() }
+        }
         keyboardShortcutHandler?.onTerminalKeyDownEvent = { [weak self] event in
             guard let self else { return }
             self.touchGestures?.stopMomentum()

@@ -99,6 +99,16 @@ extension AgentChatsView {
         }
 
         if context == .headerMenu || context == .gridPane {
+            if session.effectiveKind == .chat && session.provider == .claude {
+                ChatCalloutMenu(mode: Binding(
+                    get: { ChatCallouts.shared.mode(session.id) },
+                    set: { ChatCallouts.shared.set($0, for: session.id) }
+                ))
+                Button("Interval and preference…", systemImage: "slider.horizontal.3") {
+                    CalloutChatSelection.shared.load(preferred: session.id)
+                    WindowRequestCenter.shared.requestSettings(routeID: SettingsPage.jarvis.rawValue)
+                }
+            }
             if session.effectiveKind == .chat && session.externalSessionID != nil {
                 Button("Read and save reply", systemImage: "text.bubble") { openReply(session, exact: nil) }
             }
@@ -106,10 +116,10 @@ extension AgentChatsView {
                 Menu("Details") {
                     Text(verbatim: session.title)
                     Text(verbatim: project.name)
-                    Text(verbatim: session.workingCopy?.displayPath ?? project.path)
-                    if let copy = session.workingCopy {
-                        if let branch = copy.branch { Text(verbatim: branch) }
-                    } else if let branch = project.lastBranch { Text(verbatim: branch) }
+                    Text(verbatim: session.displayedWorkingCopy?.displayPath ?? project.path)
+                    if let copy = session.displayedWorkingCopy {
+                        Text(verbatim: AgentWorkingCopyBadge.accessibilityText(copy))
+                    }
                     Text(verbatim: session.runtimeDisplayText)
                 }
             }
@@ -269,5 +279,21 @@ extension AgentChatsView {
             }
         }
         .disabled(!hasID || busy)
+    }
+}
+
+struct ChatCalloutMenu: View {
+    @Binding var mode: ChatCalloutMode
+
+    var body: some View {
+        Picker("Spoken callouts", selection: $mode) {
+            Text("Always").tag(ChatCalloutMode.always)
+            Text("Questions only").tag(ChatCalloutMode.questions)
+            Text("Important updates").tag(ChatCalloutMode.important)
+            Text("Smart").tag(ChatCalloutMode.smart)
+            Text("Regular updates").tag(ChatCalloutMode.status)
+            Text("On request").tag(ChatCalloutMode.requested)
+            Text("Off").tag(ChatCalloutMode.off)
+        }.pickerStyle(.menu)
     }
 }

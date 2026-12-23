@@ -17,6 +17,8 @@ final class ClaudeRegistryStatusSource {
 
     /// Änderung eines lebenden Eintrags.
     var onRecord: ((ClaudeSessionRecord) -> Void)?
+    /// Auch bei unverändertem Status können inzwischen Bindungsbelege vorliegen.
+    var onReconcile: (([Int32: ClaudeSessionRecord]) -> Void)?
     /// Eintrag verschwunden (Prozess beendet) — der zuletzt bekannte Stand,
     /// damit der Empfänger die PID prüfen kann: beim Resume leben kurz zwei
     /// Prozesse mit derselben Session-ID.
@@ -26,7 +28,7 @@ final class ClaudeRegistryStatusSource {
     /// Feuert nur bei echten Änderungen, wie `onRecord`/`onRemoved`.
     let changes = PassthroughSubject<String, Never>()
 
-    private let rootsProvider: () -> [ClaudeSessionRegistry.Root]
+    private let rootsProvider: @Sendable () -> [ClaudeSessionRegistry.Root]
     private let isAlive: ClaudeSessionRegistry.LivenessCheck
     private let rescanInterval: TimeInterval
     private let queue = DispatchQueue(label: "com.whisperm8.app.claude-registry", qos: .utility)
@@ -35,12 +37,7 @@ final class ClaudeRegistryStatusSource {
     private var subscription: FSEventsSubscription?
     /// Die Ordner, die der laufende Stream tatsächlich beobachtet.
     private(set) var watchedPaths: [String] = []
-    private var watchedRoots: [ClaudeSessionRegistry.Root] = [] {
-        didSet {
-            let map = Self.directoryProfileMap(for: watchedRoots)
-            directoryProfiles.withLock { $0 = map }
-        }
-    }
+    private var watchedRoots: [ClaudeSessionRegistry.Root] = []
     /// Ordner → Profil, lesbar von der FSEvents-Queue.
     nonisolated private let directoryProfiles = OSAllocatedUnfairLock<[String: String]>(initialState: [:])
     private var rescanTask: Task<Void, Never>?
@@ -54,7 +51,7 @@ final class ClaudeRegistryStatusSource {
     var now: () -> Date = { Date() }
 
     init(
-        rootsProvider: @escaping () -> [ClaudeSessionRegistry.Root] = { ClaudeSessionRegistry.roots() },
+        rootsProvider: @escaping @Sendable () -> [ClaudeSessionRegistry.Root] = { ClaudeSessionRegistry.roots() },
         isAlive: @escaping ClaudeSessionRegistry.LivenessCheck = ClaudeSessionRegistry.isProcessAlive,
         rescanInterval: TimeInterval = 10
     ) {
@@ -92,6 +89,7 @@ final class ClaudeRegistryStatusSource {
         rescanTask = nil
         stopStream()
         watchedRoots = []
+        directoryProfiles.withLock { $0 = [:] }
         watchedPaths = []
         recordsByPID = [:]
         eventTouchedAt = [:]
@@ -100,12 +98,19 @@ final class ClaudeRegistryStatusSource {
     // MARK: - Voll-Scan (Start + Sicherheitsnetz)
 
     func rescan() async {
-        let roots = rootsProvider()
-        // Auch neu: ein `sessions`-Ordner, den es beim letzten Start des
-        // Streams noch nicht gab (erste Session eines Kontos) — sonst kämen
-        // dessen Wechsel nur im Takt des Voll-Scans.
-        if roots != watchedRoots || Self.existingPaths(of: roots) != watchedPaths {
-            restartStream(roots: roots)
+        // Die Profilsuche, stat und realpath gehören auf dieselbe Queue wie
+        // das Lesen der Einträge. Erst beobachten, dann den ersten Stand lesen.
+        let provider = rootsProvider
+        let (roots, paths, profiles) = await withCheckedContinuation { continuation in
+            queue.async {
+                let roots = provider()
+                continuation.resume(returning: (roots, Self.existingPaths(of: roots), Self.directoryProfileMap(for: roots)))
+            }
+        }
+        guard !Task.isCancelled else { return }
+        if roots != watchedRoots || paths != watchedPaths {
+            directoryProfiles.withLock { $0 = profiles }
+            restartStream(roots: roots, paths: paths)
         }
         let isAlive = self.isAlive
         let started = now()
@@ -129,13 +134,17 @@ final class ClaudeRegistryStatusSource {
             Logger.agentPerformance.warning(
                 "claude_registry_scan_slow ms=\(Int(elapsedMs), privacy: .public) files=\(records.count, privacy: .public)")
         }
-        apply(scanned: records, startedAt: started)
+        if !Task.isCancelled { apply(scanned: records, startedAt: started) }
     }
 
     /// Pur bis auf die Callbacks: gleicht einen Voll-Scan mit dem bekannten
     /// Stand ab und meldet nur echte Änderungen.
     func apply(scanned records: [ClaudeSessionRecord], startedAt: Date = .distantPast) {
-        let fresh = Dictionary(records.map { ($0.pid, $0) }, uniquingKeysWith: { _, new in new })
+        var ambiguous = Set<Int32>()
+        let fresh = Dictionary(records.map { ($0.pid, $0) }, uniquingKeysWith: { old, new in
+            if old != new { ambiguous.insert(old.pid) }
+            return old
+        })
         // Ein Datei-Ereignis nach Scan-Beginn ist neuer als der Scan.
         let touchedLater = { (pid: Int32) in (self.eventTouchedAt[pid] ?? .distantPast) > startedAt }
         for (pid, old) in recordsByPID where fresh[pid] == nil && !touchedLater(pid) {
@@ -144,11 +153,17 @@ final class ClaudeRegistryStatusSource {
             onRemoved?(old)
             changes.send(old.sessionID.lowercased())
         }
-        for (pid, record) in fresh where recordsByPID[pid] != record && !touchedLater(pid) {
-            recordsByPID[pid] = record
+        // Zwei widersprüchliche Einträge zu einer PID erlauben keine Zuordnung.
+        // Das ist kein Prozessende. Der nächste eindeutige Stand meldet sich neu.
+        for pid in ambiguous where !touchedLater(pid) { recordsByPID[pid] = nil }
+        // Vor dem ersten Rückruf müssen auch konkurrierende Besitzer derselben ID sichtbar sein.
+        let changed = fresh.filter { !ambiguous.contains($0.key) && recordsByPID[$0.key] != $0.value && !touchedLater($0.key) }
+        for (pid, record) in changed { recordsByPID[pid] = record }
+        for record in changed.values {
             onRecord?(record)
             changes.send(record.sessionID.lowercased())
         }
+        onReconcile?(recordsByPID)
         // Ereignisse vor diesem Scan kann kein späterer Scan mehr überholen.
         eventTouchedAt = eventTouchedAt.filter { $0.value > startedAt }
     }
@@ -157,7 +172,7 @@ final class ClaudeRegistryStatusSource {
     func apply(pid: Int32, record: ClaudeSessionRecord?) {
         eventTouchedAt[pid] = now()
         if let record {
-            guard recordsByPID[pid] != record else { return }
+            guard record.pid == pid, recordsByPID[pid] != record else { return }
             recordsByPID[pid] = record
             onRecord?(record)
             changes.send(record.sessionID.lowercased())
@@ -169,12 +184,11 @@ final class ClaudeRegistryStatusSource {
 
     // MARK: - FSEvents
 
-    private func restartStream(roots: [ClaudeSessionRegistry.Root]) {
+    private func restartStream(roots: [ClaudeSessionRegistry.Root], paths: [String]) {
         stopStream()
         watchedRoots = roots
         // Nur existierende Ordner: ein Profil ohne laufende Session hat noch
         // keinen `sessions`-Ordner; `rescan` startet neu, sobald es ihn gibt.
-        let paths = Self.existingPaths(of: roots)
         watchedPaths = paths
         guard !paths.isEmpty else { return }
 

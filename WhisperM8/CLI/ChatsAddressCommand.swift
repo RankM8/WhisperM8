@@ -6,7 +6,7 @@ import Foundation
 /// `ListAgents` sieht nur das eigene Profil, die Sockets aller Konten liegen
 /// aber gemeinsam in `/tmp/cc-socks` — eine `uds:`-Adresse erreicht jeden
 /// laufenden Claude-Chat (Plan `claude-status-aus-registry.md`, S1).
-/// Liest nur Claudes Registry, braucht keine laufende App.
+/// Bei geteilter Kennung muss die App die Prozess-ID des konkreten Tabs bestätigen.
 struct ChatsAddressOptions: Equatable {
     var ref = ""
     var json = false
@@ -33,6 +33,16 @@ enum ChatsAddressLogic {
     enum Outcome: Equatable {
         case address(ClaudeSessionRecord)
         case unavailable(ChatsAddressUnavailable)
+    }
+
+    static func resolve(entry: ChatsSessionEntry, records: [ClaudeSessionRecord], live: ChatsLiveSnapshot?) -> Outcome {
+        guard entry.session.provider == .claude else { return .unavailable(.notClaude) }
+        guard entry.session.externalSessionID?.isEmpty == false else { return .unavailable(.notBound) }
+        guard let record = ChatsRegistrySelection.record(for: entry, records: records, live: live) else {
+            return .unavailable(.notRunning)
+        }
+        guard record.messagingAddress != nil else { return .unavailable(.noInbox) }
+        return .address(record)
     }
 
     /// Pur: Chat-Fakten + Registry-Index → Adresse oder Grund.
@@ -97,12 +107,8 @@ enum ChatsAddressCommand {
         case .failure(let code): return code
         }
 
-        let registry = ClaudeSessionRegistry.indexBySessionID(
-            ClaudeSessionRegistry.scan(roots: ClaudeSessionRegistry.roots()))
-        let outcome = ChatsAddressLogic.resolve(
-            provider: entry.session.provider,
-            externalSessionID: entry.session.externalSessionID,
-            registry: registry)
+        let records = ClaudeSessionRegistry.scan(roots: ClaudeSessionRegistry.roots())
+        let outcome = ChatsAddressLogic.resolve(entry: entry, records: records, live: ChatsLiveMerge.fetch())
 
         if case .address = outcome {
             // Audit-Spur + Selbstschutz, bevor die Adresse ausgegeben wird

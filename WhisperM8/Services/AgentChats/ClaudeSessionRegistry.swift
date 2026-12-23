@@ -138,9 +138,10 @@ enum ClaudeSessionRegistry {
         var records: [ClaudeSessionRecord] = []
         for root in roots {
             guard let names = try? fileManager.contentsOfDirectory(atPath: root.url.path) else { continue }
-            for name in names where pid(fromFileName: name) != nil {
+            for name in names {
+                guard let filePID = pid(fromFileName: name) else { continue }
                 if let record = read(fileURL: root.url.appendingPathComponent(name),
-                                     profileName: root.profileName, isAlive: isAlive) {
+                                     profileName: root.profileName, isAlive: isAlive), record.pid == filePID {
                     records.append(record)
                 }
             }

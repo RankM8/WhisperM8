@@ -13,10 +13,10 @@ extension UISnapshotGallery {
         let store = AgentSessionRuntimeStatusStore()
         let wm8 = AgentProject(name: "whisperm8", path: "/tmp/whisperm8", color: "#3D6DF2",
                                lastBranch: "main", createdManually: true)
-        let wald = AgentProject(name: "Musterwald", path: "/tmp/Musterwald", color: "#E8590C",
+        let lm8 = AgentProject(name: "ListM8", path: "/tmp/ListM8", color: "#E8590C",
                                lastBranch: "develop", createdManually: true)
-        let garten = AgentProject(name: "atelier", path: "/tmp/atelier", color: "#64748B",
-                               lastBranch: "layout-demo", createdManually: true)
+        let akq = AgentProject(name: "akquise-ai", path: "/tmp/akquise-ai", color: "#64748B",
+                               lastBranch: "HB-AI-UI", createdManually: true)
         func chat(_ title: String, _ project: AgentProject, minutesAgo: Double = 1,
                   _ status: AgentSessionRuntimeStatus? = nil) -> AgentChatSession {
             var session = AgentChatSession(provider: .claude, projectID: project.id, title: title)
@@ -30,29 +30,29 @@ extension UISnapshotGallery {
         let vic = chat("WM8-12 Vic · Neustart ohne Verlust", wm8, .working)
         let fin = chat("WM8-75 Fin · Diktat: Enter", wm8, .working)
         let jarvis = chat("Jarvis: Supervisor WhisperM8", wm8, .idle)
-        let una = chat("1 Una · Druck: Farben", wald, .idle)
-        let pia = chat("2 Pia · Papier: Auswahl", wald, .working)
-        let waldJarvis = chat("Jarvis: Supervisor Musterwald", wald, .idle)
-        let waldStopped = [chat("4 Ben · Export: Kapitel", wald, minutesAgo: 18),
-                         chat("3 Kit · Buch: Übersicht", wald, minutesAgo: 19)]
+        let una = chat("1 Una · Feedback: Wünsche", lm8, .idle)
+        let pia = chat("2 Pia · Linear: Feedback", lm8, .working)
+        let lmJarvis = chat("Jarvis: Supervisor ListM8", lm8, .idle)
+        let lmStopped = [chat("4 Ben · Fix: Exportierte Leads", lm8, minutesAgo: 18),
+                         chat("3 Kit · Kurs: Übersicht", lm8, minutesAgo: 19)]
         let claude = chat("Claude Chat", wm8, .idle)
         let wmStopped = [chat("Ole · Terminal-Tab: fertig", wm8, minutesAgo: 60)]
-        let versions = chat("Versionsstand im develop", garten, .idle)
+        let versions = chat("Versionsstand im develop", akq, .idle)
 
-        let wsActive = AgentGridWorkspace(name: "Beispielrunde", colorHex: "#7C5CFF",
+        let wsActive = AgentGridWorkspace(name: "WM8 Aktiv", colorHex: "#7C5CFF",
                                           slots: [gus.id, vic.id, fin.id, jarvis.id], capacity: 4)
-        let wsBuch = AgentGridWorkspace(name: "Buchgarten", colorHex: "#9E73F2", slots: [una.id, pia.id], capacity: 2)
-        let workspaces = [wsActive, wsBuch]
+        let wsDeal = AgentGridWorkspace(name: "DealSupply", colorHex: "#9E73F2", slots: [una.id, pia.id], capacity: 2)
+        let workspaces = [wsActive, wsDeal]
         let bySession = AgentTabOrder.workspaceBySession(gridWorkspaces: workspaces)
-        let running: Set<UUID> = [gus.id, vic.id, fin.id, jarvis.id, una.id, pia.id, waldJarvis.id, claude.id, versions.id]
+        let running: Set<UUID> = [gus.id, vic.id, fin.id, jarvis.id, una.id, pia.id, lmJarvis.id, claude.id, versions.id]
         func blocks(_ sessions: [AgentChatSession]) -> SidebarProjectBlocks {
             AgentSidebarSorting.blocks(sortedSessions: sessions, runningSessionIDs: running,
                                        workspaceBySession: bySession, workspaces: workspaces)
         }
-        let all = [gus, vic, fin, jarvis, una, pia, waldJarvis, claude, versions] + waldStopped + wmStopped
+        let all = [gus, vic, fin, jarvis, una, pia, lmJarvis, claude, versions] + lmStopped + wmStopped
         let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
         let projectOf: (UUID) -> AgentProject = { id in
-            [wm8, wald, garten].first { $0.id == byID[id]?.projectID } ?? wm8
+            [wm8, lm8, akq].first { $0.id == byID[id]?.projectID } ?? wm8
         }
 
         func sectionLabel(_ text: String, plus: Bool = false) -> some View {
@@ -115,7 +115,7 @@ extension UISnapshotGallery {
         }
 
         func tabBar(width: CGFloat, selected: UUID) -> some View {
-            let openTabs = [gus, vic, fin, jarvis, una, pia, waldJarvis, claude, versions] + waldStopped + wmStopped
+            let openTabs = [gus, vic, fin, jarvis, una, pia, lmJarvis, claude, versions] + lmStopped + wmStopped
             let items = AgentTabGrouping.items(
                 entries: openTabs.map { AgentTabGroupingEntry(sessionID: $0.id, projectID: $0.projectID) },
                 workspaceBySession: bySession, enabled: true)
@@ -125,7 +125,7 @@ extension UISnapshotGallery {
                     let entity = workspaces.first { $0.id == id }!
                     return (entity.name, entity.colorHex)
                 case .project(let id):
-                    let project = [wm8, wald, garten].first { $0.id == id }!
+                    let project = [wm8, lm8, akq].first { $0.id == id }!
                     return (project.name, project.color)
                 }
             }
@@ -163,7 +163,7 @@ extension UISnapshotGallery {
                                 ChatTabGroupLabel(title: meta(key).0, count: ids.count, colorHex: meta(key).1,
                                                   groupProject: {
                                                       guard case .project(let id) = key else { return nil }
-                                                      return [wm8, wald, garten].first { $0.id == id }
+                                                      return [wm8, lm8, akq].first { $0.id == id }
                                                   }(),
                                                   isCollapsed: collapsed, isActive: ids.contains(selected),
                                                   isAutoCollapsed: collapsed, onToggle: {})
@@ -196,11 +196,11 @@ extension UISnapshotGallery {
                         .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
                     sectionLabel("WORKSPACES", plus: true)
                     workspaceGroup(wsActive, selected: selected)
-                    workspaceGroup(wsBuch, selected: selected)
+                    workspaceGroup(wsDeal, selected: selected)
                     sectionLabel("CHATS")
-                    group(wald, [una, pia, waldJarvis] + waldStopped, selected: selected)
+                    group(lm8, [una, pia, lmJarvis] + lmStopped, selected: selected)
                     group(wm8, [gus, vic, fin, jarvis, claude] + wmStopped, selected: selected)
-                    group(garten, [versions], selected: selected)
+                    group(akq, [versions], selected: selected)
                     Spacer(minLength: 0)
                 }
                 .frame(width: 270)

@@ -923,7 +923,7 @@ extension AgentChatsView {
             // Konto und Ort gleichrangig vor dem Spacer (WM8-60).
             AgentAccountBadge(session: session).layoutPriority(0.5)
             if let limit { AgentUsageLimitLabel(limit: limit, text: limitText).layoutPriority(0.6) }
-            if let copy = session.workingCopy { AgentWorkingCopyBadge(copy: copy) }
+            if let copy = session.displayedWorkingCopy { AgentWorkingCopyBadge(copy: copy) }
             if Self.showsNoteCards {
                 JarvisNoteChevron(sessionID: session.id, windowID: windowID,
                                   taskSource: Self.noteTaskSource(session, project: project),
@@ -1033,7 +1033,7 @@ extension AgentChatsView {
         .padding(.horizontal, 10)
         .frame(height: Self.gridPaneHeaderHeight)
         .modifier(TicketTileWidthReader(reserved: 24 + TicketTileWidth.reserved(
-            workingCopy: session.workingCopy != nil, noteChevron: Self.showsNoteCards,
+            workingCopy: session.displayedWorkingCopy != nil, noteChevron: Self.showsNoteCards,
             usageLimit: limitText)))
         .background(AgentTheme.header.opacity(Self.gridPaneHeaderOpacity(isFocused: isFocused)))
         .controllerMenuAnchor(.tile, sessionID: session.id)

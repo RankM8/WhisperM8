@@ -225,6 +225,8 @@ struct HandoverManifest: Codable, Equatable {
     /// Turn-Start frei (WM8-121). `nil` bei Manifesten älterer Builds, gilt
     /// dann wie bisher als getippter Entwurf.
     var composerInsertedText: Bool?
+    /// Zeitpunkt der letzten Eingabe für den Schutz noch nicht sichtbarer Anhänge.
+    var composerLastInputAt: Double?
     /// Der eingefügte Text ist ein Auftrag von `chats send` oder der
     /// Warteschlange, dessen Enter zurückgehalten wurde, unberührt: `chats
     /// submit` darf ihn auch nach der Übernahme abschicken (WM8-123). `nil`

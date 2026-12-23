@@ -80,7 +80,7 @@ struct TicketViewCatalog: Equatable {
     static let nextPrefixes = ["als nächstes", "next", "up next"]
 
     /// Reiter sind die Favoriten des Nutzers in ihrer Reihenfolge (Entscheidung
-    /// vom 16.11.2026). Standard ist die Ansicht „Als Nächstes: <Vorname>“;
+    /// Giuliano, 16.11.2026). Standard ist die Ansicht „Als Nächstes: <Vorname>“;
     /// ist sie kein Favorit, steht sie trotzdem vorn. Ohne sie gilt der erste
     /// Favorit. Alle übrigen Ansichten des Workspaces folgen nach Namen, als
     /// `isFavorite == false`: Sie stehen nur in der Auswahl „Ansichten“ (WM8-168).

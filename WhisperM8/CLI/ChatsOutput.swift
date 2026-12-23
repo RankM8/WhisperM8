@@ -136,7 +136,7 @@ enum ChatsOutput {
             // dem Ablageort (Resume-Selbstheilung), der Stempel wird nachgezogen.
             dict["accountStamp"] = stamped
         }
-        dict["workingCopy"] = session.workingCopy.map(workingCopyJSON) ?? NSNull()
+        dict["workingCopy"] = session.reportedWorkingCopy.map(workingCopyJSON) ?? NSNull()
         if let attention {
             dict["attention"] = ["category": attention.category.rawValue, "rank": attention.rank]
         }
@@ -178,12 +178,12 @@ enum ChatsOutput {
         return "Konto am \(kind)\(until) — Nachrichten werden vorgemerkt, nicht verbraucht"
     }
 
-    /// Wo der Chat zuletzt gearbeitet hat (WM8-60): `kind` main | worktree |
-    /// other (Hauptordner, Arbeitskopie, Ordner außerhalb des Projekts), dazu
-    /// Name, Pfad, Branch und ob das der Standard-Branch ist.
+    /// Letzte belegte Dateiänderung oder ersatzweise der gemeldete Shell-Ort.
+    /// Der Projektpfad des Chats bleibt unabhängig davon bestehen.
     static func workingCopyJSON(_ copy: AgentWorkingCopy) -> [String: Any] {
         [
             "kind": workingCopyKind(copy.kind),
+            "source": copy.source?.rawValue ?? NSNull(),
             "name": copy.name ?? NSNull(),
             "path": copy.path,
             "branch": copy.branch ?? NSNull(),
@@ -195,25 +195,29 @@ enum ChatsOutput {
 
     static func workingCopyKind(_ kind: AgentWorkingCopy.Kind) -> String {
         switch kind {
+        case .folder: return "folder"
         case .mainFolder: return "main"
+        case .repository: return "repo"
         case .worktree: return "worktree"
         case .otherFolder: return "other"
         }
     }
 
     /// Knapp für Tabellen: `main@<branch>` (Hauptordner), `wt:<name>@<branch>`,
-    /// `other:<name>`; `main` ohne bekannten Branch, `-` wenn unbekannt. Ein
+    /// `repo:<name>@<branch>`, `folder`, `other:<name>`; `-` wenn unbekannt. Ein
     /// Branch, den der Name schon nennt, steht nur einmal da. Losgelöst:
     /// `@detached`. Kein Urteil über den Standard-Branch mehr (WM8-73).
     static func workingCopyShort(_ copy: AgentWorkingCopy?) -> String {
         guard let copy else { return "-" }
         let shownBranch = copy.branch ?? (copy.detachedHead == true ? "detached" : nil)
         switch copy.kind {
+        case .folder: return "folder"
         case .mainFolder:
             guard let branch = shownBranch else { return "main" }
             return "main@" + branch
-        case .worktree, .otherFolder:
-            let place = (copy.kind == .worktree ? "wt:" : "other:") + (copy.name ?? "?")
+        case .repository, .worktree, .otherFolder:
+            let prefix = copy.kind == .worktree ? "wt" : workingCopyKind(copy.kind)
+            let place = prefix + ":" + (copy.name ?? "?")
             guard let branch = shownBranch, !copy.nameRepeatsBranch else { return place }
             return place + "@" + branch
         }
@@ -231,14 +235,23 @@ enum ChatsOutput {
     static func workingCopyLine(_ copy: AgentWorkingCopy) -> String {
         let place: String
         switch copy.kind {
+        case .folder: place = "Git unklar"
         case .mainFolder: place = "Hauptordner"
+        case .repository: place = "Repository \(copy.name ?? "?")"
         case .worktree: place = "Arbeitskopie \(copy.name ?? "?")"
         case .otherFolder: place = "Ordner außerhalb des Projekts: \(copy.name ?? "?")"
         }
         let branch = copy.branch.map { " · Branch \($0)" }
             ?? (copy.detachedHead == true ? " · losgelöst (kein Branch)" : "")
         // Pfad gesäubert: ein Ordnername mit Steuerzeichen darf nicht ins Terminal (WM8-73).
-        return "\(place)\(branch)  (\(copy.displayPath))"
+        let origin: String
+        switch copy.source {
+        case .write: origin = "Letzte Dateiänderung: "
+        case .shell: origin = "Shell: "
+        case .shared: origin = "Gemeinsamer Stand: "
+        case nil: origin = ""
+        }
+        return "\(origin)\(place)\(branch)  (\(copy.displayPath))"
     }
 
     /// Claude-Konto eines Chats, wie es die CLI zeigt.
@@ -369,12 +382,12 @@ enum ChatsOutput {
             let name = truncate("\(item.entry.projectName)/\(session.title)", 40)
             let status = statusText(item.runtime.status, session: session, now: now)
             let since = item.runtime.since.map { relative(from: $0, to: now) } ?? "–"
-            let place = truncateMiddle(workingCopyShort(session.workingCopy), 26)
+            let place = truncateMiddle(workingCopyShort(session.reportedWorkingCopy), 26)
             CLIIO.out(pad(shortID(session.id), 10) + pad(name, 42) + pad(status, 15) + pad(since, 8)
                       + pad(place, 28)
                       + flags(session.id, selfID: selfID, openTabIDs: openTabIDs, pinnedIDs: pinnedIDs))
         }
-        CLIIO.err("\(items.count) Sessions · ORT: main=Hauptordner wt:=Arbeitskopie other:=außerhalb des Projekts, @Branch"
+        CLIIO.err("\(items.count) Sessions · ORT (Dateiänderung oder Shell): main=Hauptordner repo:=Kind-Repo wt:=Arbeitskopie folder=Git unklar other:=außerhalb des Projekts, @Branch"
                   + " · ⊙=offener Tab 📌=gepinnt (du)=diese Session")
     }
 
@@ -444,7 +457,7 @@ enum ChatsOutput {
         CLIIO.out("── IDENTITÄT " + String(repeating: "─", count: 40))
         CLIIO.out("Titel        \(session.title)\(titleMarks)")
         CLIIO.out("Projekt      \(entry.projectName)  (\(entry.projectPath))")
-        if let copy = session.workingCopy { CLIIO.out("Ort          \(workingCopyLine(copy))") }
+        if let copy = session.reportedWorkingCopy { CLIIO.out("Ort          \(workingCopyLine(copy))") }
         CLIIO.out("Ref          \(shortID(session.id))  ·  \(session.id.uuidString)")
         CLIIO.out("Provider     \(session.provider.rawValue) · \(session.effectiveKind.displayName) · Modell \(modelDisplay(session: session, transcriptModel: transcriptModel).text)")
         if let group = session.groupName { CLIIO.out("Gruppe       \(group)") }

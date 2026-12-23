@@ -87,7 +87,7 @@ enum ChatsSnapshotCommand {
                 || (entry.session.lastTurnAt.map { $0 > cutoff } ?? false)
         }
 
-        let runtimeByID = await ChatsStatusProbe.probeAll(entries: candidates, now: context.now)
+        let runtimeByID = await ChatsStatusProbe.probeAll(entries: candidates, now: context.now, live: live)
         let queueAll = AgentPromptQueueStore.read(from: AgentPromptQueueStore.defaultFileURL())
         let queueCounts = AgentPromptQueueLogic.openCounts(in: queueAll)
         let queueOldest = AgentPromptQueueLogic.oldestOpen(in: queueAll)

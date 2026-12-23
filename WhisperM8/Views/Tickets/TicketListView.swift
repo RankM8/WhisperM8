@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Was eine Zeile bei welcher Breite der Liste zeigt. Wird es eng, fällt
 /// zuerst das Datum weg, dann das Projekt, dann rücken die Labels zusammen und
-/// die Person geht; Titel und Chat bleiben immer (Entscheidung,
+/// die Person geht; Titel und Chat bleiben immer (Entscheidung Giuliano,
 /// 16.11.2026). Pur, damit die Grenzen getestet sind.
 struct TicketListRowLayout: Equatable {
     static let dateFrom: CGFloat = 900
@@ -155,7 +155,7 @@ struct TicketListSelectionRing: View {
 }
 
 /// Eine Zeile: Priorität, Nummer, Status, Titel; rechts Labels, Projekt, Chat,
-/// Person, Datum (Entscheidung vom 16.11.2026: „Wie Linear plus Chat“).
+/// Person, Datum (Entscheidung Giuliano, 16.11.2026: „Wie Linear plus Chat“).
 struct TicketListRowView: View {
     let row: TicketListRow
     let layout: TicketListRowLayout

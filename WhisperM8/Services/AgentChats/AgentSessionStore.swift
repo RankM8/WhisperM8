@@ -389,54 +389,6 @@ struct AgentSessionStore {
         }
     }
 
-    /// Stempelt eine Session auf ein anderes Claude-Account-Profil um
-    /// („Move to account"). NUR die Metadaten — das Transcript muss der
-    /// Caller vorher via `ClaudeAccountProfiles.moveTranscript` verschieben,
-    /// sonst zeigt der Stempel auf einen Root ohne Datei.
-    func setClaudeSessionProfile(id: UUID, profileName: String?) throws {
-        try updateSession(id: id) { session in
-            session.claudeProfileName = profileName
-        }
-    }
-
-    /// Stempelt Sessions auf ein anderes GPT-Konto-Profil um (`nil` = main).
-    /// Nur Metadaten — anders als beim Claude-Profil zieht kein Transcript
-    /// um; der Router folgt beim naechsten Launch dem neuen Stempel. Eine
-    /// Mutation und eine Publikation fuer die ganze Auswahl.
-    func setGPTSessionProfile(ids: [UUID], profileName: String?) throws {
-        if let profileName, !GPTAccountProfiles.isValidProfileName(profileName) {
-            throw GPTAccountProfiles.SelectionError.unknownProfile(profileName)
-        }
-        let targets = Set(ids)
-        try mutateWorkspaceIfChanged { workspace in
-            var changed = false
-            for index in workspace.sessions.indices
-            where targets.contains(workspace.sessions[index].id)
-                && workspace.sessions[index].provider == .claude
-                && workspace.sessions[index].gptProfileName != profileName {
-                workspace.sessions[index].gptProfileName = profileName
-                changed = true
-            }
-            return changed
-        }
-    }
-
-    /// Zieht nach einem Profil-Rename die Stempel ALLER betroffenen Sessions
-    /// nach — die Transcripts sind mit dem Verzeichnis bereits umgezogen,
-    /// nur die Metadaten zeigen noch auf den alten Namen. `nil` = main (nach
-    /// „Als Hauptkonto übernehmen").
-    func renameClaudeSessionProfiles(from oldName: String, to newName: String?) throws {
-        try mutateWorkspaceIfChanged { workspace in
-            var changed = false
-            for index in workspace.sessions.indices
-            where workspace.sessions[index].claudeProfileName == oldName {
-                workspace.sessions[index].claudeProfileName = newName
-                changed = true
-            }
-            return changed
-        }
-    }
-
     // MARK: - Drag-and-Drop reordering
 
     /// Schreibt fortlaufende `sortIndex`-Werte (0…n-1) anhand der gegebenen
@@ -797,10 +749,21 @@ struct AgentSessionStore {
 
             // Nie auf ein Transcript, das ein anderer Chat trägt (Befund 13.11.2026).
             let taken = Self.externalIDsBound(in: workspace, except: session.id)
-            if let replacement = Self.bestResumeReplacement(
+            if let original = ClaudeExternalIDRecovery.originalOffer(for: session, exists: { id in
+                indexedForProject.contains { $0.externalSessionID.caseInsensitiveCompare(id) == .orderedSame }
+            }) {
+                workspace.sessions[index].shouldLaunchOnOpen = false
+                return AgentResumeRepairResult(session: workspace.sessions[index], outcome: .offerOriginal(original))
+            }
+            if session.confirmedExternalSessionID == nil, let replacement = Self.bestResumeReplacement(
                 for: session,
                 currentExternalID: currentExternalID,
-                indexedSessions: indexedForProject.filter { !taken.contains($0.externalSessionID.lowercased()) },
+                indexedSessions: indexedForProject.filter { entry in
+                    !taken.contains(entry.externalSessionID.lowercased()) &&
+                        session.supersededExternalSessionIDs?.contains(where: {
+                            $0.caseInsensitiveCompare(entry.externalSessionID) == .orderedSame
+                        }) != true
+                },
                 now: now
             ) {
                 workspace.sessions[index].externalSessionID = replacement.externalSessionID
@@ -1040,6 +1003,7 @@ struct AgentSessionStore {
                 var adoptionCandidatesByKey: [AdoptionKey: [(index: Int, createdAt: Date)]] = [:]
                 for index in workspace.sessions.indices {
                     let session = workspace.sessions[index]
+                    if session.confirmedExternalSessionID != nil { continue }
                     if let externalSessionID = session.externalSessionID {
                         let key = ExternalSessionKey(
                             provider: session.provider,
@@ -1278,6 +1242,7 @@ struct AgentSessionStore {
                 workspace.sessions[index].subagentJobShortID = nil
             }
 
+            let parents = AgentSidebarModelBuilder.subagentParents(in: workspace.sessions)
             for job in jobs {
                 let effectiveCwd = job.worktree?.path ?? job.cwd
                 // Explizites --parent gewinnt; sonst die PID-Auflösung.
@@ -1330,9 +1295,7 @@ struct AgentSessionStore {
                     // Lock ein Deadlock).
                     let projectID: UUID
                     if let parentExtID = parentExternalID,
-                       let parent = workspace.sessions.first(where: {
-                           !$0.isSubagentJob && $0.externalSessionID == parentExtID
-                       }) {
+                       let parent = parents[parentExtID.lowercased()] {
                         projectID = parent.projectID
                     } else {
                         let path = Self.canonicalProjectPath(job.cwd)
@@ -1629,4 +1592,5 @@ enum AgentResumeRepairOutcome: Equatable {
     case unchanged
     case rebound(from: String, to: String)
     case resetInvalid(String)
+    case offerOriginal(String)
 }

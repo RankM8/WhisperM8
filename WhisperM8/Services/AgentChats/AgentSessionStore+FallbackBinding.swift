@@ -91,9 +91,12 @@ extension AgentSessionStore {
 
     /// IDs, die andere Chats als `localSessionID` tragen (klein geschrieben).
     static func externalIDsBound(in workspace: AgentWorkspace, except localSessionID: UUID) -> Set<String> {
-        Set(workspace.sessions.compactMap { session in
-            session.id == localSessionID || session.isTerminal ? nil : session.externalSessionID?.lowercased()
-        })
+        var bound = Set<String>()
+        for session in workspace.sessions where session.id != localSessionID && !session.isTerminal {
+            if let original = session.originalExternalSessionID { bound.insert(original.lowercased()) }
+            if let confirmed = session.confirmedExternalSessionID { bound.insert(confirmed.lowercased()) }
+        }
+        return bound
     }
 
     /// Bindet die Sitzung, die Claudes Registry für den Prozess des Chats

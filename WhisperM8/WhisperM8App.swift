@@ -266,6 +266,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // Lautstärke nachholen, die eine abgebrochene Aufnahme (Absturz,
         // `make kill`) geduckt zurückgelassen hat. Leeres Journal: ein Lesezugriff.
         AudioDuckingManager.shared.recoverPendingRestores()
+        if AppInstance.isAppBundleProcess { SayChildRecovery(defaults: .standard).recover() }
 
         // Claude-Code-Plugin `whisperm8` ablegen, bevor der erste Chat
         // startet (Crash-Recovery, Tabs): jede Claude-Session bekommt es per
@@ -433,6 +434,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             let source = ClaudeRegistryStatusSource.shared
             let coordinator = AgentSessionStatusCoordinator.shared
             source.onRecord = { coordinator.handleRegistryRecord($0) }
+            source.onReconcile = { coordinator.reconcileForkBindings($0) }
             source.onRemoved = { coordinator.handleRegistryRecordRemoved($0) }
             source.start()
         }
@@ -606,6 +608,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         AudioDuckingManager.shared.endCaptureImmediate()
         // Letzten (debounced) Fenster-/Tab-State noch festschreiben.
         MainActor.assumeIsolated {
+            SpeechCalloutCenter.shared.shutdown()
             AgentWindowStore.shared.flush()
             ClipboardHistoryController.shared.shutdown()
             StatisticsCollectors.shutdown()

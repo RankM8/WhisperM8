@@ -40,7 +40,7 @@ final class AgentSessionStatusCoordinatorTests: XCTestCase {
         try? FileManager.default.removeItem(at: tempDir)
     }
 
-    private func makeCoordinator() throws -> (
+    private func makeCoordinator(callouts: ChatCallouts? = nil) throws -> (
         coordinator: AgentSessionStatusCoordinator,
         sessionID: UUID,
         poster: NotificationPosterSpy,
@@ -59,7 +59,7 @@ final class AgentSessionStatusCoordinatorTests: XCTestCase {
         let sounds = SoundSpy()
         let preferences = PreferencesBox()
         let coordinator = AgentSessionStatusCoordinator(
-            store: store,
+            callouts: callouts, store: store,
             hookBridge: ClaudeHookBridge(paths: ClaudeHookPaths(rootDirectory: tempDir)),
             notificationPoster: poster,
             playSound: { sounds.played.append($0) },
@@ -446,6 +446,107 @@ final class AgentSessionStatusCoordinatorTests: XCTestCase {
     /// Das Board weckt bei „fertig“ nur ohne laufenden Hintergrund-Befehl.
     /// Dafür steht beim Übergang `working → idle` die Zahl im Journal, bei
     /// anderen Übergängen nicht; der Tracker liest beim Turn-Start an.
+    private final class NoAudio: SpeechCalloutEngine {
+        var onFinish: (() -> Void)?
+        func speak(_ text: String) { XCTFail("Keine echte Ansage im Ablauftest") }
+        func stop() {}
+    }
+
+    func testReplayedStartKeepsTheAlreadyObservedReply() throws {
+        let suite = "Replay.\(UUID())"
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let center = SpeechCalloutCenter(engine: NoAudio(), dependencies: .init(isEnabled: { true }, loadMuted: { false }, storeMuted: { _ in }, isBlocked: { true }, now: Date.init, schedule: { _, _ in }))
+        let calls = ChatCallouts(defaults: prefs, center: center) { _ in "Nord" }
+        let (c, id, poster, sounds, _) = try makeCoordinator(callouts: calls)
+        let start = Date()
+        var now = start
+        c.now = { now }
+        c.freshTranscriptBeforeTurnEnd = { _, action in action() }
+        c.statusReplyConfirmed = { _, _ in false }
+        c.backgroundTaskCount = { _, _ in 0 }
+        c.prefetchBackgroundTasks = { _ in }
+        c.deliverQueued = { _ in }
+        calls.set(.status, for: id)
+        calls.wake.reserve(id, now: start)
+        c.apply(.userPromptSubmitted, to: id)
+        let reply = CalloutObservation.reply(text: "Soll ich fortfahren?", id: UUID(), date: start.addingTimeInterval(3))
+        calls.observe(reply, in: id, now: start.addingTimeInterval(3))
+        now = start.addingTimeInterval(7)
+        c.apply(.turnStopped, to: id)
+        XCTAssertEqual(center.pending.map(\.utterance), ["Nord: Soll ich fortfahren?"])
+        XCTAssertEqual(poster.posted.count, 1)
+        XCTAssertEqual(sounds.played.count, 1)
+        XCTAssertEqual(c.turnStartedAt[id], start)
+    }
+
+    func testEightHoursOfStatusWithServerFiniteTaskAndUsageLimit() throws {
+        for scenario in ["server", "finite", "limit", "error", "queue", "input", "peer", "write"] {
+            let finite = scenario == "finite"
+            let promoted = ["input", "peer", "write"].contains(scenario)
+            let suite = "Wake.\(UUID())"
+            let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { prefs.removePersistentDomain(forName: suite) }
+            let center = SpeechCalloutCenter(engine: NoAudio(), dependencies: .init(isEnabled: { true }, loadMuted: { false }, storeMuted: { _ in }, isBlocked: { false }, now: Date.init, schedule: { _, _ in }))
+            let calls = ChatCallouts(defaults: prefs, center: center) { _ in "Nord" }
+            let (c, id, notifications, sounds, _) = try makeCoordinator(callouts: calls)
+            let start = Date()
+            var now = start, wakeMinutes = [Int](), last = [Int](), deliveries = 0, taskChecks = 0
+            c.now = { now }
+            c.freshTranscriptBeforeTurnEnd = { _, action in action() }
+            var pending = false
+            var transcript = try CalloutTranscriptFixture.plugin(CalloutTranscriptFixture.wake)
+            c.statusReplyConfirmed = { _, _ in CalloutWake.isStatusReply(transcript) }
+            c.hasQueuedPrompts = { _ in pending }
+            c.deliverQueued = { _ in
+                if pending { deliveries += 1; pending = false }
+            }
+            c.backgroundTaskCount = { _, _ in taskChecks += 1; return 0 }
+            c.prefetchBackgroundTasks = { _ in }
+            calls.set(.status, for: id)
+            for minute in 0...480 {
+                now = start.addingTimeInterval(Double(minute * 60))
+                let active = finite ? minute < 25 : (scenario == "queue" || promoted) ? minute <= 10 : true
+                let s = calls.configuration(id, at: now, active: active, claim: true, limited: scenario == "limit" && minute == 9)
+                if s["due"] as? Bool == true {
+                    wakeMinutes.append(minute)
+                    if s["last"] as? Bool == true { last.append(minute) }
+                    c.apply(.userPromptSubmitted, to: id)
+                    if scenario == "error" { calls.wake.fail(id) }
+                    if scenario == "queue" { pending = true }
+                    if scenario == "input" {
+                        transcript += "\n" + CalloutTranscriptFixture.input
+                        c.promoteCallout(id)
+                    }
+                    // Ausfall der Mod-Meldung: der Verlauf allein muss genügen.
+                    if scenario == "peer" { transcript += "\n" + CalloutTranscriptFixture.peer }
+                    if scenario == "write" {
+                        transcript += "\n" + #"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Write","input":{}}]}}"#
+                    }
+                    c.apply(.turnStopped, to: id)
+                }
+                if (finite && minute == 25) || (scenario == "queue" && minute == 11 && deliveries == 1) {
+                    c.apply(.userPromptSubmitted, to: id)
+                    c.apply(.turnStopped, to: id)
+                }
+            }
+            let ends = ChatsStatusJournal.readAll(fileURL: ChatsStatusJournal.sharedFileURL()).filter {
+                $0.sessionID == id && $0.from == "working" && $0.to == "idle" && ($0.backgroundTasks ?? 0) == 0
+            }
+            let genuine = finite || scenario == "queue" || promoted ? 1 : 0
+            let expected = ["server": [10, 20, 30], "finite": [10, 20], "limit": [], "error": [10], "queue": [10]]
+            XCTAssertEqual(wakeMinutes, promoted ? [10] : try XCTUnwrap(expected[scenario]), scenario)
+            XCTAssertEqual(last, scenario == "server" ? [30] : [])
+            print("Simulation \(scenario): Chat-Turns \(wakeMinutes.count + (promoted ? 0 : genuine)), Standaufrufe \(wakeMinutes.count), Queue \(deliveries), Board-Abschlüsse \(ends.count)")
+            XCTAssertEqual(ends.count, genuine)
+            XCTAssertEqual(notifications.posted.count, genuine)
+            XCTAssertEqual(sounds.played.count, genuine)
+            XCTAssertEqual(deliveries, scenario == "queue" ? 1 : 0)
+            XCTAssertFalse(pending)
+            XCTAssertEqual(taskChecks, genuine)
+        }
+    }
+
     func testTurnEndJournalsOpenBackgroundTasks() throws {
         let (coordinator, sessionID, _, _, _) = try makeCoordinator()
         var open = 1

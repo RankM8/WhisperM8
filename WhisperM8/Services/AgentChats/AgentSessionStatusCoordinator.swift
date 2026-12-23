@@ -36,7 +36,9 @@ struct AgentStatusPreferences {
 /// mehr ab (PTYs leben in der globalen `AgentTerminalRegistry` weiter).
 @MainActor
 final class AgentSessionStatusCoordinator {
-    static let shared = AgentSessionStatusCoordinator()
+    static let shared = AgentSessionStatusCoordinator(callouts: ChatCallouts.shared)
+    let callouts: ChatCallouts?
+    var statusReplyConfirmed: ((UUID, Date) -> Bool)?
 
     /// Wartezeit nach dem Launch, bis wir ohne `SessionStart`-Hook degradiert
     /// auf `ready` gehen (Hooks stumm/deaktiviert).
@@ -111,6 +113,8 @@ final class AgentSessionStatusCoordinator {
     /// frischen Poll (Review H2). Tests ersetzen das durch „sofort“.
     var freshTranscriptBeforeTurnEnd: ((UUID, @escaping () -> Void) -> Void)?
     /// Stößt die Warteschlange eines Chats an (Tests: Spy).
+    var hasQueuedPrompts: (UUID) -> Bool = { !AgentPromptQueueStore.shared.openPrompts(for: $0).isEmpty }
+    var recordReply: (AgentChatSession, String, UUID?) -> Void = { RegieAttention.shared.finished($0, path: $1, messageID: $2) }
     var deliverQueued: (UUID) -> Void = { AgentPromptQueueDelivery.shared.deliverNext(for: $0) }
     /// Meldet dem Terminal den Turn-Start (Tests: echter Controller ohne Registry).
     var noteTurnStartedInTerminal: (UUID) -> Void = {
@@ -153,7 +157,7 @@ final class AgentSessionStatusCoordinator {
     /// echten Turn zeigt. Siehe `externalIDBindingDecision`.
     var pendingExternalIDs: [UUID: String] = [:]
 
-    /// IDs der Background-Forks pro lokaler Session — werden nie gebunden.
+    /// Vom Hook gemeldete Forks. Erst der eigene interaktive Prozess kann eine ID bestätigen.
     var forkExternalIDs: [UUID: Set<String>] = [:]
 
     /// Übernommene Chats dieses Laufs (Neustart ohne Chatverlust).
@@ -173,13 +177,17 @@ final class AgentSessionStatusCoordinator {
 
     /// Übernommener Chat: Zustand aus dem Manifest wieder eintragen. Eine
     /// zurückgestellte ID wird wie bisher erst mit dem ersten echten Turn
-    /// gebunden (Hook oder Registry), eine Fork-ID nie.
+    /// gebunden (Hook oder Registry). Forks brauchen zusätzlich den Prozessbeleg.
     func restorePendingBinding(_ binding: PendingBinding, for sessionID: UUID) {
         if let pending = binding.pendingExternalID, !pending.isEmpty {
             pendingExternalIDs[sessionID] = pending
         }
         if !binding.forkExternalIDs.isEmpty {
-            forkExternalIDs[sessionID, default: []].formUnion(binding.forkExternalIDs)
+            forkExternalIDs[sessionID, default: []].formUnion(binding.forkExternalIDs.map { $0.lowercased() })
+            if let bound = store.loadWorkspace().sessions.first(where: { $0.id == sessionID })?.externalSessionID {
+                releaseForkMark(localID: sessionID, id: bound)
+            }
+            for candidate in binding.forkExternalIDs { checkCachedFork(localID: sessionID, id: candidate) }
         }
     }
 
@@ -190,7 +198,7 @@ final class AgentSessionStatusCoordinator {
     /// und Transcript-Meinungen nicht mehr; die alten Heilungen sind aus.
     private(set) var registryLiveSessions: Set<UUID> = []
     /// Letzter Registry-Eintrag je lokaler Session (Warte-Art nachziehen).
-    private var registryRecords: [UUID: ClaudeSessionRecord] = [:]
+    private(set) var registryRecords: [UUID: ClaudeSessionRecord] = [:]
     /// Beobachteter Abbruch (ESC im Terminal, `chats interrupt`): Registry
     /// meldet Abbruch und Turn-Ende gleich (`idle`) — ein `idle` kurz nach
     /// dem Abbruch ist kein „fertig“ (keine Meldung, keine Queue-Zustellung).
@@ -258,6 +266,18 @@ final class AgentSessionStatusCoordinator {
     var terminalProcessID: (UUID) -> Int32? = {
         AgentTerminalRegistry.shared.controller(for: $0)?.processID
     }
+    /// Start und Konto des tatsächlich gestarteten Befehls, nicht das für den
+    /// nächsten Start gewählte Profil. Bei Übergabe stammt startedAt aus dem Manifest.
+    var foregroundIdentity: (UUID, Int32) -> (start: Date, profile: String)? = { id, pid in
+        guard let controller = AgentTerminalRegistry.shared.controller(for: id),
+              controller.command.keyboardProfile == .claudeCodeChat, !controller.command.isClaudeAttach,
+              let launch = controller.startedAt, let start = ProcessStartTime.of(pid: pid),
+              abs(start.timeIntervalSince(launch)) < 2 else { return nil }
+        let config = controller.command.environmentOverrides["CLAUDE_CONFIG_DIR"]
+        let profile = config.map { URL(fileURLWithPath: $0).lastPathComponent } ?? ClaudeAccountProfiles.mainProfileName
+        if let config, ClaudeAccountProfiles().configDir(forProfile: profile).path != config { return nil }
+        return (start, profile)
+    }
     /// Prozesse, denen die App gerade das Ende geschickt hat (Tab-Neustart,
     /// Kontowechsel): Der auslaufende Vorgänger des eigenen Chats ist nicht fremd.
     var isBeingTerminated: (_ pid: Int32, _ localID: UUID) -> Bool = {
@@ -294,13 +314,16 @@ final class AgentSessionStatusCoordinator {
     var backgroundCatchUpRunning: Set<UUID> = []
 
     init(
+        callouts: ChatCallouts? = nil,
         store: AgentSessionStore = AgentSessionStore(),
         hookBridge: ClaudeHookBridge? = nil,
         notificationPoster: AgentUserNotificationPosting = UNAgentUserNotificationPoster(),
         playSound: @escaping (String) -> Void = { SystemSoundCatalog.play($0) },
         loadPreferences: @escaping () -> AgentStatusPreferences = { AgentStatusPreferences.current() },
-        launchGraceSeconds: TimeInterval = AgentSessionStatusCoordinator.defaultLaunchGraceSeconds
+        launchGraceSeconds: TimeInterval = AgentSessionStatusCoordinator.defaultLaunchGraceSeconds,
+        watcher: AgentSessionRuntimeWatcher? = nil
     ) {
+        self.callouts = callouts
         self.store = store
         self.hookBridge = hookBridge ?? ClaudeHookBridge()
         self.notificationPoster = notificationPoster
@@ -308,7 +331,8 @@ final class AgentSessionStatusCoordinator {
         self.loadPreferences = loadPreferences
         self.launchGraceSeconds = launchGraceSeconds
         self.autoNamer = AgentSessionAutoNamer(store: store)
-        self.watcher = AgentSessionRuntimeWatcher()
+        let watcher = watcher ?? AgentSessionRuntimeWatcher(resolveOnFirstPoll: true)
+        self.watcher = watcher
         ClaudeCLIVersionProbe.shared.prewarm()
 
         self.hookBridge.setDecisionHandler { [weak self] localID, event in
@@ -327,6 +351,14 @@ final class AgentSessionStatusCoordinator {
             self?.handleAntigravityStatus(sessionID: sessionID, line: line)
         }
         scheduleAntigravityStartupCleanup()
+        callouts?.didEnable = { [weak self] id in
+            guard let self, let state = self.states[id] else { return }
+            self.callouts?.transition(id, from: .created, to: state, at: self.now(), backgroundWork: false)
+            if state == .awaitingInput(.question) { self.watcher.rereadQuestion(id) }
+        }
+        watcher.onCalloutReset = { id in callouts?.reset(id) }
+        watcher.wantsCallouts = { id in callouts?.mode(id).automatic == true }
+        watcher.onCallout = { id, observation in callouts?.observe(observation, in: id, now: Date()) }
         watcher.onDecision = { [weak self] sessionID, decision in
             self?.handleTranscriptDecision(sessionID: sessionID, decision: decision)
         }
@@ -550,6 +582,8 @@ final class AgentSessionStatusCoordinator {
         }
 
         hookLiveSessions.remove(sessionID)
+        pendingExternalIDs[sessionID] = nil
+        forkExternalIDs[sessionID] = nil
         resetRegistryState(sessionID)
         terminatedAt[sessionID] = now()
         startupInputSince[sessionID] = nil
@@ -621,7 +655,7 @@ final class AgentSessionStatusCoordinator {
         // löste eine Queue-Zustellung aus (LR-AK-020). Events mit fremder oder
         // fehlender ID laufen unverändert weiter.
         if let eventSessionID = event.sessionID,
-           forkExternalIDs[localID]?.contains(eventSessionID) == true {
+           forkExternalIDs[localID]?.contains(eventSessionID.lowercased()) == true {
             return
         }
         if event.hookEventName == .sessionEnd {
@@ -790,7 +824,7 @@ final class AgentSessionStatusCoordinator {
     // MARK: - Claudes Registry als Statusquelle
 
     /// Neuer/geänderter Registry-Eintrag (`ClaudeRegistryStatusSource`).
-    /// Zuordnung über Claudes Session-ID; Background-Agents, Terminals und
+    /// Zuordnung zuerst über den eigenen Prozess, dann die ID. Hintergrundprozesse, Terminals und
     /// Codex bleiben auf ihren bisherigen Wegen.
     func handleRegistryRecord(_ record: ClaudeSessionRecord) {
         // `kind: bg`: Läuft die Session eines Chats per `/background` beim
@@ -798,25 +832,29 @@ final class AgentSessionStatusCoordinator {
         // belebte sonst den gestoppten PTY-Chat (Status „arbeitet“ ohne
         // Terminal, Fertig-Meldung für einen Chat ohne Prozess).
         guard isRegistryStatusEnabled(), !record.isBackground else { return }
-        let resolved: UUID?
-        if let adopted = adoptedOwner(of: record) {
-            // Übernommener Chat: Der Eintrag seines eigenen Prozesses zählt,
-            // auch wenn eine andere Sitzung dieselbe ID trägt (Altlast).
-            resolved = reconcileAdoptedBinding(localID: adopted, record: record)
-        } else {
-            resolved = registrySessionID(for: record) ?? bindPendingExternalID(from: record)
-        }
-        guard let sessionID = resolved else { return }
+        let owner = foregroundOwner(of: record)
+        guard let sessionID = owner ?? registrySessionID(for: record) ?? bindPendingExternalID(from: record) else { return }
         // Ohne eigenes PTY gehört der Prozess nicht zu diesem Chat (fremdes
         // Terminal, Headless-Lauf): sonst kämen Ton und Meldungen für einen
         // Lauf außerhalb der App, und endete er mitten im Turn, bliebe der
         // Chat für immer „arbeitet“ — ohne PTY meldet niemand das Ende.
-        guard hasRunningTerminal(sessionID) else { return }
+        guard hasRunningTerminal(sessionID), terminalProcessID(sessionID).map({ $0 == record.pid }) ?? true else { return }
         if let ended = terminatedAt[sessionID], now().timeIntervalSince(ended) < 5 { return }
         let previous = registryRecords[sessionID]
-        guard let observation = registryObservation(for: record, previous: previous, sessionID: sessionID) else {
-            return
+        if let previous, previous.pid == record.pid, let timestamp = previous.statusUpdatedAt,
+           let incoming = record.statusUpdatedAt, incoming < timestamp { return }
+        guard record.status != nil else { return }
+        let change: ConversationChange
+        if owner != nil {
+            guard let result = reconcileForegroundBinding(localID: sessionID, record: record) else { return }
+            change = result
+        } else { change = .unchanged }
+        guard var observation = registryObservation(for: record, previous: previous, sessionID: sessionID) else { return }
+        if change == .deferred, previous?.sessionID != record.sessionID {
+            watcher.unwatch(sessionID: sessionID)
+            activityStore.setTranscriptDetail(nil, for: sessionID)
         }
+        if change != .unchanged, case .idle = observation { observation = .idle(interrupted: true) }
         if !registryLiveSessions.contains(sessionID) {
             registryLiveSessions.insert(sessionID)
             shadowStates[sessionID] = states[sessionID]
@@ -824,8 +862,13 @@ final class AgentSessionStatusCoordinator {
             Logger.claudeBinding.info(
                 "registry_live sessionID=\(sessionID.uuidString, privacy: .public) account=\(record.profileName, privacy: .public) pid=\(record.pid, privacy: .public)")
         }
+        let priorState = states[sessionID]
         registryRecords[sessionID] = record
         apply(.registryStatus(observation), to: sessionID)
+        // Direkter Wechsel auf einen freien Prompt ist kein Turn-Ende. Beim
+        // Start und nach einem echten Turn stößt bereits der normale Pfad an.
+        if change == .switched, priorState != .launching, case .ready = states[sessionID],
+           hasQueuedPrompts(sessionID) { deliverQueued(sessionID) }
         updateRegistryAwaitingToolName(sessionID)
         noteShadowDiff(sessionID)
     }
@@ -839,16 +882,14 @@ final class AgentSessionStatusCoordinator {
     func bindPendingExternalID(from record: ClaudeSessionRecord) -> UUID? {
         guard record.status == .busy || record.status == .waiting,
               let localID = pendingExternalIDs.first(where: { $0.value == record.sessionID })?.key,
+              forkExternalIDs[localID]?.contains(record.sessionID.lowercased()) != true,
+              terminalProcessID(localID).map({ $0 == record.pid }) ?? true,
               hasRunningTerminal(localID) else { return nil }
+        guard setExternalSessionID(localID: localID, newID: record.sessionID, adoptRecord: false) else { return nil }
         pendingExternalIDs[localID] = nil
         Logger.claudeBinding.info(
             "binding_resolved_by_registry localID=\(localID.uuidString, privacy: .public) id=\(record.sessionID, privacy: .public)")
-        setExternalSessionID(localID: localID, newID: record.sessionID)
-        // Genau dieser Chat — eine Suche nach der ID fände bei doppelt
-        // vergebenen IDs womöglich einen anderen. Nur, wenn die Bindung
-        // wirklich gespeichert ist.
-        let bound = store.loadWorkspace().sessions.first { $0.id == localID }?.externalSessionID
-        return bound?.caseInsensitiveCompare(record.sessionID) == .orderedSame ? localID : nil
+        return localID
     }
 
     /// Registry-Datei weg (Prozess beendet). Das Ende selbst meldet der
@@ -861,7 +902,8 @@ final class AgentSessionStatusCoordinator {
               registryLiveSessions.contains(sessionID) else { return }
         // Beim Resume endet der alte Prozess, während der neue mit derselben
         // Session-ID schon läuft — dessen Ende betrifft den Chat nicht mehr.
-        if let current = registryRecords[sessionID], current.pid != record.pid { return }
+        if let current = registryRecords[sessionID],
+           current.pid != record.pid || !Self.sameSessionID(current.sessionID, record.sessionID) { return }
         resetRegistryState(sessionID)
     }
 
@@ -1145,7 +1187,7 @@ final class AgentSessionStatusCoordinator {
     /// aber nicht — die Mutation feuerte `@Published` und damit
     /// `objectWillChange` an alle beobachtenden Views, ohne dass sich etwas
     /// geändert hatte (z. B. bei jedem Subagent-`takenOver`).
-    private func writeStatus(_ status: AgentSessionRuntimeStatus?, for sessionID: UUID) {
+    private func writeStatus(_ status: AgentSessionRuntimeStatus?, for sessionID: UUID, statusOnly: Bool = false) {
         let previous = statusStore.status(for: sessionID)
         guard previous != status else { return }
         if let status {
@@ -1153,9 +1195,9 @@ final class AgentSessionStatusCoordinator {
         } else {
             statusStore.clear(sessionID: sessionID)
         }
-        if status != nil {
+        if status != nil, !statusOnly {
             activityStore.noteStatusChange(for: sessionID, at: now())
-        } else {
+        } else if status == nil {
             activityStore.clearStatusSince(for: sessionID)
         }
         // Statistik: Agenten-Zeit und gleichzeitige Chats (O(1), nur ein Set).
@@ -1182,13 +1224,23 @@ final class AgentSessionStatusCoordinator {
         let transition = AgentSessionStateMachine.reduce(state: oldState, signal: signal)
         states[sessionID] = transition.state
 
-        writeStatus(transition.state.runtimeStatus, for: sessionID)
+        // Sendeschutz bleibt aktiv, aber der Stand setzt weder die Board-Wache
+        // noch den Auftragsbeginn zurück und löst keine Abschlussaktionen aus.
+        let started = callouts?.wake.running[sessionID]
+        let statusOnly = callouts?.wake.handles(sessionID, from: oldState, to: transition.state, at: now()) == true
+        writeStatus(transition.state.runtimeStatus, for: sessionID, statusOnly: statusOnly)
         updateAwaitingKind(transition.state, for: sessionID)
+        if statusOnly {
+            if let started, transition.state.runtimeStatus == .idle {
+                finishCallout(sessionID, started: started, signal: signal, transition: transition)
+            }
+            return
+        }
+        publishTransition(transition, from: oldState, signal: signal, sessionID: sessionID)
+    }
 
-        // Statuswechsel protokollieren. Der Laufzeitstatus lebt sonst nur im
-        // Speicher — bei der Nachanalyse eines Queue-Staus fehlte damit genau
-        // der Wert, der die Blockade erklärt hätte. `signal` und `source`
-        // machen den Übergang später erklärbar statt nur sichtbar.
+    func publishTransition(_ transition: AgentSessionStateMachine.Transition, from oldState: AgentSessionLifecycleState,
+                           signal: AgentSessionSignal, sessionID: UUID, replayingStart: Date? = nil) {
         // Turn-Ende: Läuft noch ein Hintergrund-Befehl, ist der Chat nicht
         // fertig, Claude macht nach dessen Ende von selbst weiter (WM8-105).
         let turnEnded = oldState.runtimeStatus == .working && transition.state.runtimeStatus == .idle
@@ -1197,6 +1249,9 @@ final class AgentSessionStatusCoordinator {
         let contacts: (repliedTo: UUID?, messaged: [UUID]) = turnEnded
             ? TurnContactLedger.shared.turnContext(for: sessionID, turnStartedAt: turnStartedAt[sessionID], endedAt: now())
             : (nil, [])
+        let tasks = turnEnded ? backgroundTaskCount(sessionID, turnStartedAt[sessionID]) : nil
+        callouts?.transition(sessionID, from: oldState, to: transition.state, at: replayingStart ?? now(),
+                             backgroundWork: (tasks ?? 0) > 0, replayingStart: replayingStart != nil)
         ChatsStatusJournal.shared.append(
             sessionID: sessionID,
             from: oldState.runtimeStatus?.rawValue,
@@ -1205,7 +1260,7 @@ final class AgentSessionStatusCoordinator {
             source: registryLiveSessions.contains(sessionID) ? "registry"
                 : antigravityBridge.isTracking(sessionID) ? "agyStatusLine"
                 : hookLiveSessions.contains(sessionID) ? "hook" : "transcript",
-            backgroundTasks: turnEnded ? backgroundTaskCount(sessionID, turnStartedAt[sessionID]) : nil,
+            backgroundTasks: tasks,
             repliedTo: contacts.repliedTo, messaged: contacts.messaged)
 
         for effect in transition.effects {
@@ -1220,36 +1275,15 @@ final class AgentSessionStatusCoordinator {
         if case .working = transition.state, oldState.runtimeStatus != .working {
             noteTurnStartedInTerminal(sessionID)
             startupInputSince[sessionID] = nil
-            turnStartedAt[sessionID] = now()
+            turnStartedAt[sessionID] = replayingStart ?? now()
             prefetchBackgroundTasks(sessionID)
             keepBackgroundTasksRead(sessionID)
         }
         // Chat ist nach dem Start bereit: ein während `launching`
         // zurückgestellter Folgeauftrag geht jetzt raus (LR-CLI-003).
-        if case .launching = oldState, case .ready = transition.state {
+        if case .launching = oldState, case .ready = transition.state,
+           pendingExternalIDs[sessionID] == nil || registryRecords[sessionID]?.status == .idle {
             deliverQueued(sessionID)
-        }
-    }
-
-    /// Kurzname des Signals fürs Journal — stabil und ohne assoziierte Werte,
-    /// damit Zeilen über Versionen hinweg vergleichbar bleiben. `nonisolated`,
-    /// weil pur: kein Zustand, keine Uhr, kein Actor nötig.
-    nonisolated static func journalLabel(for signal: AgentSessionSignal) -> String {
-        switch signal {
-        case .processLaunched: return "processLaunched"
-        case .launchGraceExpired: return "launchGraceExpired"
-        case .sessionStarted: return "sessionStarted"
-        case .userPromptSubmitted: return "userPromptSubmitted"
-        case .toolWillRun: return "toolWillRun"
-        case .toolDidRun: return "toolDidRun"
-        case .permissionRequested: return "permissionRequested"
-        case .turnStopped: return "turnStopped"
-        case .sessionEnded: return "sessionEnded"
-        case .transcriptActivity: return "transcriptActivity"
-        case .transcriptIdle: return "transcriptIdle"
-        case .turnAborted: return "turnAborted"
-        case .processTerminated: return "processTerminated"
-        case .registryStatus: return "registryStatus"
         }
     }
 
@@ -1367,7 +1401,7 @@ final class AgentSessionStatusCoordinator {
 
     /// Hängt den Transcript-Watcher an (idempotent) — vormals
     /// `AgentChatsView.attachWatcher`.
-    func attachWatch(sessionID: UUID) {
+    func attachWatch(sessionID: UUID, externalID: String? = nil) {
         let workspace = store.loadWorkspace()
         guard let session = workspace.sessions.first(where: { $0.id == sessionID }),
               session.provider != .antigravity,
@@ -1377,10 +1411,10 @@ final class AgentSessionStatusCoordinator {
         watcher.watch(
             sessionID: session.id,
             provider: session.provider,
-            externalSessionID: session.externalSessionID,
+            externalSessionID: externalID ?? session.externalSessionID,
             cwd: project.path,
             priorTurnFinishedAt: session.lastTurnAt,
-            usageLimit: session.usageLimit
+            usageLimit: session.usageLimit, confirmedProfile: session.confirmedProfile
         )
     }
 
@@ -1388,7 +1422,8 @@ final class AgentSessionStatusCoordinator {
     /// Watcher hat schon eingeordnet; der Store schreibt nur bei Änderung.
     func handleWorkingCopy(sessionID: UUID, copy: AgentWorkingCopy) {
         do {
-            try store.setWorkingCopy(copy, for: sessionID)
+            let shared = try store.setWorkingCopy(copy, for: sessionID)
+            watcher.updateSharedWorkingCopies(shared)
         } catch {
             Logger.debug("Failed to record working copy: \(error.localizedDescription)")
         }
@@ -1403,7 +1438,7 @@ final class AgentSessionStatusCoordinator {
             return
         }
 
-        RegieAttention.shared.finished(session, path: project.path, messageID: replyID)
+        recordReply(session, project.path, replyID)
         autoNamer.handleTurnFinished(session: session, cwd: project.path) { _ in }
 
         do {

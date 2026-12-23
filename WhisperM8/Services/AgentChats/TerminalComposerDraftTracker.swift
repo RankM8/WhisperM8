@@ -39,6 +39,19 @@ struct TerminalComposerDraftTracker: Equatable {
     /// ihn: Wer tippt, schickt meist selbst mit Enter ab, und die Schaetzung
     /// blieb sonst nach Tasten in Dialogen dauerhaft stehen (Review W4b).
     private(set) var mayHaveTypedInput = false
+
+    /// Beim Einlesen eines Bildes bleibt das Feld noch bis zu drei Sekunden
+    /// leer. Ein leeres Bild darf den Entwurf erst danach widerlegen.
+    static let inputGrace: TimeInterval = 5
+    private(set) var lastInputAt: Date?
+
+    func remainingInputGrace(now: Date) -> TimeInterval {
+        guard let lastInputAt else { return 0 }
+        let elapsed = now.timeIntervalSince(lastInputAt)
+        guard elapsed >= 0 else { return 0 } // Uhr zurückgestellt: keine neue Frist beginnen.
+        return max(0, Self.inputGrace - elapsed)
+    }
+
     /// Die App hat Text ins Feld gelegt, ohne abzuschicken: Diktat ohne
     /// Senden, „→ Jarvis“ und Triage am Ticket, `chats send --no-submit`,
     /// Report, Datei-Drop, zurueckgehaltenes Enter (WM8-121). Anders als der
@@ -224,6 +237,11 @@ struct TerminalComposerDraftTracker: Equatable {
         now: Date
     ) {
         guard status != .awaitingInput else {
+            // Auch im Antwortfeld kann die CLI noch ein Bild einlesen.
+            if Self.isPaste(keyCode: keyCode, modifiers: modifiers) {
+                recordUserPaste(at: now)
+                return
+            }
             // Der Status hinkt nach einer Freigabe hinterher: Wer gleich
             // weitertippt, tippt schon ins Feld. Typische Antworten im Dialog
             // lassen einen zurückgehaltenen Auftrag unberührt, alles andere
@@ -234,7 +252,7 @@ struct TerminalComposerDraftTracker: Equatable {
             return
         }
         guard restoresPromptOnInterrupt else {
-            recordKeyDown(keyCode: keyCode, modifiers: modifiers)
+            recordKeyDown(keyCode: keyCode, modifiers: modifiers, now: now)
             return
         }
         let flags = modifiers.intersection(.deviceIndependentFlagsMask)
@@ -268,7 +286,7 @@ struct TerminalComposerDraftTracker: Equatable {
         if !Self.navigationKeyCodes.contains(keyCode) {
             escapeRun = 0
         }
-        recordKeyDown(keyCode: keyCode, modifiers: modifiers)
+        recordKeyDown(keyCode: keyCode, modifiers: modifiers, now: now)
     }
 
     /// Pfeile, Bild, Pos1/Ende: Bewegen in der Rewind-Liste, kein Text.
@@ -285,12 +303,27 @@ struct TerminalComposerDraftTracker: Equatable {
     /// Antwort im Dialog (Rand zu WM8-123).
     private static let controlEditingKeyCodes: Set<UInt16> = [13, 32, 40, 4]
 
+    private static func isPaste(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
+        keyCode == 9 && !modifiers.isDisjoint(with: [.command, .control])
+    }
+
+    /// Einfügen von Hand zählt wie Tippen. Das Enter in einer Rückfrage gilt
+    /// dem Dialog, erst der folgende Turn räumt die Schätzung auf. Ein zuvor
+    /// von der App eingefügter Entwurf behält seinen eigenen Schutz.
+    mutating func recordUserPaste(at now: Date = Date()) {
+        withheldDelivery?.untouched = false
+        mayHaveTypedInput = true
+        lastInputAt = now
+        mayHoldRecalledCodexPrompt = false
+        mayHaveEmptiedField = false
+    }
+
     /// Taste, die in einem Dialog eine Antwort ist und keinen Text ins Feld
-    /// schreibt. Cmd+V fügt ein, Ctrl+W/U/K/H löschen; andere Cmd-/Ctrl-Kürzel
-    /// sind Bedienung.
+    /// schreibt. Cmd+V und Ctrl+V fügen ein, Ctrl+W/U/K/H löschen.
     static func isDialogAnswerKey(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
         let flags = modifiers.intersection(.deviceIndependentFlagsMask)
-        if flags.contains(.command) { return keyCode != 9 }
+        if isPaste(keyCode: keyCode, modifiers: flags) { return false }
+        if flags.contains(.command) { return true }
         if flags.contains(.control) { return !controlEditingKeyCodes.contains(keyCode) }
         return dialogAnswerKeyCodes.contains(keyCode)
     }
@@ -300,8 +333,12 @@ struct TerminalComposerDraftTracker: Equatable {
 
     /// Tastendruck, der an die Terminal-View ging — nur die Text-Schaetzung,
     /// ohne Abbruch-Logik (siehe `recordTerminalKey`).
-    mutating func recordKeyDown(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) {
+    mutating func recordKeyDown(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, now: Date = Date()) {
         let flags = modifiers.intersection(.deviceIndependentFlagsMask)
+        if Self.isPaste(keyCode: keyCode, modifiers: flags) {
+            recordUserPaste(at: now)
+            return
+        }
         // Jede Taste ausser ESC und Navigation kann den zurueckgehaltenen
         // Auftrag veraendert haben (Tippen, Loeschen, Tab, Einfuegen). Enter
         // und Ctrl+C raeumen ihn unten ohnehin.
@@ -316,6 +353,7 @@ struct TerminalComposerDraftTracker: Equatable {
             mayHoldRecalledCodexPrompt = false
             if flags.contains(.shift) || flags.contains(.option) {
                 mayHaveTypedInput = true
+                lastInputAt = now
             } else {
                 noteWithheldSubmitted()
                 clearDraft()
@@ -330,11 +368,6 @@ struct TerminalComposerDraftTracker: Equatable {
             mayShowAcceptedSuggestion = false
             mayHoldRecalledCodexPrompt = false
             interruptedSinceSubmit = false
-        case 9 where flags.contains(.command):
-            // Cmd+V fuegt ein.
-            mayHaveTypedInput = true
-            mayHoldRecalledCodexPrompt = false
-            mayHaveEmptiedField = false
         case 32 where flags.contains(.control):
             // Ctrl+U loescht bis zum Zeilenanfang — im einzeiligen Feld alles.
             // Der Entwurfs-Verdacht bleibt (mehrzeilig bleibt Text stehen), aber
@@ -354,6 +387,7 @@ struct TerminalComposerDraftTracker: Equatable {
             // Andere Cmd-/Ctrl-Kuerzel sind Bedienung, kein Text.
             if flags.contains(.command) || flags.contains(.control) { break }
             mayHaveTypedInput = true
+            lastInputAt = now
             mayHoldRecalledCodexPrompt = false
             mayHaveEmptiedField = false
         }
@@ -391,7 +425,8 @@ struct TerminalComposerDraftTracker: Equatable {
     /// Eingefuegter Text ohne Absenden (Diktat ohne Senden, „→ Jarvis“,
     /// Datei-Drop, Report-Routing, `chats send --no-submit`). Bleibt ueber
     /// einen Turn-Start hinweg stehen (`mayHoldInsertedText`).
-    mutating func recordTextInserted() {
+    mutating func recordTextInserted(at now: Date = Date()) {
+        lastInputAt = now
         withheldDelivery?.untouched = false
         mayHoldInsertedText = true
         mayHoldRecalledCodexPrompt = false
@@ -466,20 +501,23 @@ struct TerminalComposerDraftTracker: Equatable {
     /// Nach einem Neustart ohne Chatverlust: Das Manifest meldet einen
     /// Entwurf. Eingefuegter Text bleibt eingefuegt; was die alte App nicht
     /// unterschied (aeltere Manifeste), gilt wie bisher als getippt.
-    mutating func recordDraftAdopted(insertedText: Bool, withheldDelivery: WithheldDelivery? = nil) {
+    mutating func recordDraftAdopted(insertedText: Bool, withheldDelivery: WithheldDelivery? = nil,
+                                    lastInputAt: Date? = nil) {
+        // Die Übergabe selbst ist keine neue Eingabe.
+        self.lastInputAt = lastInputAt
+        programmaticWrites += 1
         if insertedText {
-            recordTextInserted()
-            // Ein beanspruchter, unberuehrter Auftrag bleibt es ueber den Neustart.
+            mayHoldInsertedText = true
             self.withheldDelivery = withheldDelivery
         } else {
             mayHaveTypedInput = true
-            programmaticWrites += 1
         }
     }
 
     /// Enter, Ctrl+C, programmatisches Absenden oder Leeren: Das Feld ist
     /// leer, getippt wie eingefuegt.
     private mutating func clearDraft() {
+        lastInputAt = nil
         mayHaveTypedInput = false
         mayHoldInsertedText = false
         withheldDelivery = nil

@@ -152,7 +152,7 @@ struct SidebarChatLine<Icon: View, Extras: View>: View {
                     .contentTransition(.opacity)
                     .animation(.easeInOut(duration: 0.3), value: session.title)
                     .help(isMissingTranscript ? MissingTranscriptBadge.hint(for: session) : session.title)
-                AgentWorkingCopyMarker(copy: session.workingCopy)
+                AgentWorkingCopyMarker(copy: session.displayedWorkingCopy)
                 extras()
             }
             .padding(.leading, pinned ? 10 : SidebarGroupGuide.iconInset + indent)
@@ -164,6 +164,7 @@ struct SidebarChatLine<Icon: View, Extras: View>: View {
 
     private func summary(_ limit: AgentUsageLimit?) -> String {
         var label = AgentRowAccessibility.summary(title: session.title, status: status, project: projectName)
+        if let copy = session.displayedWorkingCopy { label += ", " + AgentWorkingCopyBadge.accessibilityText(copy) }
         if let limit { label += ", " + AgentUsageLimitText.label(limit) }
         if status == .stopped || status == nil { label += ", " + SidebarChatText.lastActivity(session.lastActivityAt) }
         return label

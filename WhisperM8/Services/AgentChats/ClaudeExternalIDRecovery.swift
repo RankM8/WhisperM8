@@ -17,6 +17,55 @@ import Foundation
 /// Rückfall-ID landen in einem persistenten Negativ-Cache (Pfad + Größe +
 /// mtime), und pro Aufruf werden nur begrenzt viele neue Chats geprüft.
 enum ClaudeExternalIDRecovery {
+    enum OriginalLocation: Equatable {
+        case selectedAvailable
+        case found(String)
+        case missing
+        case ambiguous
+
+        var message: String? {
+            switch self {
+            case .selectedAvailable, .found: return nil
+            case .missing: return String(localized: "Neither the last conversation nor the original was found. The current selection has been kept.")
+            case .ambiguous: return String(localized: "The original conversation exists in multiple accounts. No account was selected.")
+            }
+        }
+    }
+
+    /// Der Kontowechsel verschiebt nur das ausgewählte Gespräch. Deshalb das
+    /// Original pro Profil suchen, nicht den ersten Treffer über alle Profile nehmen.
+    static func originalLocation(for chat: AgentChatSession, cwd: String,
+                                 home: URL = AppInstance.home) async -> OriginalLocation {
+        await Task.detached(priority: .userInitiated) {
+            guard let selected = chat.confirmedExternalSessionID, let original = chat.originalExternalSessionID,
+                  let profile = chat.confirmedProfile, !original.isEmpty, !original.contains("/"),
+                  !selected.contains("/"), profile == ClaudeAccountProfiles.mainProfileName ||
+                    ClaudeAccountProfiles.isValidProfileName(profile) else { return OriginalLocation.missing }
+            let profiles = ClaudeAccountProfiles(homeDirectory: home)
+            let path = AgentSessionStore.canonicalProjectPath(cwd)
+            func exists(_ id: String, in name: String, fallback: Bool) -> Bool {
+                let root = profiles.configDir(forProfile: name).appendingPathComponent("projects", isDirectory: true)
+                return AgentTranscriptLocator.locateClaude(externalSessionID: id, cwd: path,
+                    roots: [root], globFallback: fallback) != nil
+            }
+            if exists(selected, in: profile, fallback: false) { return .selectedAvailable }
+            var match: String?
+            for name in profiles.profileNames() where exists(original, in: name, fallback: true) {
+                guard match == nil else { return .ambiguous }
+                match = name
+            }
+            return match.map(OriginalLocation.found) ?? .missing
+        }.value
+    }
+
+    /// Die automatische Reparatur darf die letzte bestätigte Auswahl nicht
+    /// ersetzen. Ein fehlender Verlauf führt nur zu einem Angebot im Tab.
+    static func originalOffer(for chat: AgentChatSession, exists: (String) -> Bool) -> String? {
+        guard let confirmed = chat.confirmedExternalSessionID, let original = chat.originalExternalSessionID,
+              !original.isEmpty, !exists(confirmed), exists(original) else { return nil }
+        return original
+    }
+
     /// Turn-Events, die belegen, dass eine Session wirklich gearbeitet hat
     /// (und damit ein Transcript schreibt). Bewusst ohne SessionStart/-End.
     private static let turnEventMarkers = [
@@ -280,7 +329,7 @@ enum ClaudeExternalIDRecovery {
         let ordered = candidates.filter { $0.provider == .claude }
             .sorted { $0.lastActivityAt > $1.lastActivityAt }
         for session in ordered {
-            guard let broken = session.externalSessionID, !broken.isEmpty,
+            guard session.confirmedExternalSessionID == nil, let broken = session.externalSessionID, !broken.isEmpty,
                   let projectPath = projectPathByID[session.projectID] else { continue }
             let key = "\(session.id.uuidString)|\(broken)"
             attemptedLock.lock()
@@ -403,5 +452,30 @@ final class RecoveryNegativeCache: @unchecked Sendable {
         try? FileManager.default.createDirectory(
             at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: fileURL, options: .atomic)
+    }
+}
+
+
+extension AgentSessionStore {
+    /// Erst der ausdrückliche Klick wechselt zurück. Ein altes Angebot darf
+    /// keine zwischenzeitlich geänderte Auswahl überschreiben.
+    func returnToOriginalConversation(_ offered: AgentChatSession, profile: String) throws -> Bool {
+        guard let original = offered.originalExternalSessionID, offered.confirmedExternalSessionID != nil,
+              profile == ClaudeAccountProfiles.mainProfileName || ClaudeAccountProfiles.isValidProfileName(profile)
+        else { return false }
+        let changed = try mutateWorkspace { workspace in
+            guard let i = workspace.sessions.firstIndex(where: { $0.id == offered.id }),
+                  workspace.sessions[i].status != .archived,
+                  workspace.sessions[i].projectID == offered.projectID,
+                  workspace.sessions[i].claudeProfileName == offered.claudeProfileName,
+                  workspace.sessions[i].originalExternalSessionID == original,
+                  workspace.sessions[i].confirmedExternalSessionID == offered.confirmedExternalSessionID else { return false }
+            workspace.sessions[i].confirmForegroundSession(original)
+            workspace.sessions[i].claudeProfileName = AccountMovePlanner.normalize(profile)
+            workspace.sessions[i].shouldLaunchOnOpen = true
+            return true
+        }
+        if changed { flushNow(reason: "binding") }
+        return changed
     }
 }

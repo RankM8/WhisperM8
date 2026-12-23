@@ -54,6 +54,11 @@ final class AgentControlRequestHandler: AgentControlRequestHandling, @unchecked 
             return .failure(requestID: request.requestID, code: .invalid,
                             message: "Session-Identität nicht belegt (Token fehlt, falsch oder widerrufen) — Befehl aus der laufenden Chat-Session der App ausführen.")
         }
+        if ["session.send", "queue.enqueue", "session.new", "session.newWithModel", "session.resume"].contains(request.method),
+           let prompt = request.params["prompt"]?.stringValue, Self.isCalloutCommand(prompt) {
+            return .failure(requestID: request.requestID, code: .invalid,
+                            message: "Ansagen nur direkt im eigenen Chat einstellen.")
+        }
         // Feature-Methoden zuerst: kein Fall unten kann sie verdecken (+Routing).
         if let route = Self.featureRoute(for: request.method) {
             return await featureRequest(request, route: route)

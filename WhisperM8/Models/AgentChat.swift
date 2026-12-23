@@ -234,7 +234,35 @@ struct AgentChatSession: Identifiable, Codable, Equatable, Hashable {
     var id: UUID
     var provider: AgentProvider
     var projectID: UUID
-    var externalSessionID: String?
+    /// Unter dem bisherigen JSON-Schlüssel bleibt die ursprüngliche Sitzung stehen.
+    /// Eine bestätigte Auswahl im Terminal betrifft ausschließlich diesen Chat.
+    private(set) var originalExternalSessionID: String?
+    private(set) var confirmedExternalSessionID: String?
+    var externalSessionID: String? {
+        get { confirmedExternalSessionID ?? originalExternalSessionID }
+        set {
+            guard newValue != externalSessionID else { return }
+            originalExternalSessionID = newValue
+            confirmedExternalSessionID = nil
+        }
+    }
+
+    /// Eine bestätigte Sitzung stammt aus einem bekannten Prozesskonto.
+    /// Keine gleichnamige Kopie aus einem anderen Profil lesen.
+    var confirmedProfile: String? {
+        confirmedExternalSessionID == nil ? nil : (claudeProfileName ?? ClaudeAccountProfiles.mainProfileName)
+    }
+
+    mutating func confirmForegroundSession(_ id: String) {
+        guard provider == .claude, effectiveKind == .chat, !id.isEmpty else { return }
+        if let original = originalExternalSessionID, !original.isEmpty {
+            confirmedExternalSessionID = original.caseInsensitiveCompare(id) == .orderedSame ? nil : id
+        } else {
+            externalSessionID = id
+        }
+        hasLaunchedInitialPrompt = true
+    }
+
     var title: String
     var model: String
     var reasoningEffort: String
@@ -345,7 +373,8 @@ struct AgentChatSession: Identifiable, Codable, Equatable, Hashable {
         case id
         case provider
         case projectID
-        case externalSessionID
+        case originalExternalSessionID = "externalSessionID"
+        case confirmedExternalSessionID
         case title
         case model
         case reasoningEffort
@@ -421,7 +450,7 @@ struct AgentChatSession: Identifiable, Codable, Equatable, Hashable {
         self.id = id
         self.provider = provider
         self.projectID = projectID
-        self.externalSessionID = externalSessionID
+        self.originalExternalSessionID = externalSessionID
         self.title = title
         self.model = model
         self.reasoningEffort = reasoningEffort
@@ -458,7 +487,7 @@ struct AgentChatSession: Identifiable, Codable, Equatable, Hashable {
         id = try container.decode(UUID.self, forKey: .id)
         provider = try container.decode(AgentProvider.self, forKey: .provider)
         projectID = try container.decode(UUID.self, forKey: .projectID)
-        externalSessionID = try container.decodeIfPresent(String.self, forKey: .externalSessionID)
+        originalExternalSessionID = try container.decodeIfPresent(String.self, forKey: .originalExternalSessionID)
         title = try container.decode(String.self, forKey: .title)
         model = try container.decodeIfPresent(String.self, forKey: .model)
             ?? CodexPostProcessingModel.defaultModel.rawValue
@@ -486,6 +515,11 @@ struct AgentChatSession: Identifiable, Codable, Equatable, Hashable {
         backgroundShortID = try container.decodeIfPresent(String.self, forKey: .backgroundShortID)
         backgroundSubAgent = try container.decodeIfPresent(String.self, forKey: .backgroundSubAgent)
         backgroundPermissionMode = try container.decodeIfPresent(String.self, forKey: .backgroundPermissionMode)
+        if provider == .claude, (kind ?? .chat) == .chat,
+           let confirmed = try container.decodeIfPresent(String.self, forKey: .confirmedExternalSessionID),
+           !confirmed.isEmpty, !confirmed.contains("/") {
+            confirmedExternalSessionID = confirmed
+        }
         forkSourceSessionID = try container.decodeIfPresent(String.self, forKey: .forkSourceSessionID)
         supersededExternalSessionIDs = try container.decodeIfPresent([String].self, forKey: .supersededExternalSessionIDs)
         subagentJobShortID = try container.decodeIfPresent(String.self, forKey: .subagentJobShortID)

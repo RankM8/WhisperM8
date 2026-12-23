@@ -131,7 +131,8 @@ extension AgentControlRequestHandler {
                 if reading.openView != nil { return .failure(.conflict, PromptDeliveryGate.viewOpenMessage) }
                 if PromptDeliveryGate.sendBlockedByDraft(
                     // agy: Dass das Feld leer ist, hat der Bildschirm oben gezeigt.
-                    mayHaveUnsentInput: profile != .antigravityChat && controller.composerDraft.mayHaveUnsentInput, force: force,
+                    mayHaveUnsentInput: profile != .antigravityChat && (controller.composerDraft.mayHaveUnsentInput || reading.inputMayBeLoading),
+                    force: force,
                     fieldVisiblyEmpty: PromptSubmitCheck.fieldVisiblyEmpty(field: reading.fieldForRelease, profile: profile)) {
                     return .failure(.conflict, PromptDeliveryGate.draftMessage(
                         insertedText: controller.composerDraft.mayHoldInsertedText))

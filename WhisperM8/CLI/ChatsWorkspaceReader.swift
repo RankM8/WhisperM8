@@ -8,6 +8,7 @@ struct ChatsSessionEntry: Equatable {
     var session: AgentChatSession
     var projectName: String
     var projectPath: String
+    var sharesConversation = false
 }
 
 /// Read-only-Sicht auf Workspace + UI-State für den CLI-Prozess.
@@ -52,10 +53,19 @@ struct ChatsWorkspaceReader {
         // Arbeitsordner neben dem Projekt tragen den Namen ihres Haupt-Projekts
         // (WM8-102); der Pfad bleibt ihr eigener, dort liegt der Verlauf.
         let parents = AgentProjectDisplay.parentByProjectID(projects: workspace.projects)
+        // Vor jeder Filterung zählen. Auch eine geschlossene oder ausgeblendete
+        // Zeile darf nicht die Prozessadresse ihres Nachbarn übernehmen.
+        var seen = Set<String>(), shared = Set<String>()
+        for row in workspace.sessions where row.provider == .claude && row.effectiveKind == .chat {
+            if let key = row.externalSessionID?.lowercased(), !key.isEmpty, !seen.insert(key).inserted {
+                shared.insert(key)
+            }
+        }
         let entries = workspace.sessions.compactMap { session -> ChatsSessionEntry? in
             guard let project = projectsByID[session.projectID] else { return nil }
             let shown = parents[project.id].flatMap { projectsByID[$0] } ?? project
-            return ChatsSessionEntry(session: session, projectName: shown.name, projectPath: project.path)
+            return ChatsSessionEntry(session: session, projectName: shown.name, projectPath: project.path,
+                sharesConversation: session.provider == .claude && shared.contains(session.externalSessionID?.lowercased() ?? ""))
         }
         var openTabs = Set(uiState?.openTabIDs ?? [])
         for window in uiState?.windows ?? [] {

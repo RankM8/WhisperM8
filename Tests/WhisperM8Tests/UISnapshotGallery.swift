@@ -68,7 +68,7 @@ final class UISnapshotGallery: XCTestCase {
         func jarvisNoteEntry(light: JarvisBoardLight = .running, work: String, needs: String = "",
                              blocker: String = "", milestones: [String]) -> JarvisBoardEntry {
             JarvisBoardEntry(
-                sessionID: UUID(), light: light, mission: "Papier wählen und Druckprobe vorbereiten",
+                sessionID: UUID(), light: light, mission: "Prüfdienst wählen und Ticket für Rita schreiben",
                 needs: needs, work: work, blocker: blocker,
                 milestones: milestones.enumerated().map { index, text in
                     JarvisBoardMilestone(at: noteNow.addingTimeInterval(Double(-(index + 1) * 1_500)), text: text)
@@ -83,9 +83,9 @@ final class UISnapshotGallery: XCTestCase {
         let noteTasks = [
             noteTask("1", "Release-Notizen für 2.23 schreiben und mit dem Changelog der letzten drei Wochen abgleichen", .completed),
             noteTask("2", "Tests grün", .completed),
-            noteTask("3", "Skizzen für das Jahrbuch übernehmen", .inProgress, activeForm: "Baut die Titelseite",
-                     owner: "beispiel", links: [("App", "https://example.invalid/buch/1"), ("Design", "https://example.invalid/entwurf")]),
-            noteTask("4", "Bildnachweise nachziehen", .pending),
+            noteTask("3", "Sequenzen G in die App übernehmen", .inProgress, activeForm: "Baut die Sequenz-Seite",
+                     owner: "bau-78-g", links: [("App", "https://listm8.test/campaigns/3799/setup"), ("Design", "https://www.figma.com/file/abc")]),
+            noteTask("4", "Versand und MCP nachziehen", .pending),
             noteTask("5", "PR vorbereiten", .pending, blockedBy: ["4"]),
         ]
         func jarvisNoteFixture(_ name: String, entry: JarvisBoardEntry?, tasks: [AgentChatTask] = [],
@@ -97,7 +97,7 @@ final class UISnapshotGallery: XCTestCase {
                     VStack(spacing: 0) {
                         HStack(spacing: 8) {
                             Circle().fill(AgentTheme.statusWorking).frame(width: 7, height: 7)
-                            Text("5 Eli · Druckprobe: Papier für den Umschlag")
+                            Text("5 Eli · SMTP-Verifizierung: Ticket für Rita")
                                 .font(.system(size: 12, weight: focused ? .semibold : .regular))
                                 .foregroundStyle(focused ? AgentTheme.textPrimary : AgentTheme.textSecondary)
                             Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
@@ -107,7 +107,7 @@ final class UISnapshotGallery: XCTestCase {
                         .padding(.horizontal, 10)
                         .frame(height: headerHeight)
                         .background(AgentTheme.header.opacity(opacity))
-                        Text(String(repeating: "● Bash(git log --oneline -15 -- layout/cover)\n  ⎿ feat(layout): Bild neben dem Titel\n", count: 12))
+                        Text(String(repeating: "● Bash(git log --oneline -15 -- client/src/pages/admin)\n  ⎿ feat(designs): E-Mail-Agent neben der Mail\n", count: 12))
                             .font(.system(size: 10.5, design: .monospaced))
                             .foregroundStyle(AgentTheme.textSecondary)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -234,15 +234,27 @@ final class UISnapshotGallery: XCTestCase {
             // MCP-Angleich über Konten: vollständig, fehlend, Konflikt.
             Fixture(name: "mcp-sync-section", size: CGSize(width: 640, height: 420)) {
                 let snapshot = ClaudeMCPSync.Snapshot(
-                    profileNames: ["main", "Atelier", "Studio"],
+                    profileNames: ["main", "ai", "ai2"],
                     servers: [
-                        "atlassian": ["main": "{}", "Atelier": "{}", "Studio": "{}"],
-                        "figma": ["Studio": "{\"url\":\"a\"}"],
-                        "playwright": ["main": "{\"cmd\":\"x\"}", "Studio": "{\"cmd\":\"y\"}"],
+                        "atlassian": ["main": "{}", "ai": "{}", "ai2": "{}"],
+                        "figma": ["ai2": "{\"url\":\"a\"}"],
+                        "playwright": ["main": "{\"cmd\":\"x\"}", "ai2": "{\"cmd\":\"y\"}"],
                     ])
                 return AnyView(ClaudeMCPSyncSection(dependencies: ClaudeMCPSyncDependencies(
                     snapshot: { snapshot }, apply: { _ in ClaudeMCPSync.Outcome() }))
                     .padding(24))
+            },
+            Fixture(name: "konto-wechsel-geteilt", size: CGSize(width: 520, height: 410)) {
+                let name = "Entwurf und Abnahme"
+                let chat = AccountMovePlanner.Candidate(sessionID: UUID(), title: "Recherche", currentProfile: nil,
+                    provider: .claude, kind: .chat, isRunning: true, hasTargetConflict: false,
+                    sharingReason: String(localized: "Also open in chat “\(name)”. Switch conversations there before moving this chat."))
+                let plan = AccountMovePlanner.plan(candidates: [chat], targetProfile: "Test", targetIsLoggedIn: true)
+                let pending = PendingAccountMove(plan: plan,
+                    decision: AccountSwitchPlanner.Decision(targetProfile: "Test", skipped: plan.skipped),
+                    targetDisplayName: "Test", untrustedTitles: [], missingMCPServers: [])
+                return AnyView(AgentMoveToAccountSheet(pending: pending, phase: .constant(.preview),
+                    onConfirm: {}, onCancelRun: {}, onUndo: {}, onClose: {}))
             },
             // Kontowechsel ohne Stoppen: alle Gruppen und Hinweise auf einmal.
             Fixture(name: "konto-wechsel-vorschau", size: CGSize(width: 520, height: 600)) {
@@ -251,16 +263,16 @@ final class UISnapshotGallery: XCTestCase {
                         sessionID: UUID(), title: title, currentProfile: nil, provider: .claude,
                         kind: .chat, isRunning: false, hasTargetConflict: false)
                 }
-                var decision = AccountSwitchPlanner.Decision(targetProfile: "Studio")
+                var decision = AccountSwitchPlanner.Decision(targetProfile: "ai2")
                 decision.moveNow = [candidate("Alte Recherche"), candidate("Doku-Review")]
                 decision.switchNow = [candidate("Login-Bug")]
                 decision.waitForTurn = [(candidate("Refactor Sidebar"), .turnRunning), (candidate("Plan Schritt 3"), .awaitingInput)]
-                decision.blocked = [(candidate("Gartenhaus"), .trustMissing)]
+                decision.blocked = [(candidate("Kunde XY"), .trustMissing)]
                 decision.skipped = [.init(candidate: candidate("Hintergrund-Job"), reason: .backgroundAgent)]
                 let pending = PendingAccountMove(
-                    plan: AccountMovePlanner.Plan(targetProfile: "Studio", movable: [], skipped: []),
+                    plan: AccountMovePlanner.Plan(targetProfile: "ai2", movable: [], skipped: []),
                     decision: decision,
-                    targetDisplayName: "Studio",
+                    targetDisplayName: "ai2",
                     untrustedTitles: ["Login-Bug"],
                     missingMCPServers: ["atlassian", "meta-ads"])
                 return AnyView(AgentMoveToAccountSheet(
@@ -269,24 +281,24 @@ final class UISnapshotGallery: XCTestCase {
             },
             // Jarvis-Notiz: Karte hängt am Kachelkopf über Terminal-Text.
             jarvisNoteFixture("jarvis-notiz-eingriff", entry: jarvisNoteEntry(
-                light: .needsYou, work: "Wartet auf dich: Papier wählen",
-                needs: "Entscheidung: Proben ansehen und eine Sorte auswählen",
-                milestones: ["Empfehlung: Naturpapier und matter Umschlag",
-                             "Zwei Druckproben verglichen"])),
+                light: .needsYou, work: "Wartet auf dich: Ticket für Rita erstellen",
+                needs: "Entscheidung: Chat ansehen und das Ticket mit ihm erstellen",
+                milestones: ["Empfehlung steht: MillionVerifier zuerst, Apify als zweite Meinung",
+                             "Beide Dienste an 80 Adressen verglichen"])),
             jarvisNoteFixture("jarvis-notiz-meilensteine", entry: jarvisNoteEntry(
-                work: "Schließt die Umschlaggestaltung ab",
-                blocker: "Druckfreigabe steht noch aus",
-                milestones: ["Beschnitt und Seitenzahlen geprüft",
-                             "Kontrast verbessert", "Auftrag übernommen: Kapitelbilder prüfen",
-                             "Bilder geprüft", "Erster Entwurf"])),
+                work: "Schließt die Intro-Regeln ab: Push von ListM8 und Plugin",
+                blocker: "Deploy auf Prod: der Weg ist deine Entscheidung",
+                milestones: ["Intro-Regeln gelockert, 1.090 Tests grün, committet (dd83dbd, ee4a1c4)",
+                             "Prüf-Agent im Plugin nachgeschärft", "Auftrag übernommen: Intros aus dem Dump auswerten",
+                             "Dump ausgewertet", "Erster Entwurf"])),
             jarvisNoteFixture("jarvis-notiz-eigene", entry: jarvisNoteEntry(
-                work: "Baut die letzte Variante des Inhaltsverzeichnisses",
-                milestones: ["Variante mit zwei Spalten fertig und im Vorschau-Fenster"]), focused: true),
+                work: "Baut die letzte Variante der Lead-Ansicht (L22)",
+                milestones: ["L21 „Zwei Spalten mit Sinn“ fertig und im Vorschau-Fenster"]), focused: true),
             // Tasks des Chats in der Karte: allein (ohne Jarvis) und unter einer Notiz.
             jarvisNoteFixture("notiz-tasks", entry: nil, tasks: noteTasks),
             jarvisNoteFixture("notiz-tasks-mit-jarvis", entry: jarvisNoteEntry(
-                work: "Einband, Satz und Bindung abstimmen",
-                milestones: ["Inhaltsverzeichnis und Register fertig"]), tasks: noteTasks),
+                work: "Sequenzen G, Versand und MCP in die App",
+                milestones: ["Kampagnen und Dashboard ohne KI-Verbindung fertig (da0af1f)"]), tasks: noteTasks),
             // Glocken-Schalter im Sidebar-Footer: eine Fixture je Ruhe-Stufe.
             sidebarStayAwake(),
             sidebarAlertLevel(.all),

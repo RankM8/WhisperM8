@@ -538,7 +538,7 @@ enum ChatsListCommand {
         // Auswahl schon über `lastActivityAt` fest — dann werden nur die
         // tatsächlich ausgegebenen Sessions geprobt statt aller ~2.700.
         let plan = ChatsListPlanner.plan(entries: entries, options: options)
-        let runtimeByID = await ChatsStatusProbe.probeAll(entries: plan.candidates, now: context.now)
+        let runtimeByID = await ChatsStatusProbe.probeAll(entries: plan.candidates, now: context.now, live: live)
         var items: [(entry: ChatsSessionEntry, runtime: ChatsRuntimeInfo)] = plan.candidates.map {
             let estimate = runtimeByID[$0.session.id] ?? ChatsRuntimeInfo(
                 status: nil, source: "transcriptEstimate", since: nil, revision: nil,
@@ -923,6 +923,10 @@ enum ChatsCLIHelp {
                                Einlösen. JSON: wm8.accounts/1.
 
     HANDELN (App muss laufen — sonst Exit 5)
+      Für Agenten: Jeder Text an einen fremden Chat braucht vorher das Ja des Nutzers,
+      bei send ebenso wie bei enqueue und bei resume mit Auftrag. Ohne Rückfrage gehen
+      nur Meldungen an den eigenen Supervisor über den im Auftrag genannten Rückweg und
+      Aufträge, die der Nutzer schon freigegeben hat.
       whisperm8 chats send <ref> [--] "<prompt>" [--answer] [--no-queue] [--if-status S,S] [--no-submit]
                       [--force] [--json] [--wait-started[=Sekunden]]
                                Ruht der Chat nicht (arbeitet, Rückfrage offen, startet,

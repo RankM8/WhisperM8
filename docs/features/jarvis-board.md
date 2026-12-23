@@ -267,7 +267,7 @@ Entwurf: `docs/design/randnotiz-karte.html`.
 - **Felder im Board:** `work` löst `next` ab (beide werden gleich geschrieben,
   alte Dateien mit nur `next` lesen sich als `work`), dazu `blocker` und
   `milestones` (`{at, text}`, neueste zuerst, 20 bleiben, `whisperm8 chats board
-  milestone`). Inhaltsregeln für Jarvis: Skill `whisperm8:jarvis`, Abschnitt 6.
+  milestone`). Inhaltsregeln für Jarvis: Skill `whisperm8:jarvis`, `references/board.md`.
 - **Auf/zu:** Schalter „Notizen auf/zu" in der Workspace-Leiste neben dem
   Kapazitäts-Picker (sichtbar, sobald ein Chat des Workspaces eine Notiz hat),
   dazu ⌥⌘N im Grid. Er setzt den Standard für alle Karten (App-weit,

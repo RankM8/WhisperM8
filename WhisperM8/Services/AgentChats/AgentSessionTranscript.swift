@@ -575,6 +575,14 @@ enum AgentTranscriptLocator {
         )
     }
 
+    /// Nur der Root des bestätigten Prozesskontos, keine Suche in fremden Profilen.
+    static func locateClaude(externalSessionID: String, cwd: String, profile: String) -> URL? {
+        guard profile == ClaudeAccountProfiles.mainProfileName || ClaudeAccountProfiles.isValidProfileName(profile) else { return nil }
+        let root = ClaudeAccountProfiles().configDir(forProfile: profile).appendingPathComponent("projects", isDirectory: true)
+        return locateClaude(externalSessionID: externalSessionID, cwd: AgentSessionStore.canonicalProjectPath(cwd),
+                            roots: [root], globFallback: false)
+    }
+
     /// Zweistufiger Claude-Lookup, mit injizierbaren Roots testbar.
     ///
     /// Stufe 1 (99%-Fall): deterministischer Pfad `<root>/<encoded-cwd>/<id>.jsonl`

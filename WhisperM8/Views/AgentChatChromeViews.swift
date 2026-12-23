@@ -304,7 +304,7 @@ struct ChatTabButton: View {
                 if isNarrow {
                     AgentStatusIndicator(status: resolvedStatus, compact: true, usageLimit: session.activeUsageLimit())
                 } else {
-                    AgentWorkingCopyMarker(copy: session.workingCopy)
+                    AgentWorkingCopyMarker(copy: session.displayedWorkingCopy)
                     // Bei fester Breite stehen Status und Schließen rechts außen.
                     Spacer(minLength: 0)
                     if isSelected && resolvedStatus?.isLive == true {
@@ -367,7 +367,8 @@ struct ChatTabButton: View {
         .animation(.easeOut(duration: 0.12), value: isHovered)
         .onReceive(statusStore.statusPublisher(for: session.id)) { liveStatus = $0 }
         .accessibilityLabel(AgentRowAccessibility.summary(
-            title: session.title, status: resolvedStatus, project: project?.name))
+            title: session.title, status: resolvedStatus, project: project?.name)
+            + (session.displayedWorkingCopy.map { ", " + AgentWorkingCopyBadge.accessibilityText($0) } ?? ""))
         .accessibilityAction(named: Text("Close tab")) { onClose() }
         .onAppear { PerformanceCounters.shared.count(.appearTab) }
     }

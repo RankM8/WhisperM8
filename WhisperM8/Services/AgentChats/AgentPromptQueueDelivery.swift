@@ -106,6 +106,13 @@ final class AgentPromptQueueDelivery {
             return
         }
         guard let reserved = store.reserveNext(for: sessionID) else { return }
+        // Auch vor dem Update vorgemerkte Slash-Befehle sind keine Eingabe
+        // am Terminal, selbst wenn die CLI das spätere Enter so einstuft.
+        if AgentControlRequestHandler.isCalloutCommand(reserved.prompt) {
+            store.markFailed(id: reserved.id, error: "Ansagen nur direkt im eigenen Chat einstellen.", retry: false)
+            deliverNext(for: sessionID)
+            return
+        }
 
         guard let session = sessionLookup(sessionID),
               session.status != .archived else {
@@ -273,7 +280,12 @@ final class AgentPromptQueueDelivery {
         let reason = Self.shownReason(reason, profile: profile)
         notices.set(.init(count: store.openPrompts(for: sessionID).count, reason: reason,
                           fieldReadable: Self.fieldReadable(profile)), for: sessionID)
-        scheduleHeldRetry(sessionID, after: Self.heldRetrySeconds)
+        // Nach der Schutzfrist frisch prüfen, auch wenn kein Turn mehr kommt.
+        // Ein echter Entwurf bleibt danach im normalen 30-Sekunden-Takt.
+        let grace = profile == .claudeCodeChat && reason == .textInField
+            ? AgentTerminalRegistry.shared.controller(for: sessionID)?.composerDraft.remainingInputGrace(now: Date()) ?? 0
+            : 0
+        scheduleHeldRetry(sessionID, after: grace > 0 ? max(0.1, grace) : Self.heldRetrySeconds)
     }
 
     /// agys Feld ist nicht frei: je nach Grund kurz warten (ohne Pille), mit
@@ -442,7 +454,7 @@ final class AgentPromptQueueDelivery {
         PromptDeliveryGate.forQueue(
             runtime: runtime,
             lifecycle: lifecycle,
-            mayHaveUnsentInput: draft.mayHaveUnsentInput,
+            mayHaveUnsentInput: draft.mayHaveUnsentInput || reading.inputMayBeLoading,
             inputPending: inputPending,
             visibleDraft: PromptSubmitCheck.visibleDraft(
                 field: reading.field, profile: profile, clearsBeforeSubmit: draft.shouldClearBeforeSubmit),
@@ -459,8 +471,10 @@ final class AgentPromptQueueDelivery {
         lifecycle: AgentSessionLifecycleState?,
         inputPending: Bool
     ) -> PromptDeliveryGate.Decision {
-        gateDecision(draft: draft, reading: ComposerFieldReading(field: field, atBottom: true), profile: profile,
-                     runtime: runtime, lifecycle: lifecycle, inputPending: inputPending)
+        let reading = ComposerFieldReading(field: field, atBottom: true,
+            inputMayBeLoading: profile == .claudeCodeChat && draft.remainingInputGrace(now: Date()) > 0)
+        return gateDecision(draft: draft, reading: reading, profile: profile,
+                            runtime: runtime, lifecycle: lifecycle, inputPending: inputPending)
     }
 
     /// Grund der Wartezeit für `chats queue`. Eingefügter Text hat einen

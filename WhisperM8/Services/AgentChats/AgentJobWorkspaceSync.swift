@@ -163,12 +163,10 @@ final class AgentJobWorkspaceSync {
         // 4. Projektionen füttern: Runtime-Modell, Status-Dots, Unread.
         let workspace = store.loadWorkspace()
         var sessionByShortId: [String: AgentChatSession] = [:]
-        var parentIDByExternalID: [String: UUID] = [:]
+        let parents = AgentSidebarModelBuilder.subagentParents(in: workspace.sessions)
         for session in workspace.sessions {
             if session.isSubagentJob, let shortId = session.subagentJobShortID {
                 sessionByShortId[shortId] = session
-            } else if let externalID = session.externalSessionID, !session.isSubagentJob {
-                parentIDByExternalID[externalID] = session.id
             }
         }
 
@@ -183,7 +181,7 @@ final class AgentJobWorkspaceSync {
             )
             if job.isActive,
                let parentExtID = session.subagentParentSessionID,
-               let parentID = parentIDByExternalID[parentExtID] {
+               let parentID = parents[parentExtID.lowercased()]?.id {
                 runningByParent[parentID, default: 0] += 1
             }
             if completedShortIds.contains(job.shortId) {

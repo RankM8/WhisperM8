@@ -9,13 +9,22 @@ extension AgentTerminalController {
     /// Unterer Rand des lebendigen Bildschirms, nur bei Claude und Codex und
     /// nur, wenn die Ansicht ganz unten steht (sonst zeigt `getLine` den
     /// hochgescrollten Ausschnitt). `nil` heißt: nicht ablesbar.
-    func controllerScreenSnapshot() -> ControllerScreenSnapshot? {
+    func controllerScreenSnapshot(inspectQuestion: (([String]) -> Void)? = nil) -> ControllerScreenSnapshot? {
         let profile = command.keyboardProfile
         guard isRunning, profile == .claudeCodeChat || profile == .codexChat else { return nil }
         // Erst den Rückstand einer gedrosselten Pane verarbeiten, dann prüfen,
         // ob die Ansicht unten steht (`controllerBottomLines`).
         terminal.flushPendingOutput()
         let swiftTerm = terminal.getTerminal()
+        // Nur Ansagen folgen auch hochgescrollt der lebendigen Frageseite.
+        // Eingabeschutz und Controller verwenden weiter den sichtbaren Ausschnitt.
+        if let inspectQuestion, profile == .claudeCodeChat {
+            guard !swiftTerm.synchronizedOutputActive else { return nil }
+            PerformanceCounters.shared.count(.controllerScreenRead)
+            let capture = ControllerScreenCapture.calloutLines(of: swiftTerm)
+            inspectQuestion(capture.lines.map(\.full))
+            return ControllerScreenReading.read(lines: capture.lines, cursor: capture.cursor, detectViews: true)
+        }
         guard !isScrolledBack else {
             // Hochgescrollt zeigt `getLine` den Ausschnitt, nicht den lebendigen
             // Bildschirm. Bei Codex dort trotzdem die Freigabe lesen (WM8-107):
@@ -53,12 +62,15 @@ extension AgentTerminalController {
     /// Eingabefeld für `send` und Warteschlange (WM8-123), dieselbe Ablesung
     /// wie `sendCheckScreen`, dazu die Ansichten, die nur die Sendeprüfung
     /// kennt (`ComposerFieldReading.viewWithoutUsableField`).
-    func composerFieldForSendCheck() -> ComposerFieldReading {
+    func composerFieldForSendCheck(now: Date = Date()) -> ComposerFieldReading {
         guard let capture = claudeSendCheckLines() else { return .unreadable }
         let snapshot = ControllerScreenReading.read(lines: capture.lines, cursor: capture.cursor, detectViews: true)
         let view = snapshot.openView?.rawValue
             ?? ComposerFieldReading.viewWithoutUsableField(capture.lines.map(\.full))
-        return ComposerFieldReading(field: snapshot.promptField, atBottom: capture.atBottom, openView: view)
+        return ComposerFieldReading(field: snapshot.promptField, atBottom: capture.atBottom, openView: view,
+                                    dialogVisible: snapshot.dialogVisible || snapshot.questionDialog,
+                                    redrawing: terminal.getTerminal().synchronizedOutputActive,
+                                    inputMayBeLoading: composerDraft.remainingInputGrace(now: now) > 0)
     }
 
     /// Untere Zeilen eines laufenden Claude-Chats: unten wie der Controller,
@@ -124,6 +136,23 @@ extension QuietableTerminalView {
 enum ControllerScreenCapture {
     static func bottomLines(of terminal: Terminal) -> (lines: [ControllerScreenLine], cursor: (row: Int, col: Int)?) {
         bottomLines(of: terminal) { terminal.getLine(row: $0) }
+    }
+
+    static func calloutLines(of terminal: Terminal) -> (lines: [ControllerScreenLine], cursor: (row: Int, col: Int)?) {
+        let top = liveScreenTop(of: terminal)
+        let live = bottomLines(of: terminal, forCallout: true) { terminal.getScrollInvariantLine(row: top + $0) }
+        // Eine niedrige Kachel schiebt den Kopf des noch offenen Dialogs in
+        // den Rücklauf. Nur bei lebendiger Fußzeile bis zum Kopf ergänzen.
+        let rows = live.lines.map(\.full)
+        let footer = rows.suffix(2).joined(separator: " ").lowercased()
+        let markers = "☐☒☑"
+        guard top > 0, terminal.rows < 48, footer.contains("navigate"), footer.contains("select"),
+              !rows.contains(where: { row in row.contains { markers.contains($0) } }) else { return live }
+        let extended = bottomLines(of: terminal, forCallout: true, history: top) { terminal.getScrollInvariantLine(row: top + $0) }
+        let prefix = extended.lines.dropLast(live.lines.count)
+        guard let start = prefix.lastIndex(where: { row in row.full.contains { markers.contains($0) } }),
+              !prefix[start...].contains(where: { $0.full.lowercased().contains("navigate") }) else { return live }
+        return (Array(extended.lines[start...]), extended.cursor.map { ($0.row - start, $0.col) })
     }
 
     /// Wie `bottomLines`, aber immer vom lebendigen Bildschirm, auch wenn die
@@ -192,9 +221,9 @@ enum ControllerScreenCapture {
     }
 
     private static func bottomLines(
-        of terminal: Terminal, line lineAt: (Int) -> BufferLine?
+        of terminal: Terminal, forCallout: Bool = false, history: Int = 0, line lineAt: (Int) -> BufferLine?
     ) -> (lines: [ControllerScreenLine], cursor: (row: Int, col: Int)?) {
-        let count = min(ControllerScreenReading.lineCount, terminal.rows)
+        let count = min(forCallout ? 48 : ControllerScreenReading.lineCount, terminal.rows + history)
         let firstRow = terminal.rows - count
         var lines: [ControllerScreenLine] = []
         lines.reserveCapacity(count)
@@ -206,14 +235,15 @@ enum ControllerScreenCapture {
             // Alle drei Fassungen über dieselbe Zellenfolge: gleich viele Zeichen.
             func render(_ keep: @escaping (CharacterStyle) -> Bool) -> String {
                 line.translateToString(trimRight: false, skipNullCellsFollowingWide: true) { cell in
-                    let character = cell.getCharacter()
+                    // Zusammengesetzte Zeichen liegen in der Tabelle dieses Terminals.
+                    let character = terminal.getCharacter(for: cell)
                     // Leere Zellen liefern NUL.
                     return character == "\u{0}" || !keep(cell.attribute.style) ? " " : character
                 }
             }
             func isFaint(_ style: CharacterStyle) -> Bool { style.contains(.dim) || style.contains(.invisible) }
             lines.append(ControllerScreenLine(
-                full: render { _ in true },
+                full: render { !forCallout || !$0.contains(.invisible) },
                 plain: render { !isFaint($0) },
                 dim: render { $0.contains(.dim) && !$0.contains(.invisible) }))
         }

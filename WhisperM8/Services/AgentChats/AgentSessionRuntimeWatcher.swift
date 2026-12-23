@@ -103,8 +103,12 @@ final class AgentSessionRuntimeWatcher {
     /// „neuer Chat pulsiert"-Bugs.
     var onDecision: ((UUID, AgentTranscriptStatusDecider.Decision) -> Void)?
 
-    /// Meldet eine GEÄNDERTE Stand-Zeile (Tab-Switcher) — aus demselben
-    /// Tail-Read wie die Statusentscheidung, also ohne zusätzliche I/O.
+    /// Nur für Chats mit automatischen Ansagen den vorhandenen Ausschnitt auswerten.
+    var onCalloutReset: ((UUID) -> Void)?
+    var wantsCallouts: (UUID) -> Bool = { _ in false }
+    var onCallout: ((UUID, CalloutObservation) -> Void)?
+
+    /// Meldet eine geänderte Standzeile aus demselben Ausschnitt wie die Statusentscheidung.
     /// `nil` = nichts Verwertbares mehr im Tail (oder Datei weg).
     var onActivity: ((UUID, AgentSessionActivity?) -> Void)?
 
@@ -148,17 +152,20 @@ final class AgentSessionRuntimeWatcher {
     private let statProvider: @Sendable (URL) -> AgentTranscriptFileStat?
     private let tailProvider: @Sendable (URL, Int) -> String?
     private let urlResolver: @Sendable (WatchedSession) -> URL?
+    private let resolveOnFirstPoll: Bool
     /// `kill(pid, 0)` + Startzeit per sysctl, off-main im Poll (Mikrosekunden).
     private let livenessProvider: @Sendable (Int32?) -> CodexProcessLiveness
 
     init(
         onDecision: ((UUID, AgentTranscriptStatusDecider.Decision) -> Void)? = nil,
+        resolveOnFirstPoll: Bool = false,
         statProvider: @escaping @Sendable (URL) -> AgentTranscriptFileStat? = { AgentSessionRuntimeWatcher.fileStat(at: $0) },
         tailProvider: @escaping @Sendable (URL, Int) -> String? = { AgentSessionRuntimeWatcher.readTail(at: $0, bytes: $1) },
         urlResolver: @escaping @Sendable (WatchedSession) -> URL? = { AgentSessionRuntimeWatcher.resolveTranscriptURL(for: $0) },
         livenessProvider: @escaping @Sendable (Int32?) -> CodexProcessLiveness = { CodexProcessLiveness.of(pid: $0) }
     ) {
         self.onDecision = onDecision
+        self.resolveOnFirstPoll = resolveOnFirstPoll
         self.statProvider = statProvider
         self.tailProvider = tailProvider
         self.urlResolver = urlResolver
@@ -179,7 +186,8 @@ final class AgentSessionRuntimeWatcher {
         externalSessionID: String?,
         cwd: String,
         priorTurnFinishedAt: Date?,
-        usageLimit: AgentUsageLimit? = nil
+        usageLimit: AgentUsageLimit? = nil,
+        confirmedProfile: String? = nil
     ) {
         var entry = watched[sessionID] ?? {
             var fresh = WatchedSession(
@@ -202,19 +210,28 @@ final class AgentSessionRuntimeWatcher {
         // Datei (LR-AK-019).
         let rebound = watched[sessionID] != nil
             && externalSessionID != nil
-            && externalSessionID != entry.externalSessionID
+            && (externalSessionID != entry.externalSessionID || confirmedProfile != entry.confirmedProfile)
+        entry.confirmedProfile = confirmedProfile
         if let externalSessionID {
             entry.externalSessionID = externalSessionID
         }
         if rebound {
+            onCalloutReset?(sessionID)
             entry.transcriptURL = nil
             entry.lastStat = nil
             entry.cachedLastEvent = nil
             entry.cachedActivity = nil
+            entry.cachedWorkingCopy = nil
+            entry.cachedQueuedOwnPrompts = 0
+            entry.seenPeerMessageIDs = nil
+            // Der laufende Poll gehört noch zur alten Generation. Direkt
+            // nach ihm die neue Datei lesen, auch ohne weiteres Dateiereignis.
+            if pollingSessionIDs.contains(sessionID) { pendingRepoll.insert(sessionID) }
             watched[sessionID] = entry
             detachEventSource(sessionID: sessionID)
         }
-        if entry.transcriptURL == nil {
+        if resolveOnFirstPoll && provider == .claude && pollingSessionIDs.contains(sessionID) { pendingRepoll.insert(sessionID) }
+        if entry.transcriptURL == nil, !resolveOnFirstPoll || provider != .claude {
             entry.transcriptURL = resolveTranscriptURL(for: entry)
         }
         entry.generation += 1
@@ -227,12 +244,36 @@ final class AgentSessionRuntimeWatcher {
         pollOne(sessionID: sessionID)
     }
 
+    /// Der Store teilt einen Branchwechsel mit anderen Chats am selben Ort.
+    /// Deren Vergleichswert muss mitziehen, sonst verschluckt ein anderer
+    /// Chat den Rückwechsel zu seinem alten Branch. Kein zweiter Session-Scan.
+    func updateSharedWorkingCopies(_ copies: [UUID: AgentWorkingCopy]) {
+        for (id, copy) in copies where watched[id]?.cachedWorkingCopy?.path == copy.path {
+            watched[id]?.cachedWorkingCopy = copy
+        }
+    }
+
     /// Aktuell beobachtete Transcript-URL (Tests, Diagnose).
+    func confirmsStatusReply(_ id: UUID, since start: Date) -> Bool {
+        guard let entry = watched[id], entry.cachedStatusReply, let stat = entry.lastStat else { return false }
+        return stat.mtime >= start.addingTimeInterval(-1)
+    }
+
     func transcriptURL(for sessionID: UUID) -> URL? {
         watched[sessionID]?.transcriptURL
     }
 
+    func rereadQuestion(_ id: UUID) {
+        guard watched[id] != nil else { return }
+        watched[id]?.lastStat = nil
+        if pollingSessionIDs.contains(id) {
+            watched[id]?.generation += 1
+            pendingRepoll.insert(id)
+        } else { pollOne(sessionID: id) }
+    }
+
     func unwatch(sessionID: UUID) {
+        onCalloutReset?(sessionID)
         detachEventSource(sessionID: sessionID)
         watched.removeValue(forKey: sessionID)
         if watched.isEmpty {
@@ -242,6 +283,8 @@ final class AgentSessionRuntimeWatcher {
 
     func setExternalSessionID(_ externalSessionID: String, for sessionID: UUID) {
         guard var entry = watched[sessionID] else { return }
+        if entry.externalSessionID != externalSessionID { entry.cachedWorkingCopy = nil }
+        if let previous = entry.externalSessionID, previous != externalSessionID { onCalloutReset?(sessionID) }
         entry.externalSessionID = externalSessionID
         entry.transcriptURL = resolveTranscriptURL(for: entry)
         entry.lastStat = nil
@@ -412,6 +455,7 @@ final class AgentSessionRuntimeWatcher {
         // unten im Hintergrund-Task — Begründung an beiden Budgets.
         let latencyToken = PerfBudgets.sidebarStatusPollLatency.begin()
         let pollStartedAt = Date()
+        let readCallouts = entry.provider == .claude && wantsCallouts(sessionID)
         let snapshotEntry = entry
         let snapshotGeneration = entry.generation
         let statProvider = self.statProvider
@@ -426,7 +470,7 @@ final class AgentSessionRuntimeWatcher {
                 // und gegebenenfalls das Lesen des Transcript-Endes.
                 PerfBudgets.sidebarStatusPoll.withInterval {
                     Self.pollSnapshot(
-                        for: snapshotEntry,
+                        for: snapshotEntry, readCallouts: readCallouts,
                         now: Date(),
                         statProvider: statProvider,
                         tailProvider: tailProvider,
@@ -452,16 +496,20 @@ final class AgentSessionRuntimeWatcher {
             // Generation-Guard: hat sich der Eintrag während des Polls
             // geändert (neue externalSessionID, File-Gone-Reset), darf der
             // veraltete Snapshot keinen Cache zurückschreiben.
-            guard current.generation == snapshotGeneration else { return }
+            guard current.generation == snapshotGeneration, current.externalSessionID == snapshotEntry.externalSessionID else { return }
 
             current.transcriptURL = snapshot.transcriptURL
             current.lastStat = snapshot.stat
             current.cachedLastEvent = snapshot.lastEvent
+            current.cachedStatusReply = snapshot.statusReply
             let activityChanged = current.cachedActivity != snapshot.activity
             current.cachedActivity = snapshot.activity
             current.cachedQueuedOwnPrompts = snapshot.queuedOwnPrompts
-            let copyChanged = snapshot.workingCopy != nil && current.cachedWorkingCopy != snapshot.workingCopy
-            if let copy = snapshot.workingCopy { current.cachedWorkingCopy = copy }
+            // Ein laufender Stat-first-Poll darf einen inzwischen geteilten
+            // Branch nicht mit seinem alten Cache zurücksetzen.
+            let copyChanged = snapshot.workingCopy != nil && snapshot.workingCopy != snapshotEntry.cachedWorkingCopy
+                && snapshot.workingCopy != current.cachedWorkingCopy
+            if copyChanged { current.cachedWorkingCopy = snapshot.workingCopy }
             let limitChanged = snapshot.stat != nil && current.cachedUsageLimit != snapshot.usageLimit
             current.cachedUsageLimit = snapshot.stat != nil ? snapshot.usageLimit : current.cachedUsageLimit
             if snapshot.transcriptURL == nil, current.provider == .codex {
@@ -488,6 +536,7 @@ final class AgentSessionRuntimeWatcher {
                 if !fresh.isEmpty { self.onPeerMessages?(sessionID, fresh) }
             }
 
+            if let observation = snapshot.callout { self.onCallout?(sessionID, observation) }
             guard let decision = snapshot.decision else {
                 // Keine Meinung (Datei fehlt / kein parsebares Event) → KEIN
                 // Status-Write. Früher wurde hier `.working` geraten — dadurch
@@ -518,6 +567,9 @@ final class AgentSessionRuntimeWatcher {
         guard let externalSessionID = entry.externalSessionID, !externalSessionID.isEmpty else {
             return nil
         }
+        if entry.provider == .claude, let profile = entry.confirmedProfile {
+            return AgentTranscriptLocator.locateClaude(externalSessionID: externalSessionID, cwd: entry.cwd, profile: profile)
+        }
         // globFallback aus: der Watcher loest im 1.5s-Takt (teils MainActor)
         // auf — LIVE geschriebene Transcripts liegen immer am deterministischen
         // Pfad; der Glob-Fallback ist Sache von Resume/Reader, nicht des
@@ -534,6 +586,7 @@ final class AgentSessionRuntimeWatcher {
 
     nonisolated static func pollSnapshot(
         for entry: WatchedSession,
+        readCallouts: Bool = false,
         now: Date,
         statProvider: @Sendable (URL) -> AgentTranscriptFileStat?,
         tailProvider: @Sendable (URL, Int) -> String?,
@@ -550,13 +603,14 @@ final class AgentSessionRuntimeWatcher {
         // zeitbasierten Eskalationen (8 s/30 s im Decider) werden mit dem
         // gecachten letzten Event re-evaluiert. I/O pro Tick = 1 stat().
         if let lastStat = entry.lastStat, lastStat == stat {
-            let decision = AgentTranscriptStatusDecider.decide(
+            var decision = AgentTranscriptStatusDecider.decide(
                 lastEvent: entry.cachedLastEvent,
                 fileMTime: stat.mtime,
                 now: now,
                 priorTurnFinishedAt: entry.lastTurnFinishedAt,
                 codexProcess: codexProcess
             )
+            if entry.cachedStatusReply { decision?.turnFinished = false }
             return AgentSessionRuntimePollSnapshot(
                 transcriptURL: url,
                 decision: decision,
@@ -564,6 +618,7 @@ final class AgentSessionRuntimeWatcher {
                 lastEvent: entry.cachedLastEvent,
                 // Stat-first: Datei unverändert → Stand-Zeile auch.
                 activity: entry.cachedActivity,
+                statusReply: entry.cachedStatusReply,
                 queuedOwnPrompts: entry.cachedQueuedOwnPrompts,
                 workingCopy: entry.cachedWorkingCopy,
                 usageLimit: entry.cachedUsageLimit
@@ -586,8 +641,13 @@ final class AgentSessionRuntimeWatcher {
             priorTurnFinishedAt: entry.lastTurnFinishedAt,
             codexProcess: codexProcess
         )
+        let statusReply = decision?.turnFinished == true && entry.provider == .claude && CalloutWake.isStatusReply(tail)
         if decision?.turnFinished == true {
-            decision?.finishedReplyID = RegieReply.finishedID(in: tail, provider: entry.provider)
+            if statusReply {
+                decision?.turnFinished = false
+            } else {
+                decision?.finishedReplyID = RegieReply.finishedID(in: tail, provider: entry.provider)
+            }
         }
         return AgentSessionRuntimePollSnapshot(
             transcriptURL: url,
@@ -595,6 +655,8 @@ final class AgentSessionRuntimeWatcher {
             stat: stat,
             lastEvent: lastEvent,
             activity: activity,
+            statusReply: statusReply,
+            callout: readCallouts ? CalloutObservation.changed(tail, event: lastEvent, replyID: decision?.finishedReplyID) : nil,
             // Nur Zeilen mit dem Marker werden geparst (Runde 5, R1).
             queuedOwnPrompts: entry.provider == .claude ? ClaudeQueueScan.pendingOwnPrompts(inTail: tail) : 0,
             workingCopy: workingCopy(in: tail, entry: entry),
@@ -606,30 +668,21 @@ final class AgentSessionRuntimeWatcher {
         )
     }
 
-    /// Ort des Chats aus dem Tail, schon eingeordnet (`entry.cwd` ist der
-    /// Projektordner). Den Branch liest `.git/HEAD` des Ordners (wenige
-    /// kleine Dateien, ohne Subprozess): Claudes `gitBranch` hinkt nach
-    /// einem Ordnerwechsel minutenlang hinterher, Codex nennt ihn im Tail
-    /// meist gar nicht. Fehlt die Zeile im Tail, bleibt der letzte Stand.
+    /// Nur im Hintergrund nach einem Tail-Read. Eine erfolgreiche Änderung
+    /// zählt vor dem Shell-Ordner. Keine Suche nach Kindprojekten.
     nonisolated static func workingCopy(
         in tail: String, entry: WatchedSession,
         gitLocation: (String) -> GitLocation? = { GitHeadReader.location(at: $0) },
-        resolve: (String) -> String = AgentSessionRuntimeWatcher.realPath,
-        owningProject: (String) -> String = { AgentProjectPath.owningProjectPath($0) }
+        resolve: (String) -> String = AgentSessionRuntimeWatcher.realPath
     ) -> AgentWorkingCopy? {
-        guard let location = AgentWorkingLocationExtractor.location(in: tail, provider: entry.provider) else {
-            return entry.cachedWorkingCopy
-        }
-        // Beide Pfade auflösen: Liegt das Projekt hinter einem Symlink, nennt
-        // Claude den echten Pfad, und ohne Auflösung wäre jeder Chat des
-        // Projekts „außerhalb“ (Vic, WM8-60).
-        let cwd = resolve(location.cwd)
-        // Arbeitsordner neben dem Projekt (WM8-102): gemessen am Haupt-Repo,
-        // damit die Marke „Arbeitskopie atelier-formen“ zeigt statt
-        // „Hauptordner“. Liest höchstens die Datei `.git` (gemerkt).
+        guard let location = AgentWorkingLocationExtractor.location(
+            in: tail, provider: entry.provider, resolveWrite: resolve
+        ) else { return entry.cachedWorkingCopy }
+        let project = resolve(entry.cwd)
+        let cwd = location.source == .write ? location.cwd : resolve(location.cwd)
         return AgentWorkingCopyClassifier.classify(
-            cwd: cwd, projectPath: resolve(owningProject(entry.cwd)),
-            git: gitLocation(cwd), transcriptBranch: location.branch)
+            cwd: cwd, projectPath: project, git: gitLocation(cwd), source: location.source,
+            projectGit: { gitLocation(project) })
     }
 
     /// `realpath(3)`; fehlt der Ordner (gelöschte Arbeitskopie), der Eingabepfad.
@@ -692,10 +745,12 @@ struct WatchedSession {
     var externalSessionID: String?
     var transcriptURL: URL?
     var lastTurnFinishedAt: Date?
+    var confirmedProfile: String? = nil
     /// Stat-first-Cache (P2): mtime+size des letzten Reads + das geparste
     /// letzte Event. Unveränderter Stat → kein erneuter Tail-Read.
     var lastStat: AgentTranscriptFileStat?
     var cachedLastEvent: AgentTranscriptEvent?
+    var cachedStatusReply = false
     /// Stand-Zeile aus demselben Read — bleibt im Stat-first-Pfad stehen.
     var cachedActivity: AgentSessionActivity? = nil
     /// Eigene Prompts in Claudes Warteschlange (`ClaudeQueueScan`).
@@ -722,6 +777,8 @@ struct AgentSessionRuntimePollSnapshot {
     /// Stand-Zeile (Tab-Switcher) aus dem Tail; im Stat-first-Pfad der
     /// gecachte Wert.
     var activity: AgentSessionActivity?
+    var statusReply = false
+    var callout: CalloutObservation? = nil
     /// Eigene Prompts in Claudes Warteschlange; im Stat-first-Pfad gecacht.
     var queuedOwnPrompts: Int = 0
     /// Ort des Chats (WM8-60); im Stat-first-Pfad gecacht.

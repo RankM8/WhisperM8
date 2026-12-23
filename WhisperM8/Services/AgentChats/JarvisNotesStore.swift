@@ -130,6 +130,16 @@ final class JarvisNotesStore {
 
     // MARK: Lesen
 
+    // Ansagen hängen am aktiven Board, nicht an der Sichtbarkeit der Notizkarte.
+    func calloutOwners(for chat: UUID) -> [UUID] {
+        boardFile.boards.compactMap { board in
+            guard board.isActive, aliveOwners.contains(board.owner),
+                  board.owner == chat || board.entries.contains(where: { $0.sessionID == chat && $0.light != .parked })
+            else { return nil }
+            return board.owner
+        }
+    }
+
     func notePublisher(for sessionID: UUID) -> AnyPublisher<JarvisBoardEntry?, Never> {
         $notes.map { $0[sessionID] }.removeDuplicates().eraseToAnyPublisher()
     }

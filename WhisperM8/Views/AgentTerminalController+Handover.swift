@@ -96,6 +96,7 @@ extension AgentTerminalController {
             // Unbekannt zählt als „Entwurf vorhanden“: Queue und `chats send`
             // schreiben sonst in einen halb getippten Text.
             noteComposerDraftAdopted(insertedText: manifest.composerInsertedText == true,
+                                     lastInputAt: manifest.composerLastInputAt.map(Date.init(timeIntervalSince1970:)),
                                      withheldDelivery: Self.withheldDelivery(from: manifest))
         }
         return true
