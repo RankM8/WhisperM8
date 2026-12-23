@@ -13,16 +13,16 @@ struct WhisperM8App: App {
     @StateObject private var themeManager = ThemeManager.shared
 
     init() {
-        // Single instance check - quit if already running
-        let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
-        if runningApps.count > 1 {
-            // Another instance is already running - activate it and quit this one
-            for app in runningApps where app != NSRunningApplication.current {
-                app.activate()
-            }
-            WindowRequestCenter.notifyRunningInstanceToOpenAgentChats()
-            NSApp.terminate(nil)
-        }
+        // Läuft die App schon, holt der zweite Start sie nach vorn und endet hier.
+        // `exit` statt `NSApp.terminate`: In `App.init` gibt es `NSApp` noch nicht,
+        // der Aufruf stürzte deshalb ab. Aufzuräumen ist so früh noch nichts.
+        SingleInstanceCheck.run(
+            running: NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? ""),
+            current: NSRunningApplication.current,
+            activate: { $0.activate() },
+            notify: WindowRequestCenter.notifyRunningInstanceToOpenAgentChats,
+            quit: { exit(EXIT_SUCCESS) }
+        )
 
         if AppInstance.isTestInstance { AppPreferences.shared.initializeRegieDefaults() }
         if RegieExample.enabled {
