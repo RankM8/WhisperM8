@@ -1491,6 +1491,26 @@
         }
       }
     },
+    "Custom range": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eigener Zeitraum"
+          }
+        }
+      }
+    },
+    "From": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von"
+          }
+        }
+      }
+    },
     "Last known count": {
       "localizations": {
         "de": {
@@ -1507,6 +1527,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ab %@"
+          }
+        }
+      }
+    },
+    "Last month": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzter Monat"
+          }
+        }
+      }
+    },
+    "Last week": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Woche"
+          }
+        }
+      }
+    },
+    "last week": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "letzte Woche"
+          }
+        }
+      }
+    },
+    "Month before: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monat davor: %@"
+          }
+        }
+      }
+    },
+    "Same span before: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeitraum davor: %@"
+          }
+        }
+      }
+    },
+    "This month": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Monat"
+          }
+        }
+      }
+    },
+    "This week": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Woche"
+          }
+        }
+      }
+    },
+    "To": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis"
           }
         }
       }
@@ -14534,12 +14634,32 @@
         }
       }
     },
+    "Per hour": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro Stunde"
+          }
+        }
+      }
+    },
     "Per hour, today": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Pro Stunde, heute"
+          }
+        }
+      }
+    },
+    "Per hour, yesterday": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro Stunde, gestern"
           }
         }
       }
@@ -22994,6 +23114,16 @@
         }
       }
     },
+    "Week before: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Woche davor: %@"
+          }
+        }
+      }
+    },
     "WhisperM8 leaves out %@: agy always runs with its interface, and the app sets the first task, the conversation and these settings itself.": {
       "localizations": {
         "de": {
@@ -23780,6 +23910,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gelb"
+          }
+        }
+      }
+    },
+    "Yesterday": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestern"
+          }
+        }
+      }
+    },
+    "yesterday": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gestern"
+          }
+        }
+      }
+    },
+    "Day before: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag davor: %@"
           }
         }
       }

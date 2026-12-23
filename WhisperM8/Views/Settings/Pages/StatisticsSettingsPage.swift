@@ -73,6 +73,8 @@ enum StatisticsDirectorySize {
 struct StatisticsSettingsPage: View {
     @AppStorage(StatisticsPreferenceKeys.enabled) var enabled = true
     @AppStorage(StatisticsPreferenceKeys.period) var periodRaw = StatisticsPeriod.week.rawValue
+    @AppStorage(StatisticsPreferenceKeys.customFrom) var customFrom: Double = 0
+    @AppStorage(StatisticsPreferenceKeys.customTo) var customTo: Double = 0
 
     let dependencies: StatisticsSettingsDependencies
     let locale: Locale
@@ -102,6 +104,15 @@ struct StatisticsSettingsPage: View {
 
     var period: StatisticsPeriod { StatisticsPeriod(rawValue: periodRaw) ?? .week }
 
+    /// Gewählter freier Zeitraum; ohne Wahl die letzten 30 Tage bis heute.
+    var customRange: StatisticsDayRange {
+        let fallback = StatisticsDayRange.lastThirtyDays(now: dependencies.now(), calendar: .current)
+        return StatisticsDayRange(
+            from: customFrom > 0 ? Date(timeIntervalSince1970: customFrom) : fallback.from,
+            to: customTo > 0 ? Date(timeIntervalSince1970: customTo) : fallback.to
+        )
+    }
+
     /// Während die Historie eingelesen wird, fehlen ältere Token noch.
     var isIncomplete: Bool { data?.backfill.isRunning == true }
 
@@ -129,6 +140,8 @@ struct StatisticsSettingsPage: View {
             refreshFolderSize()
         }
         .onChange(of: periodRaw) { reload() }
+        .onChange(of: customFrom) { reload() }
+        .onChange(of: customTo) { reload() }
         .onChange(of: account) { reload() }
         .onChange(of: enabled) { _, isOn in
             dependencies.notifyEnabledChanged(isOn)
@@ -198,6 +211,7 @@ struct StatisticsSettingsPage: View {
         loadGeneration += 1
         let generation = loadGeneration
         let period = period
+        let customRange = period == .custom ? customRange : nil
         let account = account
         let subscriptions = subscriptions
         let rate = dependencies.usdEurRate()
@@ -210,6 +224,7 @@ struct StatisticsSettingsPage: View {
                 StatisticsPageData.build(
                     database: database,
                     period: period,
+                    customRange: customRange,
                     accountFilter: account,
                     subscriptions: subscriptions,
                     usdEurRate: rate,
@@ -232,17 +247,28 @@ struct StatisticsSettingsPage: View {
 
     // MARK: - Kopf
 
+    /// Zeitraum als Menü: Mit „Gestern“, „Letzte Woche“, „Letzter Monat“ und
+    /// dem freien Zeitraum wären es acht Segmente, die schieben „Teilen…“ aus der Seite.
     private var controlsBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Picker("Period", selection: $periodRaw) {
                 Text("Today").tag(StatisticsPeriod.day.rawValue)
-                Text("Week").tag(StatisticsPeriod.week.rawValue)
-                Text("Month").tag(StatisticsPeriod.month.rawValue)
+                Text("Yesterday").tag(StatisticsPeriod.yesterday.rawValue)
+                Text("This week").tag(StatisticsPeriod.week.rawValue)
+                Text("Last week").tag(StatisticsPeriod.lastWeek.rawValue)
+                Text("This month").tag(StatisticsPeriod.month.rawValue)
+                Text("Last month").tag(StatisticsPeriod.lastMonth.rawValue)
                 Text("All time").tag(StatisticsPeriod.all.rawValue)
+                Divider()
+                Text("Custom range").tag(StatisticsPeriod.custom.rawValue)
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
             .labelsHidden()
             .fixedSize()
+
+            if period == .custom {
+                customRangeBar
+            }
 
             Spacer(minLength: 0)
 
@@ -250,6 +276,53 @@ struct StatisticsSettingsPage: View {
                 .buttonStyle(SettingsButtonStyle.standard)
                 .disabled(data?.hasData != true)
         }
+    }
+
+    /// Von–bis für den freien Zeitraum. Ändert der Nutzer eine Grenze, werden
+    /// beide gespeichert, damit die andere nicht mit „heute“ mitwandert.
+    private var customRangeBar: some View {
+        let range = customRange
+        let today = Calendar.current.startOfDay(for: dependencies.now())
+        return HStack(spacing: 8) {
+            Text("From")
+                .font(.system(size: 12))
+                .foregroundStyle(AppTheme.textSecondary)
+                .fixedSize()
+            DatePicker(
+                "From",
+                selection: Binding(
+                    get: { range.from },
+                    set: { storeCustomRange(from: $0, to: range.to) }
+                ),
+                in: ...today,
+                displayedComponents: .date
+            )
+            .labelsHidden()
+            .datePickerStyle(.compact)
+            .fixedSize()
+            Text("To")
+                .font(.system(size: 12))
+                .foregroundStyle(AppTheme.textSecondary)
+                .fixedSize()
+            DatePicker(
+                "To",
+                selection: Binding(
+                    get: { range.to },
+                    set: { storeCustomRange(from: range.from, to: $0) }
+                ),
+                in: ...today,
+                displayedComponents: .date
+            )
+            .labelsHidden()
+            .datePickerStyle(.compact)
+            .fixedSize()
+        }
+    }
+
+    private func storeCustomRange(from: Date, to: Date) {
+        let calendar = Calendar.current
+        customFrom = calendar.startOfDay(for: min(from, to)).timeIntervalSince1970
+        customTo = calendar.startOfDay(for: max(from, to)).timeIntervalSince1970
     }
 
     // MARK: - Zustände

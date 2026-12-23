@@ -62,6 +62,10 @@ extension StatisticsSettingsPage {
             guard let previous = report.previousActiveSeconds else { return nil }
             return String(localized: "Yesterday: \(StatisticsFormat.duration(previous, locale: locale))")
         }
+        if report.period == .yesterday {
+            guard let previous = report.previousActiveSeconds else { return nil }
+            return String(localized: "Day before: \(StatisticsFormat.duration(previous, locale: locale))")
+        }
         guard report.activeDays > 0 else { return nil }
         let average = report.activeSeconds / Double(report.activeDays)
         return String(localized: "Ø \(StatisticsFormat.duration(average, locale: locale)) per active day")
@@ -75,7 +79,10 @@ extension StatisticsSettingsPage {
         switch report.period {
         case .week: return String(localized: "Last week: \(value)")
         case .month: return String(localized: "Last month: \(value)")
-        case .day, .all: return nil
+        case .lastWeek: return String(localized: "Week before: \(value)")
+        case .lastMonth: return String(localized: "Month before: \(value)")
+        case .custom: return String(localized: "Same span before: \(value)")
+        case .day, .yesterday, .all: return nil
         }
     }
 
@@ -83,7 +90,7 @@ extension StatisticsSettingsPage {
 
     func timeSection(_ data: StatisticsPageData) -> some View {
         let report = data.report
-        let unit = Self.bucketUnitText(report.period)
+        let unit = Self.bucketUnitText(report)
         let total = StatisticsFormat.duration(report.activeSeconds, locale: locale)
         let concurrent = StatisticsFormat.decimal(report.averageConcurrent, locale: locale)
         let foreground = StatisticsFormat.duration(report.foregroundSeconds, locale: locale)
@@ -114,11 +121,20 @@ extension StatisticsSettingsPage {
         }
     }
 
-    static func bucketUnitText(_ period: StatisticsPeriod) -> String {
-        switch period {
+    static func bucketUnitText(_ report: StatisticsReport, calendar: Calendar = .current) -> String {
+        switch report.period {
         case .day: return String(localized: "Per hour, today")
-        case .week, .month: return String(localized: "Per day")
+        case .yesterday: return String(localized: "Per hour, yesterday")
+        case .week, .lastWeek, .month, .lastMonth: return String(localized: "Per day")
         case .all: return String(localized: "Per month")
+        case .custom:
+            let range = (start: report.rangeStart, end: report.rangeEnd)
+            if StatisticsReport.customUsesHours(range: range, calendar: calendar) {
+                return String(localized: "Per hour")
+            }
+            return StatisticsReport.customUsesMonths(range: range, calendar: calendar)
+                ? String(localized: "Per month")
+                : String(localized: "Per day")
         }
     }
 }
