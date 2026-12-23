@@ -1,7 +1,7 @@
 {
   "name": "whisperm8",
   "version": "0.0.0-dev",
-  "description": "WhisperM8: Agent-Skills (Chats, Jarvis, Codex-Subagents, GPT-Workflows, Transkription), das Jarvis-Board über dem Prompt und ein Task-Zähler unter dem Prompt.",
+  "description": "WhisperM8: Agent-Skills (Chats, Jarvis, Bauen und Prüfen, Codex-Subagents, GPT-Workflows, Transkription), das Jarvis-Board über dem Prompt und ein Task-Zähler unter dem Prompt.",
   "author": { "name": "WhisperM8" },
   "types": "./types/index.d.ts",
   "userConfig": {

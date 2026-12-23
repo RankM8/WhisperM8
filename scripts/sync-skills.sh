@@ -41,7 +41,7 @@ STATUSLINE_STAMP="$CLAUDE_HOME/.whisperm8-statusline-state.json"
 SKILLS=(
   "whisperm8-transcription|whisperm8-cli-skill||"
   "codex-subagent|whisperm8-agent-skill|codex-cli.md=whisperm8-agent-skill-ref-codex-cli,playwright-browser-qa.md=whisperm8-agent-skill-ref-playwright-browser-qa,1password-cli.md=whisperm8-agent-skill-ref-1password-cli,claude-workflows.md=whisperm8-agent-skill-ref-claude-workflows|"
-  "whisperm8-chats|whisperm8-chats-skill||"
+  "whisperm8-chats|whisperm8-chats-skill|zustellung.md=whisperm8-chats-skill-ref-zustellung,konten.md=whisperm8-chats-skill-ref-konten,archiv.md=whisperm8-chats-skill-ref-archiv,nativer-weg.md=whisperm8-chats-skill-ref-nativer-weg,geplante-aufgaben.md=whisperm8-chats-skill-ref-geplante-aufgaben|"
   "gpt-coworker|whisperm8-gpt-coworker-skill||"
   "gpt-workflow|whisperm8-gpt-workflow-skill||examples/wf-code-review.js=whisperm8-gpt-workflow-example-code-review.js,examples/wf-docs-review.js=whisperm8-gpt-workflow-example-docs-review.js"
 )
@@ -157,8 +157,12 @@ if [[ "$plugin_mode" == auto ]]; then
 fi
 
 # Muss CLISkillExporter.SkillDefinition.plugin spiegeln (Test: CLISkillExporterTests).
-PLUGIN_SKILLS=("${SKILLS[@]}" "jarvis|whisperm8-jarvis-skill||" "callout|whisperm8-callout-skill||"
-  "clipboard|whisperm8-clipboard-skill||" "tickets|whisperm8-tickets-skill||" "image|whisperm8-image-skill||")
+PLUGIN_SKILLS=("${SKILLS[@]}"
+  "jarvis|whisperm8-jarvis-skill|benennung.md=whisperm8-jarvis-skill-ref-benennung,workspaces.md=whisperm8-jarvis-skill-ref-workspaces,delegation.md=whisperm8-jarvis-skill-ref-delegation,board.md=whisperm8-jarvis-skill-ref-board,gegenlesen.md=whisperm8-jarvis-skill-ref-gegenlesen,neustart.md=whisperm8-jarvis-skill-ref-neustart,betrieb.md=whisperm8-jarvis-skill-ref-betrieb,lernen.md=whisperm8-jarvis-skill-ref-lernen|"
+  "bauen|whisperm8-bauen-skill||" "pruefen|whisperm8-pruefen-skill||"
+  "callout|whisperm8-callout-skill||" "clipboard|whisperm8-clipboard-skill||"
+  "tickets|whisperm8-tickets-skill|supervisor.md=whisperm8-tickets-skill-ref-supervisor,einrichtung.md=whisperm8-tickets-skill-ref-einrichtung|"
+  "image|whisperm8-image-skill||")
 
 sync_plugin() {
   local skeleton="$RESOURCES/claude-plugin" versions="$PLUGIN_ROOT/versions"

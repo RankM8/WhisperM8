@@ -567,6 +567,13 @@ final class CLISkillExporterTests: XCTestCase {
             XCTAssertTrue(FileManager.default.fileExists(
                 atPath: skillsDirectory.appendingPathComponent("\(name)/SKILL.md").path), name)
         }
+        for definition in CLISkillExporter.SkillDefinition.plugin {
+            for reference in definition.references {
+                XCTAssertTrue(FileManager.default.fileExists(
+                    atPath: skillsDirectory.appendingPathComponent("\(definition.name)/references/\(reference.fileName)").path),
+                    "\(definition.name)/references/\(reference.fileName)")
+            }
+        }
     }
 
     func testSyncSkillsRejectsSymlinkedAssetDirectoryInRepoMirror() throws {

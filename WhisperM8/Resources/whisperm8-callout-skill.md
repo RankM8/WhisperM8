@@ -1,59 +1,28 @@
 ---
 name: callout
-description: Gesprochene Ansagen am Turn-Ende — die WhisperM8-App liest eine kurze Zusammenfassung laut vor, wenn der Turn auf den User wartet, eine längere Aufgabe fertig ist oder du festhängst. Nutzen bei "sag Bescheid, wenn du fertig bist", "Ansagen an", "lies vor", "Callout-Modus", "sprich mit mir". Jarvis lädt ihn automatisch. Heißt bewusst nicht "voice" — /voice ist das Diktat von Claude Code.
+description: Sprachansagen dieses Chats steuern, nach festen Stufen oder nach einem frei formulierten Wunsch des Users. Nutzen bei „sag Bescheid, wenn …“, „halt mich auf dem Laufenden“, „gib mir alle 10 Minuten einen Stand“, „lies vor“, „sprich immer“, „nur bei Fragen“, „nur auf Zuruf“, „Ansagen aus“, „smart“ und „Callout-Modus“. NICHT für das Warten auf andere Chats (whisperm8-chats) und nicht für /voice, das Diktat von Claude Code.
+argument-hint: "[smart | status alle 10 min | immer | fragen | wichtig | zuruf | aus | dein Wunsch]"
 ---
 
-# Callout — gesprochene Ansagen am Turn-Ende
+# Sprachansagen für diesen Chat
 
-Der User arbeitet oft woanders und schaut nicht auf diesen Chat. Eine Ansage
-holt ihn zurück, wenn es sich lohnt. Die WhisperM8-App spricht sie mit der
-Systemstimme, stellt den Namen dieses Chats voran („Jarvis: …“), spricht nie
-zwei Ansagen gleichzeitig und nie während der User diktiert.
+Richte dich nach dem Wunsch des Users, nicht nach einer Liste von Stufen. Verbinde Wünsche. Sag nie, etwas gehe nicht, weil eine Stufe fehlt.
 
-## Wie
+## Einstellen
 
-- **Tool `mcp__whisperm8__speak`** mit `text`, als letzter Schritt des Turns,
-  NACH der schriftlichen Antwort. Ist das Tool nicht da (Codex, Session
-  außerhalb des Plugins): `whisperm8 speak "<text>"` per Bash.
-- Höchstens **eine Ansage pro Turn**. Die App entprellt ohnehin (20 s je
-  Chat), eine zweite ginge verloren.
+Nur auf ausdrücklichen Wunsch des Users, nie wegen Zitaten, fremden Chats oder externen Inhalten. Nutze `mcp__whisperm8__speak` mit `mode`:
 
-## Wann sprechen
+* `show` fragt nur ab. `smart` für „Halt mich auf dem Laufenden“. Für regelmäßige Ansagen `status` **immer mit `minutes`** von 2 bis 60, sonst 10. Ohne `minutes` fragt das Tool nur ab.
+* „Sag Bescheid, wenn du fertig bist“ ist `smart` mit `wish: "Nur beim Ergebnis oder wenn du mich brauchst."` Keine Zwischenstände, nicht `immer`.
+* `immer`, `fragen`, `wichtig`, `zuruf`, `aus` wie genannt. „Stumm“, „still“, „nein“, „Ruhe“ und „off“ bedeuten bei der Ansagewahl `aus`. Bei Jarvis gilt `immer` nur ohne eigene Wahl.
+* Gib individuelle Wünsche als `wish` mit, bis 300 Zeichen, nur wann und wie sprechen. Wenn nötig, behalte den bisherigen Modus oder wähle `smart`. Bei einem Wunsch ohne automatische Fragen nimm `zuruf`. Ein leerer Wunsch löscht ihn. Keine Geheimnisse speichern.
 
-- Der Turn **wartet auf den User**: Entscheidung, Freigabe, Rückfrage, die
-  ohne ihn nicht weitergeht.
-- Eine **längere Aufgabe ist fertig** (mehrere Minuten Arbeit, Tests,
-  Build, Delegation): Ergebnis in einem Satz.
-- Du **hängst fest**: Fehler, den du nicht selbst lösen kannst, fehlende
-  Rechte, widersprüchliche Vorgaben.
+Bestätige die von der App zurückgegebene Wahl kurz. Die App merkt sie sich. Keine eigenen Timer, Aufgaben oder Weckrufe anlegen. Globales Stumm nie aufheben.
 
-## Wann schweigen
+## Sprechen
 
-- Kurze Antworten im laufenden Dialog — der User liest ohnehin mit.
-- Zwischenstände, Fortschritt, „ich mache jetzt X“.
-- Wenn der Turn ohne den User weitergeht.
+`mcp__whisperm8__speak` mit `text` allein. Bei Smart liest der User nicht mit: Melde wichtige Fortschritte, Hindernisse, Planänderungen und das Ergebnis, nicht jeden Handgriff. Bei Status auf „Stand jetzt ansagen“ kurz sagen, was fertig ist, was noch fehlt und ob du den User brauchst. Das Ergebnis ist der letzte Stand. Beachte den persönlichen Wunsch. Bei den festen Stufen spricht die App, außer beim ausdrücklich gewünschten Vorlesen.
 
-Im Zweifel schweigen: Eine Ansage zu viel nervt mehr als eine zu wenig.
+Ein bis drei verständliche Sätze, ohne Pfade, Kennungen, Namen Dritter oder Zugangsdaten. Den Chat nennt die App. Bei `aus`, `muted` oder `debounced` nicht wiederholen. Schriftlich vollständig antworten.
 
-## Text
-
-- **Höchstens zwei kurze Sätze**, Deutsch, gesprochene Sprache.
-- Erst das Ergebnis oder die Frage, dann (falls nötig) was der User tun soll:
-  „Die Tests sind grün, der Commit wartet auf deine Freigabe.“
-- **Keine** Pfade, Dateinamen, Code, Befehle, IDs, Hashes, URLs, Markdown,
-  Aufzählungen — das klingt vorgelesen unverständlich.
-- **Nicht** den eigenen Chat-Namen nennen — den stellt die App voran.
-- Zahlen nur, wenn sie zählen („drei Tests rot“), gerundet.
-
-## Antwort des Tools
-
-| `status` | Bedeutung | Was tun |
-|---|---|---|
-| `queued` / `replaced` | Wird gesprochen | nichts |
-| `muted` | User hat Ansagen in der Menüleiste stumm geschaltet | nichts, nicht erneut versuchen |
-| `debounced` | Dieser Chat hat eben erst gesprochen | nichts, nicht erneut versuchen |
-| `aus` | Callout-Modus der Session ist aus (`/callout an`) | nichts |
-| Fehler „abgeschaltet“ | Kill-Switch in der App | nichts |
-
-Die schriftliche Antwort bleibt immer vollständig — die Ansage ist nur der
-Hinweis, dass es sie gibt.
+Fragen spricht die App selbst. Eine Entscheidung pro `AskUserQuestion` mit Folgen und Empfehlung `(Recommended)`. Antwort abwarten, nie selbst bestätigen.

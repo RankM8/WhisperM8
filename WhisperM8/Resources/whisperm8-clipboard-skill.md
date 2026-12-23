@@ -1,6 +1,7 @@
 ---
 name: clipboard
 description: Clipboard history of the user (WhisperM8 replaces Maccy), including finished dictations and their raw transcripts. Use whenever the user refers to something they copied or dictated instead of pasting it again, in English or German, for example "what I copied", "the error I copied earlier", "from my clipboard", "the link from before", "the screenshot I copied", "what I dictated earlier", "was ich kopiert habe", "aus der Zwischenablage", "den Fehler von vorhin", "der Link von eben", "was ich vorhin diktiert habe". Also when the user invokes /whisperm8:clipboard directly. NOT for transcribing files (whisperm8-transcription) or chat management (whisperm8-chats).
+argument-hint: "[last | search words]"
 ---
 
 # Clipboard history (`whisperm8:clipboard`)
@@ -10,13 +11,15 @@ too; the user can switch either off in Settings > Clipboard). When the user
 mentions something they copied, read it here instead of asking them to paste it.
 
 Inside Claude Code chats started by the WhisperM8 app, the `clipboard` tool
-(`mcp__whisperm8__clipboard`) does the same and is the first choice. Use the
-CLI below everywhere else (plain terminal, Codex, scripts).
+(`mcp__whisperm8__clipboard`) lists, searches and reads entries and is the first
+choice for that. Putting an entry back (`copy`) and `status` need the CLI below,
+as does everything outside such chats (plain terminal, Codex, scripts).
 
 ```bash
 whisperm8 clipboard status --json           # is it on, may agents read it?
 whisperm8 clipboard list --limit 10 --json  # newest first, number 1 is the newest entry
-whisperm8 clipboard search "stack trace"    # every word must match, case-insensitive, full text
+whisperm8 clipboard search "stack trace"    # every word must match, case-insensitive; very long
+                                            # texts: only the first and last 256 KB
 whisperm8 clipboard get 2 --json            # full text in chunks of 50,000 characters
 whisperm8 clipboard get 2 --from 50000      # next chunk (nextFrom in the JSON)
 whisperm8 clipboard get 2 --max-chars 0     # everything at once
@@ -41,11 +44,12 @@ whisperm8 clipboard copy 2                  # put entry 2 back on the clipboard 
 - `get` on an image returns the absolute path of a PNG file: open it with Read.
   On files it returns their paths.
 - Typical secrets (API keys, tokens, JWTs, private keys, passwords in
-  assignments and `.env` lines) come back as `[REDACTED:…]`. Do not try to
+  assignments and `.env` lines) come back as `[REDACTED:…]` by default. Do not try to
   work around that and do not ask the user to switch masking off for you.
-- Exit 1 with a message means the history is off or the user blocked agent
-  access. Tell the user where to switch it on (Settings > Clipboard), do not retry.
-  Exit 3 means no such entry.
+- Read the message on Exit 1: the call was wrong, the history is off, or the user
+  blocked agent access. In the last two cases tell the user where to switch it on
+  (Settings > Clipboard), do not retry. Exit 3 means no such entry. `copy` can also
+  end with 4 (could not copy) or 5 (app not running).
 
 ## When the user invokes this skill directly
 

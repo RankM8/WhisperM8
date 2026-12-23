@@ -18,10 +18,11 @@ final class SkillTextsGuardTests: XCTestCase {
 
         for file in try Self.skillFiles() {
             let text = try String(contentsOf: file, encoding: .utf8)
+            // Nachschlage-Dateien (`…-skill-ref-…`) zählen wie ihr Skill.
             let bareDomain: HelpIndex?
-            switch file.lastPathComponent {
-            case "whisperm8-chats-skill.md", "whisperm8-jarvis-skill.md": bareDomain = chats
-            case "whisperm8-tickets-skill.md": bareDomain = tickets
+            switch file.lastPathComponent.components(separatedBy: "-skill").first {
+            case "whisperm8-chats", "whisperm8-jarvis": bareDomain = chats
+            case "whisperm8-tickets": bareDomain = tickets
             default: bareDomain = nil
             }
             for snippet in Self.codeSnippets(in: text) {
@@ -84,6 +85,60 @@ final class SkillTextsGuardTests: XCTestCase {
             }
         }
         XCTAssertTrue(hits.isEmpty, "Skills gehen an jeden Nutzer; Ticket-Nummern gehören in Doku und Pläne:\n" + hits.joined(separator: "\n"))
+    }
+
+    // MARK: Nachschlage-Dateien
+
+    /// Jede Nachschlage-Datei gehört zu einem Skill und wird dort genannt; jeder
+    /// genannte Pfad `references/….md` existiert in irgendeinem Skill des Plugins.
+    func testReferenceFilesAreRegisteredAndMentioned() throws {
+        let definitions = CLISkillExporter.SkillDefinition.plugin
+        let registered = Set(definitions.flatMap { $0.references.map { $0.resourceName + ".md" } })
+        let onDisk = Set(try Self.skillFiles().map(\.lastPathComponent).filter { $0.contains("-skill-ref-") })
+        XCTAssertEqual(registered, onDisk, "Nachschlage-Dateien in Resources und CLISkillExporter müssen übereinstimmen")
+
+        let fileNames = Set(definitions.flatMap { $0.references.map(\.fileName) })
+        for definition in definitions {
+            let markdown = try CLISkillExporter(definition: definition, bundle: .module).skillMarkdown()
+            for reference in definition.references {
+                XCTAssertTrue(markdown.contains("references/\(reference.fileName)"),
+                              "\(definition.name) nennt \(reference.fileName) nicht")
+            }
+        }
+        let pattern = try NSRegularExpression(pattern: #"references/([a-z0-9-]+\.md)"#)
+        for file in try Self.skillFiles() {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                let name = Self.substring(text, match.range(at: 1))
+                XCTAssertTrue(fileNames.contains(name), "\(file.lastPathComponent) verweist auf fehlende Datei \(name)")
+            }
+        }
+    }
+
+    /// Der Kopf wird als YAML gelesen: Ein „: “ in einer Beschreibung ohne
+    /// Anführungszeichen macht ihn ungültig.
+    func testDescriptionsAreValidPlainYAML() throws {
+        for definition in CLISkillExporter.SkillDefinition.plugin {
+            let markdown = try CLISkillExporter(definition: definition, bundle: .module).skillMarkdown()
+            let line = try XCTUnwrap(markdown.components(separatedBy: "\n").first { $0.hasPrefix("description: ") },
+                                     definition.name)
+            let value = line.dropFirst("description: ".count)
+            XCTAssertFalse(value.contains(": "), "\(definition.name): „: “ in der Beschreibung bricht das YAML")
+            XCTAssertLessThanOrEqual(value.count, 1024, "\(definition.name): Beschreibung zu lang")
+        }
+    }
+
+    /// Die Bestätigung gilt auch für Vorgemerktes (Entscheidung 22.12.2026).
+    /// Skill, Supervisor-Skill und Hilfe müssen dasselbe sagen.
+    func testConfirmationRuleCoversQueuedPrompts() throws {
+        func plain(_ definition: CLISkillExporter.SkillDefinition) throws -> String {
+            try CLISkillExporter(definition: definition, bundle: .module).skillMarkdown()
+                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }
+        XCTAssertTrue(try plain(.chats).contains("Das gilt für `send`, `enqueue`, `resume` mit Auftrag und `SendMessage` gleich"))
+        XCTAssertTrue(try plain(.jarvis).contains("vor `send`, `enqueue`, `resume` mit Auftrag, `SendMessage`"))
+        let help = ChatsCLIHelp.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(help.contains("bei send ebenso wie bei enqueue und bei resume mit Auftrag"))
     }
 
     // MARK: Einlesen der Skills

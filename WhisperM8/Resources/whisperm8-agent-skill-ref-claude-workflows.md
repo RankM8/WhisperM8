@@ -5,7 +5,7 @@
 > `.claude/workflows/codex-verify.js` ist native-only und verwendet weder
 > `whisperm8 agent` noch `codex-runner`. Diese Referenz gilt ausschließlich für
 > Workflows, die ausdrücklich Codex-CLI-Eigenschaften wie detachte Jobs,
-> Browser-QA oder `image_gen` benötigen.
+> Browser-QA benötigen. Bilder macht `whisperm8 image`.
 
 Empirisch validiert am 2026-07-08: ein Test-Workflow mit 10 Agenten (8 Codex-Jobs:
 Smoke, 3er-Fan-out, Resume, 2 Schreib-Jobs, 2 Fehlerpfade) lief in 75 s fehlerfrei
@@ -18,8 +18,8 @@ Commit-Blockade der Codex-Sandbox ist behoben (siehe „Bekannte Grenzen").
 Dynamic Workflows sind JavaScript-Skripte, die der Claude-Code-Harness **lokal**
 ausführt (nicht in Claude Code on the Web — dort existiert `whisperm8` nicht).
 Das Skript selbst hat KEINEN Filesystem-/Prozess-Zugriff — es kann `whisperm8`
-nicht direkt aufrufen. Der Weg führt immer über den explizit als GPT-5.6 Sol
-deklarierten Custom-Agent `codex-runner` als dünnen Wrapper:
+nicht direkt aufrufen. Der Weg führt immer über den Custom-Agent `codex-runner`
+(`model: gpt-auto`) als dünnen Wrapper:
 
 ```
 Workflow-Skript (JS)
@@ -61,16 +61,18 @@ Beispiel für diesen Wrapper.
 ## Der Wrapper-Kontrakt (manuell)
 
 Wrapper bleiben mechanische Arbeit, werden aber gemäß Modellrichtlinie ebenfalls
-explizit mit **GPT-5.6 Sol** ausgeführt. Haiku, Sonnet und implizite Vererbung
-sind verboten. Bewährte Prompt-Vorlage:
+explizit mit `gpt-auto` (neuestes Codex-Modell) ausgeführt. Haiku, Sonnet und
+implizite Vererbung sind verboten. Bewährte Prompt-Vorlage:
 
 ```text
 Du bist ein mechanischer CLI-Wrapper. Führe via Bash exakt diesen Befehl aus
-(nichts anderes, kein Retry, kein rm, Bash-timeout-Parameter 300000):
+(nichts anderes, kein Retry, kein rm, Bash-timeout-Parameter 600000):
 
 <befehl> ; echo "EXIT:$?"
 
-Der Befehl blockiert bis zu mehreren Minuten — warte auf das Ende. Gib danach
+Der Befehl blockiert bis zu mehreren Minuten, warte auf das Ende. Bricht das
+Bash-Timeout ihn ab, arbeitet der Job weiter: Häng dich mit
+`whisperm8 agent wait <shortId> --json` wieder an, höchstens fünfmal. Gib danach
 als StructuredOutput exakt die Werte aus dem stdout-JSON zurück: exitCode
 (Zahl aus der EXIT-Zeile), shortId, state, turns, reportStatus (= report.status,
 sonst leerer String), summary (= report.summary, sonst Anfang von
@@ -123,7 +125,7 @@ User hat übernommen, Step überspringen), `4` = Umgebung (abbrechen, loggen).
    `--worktree` nur, wenn parallel zum eigenen Editieren im selben Checkout
    geschrieben wird oder Varianten isoliert verglichen werden sollen.
 5. **Parallelität selbst steuern.** Das CLI hat keine Kapazitätsschicht.
-   Read-only-Jobs vertragen breiten Fan-out; Playwright-QA-Jobs max. 3–5
+   Read-only-Jobs vertragen breiten Fan-out; Playwright-QA-Jobs höchstens 3
    gleichzeitig (eine Chrome-Instanz pro Job) — im Skript batchen.
 6. **Browser-QA nur mit Preflight-Gate:** Phase 1 = ein Probe-Job, im Skript
    auf PASS prüfen (`if (!preflight.pass) return`), erst dann Fan-out.
@@ -133,7 +135,8 @@ User hat übernommen, Step überspringen), `4` = Umgebung (abbrechen, loggen).
 8. **Permission-Allowlist:** `Bash(whisperm8 agent *)` in die Projekt-Settings,
    sonst können Wrapper in restriktiven Sessions an Permission-Prompts hängen.
    In WhisperM8 stehen `run`/`send`/`list`/`status`/`logs` in `.claude/settings.json`
-   — `rm` und `stop` bewusst nicht: löschen und töten bleibt Handarbeit.
+   — `rm` und `stop` bewusst nicht: löschen und töten bleibt Handarbeit. Der Runner
+   braucht nach einem Timeout auch `agent wait`.
 9. **Urteile nie mit `--effort low` einholen.** Gemessen am 2026-07-08: Codex
    erfand auf dieser Stufe Guards und Fehlertypen, die es im geprüften Code
    nicht gibt, und „widerlegte" damit zwei echte Defekte. Für Refuter/Reviewer
@@ -147,7 +150,7 @@ User hat übernommen, Step überspringen), `4` = Umgebung (abbrechen, loggen).
 
 - **Browser-QA-Fan-out:** Ein CLI-Preflight mit
   `--playwright-storage-state` prüft Authentifizierung und Testumgebung; nur
-  bei PASS startet der Workflow 3–5 isolierte Browser-Jobs. Sicherheitsregeln
+  bei PASS startet der Workflow höchstens 3 isolierte Browser-Jobs gleichzeitig. Sicherheitsregeln
   und Prompt-Vorlagen stehen in `playwright-browser-qa.md`.
 - **App-sichtbarer Langläufer:** Ein detachter Job übernimmt Arbeit, die einen
   Workflow- oder App-Neustart überleben soll; spätere Phasen holen den Status
@@ -171,7 +174,7 @@ const preflight = await agent(wrapperPrompt(
   { agentType: 'codex-runner', schema: RESULT, phase: 'Preflight' })
 ```
 
-## Bekannte Grenzen (fortgeschrieben bis 2026-08-19, Codex 0.147)
+## Bekannte Grenzen (beobachtet bis August 2026, kann überholt sein)
 
 - **Commits: behoben (Fix vom 2026-07-08).** Codex' Sandbox behandelt `.git`
   jeder writable root als read-only; das CLI ermittelt das gemeinsame
@@ -192,6 +195,5 @@ const preflight = await agent(wrapperPrompt(
   status` und ein Blick in die App klären es.
 - **`rg` fehlt im Codex-PATH** — Jobs weichen selbstständig auf grep/awk aus
   (nur Noise in openQuestions, kein Fehler).
-- **Wrapper-Overhead:** `codex-runner` läuft explizit auf GPT-5.6 Sol und
-  belegt für die gesamte Turn-Dauer einen Workflow-Concurrency-Slot. Bei großen
+- **Wrapper-Overhead:** `codex-runner` läuft auf einem GPT-Modell und belegt für die gesamte Turn-Dauer einen Workflow-Concurrency-Slot. Bei großen
   Fan-outs Agent-Zahl und GPT-Budget entsprechend begrenzen.

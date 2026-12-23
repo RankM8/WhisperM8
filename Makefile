@@ -71,7 +71,9 @@ help:
 #   app stays usable (and keeps flushing its stores) during the whole build,
 #   and the actual downtime shrinks to the ~1-2s of kill+rsync+launch.
 #
-# Why `env -u CLAUDE_CONFIG_DIR -u CLAUDECODE open`?
+# Warum OPEN_APP? `open` vererbt sonst sogar Router und Zugang des aufrufenden Chats.
+# Nur Variablennamen expandieren, keine Werte in die Argumentliste übernehmen.
+OPEN_APP = /usr/bin/env -u BASH_ENV -u ENV /bin/bash --noprofile --norc -c 'unset CLAUDECODE CCP_CONFIG_DIR AI_AGENT "$${!CLAUDE_@}" "$${!_CLAUDE_CODE_@}" "$${!ANTHROPIC_@}" "$${!WHISPERM8_SESSION_@}" "$${!WHISPERM8_SCHEDULED_@}" "$${!WHISPERM8_GPT@}"; exec /usr/bin/open "$$1"' wm8-open
 #   `open` forwards the caller's environment to the launched app. A dev shell
 #   sourcing ccs.zsh exports CLAUDE_CONFIG_DIR (active Claude account profile);
 #   inherited by WhisperM8 it would shift every spawned `claude` to the wrong
@@ -112,7 +114,7 @@ _dev_finish:
 	@$(MAKE) kill
 	@$(MAKE) _install_bundle || { echo "❌ Installieren gescheitert. $(HANDOVER_HINT)"; exit 1; }
 	@echo "✅ Installed: $(INSTALLED_APP)"
-	@env -u CLAUDE_CONFIG_DIR -u CLAUDECODE open "$(INSTALLED_APP)" || { echo "❌ Start gescheitert. $(HANDOVER_HINT)"; exit 1; }
+	@$(OPEN_APP) "$(INSTALLED_APP)" || { echo "❌ Start gescheitert. $(HANDOVER_HINT)"; exit 1; }
 
 # WM8-98: Scheitert nach einer Abgabe Installieren oder Start, warten die Chats
 # beim Aufbewahrer (bis zu seiner Frist) auf die nächste App.
@@ -120,7 +122,7 @@ HANDOVER_HINT = Wurden Chats übergeben, warten sie bis zu 10 min beim Aufbewahr
 
 # Voller Release-Build (WMO) im gemeinsamen .build — wie ausgeliefert, für Messläufe.
 dev-release: _guard_chat install
-	@env -u CLAUDE_CONFIG_DIR -u CLAUDECODE open "$(INSTALLED_APP)"
+	@$(OPEN_APP) "$(INSTALLED_APP)"
 
 _guard_chat:
 	@if [ -n "$$WHISPERM8_SESSION_ID" ] && [ -z "$(FORCE)" ]; then \
@@ -210,7 +212,7 @@ run: _guard_chat
 	@swift build $(SWIFTPM_FLAGS)
 	@$(MAKE) _bundle BUILD=debug
 	@$(MAKE) kill
-	@env -u CLAUDE_CONFIG_DIR -u CLAUDECODE open "$(APP_BUNDLE)"
+	@$(OPEN_APP) "$(APP_BUNDLE)"
 
 # Same in-place strategy as `dev`, but without launching afterwards.
 # Kill erst NACH dem Build (unmittelbar vor dem Sync) — minimale Downtime.
@@ -376,9 +378,27 @@ _bundle:
 	@cp "WhisperM8/Resources/whisperm8-agent-skill-ref-1password-cli.md" "$(APP_BUNDLE)/Contents/Resources/"
 	@cp "WhisperM8/Resources/whisperm8-agent-skill-ref-claude-workflows.md" "$(APP_BUNDLE)/Contents/Resources/"
 	@cp "WhisperM8/Resources/whisperm8-chats-skill.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-chats-skill-ref-zustellung.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-chats-skill-ref-konten.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-chats-skill-ref-archiv.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-chats-skill-ref-nativer-weg.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-chats-skill-ref-geplante-aufgaben.md" "$(APP_BUNDLE)/Contents/Resources/"
 	@cp "WhisperM8/Resources/whisperm8-clipboard-skill.md" "$(APP_BUNDLE)/Contents/Resources/"
 	@cp "WhisperM8/Resources/whisperm8-tickets-skill.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-tickets-skill-ref-supervisor.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-tickets-skill-ref-einrichtung.md" "$(APP_BUNDLE)/Contents/Resources/"
 	@cp "WhisperM8/Resources/whisperm8-image-skill.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-jarvis-skill.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-jarvis-skill-ref-benennung.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-jarvis-skill-ref-workspaces.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-jarvis-skill-ref-delegation.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-jarvis-skill-ref-board.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-jarvis-skill-ref-gegenlesen.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-jarvis-skill-ref-neustart.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-jarvis-skill-ref-betrieb.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-jarvis-skill-ref-lernen.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-bauen-skill.md" "$(APP_BUNDLE)/Contents/Resources/"
+	@cp "WhisperM8/Resources/whisperm8-pruefen-skill.md" "$(APP_BUNDLE)/Contents/Resources/"
 	@cp "WhisperM8/Resources/whisperm8-gpt-coworker-skill.md" "$(APP_BUNDLE)/Contents/Resources/"
 	@# String-Katalog (E1: Englisch Basis, Deutsch) → <sprache>.lproj/Localizable.strings
 	@# direkt in Contents/Resources, wo SwiftUI `Text("…")` und `String(localized:)` suchen.

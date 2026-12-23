@@ -1,6 +1,10 @@
 # Skills entrümpeln und neu schneiden
 
 **Stand:** 2026-11-15 · **Status:** Vorschlag; Giuliano hat am 15.11. E1–E4 entschieden, jeweils wie empfohlen (Abschnitt 7) · **Tickets:** WM8-78 (Neuschnitt), WM8-77 (Entrümpeln)
+**Umgesetzt am 22.12.2026** (Branch `docs/skills-durchsicht`): Schritte 2 bis 5 in angepasster Form, also Skills `bauen` und
+`pruefen`, Ticket-Regeln des Supervisors in `tickets/references/supervisor.md`, Jarvis-Kern mit acht Nachschlage-Dateien,
+Chats-Skill mit fünf. Nicht umgesetzt: der eigene Abschnitt in der `CLAUDE.md` (4.5) und der Nachweis im Betrieb (Schritt 6).
+Der Rest dieses Plans beschreibt den Stand vom November.
 **Gelesen:** alle neun `WhisperM8/Resources/*-skill.md` auf main `a8454d26`, `docs/features/jarvis-board.md`,
 `docs/features/agent-chats-cli.md`, `whisperm8 chats help`, `whisperm8 tickets --help`, die globalen Skills
 `linear` und `pm` (nur lesend, nicht im Repo), die Aufträge des Supervisors vom 14. und 15.11.

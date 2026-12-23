@@ -1,6 +1,7 @@
 ---
 name: gpt-coworker
-description: Session-weiter Delegations-Modus — NUR bei explizitem Aufruf laden (/gpt-coworker oder "GPT-Coworker-Modus an"). Danach gibt das Orchestrierungsmodell klar definierte Tasks aktiv an Subagents ab, um Main-Kontext zu sparen: Umsetzung und Reviews mit Opus, einfache Fan-outs mit Sonnet, GPT-Subagents als bewusste Zweitmeinung (parallel). Beim Aktivieren PFLICHT: den Skill codex-subagent mitladen (enthält die Spawn-Mechanik — die beiden gehören zusammen). NICHT laden für einzelne GPT-Subagent-Aufrufe oder Codex-Jobs — das ist codex-subagent allein.
+description: Sitzungsweiter Delegations-Modus. NUR bei ausdrücklichem Aufruf laden (/gpt-coworker oder „GPT-Coworker-Modus an“). Danach gibt das Orchestrierungsmodell klar definierte Aufgaben aktiv an Subagents ab, um den Hauptkontext zu sparen (Umsetzung und Reviews mit Opus, einfache Fan-outs mit Sonnet, GPT als bewusste Zweitmeinung). Lädt den Skill codex-subagent mit, dort steht die Spawn-Mechanik. NICHT für einzelne GPT-Subagents oder Codex-Jobs, das ist codex-subagent allein.
+argument-hint: "[Aufgabe]"
 ---
 
 # GPT-Coworker: aktiv abgeben statt alles selbst machen
@@ -79,8 +80,8 @@ delegieren, sondern selbst machen. Kein Delegations-Theater.
 **Ergebnis-Meldepflicht** (Gotcha in codex-subagent): das Resultat
 immer in der finalen Antwort einfordern.
 
-**Kontextbudget** (Gotcha „Kontextfenster" in codex-subagent, dort stehen
-die Fenstergrößen): Subagents kompaktieren nie. Große Scopes vor der
+**Kontextbudget** (Gotcha „Kontextfenster" in codex-subagent): Verlass dich
+nicht darauf, dass ein Subagent rechtzeitig verdichtet. Große Scopes vor der
 Delegation splitten; Diffs und Dateien im Briefing referenzieren
 statt einbetten — ein volles Fenster tötet den Agent samt Ergebnis.
 

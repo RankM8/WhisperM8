@@ -5,11 +5,9 @@ Gilt für `whisperm8 agent run --playwright-storage-state <path>`.
 
 ## Auth-States: Lebensdauer und Frische
 
-- **storageState-Dateien altern schnell.** Beobachtet: Ein frisch gecapturter
-  Admin-State (Testumgebung mit Keycloak-SSO) war nach ~40 Minuten Idle tot —
-  deutlich vor dem Realm-`ssoSessionIdleTimeout` (30 min ab letzter Nutzung;
-  vermutlich invalidiert die App-Session-Rotation zusätzlich). Cookie-Expiry
-  im JSON sagt NICHTS über die Server-Gültigkeit.
+- **storageState-Dateien altern schnell.** Beobachtet: Ein frischer State war nach rund
+  40 Minuten Ruhe tot. Das Ablaufdatum der Cookies im JSON sagt nichts über die Gültigkeit
+  auf dem Server.
 - **Regel: Capture unmittelbar vor jedem Batch** (kostet ~10 s pro Rolle).
   Niemals einen State von "vorhin" weiterverwenden, ohne ihn zu testen.
 - **Ein State verträgt parallele Nutzung.** Drei gleichzeitige Browser-Kontexte

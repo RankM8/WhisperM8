@@ -69,7 +69,14 @@ struct CLISkillExporter {
         /// Agent-Chats-Verwaltung (`whisperm8 chats …`, „Jarvis").
         static let chats = SkillDefinition(
             name: "whisperm8-chats",
-            resourceName: "whisperm8-chats-skill"
+            resourceName: "whisperm8-chats-skill",
+            references: [
+                SkillReference(fileName: "zustellung.md", resourceName: "whisperm8-chats-skill-ref-zustellung"),
+                SkillReference(fileName: "konten.md", resourceName: "whisperm8-chats-skill-ref-konten"),
+                SkillReference(fileName: "archiv.md", resourceName: "whisperm8-chats-skill-ref-archiv"),
+                SkillReference(fileName: "nativer-weg.md", resourceName: "whisperm8-chats-skill-ref-nativer-weg"),
+                SkillReference(fileName: "geplante-aufgaben.md", resourceName: "whisperm8-chats-skill-ref-geplante-aufgaben"),
+            ]
         )
 
         /// Zwischenablage-Verlauf samt Diktaten (`whisperm8 clipboard …`). Wie
@@ -119,7 +126,17 @@ struct CLISkillExporter {
         /// legen.
         static let jarvis = SkillDefinition(
             name: "jarvis",
-            resourceName: "whisperm8-jarvis-skill"
+            resourceName: "whisperm8-jarvis-skill",
+            references: [
+                SkillReference(fileName: "benennung.md", resourceName: "whisperm8-jarvis-skill-ref-benennung"),
+                SkillReference(fileName: "workspaces.md", resourceName: "whisperm8-jarvis-skill-ref-workspaces"),
+                SkillReference(fileName: "delegation.md", resourceName: "whisperm8-jarvis-skill-ref-delegation"),
+                SkillReference(fileName: "board.md", resourceName: "whisperm8-jarvis-skill-ref-board"),
+                SkillReference(fileName: "gegenlesen.md", resourceName: "whisperm8-jarvis-skill-ref-gegenlesen"),
+                SkillReference(fileName: "neustart.md", resourceName: "whisperm8-jarvis-skill-ref-neustart"),
+                SkillReference(fileName: "betrieb.md", resourceName: "whisperm8-jarvis-skill-ref-betrieb"),
+                SkillReference(fileName: "lernen.md", resourceName: "whisperm8-jarvis-skill-ref-lernen"),
+            ]
         )
 
         /// Gesprochene Ansagen am Turn-Ende (`whisperm8 speak`). Wie `jarvis`
@@ -134,7 +151,11 @@ struct CLISkillExporter {
         /// welchen Status setzt, gelten für Chats der App.
         static let tickets = SkillDefinition(
             name: "tickets",
-            resourceName: "whisperm8-tickets-skill"
+            resourceName: "whisperm8-tickets-skill",
+            references: [
+                SkillReference(fileName: "supervisor.md", resourceName: "whisperm8-tickets-skill-ref-supervisor"),
+                SkillReference(fileName: "einrichtung.md", resourceName: "whisperm8-tickets-skill-ref-einrichtung"),
+            ]
         )
 
         /// Bilder über das ChatGPT-Abo (`whisperm8 image …`). Nur im Plugin,
@@ -144,8 +165,21 @@ struct CLISkillExporter {
             resourceName: "whisperm8-image-skill"
         )
 
+        /// Arbeitsregeln für Chats, denen ein Supervisor ein Paket zuteilt. Nur im
+        /// Plugin: Die Aufträge nennen sie als `whisperm8:bauen`.
+        static let bauen = SkillDefinition(
+            name: "bauen",
+            resourceName: "whisperm8-bauen-skill"
+        )
+
+        /// Arbeitsregeln für Chats, die ein fremdes Paket gegenlesen. Nur im Plugin.
+        static let pruefen = SkillDefinition(
+            name: "pruefen",
+            resourceName: "whisperm8-pruefen-skill"
+        )
+
         /// Alle Skills des Plugins `whisperm8`.
-        static let plugin: [SkillDefinition] = all + [.jarvis, .callout, .clipboard, .tickets, .image]
+        static let plugin: [SkillDefinition] = all + [.jarvis, .bauen, .pruefen, .callout, .clipboard, .tickets, .image]
     }
 
     /// Rückwärtskompatibler Alias (Tests/ältere Aufrufer).

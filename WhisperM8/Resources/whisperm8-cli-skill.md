@@ -1,6 +1,7 @@
 ---
 name: whisperm8-transcription
-description: Transcribe audio and video files to text, JSON, or SRT/VTT subtitles using the local whisperm8 CLI (installed with the WhisperM8 macOS app). Use when the user wants to transcribe a recording, meeting, voice memo, interview, podcast, lecture, call, or video file, generate subtitles, or summarize/analyze the spoken content of a media file on their Mac.
+description: Transcribe audio and video files to text, JSON, or SRT/VTT subtitles using the local whisperm8 CLI (installed with the WhisperM8 macOS app). Use when the user wants to transcribe a recording, meeting, voice memo, interview, podcast, lecture, call, or video file, generate subtitles, or summarize/analyze the spoken content of a media file on their Mac. German triggers include „transkribiere“, „Untertitel erstellen“, „was wird in dem Video gesagt“. NOT for past dictations (clipboard).
+argument-hint: "[audio or video file] [txt | json | srt | vtt]"
 ---
 
 # WhisperM8 CLI — Audio/Video Transcription
@@ -44,11 +45,13 @@ whisperm8 --version
 | `-o, --output <path>` | Write result to a file instead of stdout. Format is inferred from the file extension if `-f` is not given. |
 | `-f, --format <txt\|json\|srt\|vtt>` | Output format. Default: `txt`. `json` includes text, language, duration, and timestamped segments. |
 | `-l, --language <code>` | Language hint (e.g. `de`, `en`). Optional — auto-detected otherwise. |
-| `--provider <groq\|openai>` | API provider. Default: `groq`. |
-| `--model <name>` | Model override: `whisper-large-v3-turbo`, `whisper-large-v3` (Groq); `gpt-4o-transcribe`, `whisper-1` (OpenAI). |
+| `--provider <groq\|openai>` | API provider. Default: `groq`. The ChatGPT subscription works only for dictation in the app, not here. |
+| `--model <name>` | Model override. Groq: `whisper-large-v3-turbo` (default), `whisper-large-v3`. OpenAI: `gpt-4o-transcribe` (default), `whisper-1`. **For an OpenAI model always add `--provider openai`**: otherwise the model is silently ignored and Groq runs. |
 | `--mode <id>` | Post-process the transcript through a WhisperM8 output mode (cleanup, email draft, Slack message, …). List IDs with `whisperm8 modes`. Requires the Codex CLI to be installed and logged in. |
 | `--api-key <key>` | Explicit API key. Normally unnecessary (see key resolution). |
-| `--dry-run` | No API calls — print duration, chunk count, and an estimated cost (Groq ≈ $0.002/min, OpenAI ≈ $0.006/min). |
+| `--dry-run` | No API calls. Prints duration, chunk count and a rough cost estimate to stderr. |
+| `--force` | With several input files: overwrite existing result files next to the sources. Without it the run stops before writing anything. Only when the user agrees. |
+| `--chunk-seconds <n>` | Force the chunk length, mainly for tests. |
 
 ### What it handles automatically
 
@@ -64,13 +67,13 @@ whisperm8 --version
 
 - **stdout** carries *only* the transcription result — safe to pipe or capture.
 - **stderr** carries progress and errors (messages are in German).
-- Exit codes: `0` success · `1` at least one file failed · `64` usage error · `65` invalid option combination · `78` no API key found.
+- Exit codes: `0` success · `1` at least one file failed · `64` usage error · `65` invalid combination, unknown mode, or result files already exist · `78` no API key found.
 
 ## Rules and constraints
 
-- `srt`/`vtt` need segment timestamps, so they require a Whisper model. The OpenAI default `gpt-4o-transcribe` returns no segments — use `--provider groq` (default) or `--model whisper-1` for subtitles.
+- `srt`/`vtt` need segment timestamps, so they require a Whisper model. The OpenAI default `gpt-4o-transcribe` returns no segments — use Groq (default) or `--provider openai --model whisper-1` for subtitles.
 - `--mode` produces rewritten prose, so it cannot be combined with `-f srt`/`-f vtt`. Use `txt` or `json`.
-- With **multiple input files**, `-o` is not allowed — each result is written next to its source file (`talk.mp4` → `talk.txt`/`talk.srt` …).
+- With **multiple input files**, `-o` is not allowed — each result is written next to its source file (`talk.mp4` → `talk.txt`/`talk.srt` …). If one of those files exists, nothing is written (exit 65); ask before using `--force`.
 - Paths with `~` are expanded; quote paths containing spaces.
 
 ## Recipes
@@ -113,6 +116,6 @@ whisperm8 transcribe video.mp4 -f srt -l de -o video.srt
 | Symptom | Fix |
 |---|---|
 | `command not found: whisperm8` | Launch the WhisperM8 app once (installs the symlink), or add `~/.local/bin` to `PATH`. |
-| `Kein API-Key … gefunden` (exit 78) | Open WhisperM8 → Settings → Transcription API and save a Groq or OpenAI key, or export `GROQ_API_KEY`. |
+| `Kein API-Key … gefunden` (exit 78) | Open WhisperM8 → Settings → Transcription and save a Groq or OpenAI key, or export `GROQ_API_KEY`. |
 | `Format 'srt' braucht Timestamps …` | The chosen model returns no segments — drop `--model gpt-4o-transcribe` or switch to a Whisper model. |
 | `Keine Audiospur … gefunden` | The file has no audio track, or the container needs ffmpeg (`brew install ffmpeg`) for the fallback extraction. |
