@@ -170,6 +170,14 @@ final class ControllerLimitsTests: XCTestCase {
         store.record(gpt: "main", usage: codexUsage(35, resets: reset))
         XCTAssertNil(store.limit(kind: .gpt, name: "main")?.problem, "neue Zahlen räumen den Hinweis weg")
         XCTAssertEqual(store.updatedAt, clock)
+
+        // Nur der Reset-Vorrat, keine Fenster: letzte Zahlen und Stand bleiben.
+        let last = clock
+        clock = clock.addingTimeInterval(600)
+        store.record(gpt: "main", usage: CodexUsage(isLive: true, extraResetCount: 2))
+        XCTAssertEqual(store.limit(kind: .gpt, name: "main")?.fiveHour, 35)
+        XCTAssertEqual(store.limit(kind: .gpt, name: "main")?.fiveHourResetsAt, reset)
+        XCTAssertEqual(store.updatedAt, last)
     }
 
     /// Claude offline: Die letzten Zahlen und Rücksetzzeiten bleiben, der

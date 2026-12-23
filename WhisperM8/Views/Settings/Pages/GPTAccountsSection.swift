@@ -408,7 +408,7 @@ struct GPTAccountsSection: View {
                     group.addTask {
                         let usage = await CodexUsageFetcher(
                             proxyAuthFile: service.authFileURL(forProfile: profile.name)
-                        ).fetchLiveUsage(matching: profile)
+                        ).fetchLiveUsage()
                         return (profile, usage)
                     }
                 }
@@ -418,6 +418,7 @@ struct GPTAccountsSection: View {
             }
             await MainActor.run {
                 for (profile, usage) in results {
+                    // Während des Abrufs neu angemeldet: Die Antwort gehört zum alten Login.
                     guard profiles.contains(profile), service.profile(named: profile.name) == profile else {
                         usageByProfile[profile.name] = nil
                         continue

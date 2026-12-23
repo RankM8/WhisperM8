@@ -248,6 +248,12 @@ struct CodexUsageFetcher {
 
     /// Nur der Live-Abruf, ohne JSONL-Fallback — fuer Proxy-Konten, deren
     /// Snapshot aus den CLI-Sessions das falsche Konto beschriebe.
+    ///
+    /// `profile` prüft streng: Arbeitsbereich, gemeldete Konto-ID und E-Mail
+    /// müssen passen (Prüfung vor einem Extra-Reset). Die gewöhnliche
+    /// Limitanzeige fragt ohne: Die Antwort gehört zum Login im Store, auch wenn
+    /// dort inzwischen ein anderes Mitglied angemeldet ist. Ob der Reset-Vorrat
+    /// belegt ist, entscheidet `verifiedResetCount`.
     func fetchLiveUsage(matching profile: GPTAccountProfile? = nil) async -> CodexUsage? {
         guard let credentials = credentialsResolver(),
               !usesProxyStore || credentials.accountID?.isEmpty == false else { return nil }
@@ -266,7 +272,6 @@ struct CodexUsageFetcher {
 
         guard let body = await httpBody(request),
               var usage = Self.parseWhamUsage(body, fetchedAt: Date()),
-              usage.reportedAccountID == nil || usage.reportedAccountID == credentials.accountID,
               !usesProxyStore || credentialsResolver() == credentials else { return nil }
         usage.accountID = credentials.accountID
         if let profile, !usage.matches(profile) { return nil }

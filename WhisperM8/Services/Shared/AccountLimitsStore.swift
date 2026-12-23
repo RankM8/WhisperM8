@@ -73,7 +73,10 @@ final class AccountLimitsStore {
         changed(freshNumbers: usage.liveFetchProblem == nil && usage.hasLimitData)
     }
 
+    /// Meldet die Antwort nur Zusatzlimits oder den Reset-Vorrat, bleiben die
+    /// letzten Zahlen und ihr Stand stehen wie bei einem Abruf ohne Zahlen.
     func record(gpt name: String, usage: CodexUsage) {
+        guard usage.primary != nil || usage.secondary != nil else { return recordFailure(gpt: name) }
         gpt[name] = Self.limit(usage)
         changed(freshNumbers: true)
     }

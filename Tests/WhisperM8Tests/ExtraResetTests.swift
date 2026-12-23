@@ -87,6 +87,25 @@ final class ExtraResetTests: XCTestCase {
         XCTAssertNil(result)
     }
 
+    /// Die gewöhnliche Limitanzeige gehört zum Login im Store: Ein neues Mitglied
+    /// im selben Arbeitsbereich oder eine anders gemeldete ID blendet sie nicht aus.
+    func testPlainLimitsSurviveNewMemberAndForeignReportedID() async {
+        for response in [body("2"), body("2", account: "user-1")] {
+            var reader = CodexUsageFetcher(proxyAuthFile: URL(fileURLWithPath: "/demo/none"), httpBody: { _ in response })
+            reader.credentialsResolver = { .init(accessToken: "demo", accountID: "space") }
+            var former = profile
+            former.emailAddress = "former@example.invalid"
+            let plain = await reader.fetchLiveUsage()
+            XCTAssertEqual(plain?.primary?.usedPercent, 86)
+            XCTAssertEqual(plain?.emailAddress, "desk@example.invalid")
+            let strict = await reader.fetchLiveUsage(matching: former)
+            XCTAssertNil(strict)
+        }
+        var foreign = CodexUsageFetcher.parseWhamUsage(body("2", account: "user-1"), fetchedAt: Date())
+        foreign?.accountID = "space"
+        XCTAssertNil(foreign?.verifiedResetCount)
+    }
+
     func testClaudeMalformedGrantListIsNotZeroEvenAfterStorage() throws {
         for block: [String: Any] in [["eligible": true], ["eligible": true, "grants": "x"],
                                       ["eligible": true, "grants": [["id": "x", "resets_left": false]]]] {
