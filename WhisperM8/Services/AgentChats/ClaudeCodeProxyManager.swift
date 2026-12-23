@@ -336,7 +336,23 @@ final class ClaudeCodeProxyManager {
         reachabilityResolver(port)
     }
 
+    /// Nach dem Aufwachen kann die erste Probe auslaufen. Der unbeaufsichtigte
+    /// Start darf einen lebenden Proxy auch nach mehreren Fehlern nie ersetzen.
+    private func reachableForLaunch(port: Int, scheduled: Bool) -> Bool {
+        if isReachable(port: port) { return true }
+        guard scheduled else { return false }
+        for delay in [0.25, 0.5] {
+            sleepResolver(delay)
+            if isReachable(port: port) { return true }
+        }
+        return false
+    }
+
     func ensureRunning(port: Int) -> Result<Void, ClaudeCodeProxyError> {
+        ensureRunning(port: port, scheduled: false)
+    }
+
+    private func ensureRunning(port: Int, scheduled: Bool) -> Result<Void, ClaudeCodeProxyError> {
         // Dienst-Modus: laufende Proxys aus dem Register übernehmen, bevor die
         // Erreichbarkeit entscheidet (sonst gälten sie als extern).
         adoptRegisteredProxiesIfNeeded()
@@ -347,7 +363,13 @@ final class ClaudeCodeProxyManager {
         defer { ensureLock.unlock() }
 
         var processStartedForThisAttempt: ClaudeCodeProxyProcessHandle?
-        if !isReachable(port: port) {
+        if !reachableForLaunch(port: port, scheduled: scheduled) {
+            if scheduled {
+                processLock.lock()
+                let running = selfStartedProcess?.isRunning == true
+                processLock.unlock()
+                if running || !portAvailabilityResolver(port) { return .failure(.notReachable(port: port)) }
+            }
             // Ein registrierter, aber nicht mehr gesunder Prozess darf weder
             // weiterleben noch durch einen neuen Handle verdeckt werden.
             replaceSelfStartedProcess(with: nil)
@@ -383,7 +405,7 @@ final class ClaudeCodeProxyManager {
             }
 
             if !becameReachable, !isReachable(port: port) {
-                discardSelfStartedProcess(process)
+                if !scheduled { discardSelfStartedProcess(process) }
                 return .failure(.notReachable(port: port))
             }
         }
@@ -399,7 +421,7 @@ final class ClaudeCodeProxyManager {
             agentDefinitionSyncer()
             return .success(())
         case .failure(let error):
-            if let processStartedForThisAttempt {
+            if !scheduled, let processStartedForThisAttempt {
                 discardSelfStartedProcess(processStartedForThisAttempt)
             }
             return .failure(.routerStartFailed(error.localizedDescription))
@@ -417,9 +439,20 @@ final class ClaudeCodeProxyManager {
     /// `profileOnly` (Bitte des Router-Dienstes): weder Rückfall auf main noch
     /// Router-Start — nur die Instanz des Profils.
     func ensureRunning(profile: String?, profileOnly: Bool = false) -> Result<Void, ClaudeCodeProxyError> {
+        ensureRunning(profile: profile, profileOnly: profileOnly, scheduled: false)
+    }
+
+    func ensureForScheduledTask(profile: String?) -> Result<Void, ClaudeCodeProxyError> {
+        if profilesEnabledResolver(), storedAccountIDResolver(profile) == nil {
+            return .failure(.profileNotLoggedIn(profile ?? GPTAccountProfiles.mainProfileName))
+        }
+        return ensureRunning(profile: profile, profileOnly: false, scheduled: true)
+    }
+
+    private func ensureRunning(profile: String?, profileOnly: Bool, scheduled: Bool) -> Result<Void, ClaudeCodeProxyError> {
         guard profilesEnabledResolver(), !Self.isMainProfile(profile), let profile else {
             if profileOnly { return .failure(.profileNotLoggedIn(profile ?? GPTAccountProfiles.mainProfileName)) }
-            return ensureRunning(port: mainPortResolver())
+            return ensureRunning(port: mainPortResolver(), scheduled: scheduled)
         }
         adoptRegisteredProxiesIfNeeded()
 
@@ -440,10 +473,11 @@ final class ClaudeCodeProxyManager {
         processLock.unlock()
 
         var processStartedForThisAttempt: ClaudeCodeProxyProcessHandle?
-        if let existing, existing.process.isRunning, isReachable(port: existing.port) {
+        if let existing, existing.process.isRunning, reachableForLaunch(port: existing.port, scheduled: scheduled) {
             // wiederverwenden
         } else {
             if let existing {
+                if scheduled, existing.process.isRunning { return .failure(.notReachable(port: existing.port)) }
                 // Registriert, aber nicht mehr gesund: weg damit, bevor ein
                 // neuer Handle ihn verdeckt.
                 discardProfileInstance(profile, expecting: existing.process)
@@ -481,7 +515,7 @@ final class ClaudeCodeProxyManager {
                 sleepResolver(retryDelay)
             }
             if !becameReachable, !isReachable(port: port) {
-                discardProfileInstance(profile, expecting: process)
+                if !scheduled { discardProfileInstance(profile, expecting: process) }
                 return .failure(.notReachable(port: port))
             }
             Logger.agentStore.info(
@@ -495,7 +529,7 @@ final class ClaudeCodeProxyManager {
             agentDefinitionSyncer()
             return .success(())
         case .failure(let error):
-            if let processStartedForThisAttempt {
+            if !scheduled, let processStartedForThisAttempt {
                 discardProfileInstance(profile, expecting: processStartedForThisAttempt)
             }
             return .failure(.routerStartFailed(error.localizedDescription))

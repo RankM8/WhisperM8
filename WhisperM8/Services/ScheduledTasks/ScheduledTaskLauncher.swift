@@ -25,10 +25,44 @@ enum ScheduledTaskLauncher {
     /// der Einstellungen, MCP-Konfiguration; `ScheduledTaskRunConfigBuilder`)
     /// und schreibt „<Code> <Ende>“ atomar nach `$1`. Feste Pfade für `rm`,
     /// `date` und `mv`, kein PATH-Lookup.
+    /// Mit Routerzugang beide Ausgaben vor dem Schreiben filtern, auch wenn die
+    /// App schon beendet ist. Die Filter lesen den Wert nur aus der Umgebung.
+    /// FD 3 trennt stdout von stderr, die Hilfsdatei erhält nur den Exit-Code.
     static let wrapperScript = """
     exitfile="$1"; shift
-    "$@"
-    code=$?
+    case "${ANTHROPIC_CUSTOM_HEADERS:-}" in
+    *"\(ClaudeGPTRouterToken.headerName): "*)
+        # Eigene Abschlusszeilen statt EOF: Ein Hintergrundkind kann die Pipes offen halten.
+        marker=$(/usr/bin/uuidgen) || exit 125
+        scrub() {
+            WM8_FILTER_END="$marker" LC_ALL=C /usr/bin/awk '
+                BEGIN {
+                    n = split(ENVIRON["ANTHROPIC_CUSTOM_HEADERS"], lines, "\\n")
+                    for (i = 1; i <= n; i++) {
+                        if (sub(/^\(ClaudeGPTRouterToken.headerName): /, "", lines[i])) secret = lines[i]
+                    }
+                    if (secret !~ /^[0-9a-fA-F]+$/) exit 125
+                }
+                $0 == ENVIRON["WM8_FILTER_END"] { exit }
+                { gsub(secret, "[redacted]"); print }
+            '
+        }
+        {
+            {
+                "$@" 2>&1 1>&3 3>&-
+                printf '%s\\n' "$?" > "$exitfile.code"
+                printf '\\n%s\\n' "$marker"
+                printf '\\n%s\\n' "$marker" >&3
+            } | scrub >&2 3>&- || /bin/rm -f "$exitfile.code"
+        } 3>&1 | scrub
+        filtered=$?
+        code=125
+        if [ "$filtered" = 0 ] && [ -f "$exitfile.code" ]; then read -r code < "$exitfile.code" || code=125; fi
+        unset ANTHROPIC_CUSTOM_HEADERS
+        /bin/rm -f "$exitfile.code"
+        ;;
+    *) "$@"; code=$? ;;
+    esac
     case "$exitfile" in /*/exit) /bin/rm -rf "${exitfile%/exit}/claude-config" ;; esac
     printf '%s %s\\n' "$code" "$(/bin/date +%s)" > "$exitfile.tmp" && /bin/mv -f "$exitfile.tmp" "$exitfile"
     exit "$code"

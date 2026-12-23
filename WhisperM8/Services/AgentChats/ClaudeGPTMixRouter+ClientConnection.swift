@@ -166,7 +166,7 @@ extension ClaudeGPTMixRouter {
                     status: 401,
                     reason: "Unauthorized",
                     body: ClaudeGPTMixRouter.anthropicAuthErrorBody(
-                        message: "GPT-Backend: lokales Router-Token fehlt oder ist ungültig. Chat in WhisperM8 neu starten (ältere Hintergrund-Agents einmal neu spawnen)."
+                        message: ClaudeGPTRouterToken.rejectionMessage
                     )
                 )
                 return

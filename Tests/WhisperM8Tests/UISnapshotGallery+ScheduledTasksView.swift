@@ -157,8 +157,9 @@ struct ScheduledTasksFixtureData {
                 run("m4", 3 * day + 8 * hour, .succeeded(summary: nil), seconds: 160),
             ], archived: 12),
             overview(failing, next: now.addingTimeInterval(day + 100 * 60), runs: [
-                run("f1", 3 * day - 20 * 60, .failed(message: "Die Datei docs/release-notizen.md ist schreibgeschützt."), seconds: 42),
-                run("f2", 4 * day, .succeeded(summary: "Zwei Änderungen eingetragen."), seconds: 95),
+                run("f1-retry", 3 * day - 20 * 60, .failed(message: ScheduledTaskRouter.Failure.rejected.localizedDescription), seconds: 4),
+                run("f1", 3 * day - 20 * 60 + 5, .failed(message: ScheduledTaskRouter.Failure.rejected.localizedDescription), seconds: 4),
+                run("f2", 4 * day, .failed(message: "Die Datei docs/release-notizen.md ist schreibgeschützt."), seconds: 42),
                 run("f3", 5 * day, .notStarted(.loginExpired, message: nil), chat: false),
             ]),
             overview(running, next: now.addingTimeInterval(7 * day - 5 * 60), runs: [

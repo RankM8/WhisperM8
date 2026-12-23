@@ -169,6 +169,11 @@ struct ScheduledTaskDetailView: View, Equatable {
         case .failed:
             if let run = overview.latestResult {
                 box(tint: AgentTheme.statusError) {
+                    if overview.failureStreak > 1 {
+                        Text("\(overview.failureStreak) failures in a row")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(AgentTheme.statusError)
+                    }
                     Text("Failed · \(ScheduledTaskTexts.dateTime(run.createdAt, clock: clock))")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(AgentTheme.statusError)
@@ -176,6 +181,12 @@ struct ScheduledTaskDetailView: View, Equatable {
                         .font(.system(size: 12))
                         .foregroundStyle(AgentTheme.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
+                    if run.sessionID != nil {
+                        Text("Before starting again, check whether the task already made changes.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(AgentTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     HStack(spacing: 6) {
                         if let session = run.sessionID {
                             Button { openChat(session) } label: { Text("Open the run’s chat") }

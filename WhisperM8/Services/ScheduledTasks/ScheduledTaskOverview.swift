@@ -74,6 +74,22 @@ struct ScheduledTaskOverview: Equatable, Identifiable {
         }
     }
 
+    /// Innerhalb der geladenen Historie zählt ein Termin mit zwei Versuchen nur einmal.
+    var failureStreak: Int { Self.failureStreak(in: runs) }
+
+    static func failureStreak(in runs: [ScheduledTaskRunSummary]) -> Int {
+        var failures = 0
+        var firstAttempt: String?
+        for run in runs {
+            if run.id == firstAttempt { continue }
+            if case .notStarted(let reason, _) = run.outcome, reason == .missed || reason == .stillRunning { continue }
+            guard run.outcome.isFailure else { break }
+            failures += 1
+            firstAttempt = run.id.hasSuffix("-retry") ? String(run.id.dropLast("-retry".count)) : nil
+        }
+        return failures
+    }
+
     static func state(paused: Bool, runs: [ScheduledTaskRunSummary]) -> State {
         if runs.contains(where: { $0.outcome.isActive }) { return .running }
         if paused { return .paused }

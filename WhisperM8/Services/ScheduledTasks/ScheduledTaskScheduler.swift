@@ -35,6 +35,8 @@ actor ScheduledTaskScheduler {
         var watchExit: (Int32, @escaping @Sendable () -> Void) -> Void
         /// Ein Lauf ist fehlgeschlagen (Paket 3): Mitteilung.
         var notifyFailure: (ScheduledTaskFailureNotice) -> Void = { _ in }
+        var router: ScheduledTaskRouter?
+        var retryStarted: () -> Void = {}
         /// Legt Einstellungen, Skills, CLAUDE.md und MCP-Server des Laufs im
         /// Lauf-Ordner an (Paket 4, `ScheduledTaskRunConfigBuilder`). Ab Werk
         /// nur der Pfad der Einstellungen, ohne Dateien (Tests).
@@ -89,6 +91,8 @@ actor ScheduledTaskScheduler {
     /// Von uns gestartete Wrapper, die noch abgeholt werden müssen (`waitpid`).
     private var spawnedPIDs: Set<Int32> = []
     private var watchedRunIDs: Set<String> = []
+    /// Ein neuer Start entwertet auch einen noch wartenden Exit-Callback desselben Zeitstempels.
+    private var retryCandidates: [UUID: Retry] = [:]
     private var lastArchivePass: Date?
 
     init(environment: Environment) {
@@ -160,6 +164,11 @@ actor ScheduledTaskScheduler {
             Logger.scheduledTasks.error("evaluate_failed reason=\(reason, privacy: .public) error=\(error.localizedDescription, privacy: .public)")
             return nil
         }
+        // Bereits vor der ersten asynchronen Prüfung alle Starts reservieren.
+        // Sonst könnte ein Handstart die zweite fällige Aufgabe überholen.
+        for claim in claims {
+            if case .start = claim.action { launching.insert(claim.task.id) }
+        }
         for claim in claims {
             switch claim.action {
             case .start(let trigger):
@@ -217,7 +226,7 @@ actor ScheduledTaskScheduler {
                         claims.append(Claim(task: task, slot: slot, action: .skip(
                             .stillRunning, "Termin \(self.slotText(slot)) übersprungen: Der vorige Lauf arbeitete noch.")))
                     } else {
-                        claims.append(Claim(task: task, slot: slot, action: .start(catchUp ? .catchUp : .schedule)))
+                        claims.append(Claim(task: file.tasks[index], slot: slot, action: .start(catchUp ? .catchUp : .schedule)))
                     }
                 case .missed(let slot):
                     file.tasks[index].lastSlot = slot
@@ -335,13 +344,22 @@ actor ScheduledTaskScheduler {
 
     // MARK: Lauf starten
 
-    /// Legt den Lauf-Ordner an, prüft Ordner, Konto, Claude und Login und
-    /// startet losgelöst. Gibt den geschriebenen Eintrag zurück.
-    private func launch(_ task: ScheduledTask, trigger: ScheduledTaskRunRecord.Trigger, slot: Date?) async -> ScheduledTaskRunRecord? {
+    /// Nur solange die App den Erstversuch selbst beobachtet. Kein Token im
+    /// Kontext, kein erneutes Anstoßen alter Fehler aus der Laufhistorie.
+    private struct Retry {
+        let task: ScheduledTask
+        let runID: String
+        let profile: String?
+    }
+
+    private func launch(_ task: ScheduledTask, trigger: ScheduledTaskRunRecord.Trigger, slot: Date?,
+                        retry: Retry? = nil) async -> ScheduledTaskRunRecord? {
+        retryCandidates[task.id] = nil
         launching.insert(task.id)
         defer { launching.remove(task.id) }
         let now = env.now()
-        let runID = ScheduledTaskRunRecord.makeRunID(now: now)
+        // Auch innerhalb derselben Sekunde hinter dem Erstversuch einsortieren.
+        let runID = retry.map { $0.runID + "-retry" } ?? ScheduledTaskRunRecord.makeRunID(now: now)
         let runDirectory = env.store.runsDirectory(for: task.id).appendingPathComponent(runID, isDirectory: true)
         var record = ScheduledTaskRunRecord(
             runID: runID, taskID: task.id, taskName: task.name, sessionID: UUID(), account: task.account,
@@ -354,6 +372,7 @@ actor ScheduledTaskScheduler {
         }
 
         func notStarted(_ reason: ScheduledTaskRunRecord.NotStarted, _ message: String) -> ScheduledTaskRunRecord {
+            let message = ScheduledTaskRunEvaluator.safeText(message)
             record.notStarted = reason
             record.message = message
             record.sessionID = nil
@@ -364,7 +383,7 @@ actor ScheduledTaskScheduler {
             // Von Hand gestartet: Ansicht und CLI melden es sofort selbst.
             if trigger != .manual, let notice = ScheduledTaskFailureNotice(
                 record: record, outcome: .notStarted(reason, message: message)) {
-                env.notifyFailure(notice)
+                notifyFailure(notice)
             }
             return record
         }
@@ -378,7 +397,13 @@ actor ScheduledTaskScheduler {
         guard let claudePath = env.claudePath() else {
             return notStarted(.claudeMissing, "Claude Code ist nicht installiert oder nicht im PATH.")
         }
-        var environment = env.baseEnvironment().merging(accountEnvironment) { _, account in account }
+        let direct = env.router?.builder.gptBackendEnabledResolver() == false
+        var base = env.baseEnvironment()
+        LoginShellEnvironment.removeInheritedRouter(&base, port: env.router?.builder.gptRouterPortResolver() ?? 18_766)
+        var environment = base.filter {
+            !ScheduledTaskRouter.owns($0.key) || (direct && ScheduledTaskRouter.directSetting($0.key))
+        }
+        environment.merge(accountEnvironment) { _, account in account }
         if let auth = await env.authStatus(claudePath, environment, task.directory) {
             let expired = auth.loginExpiresAt.map { $0 <= env.now() } ?? false
             if !auth.loggedIn || expired {
@@ -387,16 +412,36 @@ actor ScheduledTaskScheduler {
             }
         }
 
-        guard let sessionID = record.sessionID else { return record }
-        for key in ScheduledTaskLauncher.inheritedChatEnvironmentKeys { environment.removeValue(forKey: key) }
-        environment[ScheduledTaskLauncher.taskIDEnvironmentKey] = task.id.uuidString.lowercased()
-        environment[ScheduledTaskLauncher.runIDEnvironmentKey] = runID
         let config: ScheduledTaskRunConfig
         do {
             config = try env.prepareRunConfig(task, runDirectory)
         } catch {
             return notStarted(.launchFailed, "Einstellungen für den Lauf ließen sich nicht anlegen: \(error.localizedDescription)")
         }
+        let usesGPT = environment["ANTHROPIC_MODEL"].map(ScheduledTaskRouter.usesGPT) ?? config.usesGPT
+        let router: ScheduledTaskRouter.Snapshot?
+        do {
+            router = direct ? nil : try await env.router?.prepare(usesGPT: usesGPT)
+        } catch {
+            return notStarted(.launchFailed, error.localizedDescription)
+        }
+        if router == nil, usesGPT {
+            return notStarted(.launchFailed, ScheduledTaskRouter.Failure.disabled.localizedDescription)
+        }
+        // Während Login und Routerstart kann die Aufgabe pausiert, bearbeitet
+        // oder gelöscht worden sein. Insbesondere alte Freigaben nicht verwenden.
+        var current = try? env.store.load().tasks.first(where: { $0.id == task.id })
+        // Ein während des Handstarts übersprungener Termin ist keine Nutzeränderung.
+        if trigger == .manual { current?.lastSlot = task.lastSlot }
+        guard env.isEnabled(), !task.paused, current == task,
+              retry == nil || (router != nil && retry?.profile == router?.profile) else {
+            return notStarted(.launchFailed, ScheduledTaskRouter.Failure.changed.localizedDescription)
+        }
+        if let router { environment.merge(router.environment) { _, trusted in trusted } }
+        guard let sessionID = record.sessionID else { return record }
+        for key in ScheduledTaskLauncher.inheritedChatEnvironmentKeys { environment.removeValue(forKey: key) }
+        environment[ScheduledTaskLauncher.taskIDEnvironmentKey] = task.id.uuidString.lowercased()
+        environment[ScheduledTaskLauncher.runIDEnvironmentKey] = runID
         let name = env.supportsNativeName() ? ScheduledTaskLauncher.sessionName(taskName: task.name, date: now) : nil
         let plan = ScheduledTaskLauncher.SpawnPlan(
             claudePath: claudePath,
@@ -414,6 +459,9 @@ actor ScheduledTaskScheduler {
         record.processStartedAt = env.processStartTime(pid)
         try? env.store.writeRecord(record, in: runDirectory)
         Logger.scheduledTasks.info("run_started task=\(task.shortID, privacy: .public) run=\(runID, privacy: .public) trigger=\(trigger.rawValue, privacy: .public) pid=\(pid)")
+        if retry == nil, let router, trigger != .manual, ScheduledTaskRejection.permitsRetry(task) {
+            retryCandidates[task.id] = Retry(task: task, runID: runID, profile: router.profile)
+        }
         watch(pid: pid, runDirectory: runDirectory, runID: runID)
         return record
     }
@@ -440,15 +488,39 @@ actor ScheduledTaskScheduler {
         }
     }
 
-    private func runEnded(pid: Int32, runDirectory: URL, runID: String) {
-        watchedRunIDs.remove(runID)
+    private func runEnded(pid: Int32, runDirectory: URL, runID: String) async {
+        guard watchedRunIDs.remove(runID) != nil else { return }
         reap(pid)
         guard let files = env.store.readRun(at: runDirectory) else { return }
+        let retry = retryCandidates[files.record.taskID]
+        if retry?.runID == runID { retryCandidates[files.record.taskID] = nil }
         let outcome = ScheduledTaskRunEvaluator.outcome(of: files, isProcessAlive: { _, _ in false })
         Logger.scheduledTasks.info("run_ended run=\(runID, privacy: .public) outcome=\(outcome.label, privacy: .public)")
-        if let notice = ScheduledTaskFailureNotice(record: files.record, outcome: outcome) {
-            env.notifyFailure(notice)
+        if let retry, retry.runID == runID, outcome.isFailure, let exit = files.exit, let session = files.record.sessionID,
+           files.record.pid == pid, files.record.runID == runID, files.record.taskID == retry.task.id,
+           ScheduledTaskRejection.canRetry(exitCode: exit.code, data: files.result, session: session),
+           env.isEnabled(), !launching.contains(retry.task.id),
+           let slot = files.record.slot, env.now().timeIntervalSince(slot) <= ScheduledTaskCalendar.catchUpWindow,
+           (try? env.store.load().tasks.first(where: { $0.id == retry.task.id })) == retry.task,
+           env.store.runDirectories(for: retry.task.id, limit: 1).first?.lastPathComponent == runID,
+           await launch(retry.task, trigger: files.record.trigger, slot: slot, retry: retry) != nil {
+            env.retryStarted()
+            return
         }
+        if let notice = ScheduledTaskFailureNotice(record: files.record, outcome: outcome) {
+            notifyFailure(notice)
+        }
+    }
+
+    private func notifyFailure(_ notice: ScheduledTaskFailureNotice) {
+        var notice = notice
+        let files = env.store.recentRuns(for: notice.taskID, limit: ScheduledTaskOverviewLoader.runLimit)
+        let runs = files.map { file in
+            ScheduledTaskRunSummary(files: file, outcome: ScheduledTaskRunEvaluator.outcome(
+                of: file, now: env.now(), isProcessAlive: env.isProcessAlive))
+        }
+        notice.failureStreak = max(1, ScheduledTaskOverview.failureStreak(in: runs))
+        env.notifyFailure(notice)
     }
 
     private func reap(_ pid: Int32) {

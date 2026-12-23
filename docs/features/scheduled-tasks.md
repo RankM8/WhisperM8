@@ -1,6 +1,6 @@
 ---
 status: aktiv (Paket 1 Kern und Kommandozeile, Paket 2 Ansicht, Paket 3 Meldungen und Chat, Paket 4 nur Freigaben der Aufgabe; Labs, ab Werk aus)
-updated: 2026-12-19
+updated: 2026-12-22
 ---
 
 # Geplante Aufgaben
@@ -74,12 +74,43 @@ claude -p "<Auftrag>" --output-format json --session-id <uuid> --name "<Aufgabe>
   `WHISPERM8_SESSION_TOKEN` entfernt der Starter: Ein Lauf spricht nie mit der Kennung eines Chats.
 - Kein `--model`: Welches Modell läuft, entscheidet Claude Code.
 
+### Routerzugang und zweiter Versuch
+
+Das CLI-Konto der Aufgabe und das GPT-Konto sind getrennt. Bei aktivem GPT-Backend nimmt der Planer wie
+bei einem neuen Chat das aktive GPT-Profil, auch bei einem anderen CLI-Konto. Er wartet vor dem Start auf
+Proxy und Router. Antwortet ein laufender Proxy nicht, prüft der Planer noch zweimal mit Abstand und
+ersetzt ihn nie. Ohne GPT-Modell und ohne GPT-Subagent-Modell darf der Lauf bei einem Ausfall direkt
+starten. Ein abgemeldetes GPT-Profil führt bei GPT-Aufträgen zu einer eigenen Meldung statt zum
+Wechsel auf ein anderes Konto. Die lokale Adresse und die Header setzt nur die App, nie die geerbte
+Prozessumgebung oder die Einstellungskopie. Alle drei App-Starts im Makefile entfernen die Chat-Umgebung.
+`LoginShellEnvironment` entfernt die eigene Routeradresse zusammen mit den Headern. Eine unabhängige
+Basisadresse bleibt erhalten. Bei deaktiviertem Backend bleiben direkt konfigurierte Modellwahl und
+API-Schlüssel möglich, nicht aber Werte eines geerbten Chat- oder Routerstarts. Der Routerzugang steht
+nur in der Prozessumgebung, nicht in der Befehlszeile oder
+in `run.json`. Ist das Backend aus, starten native Modelle direkt. Bei einem GPT-Standard im Profil
+meldet der Planer stattdessen, wie sich das Backend einschalten lässt.
+
+Ein automatischer Termin bekommt höchstens einen zweiten Versuch. Dafür muss die vollständige CLI-Ausgabe
+zur Sitzung passen und eine lokale Router-Ablehnung vor der ersten Modellantwort belegen: Exit 1, exakter
+401-Fehler des Routers, erster Turn, keine Modellnutzung, keine Tokens, Kosten oder Werkzeugverweigerungen.
+Ein anderer 401, ein Limit, ein Absturz, fehlende Angaben oder bereits begonnene Arbeit reichen nicht.
+Bei einer Bash-Freigabe, einem Slash-Auftrag oder einer ausdrücklichen Skill-Freigabe gibt es keinen
+zweiten Versuch: Eingebettete Befehle könnten schon vor dem ersten Modellaufruf gelaufen sein.
+Der Planer prüft die Aufgabe erneut. Bei einem neuen Lauf, geänderten Freigaben, einer Pause oder einem
+anderen GPT-Profil wird der Auftrag nicht wiederholt. Handstarts und beim Neustart wiedergefundene Läufe
+lösen keinen zweiten Versuch aus. Nachholen betrifft weiterhin nur verpasste Termine.
+
+Beide Versuche haben eigene Sitzungen, aber denselben Termin. Der zweite Lauf-Ordner trägt den Zusatz
+`-retry`. Erst nach dem endgültigen Fehler kommt eine Mitteilung. Die Fehlerfolge in Mitteilung,
+Seitenleiste und Detail zählt die letzten 20 Einträge, beide Versuche zusammen nur einmal. Verpasste und
+übersprungene Termine zählen nicht. Vor einem Handstart mögliche Teilergebnisse im Chat prüfen.
+
 ### Rechte
 
 Ein `-p`-Lauf kann nicht nachfragen. `--permission-mode dontAsk` verweigert alles, was nicht erlaubt ist; Claude
 meldet das in `permission_denials`, und der Lauf gilt als „geklappt mit Hinweis“.
 
-**Ein Lauf darf genau das, was die Aufgabe freigibt** (Entscheidung 17.11.2026, Paket 4). Erlaubt wird nur
+**Ein Lauf darf genau das, was die Aufgabe freigibt** (Entscheidung Giuliano 17.11.2026, Paket 4). Erlaubt wird nur
 per `--allowedTools`:
 
 | `--access` | Werkzeuge |
@@ -366,7 +397,16 @@ Notch und Insel zählen ihn dagegen als „arbeitet“ bzw. „fertig“ mit (di
   auf neue laufende Läufe; je Anlass zwei Abfragen im Speicher. Solange mitgelesen wird, je 3 s eine
   Datei-Abfrage, bei neuen Nachrichten das Lesen des Datei-Endes (höchstens 512 KB) und der Neubau des Texts,
   beides abseits des Main Threads.
-- Mitteilung: eine je fehlgeschlagenem Lauf.
+- Mitteilung: eine je endgültig fehlgeschlagenem Lauf. Für die Fehlerfolge liest der Planer bei Fehlern
+  bis zu 20 Einträge der betroffenen Aufgabe, nicht bei jedem Timer-Tick.
+- Bei aktivem GPT-Backend je Start eine Bereitschaftsprüfung und ein Lesen des lokalen Routerzugangs.
+  Der getrennte Router-Dienst liest ihn für jede GPT-Anfrage erneut, damit auch nach einer Erneuerung
+  kein veralteter Schlüssel gilt. Kein Zugriff pro Textabschnitt einer Antwort. Bei gesetztem Routerzugang
+  filtern zwei lokale `awk`-Prozesse stdout und stderr, bevor sie die Laufdateien erreichen. Die Filter
+  lesen den Schlüssel nur aus der Umgebung. Sobald die CLI endet, schickt der Wrapper beiden Filtern
+  eine eigene Abschlusszeile. Offene Ausgabekanäle von Hintergrundkindern halten den Lauf so nicht auf.
+  Das funktioniert auch bei geschlossener App. Fehlt die Schlüsseldatei, stellt die App den bekannten
+  Wert wieder her. Bei Lesefehlern behält der Dienst den letzten gültigen Wert bis zum nächsten gültigen Tausch.
 - Je Lauf: ein `claude auth status` (rund eine Sekunde), das Anlegen von `claude-config/` (eine `settings.json`
   lesen und schreiben, je Skill ein Symlink, bei MCP die `.claude.json` des Kontos lesen; Millisekunden) und der
   Lauf selbst. Ein Lauf lädt nur die genannten MCP-Server statt aller des Kontos und keine Plugins; er startet

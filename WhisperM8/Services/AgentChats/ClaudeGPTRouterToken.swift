@@ -15,6 +15,8 @@ final class ClaudeGPTRouterToken {
 
     /// Header, mit dem Claude Code das Token an den Router schickt.
     static let headerName = "X-WhisperM8-Router-Token"
+    /// Exakter lokaler Fehler vor dem Weiterleiten. Ein allgemeines 401 reicht nie zum Wiederholen.
+    static let rejectionMessage = "GPT-Backend: lokales Router-Token fehlt oder ist ungültig. Chat in WhisperM8 neu starten (ältere Hintergrund-Agents einmal neu spawnen)."
 
     private let fileURL: URL
     private let lock = NSLock()
@@ -32,25 +34,29 @@ final class ClaudeGPTRouterToken {
 
     /// Vorhandenes Token oder ein frisch erzeugtes. `nil` nur, wenn weder
     /// lesen noch schreiben gelingt (dann wird nicht erzwungen, siehe Router).
-    func current() -> String? {
+    func current(refresh: Bool = false) -> String? {
         lock.lock()
         defer { lock.unlock() }
-        if let cached { return cached }
-        if let data = try? Data(contentsOf: fileURL),
-           let text = String(data: data, encoding: .utf8)?
-               .trimmingCharacters(in: .whitespacesAndNewlines),
-           Self.isWellFormed(text) {
+        if !refresh, let cached { return cached }
+        if let text = readToken() {
             cached = text
             return text
         }
-        guard let fresh = Self.generate() else { return nil }
+        // Eine fehlende Datei darf die bereits gestarteten Chats nicht aussperren.
+        // Bei einem zeitweiligen Lesefehler keine bestehende Datei überschreiben.
+        let exists = FileManager.default.fileExists(atPath: fileURL.path)
+        if exists, refresh || cached != nil { return cached }
+        guard let fresh = cached ?? Self.generate() else { return nil }
         do {
             try FileManager.default.createDirectory(
                 at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true
             )
             // Datei mit 0600 anlegen, bevor der Wert drinsteht.
-            let fd = open(fileURL.path, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
-            guard fd >= 0 else { return nil }
+            let fd = open(fileURL.path, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW | (exists ? O_TRUNC : O_EXCL), 0o600)
+            guard fd >= 0 else {
+                if errno == EEXIST, let updated = readToken() { cached = updated }
+                return cached
+            }
             defer { close(fd) }
             // Auch eine schon vorhandene Datei auf 0600 ziehen (Review W1).
             fchmod(fd, 0o600)
@@ -69,12 +75,17 @@ final class ClaudeGPTRouterToken {
     func existing() -> String? {
         lock.lock()
         defer { lock.unlock() }
-        if let cached { return cached }
+        // Der Dienst überlebt die App. Erst ein gültiger Ersatz löst den
+        // letzten funktionierenden Wert ab, nicht ein kurzzeitiger Lesefehler.
+        if let updated = readToken() { cached = updated }
+        return cached
+    }
+
+    private func readToken() -> String? {
         guard let data = try? Data(contentsOf: fileURL),
               let text = String(data: data, encoding: .utf8)?
                   .trimmingCharacters(in: .whitespacesAndNewlines),
               Self.isWellFormed(text) else { return nil }
-        cached = text
         return text
     }
 

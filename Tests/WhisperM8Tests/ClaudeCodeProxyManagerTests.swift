@@ -4,6 +4,35 @@ import XCTest
 @testable import WhisperM8
 
 final class ClaudeCodeProxyManagerTests: XCTestCase {
+    func testScheduledStartNeverReplacesLiveSlowProxy() throws {
+        for profile in ["main", "Beispiel"] {
+            var launches = 0, stops = 0, probes = 0
+            var recovering = false
+            let manager = makeManager(reachability: { _ in
+                probes += 1
+                return recovering ? probes >= 3 : launches > 0
+            }, launcher: { _, _, _ in
+                launches += 1
+                return Self.processHandle { stops += 1 }
+            })
+            manager.mainPortResolver = { 19001 }
+            manager.portAvailabilityResolver = { _ in true }
+            manager.profileEnvironmentResolver = { _ in ["CCP_CONFIG_DIR":"/example"] }
+            manager.storedAccountIDResolver = { _ in "example" }
+            try manager.ensureRunning(profile: profile).get()
+            recovering = true
+            probes = 0
+            try manager.ensureForScheduledTask(profile: profile).get()
+            XCTAssertGreaterThanOrEqual(probes, 3)
+            XCTAssertEqual(launches, 1)
+            XCTAssertEqual(stops, 0)
+            probes = -100
+            XCTAssertThrowsError(try manager.ensureForScheduledTask(profile: profile).get())
+            XCTAssertEqual(launches, 1)
+            XCTAssertEqual(stops, 0)
+        }
+    }
+
     func testReachabilityUsesInjectedProbe() {
         var receivedPort: Int?
         let manager = makeManager(reachability: { port in

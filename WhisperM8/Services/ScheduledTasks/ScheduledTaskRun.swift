@@ -211,6 +211,17 @@ enum ScheduledTaskRunEvaluator {
             // Exit 0 ohne lesbares JSON: kein Erfolg, den wir belegen können.
             return .failed(message: stderrTail.map(lastLine) ?? "Kein Ergebnis vom Lauf (Exit 0, result.json leer).")
         }
+        if parsed?.text == ScheduledTaskRejection.message {
+            return .failed(message: ScheduledTaskRouter.Failure.rejected.localizedDescription)
+        }
+        if parsed?.apiStatus == 429 {
+            let hint = String(localized: "The service is limiting requests. Check the account limits and wait before trying again.")
+            let detail = parsed?.text.flatMap(lastSentence)
+            return .failed(message: [hint, detail].compactMap { $0 }.joined(separator: " "))
+        }
+        if parsed?.apiStatus == 401 {
+            return .failed(message: String(localized: "The service rejected the login. Check the account and any partial results before trying again."))
+        }
         let reason = parsed?.text.flatMap(lastSentence)
             ?? stderrTail.map(lastLine)
             ?? "Exit-Code \(exitCode)."
@@ -221,6 +232,7 @@ enum ScheduledTaskRunEvaluator {
         var isError: Bool
         var text: String?
         var deniedTools: [String]
+        var apiStatus: Int?
     }
 
     /// Liest die Ausgabe von `claude -p --output-format json`. Steht mehr als
@@ -238,14 +250,19 @@ enum ScheduledTaskRunEvaluator {
                 .first
         }
         guard let object else { return nil }
-        let isError = (object["is_error"] as? Bool) ?? ((object["subtype"] as? String).map { $0 != "success" } ?? false)
+        let status = object["api_error_status"] as? Int
+        let isError = (object["is_error"] as? Bool) == true || (status ?? 0) >= 400
+            || (object["terminal_reason"] as? String) == "api_error"
+            || (object["subtype"] as? String).map { $0 != "success" } == true
+        guard isError || object["is_error"] as? Bool == false || object["subtype"] as? String == "success"
+                || object["result"] is String else { return nil }
         let denials = (object["permission_denials"] as? [Any]) ?? []
         var tools: [String] = []
         for denial in denials {
             let name = (denial as? [String: Any])?["tool_name"] as? String ?? "?"
             if !tools.contains(name) { tools.append(name) }
         }
-        return ParsedResult(isError: isError, text: object["result"] as? String, deniedTools: tools)
+        return ParsedResult(isError: isError, text: object["result"] as? String, deniedTools: tools, apiStatus: status)
     }
 
     /// Letzter Satz (höchstens 200 Zeichen), wie ihn die Übersicht zeigt.
@@ -255,10 +272,19 @@ enum ScheduledTaskRunEvaluator {
         return line.count > 200 ? String(line.prefix(199)) + "…" : line
     }
 
+    /// Keine Header oder möglichen Router-Schlüssel in Verlauf, Mitteilung oder CLI.
+    static func safeText(_ text: String) -> String {
+        let header = ClaudeGPTRouterToken.headerName
+        let variable = AgentCommandBuilder.customHeadersEnvironmentKey
+        let pattern = #"(?i)(?:\#(header)|\#(variable))(?:\s*[:=]\s*[^\s,;]+)?|[a-f0-9]{64,}"#
+        return text.replacingOccurrences(of: pattern, with: "[…]", options: .regularExpression)
+    }
+
     static func lastLine(_ text: String) -> String {
-        text.split(whereSeparator: \.isNewline)
+        let line = text.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .last(where: { !$0.isEmpty }) ?? ""
+        return safeText(line)
     }
 
     /// PID lebt und gehört noch zum selben Prozess (Startzeit auf eine Sekunde).

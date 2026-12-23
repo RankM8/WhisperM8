@@ -23,7 +23,11 @@ struct ScheduledTaskFailureNotice: Equatable {
         self.outcome = outcome
     }
 
-    var title: String { String(localized: "Scheduled task failed") }
+    var failureStreak = 1
+    var title: String {
+        if failureStreak > 1 { return String(localized: "\(failureStreak) failures in a row") }
+        return String(localized: "Scheduled task failed")
+    }
     var body: String { ScheduledTaskTexts.failureText(outcome) }
 }
 

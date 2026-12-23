@@ -147,13 +147,10 @@ extension ScheduledTaskScheduler.Environment {
                 return env
             },
             authStatus: { claudePath, environment, directory in
-                // DefaultProcessRunner setzt die Login-Shell-Umgebung selbst;
-                // hier zählen nur Konto und Test-Instanz.
-                var overrides = AppInstance.childEnvironmentOverrides
-                if let configDir = environment["CLAUDE_CONFIG_DIR"] { overrides["CLAUDE_CONFIG_DIR"] = configDir }
-                guard let result = try? await DefaultProcessRunner().run(
+                // Kein erneutes Erben der Umgebung des gestarteten App-Prozesses.
+                guard let result = try? await DefaultProcessRunner(baseEnvironment: environment).run(
                     executable: claudePath, arguments: ["auth", "status", "--json"],
-                    workingDirectory: directory, environmentOverrides: overrides, timeout: 20) else { return nil }
+                    workingDirectory: directory, environmentOverrides: [:], timeout: 20) else { return nil }
                 return ScheduledTaskLauncher.parseAuthStatus(stdout: result.stdout, exitCode: result.exitCode)
             },
             supportsNativeName: {
@@ -175,6 +172,8 @@ extension ScheduledTaskScheduler.Environment {
                 }
             },
             notifyFailure: { notice in ScheduledTaskNotifications.post(notice) },
+            router: .live,
+            retryStarted: { Task { @MainActor in ScheduledTasksOverviewModel.shared.reload() } },
             prepareRunConfig: { task, runDirectory in
                 let profiles = ClaudeAccountProfiles()
                 return try ScheduledTaskRunConfigBuilder.prepare(

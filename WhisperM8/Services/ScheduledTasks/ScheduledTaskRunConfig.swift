@@ -29,6 +29,7 @@ struct ScheduledTaskRunConfig: Equatable {
     var pluginDirectory: String?
     var contextFile: String?
     var mcpConfigFile: String?
+    var usesGPT = false
 
     /// Lesen im eigenen Plugin-Ordner: Claude nennt einem Skill den
     /// Symlink-Pfad im Lauf als seinen Ordner, eine Leseregel auf den echten
@@ -70,6 +71,9 @@ enum ScheduledTaskRunConfigBuilder {
 
     static func sanitizedSettings(_ settings: [String: Any]) -> [String: Any] {
         var result = settings.filter { !droppedSettingsKeys.contains($0.key) }
+        if let env = result["env"] as? [String: Any] {
+            result["env"] = env.filter { !ScheduledTaskRouter.owns($0.key) }
+        }
         if var sandbox = result["sandbox"] as? [String: Any] {
             sandbox["autoAllowBashIfSandboxed"] = false
             result["sandbox"] = sandbox
@@ -205,6 +209,9 @@ enum ScheduledTaskRunConfigBuilder {
         }
         try writeJSON(sanitizedSettings(settings), to: settingsURL)
         var config = ScheduledTaskRunConfig(settingsFile: settingsURL.path)
+        if let model = settings["model"] as? String {
+            config.usesGPT = ScheduledTaskRouter.usesGPT(model)
+        }
 
         let projectDirectory = URL(fileURLWithPath: task.directory, isDirectory: true)
         let accountSkills = sources.configDirectory.appendingPathComponent("skills", isDirectory: true)

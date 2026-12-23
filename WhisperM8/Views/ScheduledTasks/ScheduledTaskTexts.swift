@@ -296,6 +296,7 @@ enum ScheduledTaskTexts {
     /// „succeeded · caught up · 2m 51s“ unter dem Datum eines Laufs im Detail.
     static func runLine(_ run: ScheduledTaskRunSummary) -> String {
         var parts = [outcomeShort(run.outcome)]
+        if run.id.hasSuffix("-retry") { parts.append(String(localized: "second attempt")) }
         if let trigger = trigger(run.trigger) { parts.append(trigger) }
         if let seconds = run.durationSeconds { parts.append(duration(seconds)) }
         return parts.joined(separator: " · ")
@@ -307,7 +308,10 @@ enum ScheduledTaskTexts {
     static func sidebarTrailing(_ overview: ScheduledTaskOverview, clock: Clock) -> String {
         switch overview.state {
         case .running: return String(localized: "running")
-        case .failed: return String(localized: "error")
+        case .failed:
+            let count = overview.failureStreak
+            if count > 1 { return String(localized: "\(count) failures in a row") }
+            return String(localized: "error")
         case .paused: return String(localized: "paused")
         case .scheduled, .succeeded, .succeededWithNotes:
             guard let next = overview.next else { return String(localized: "no date") }
