@@ -330,7 +330,7 @@ struct RegieFilePreview: View {
     private func copy(_ files: [ChatFileShelf.Entry]) {
         Task { @MainActor in
             do {
-                switch try await copier.copy(files, load: { try await shelf.verified(chatID, file: $0) }, active: { active }) {
+                switch try await copier.copy(files, load: { try await shelf.verified(chatID, file: $0) }) {
                 case .copied: note.show(String(localized: "Copied"))
                 case .failed: note.show(String(localized: "Could not copy."))
                 case .replaced: note.show(String(localized: "Not copied: something else reached the clipboard first."), seconds: 5)

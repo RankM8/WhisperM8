@@ -178,13 +178,27 @@ import XCTest
         let newer = try await copier.copy([files[1]]) { _ in (target, Data("Neu".utf8)) }
         let late = try await older.value
         XCTAssertEqual([newer, late], [.copied, .dropped]); XCTAssertEqual(board.string(forType: .string), "Neu")
+    }
 
-        // Die Ansicht ist weg, bevor alles gelesen ist.
-        var active = true
-        let gone = Task { try await copier.copy([files[0]], load: { _ in try await Task.sleep(for: .milliseconds(40)); return (target, Data("Alt".utf8)) }, active: { active }) }
-        try await Task.sleep(for: .milliseconds(10)); active = false
-        let left = try await gone.value
-        XCTAssertEqual(left, .dropped); XCTAssertEqual(board.string(forType: .string), "Neu")
+    /// Kopieren und sofort den Chat wechseln, um dort einzufügen: Die Ansicht ist weg, das Bild kommt trotzdem an.
+    func testCopySurvivesLeavingTheChatButNotANewerClipboard() async throws {
+        let bytes = data(image(30, 20)), url = try write("Bild.png", bytes), file = entry("Bild.png")
+        let target = try RegieLocalText.Target(URL(fileURLWithPath: RegiePreviewPlan.localPath(url.path)))
+        let board = board()
+        func leaveWhileCopying() -> Task<ShelfCopier.Outcome, Error> {
+            // Der Kopierer gehört der Ansicht. Nach dem Wechsel hält ihn nur noch der laufende Auftrag.
+            let copier = ShelfCopier(board: board)
+            return Task { try await copier.copy([file]) { _ in try await Task.sleep(for: .milliseconds(60)); return (target, bytes) } }
+        }
+        let outcome = try await leaveWhileCopying().value
+        XCTAssertEqual(outcome, .copied); XCTAssertEqual(board.data(forType: .png), bytes)
+
+        let late = leaveWhileCopying()
+        try await Task.sleep(for: .milliseconds(25))
+        board.clearContents(); board.setString("von woanders", forType: .string)
+        let second = try await late.value
+        XCTAssertEqual(second, .replaced)
+        XCTAssertEqual(board.string(forType: .string), "von woanders"); XCTAssertNil(board.data(forType: .png))
     }
 
     // MARK: 6 Vorschaubild
@@ -353,6 +367,35 @@ import XCTest
         for _ in 0..<60 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(reading.opened[chat], id, "Dasselbe Dokument öffnet sich, nicht nur die Übersicht")
         XCTAssertFalse(press("fileShelf.reload", in: host, only: true), "Der Fehler ist weg")
+    }
+
+    // MARK: Gehaltenes ⌘W
+
+    /// Gibt zurück, wie oft ⌘W bis zum Chat-Tab durchkäme.
+    private func hold(_ stage: PictureStage, repeats: Int) throws -> Int {
+        var reached = 0
+        for index in 0...repeats {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
+                                                      characters: "w", charactersIgnoringModifiers: "w", isARepeat: index > 0, keyCode: 13))
+            if !stage.takesCloseShortcut(isRepeat: event.isARepeat) { reached += 1 }
+        }
+        return reached
+    }
+
+    func testHeldCloseShortcutStopsAtTheStage() throws {
+        let stage = PictureStage(), file = entry("a.png")
+        func open() { stage.open([file], at: file.id, source: source { [self] _, _, _ in image(30, 20) }) }
+        open()
+        XCTAssertEqual(try hold(stage, repeats: 5), 0, "Der Chat-Tab dahinter bleibt offen"); XCTAssertFalse(stage.coversWindow)
+        XCTAssertEqual(try hold(stage, repeats: 0), 1, "Neu gedrückt schließt ⌘W den Tab wie immer")
+        XCTAssertEqual(try hold(stage, repeats: 2), 3, "Ohne Großansicht bleibt auch gehaltenes ⌘W, wie es war")
+
+        stage.readsWide = true
+        XCTAssertEqual(try hold(stage, repeats: 5), 0, "Dasselbe beim großen Dokument"); XCTAssertFalse(stage.coversWindow)
+
+        // Ein Bild über einem großen Dokument: Einmal gedrückt schließt eins, nicht beide.
+        stage.readsWide = true; open()
+        XCTAssertEqual(try hold(stage, repeats: 5), 0); XCTAssertFalse(stage.isOpen); XCTAssertTrue(stage.readsWide)
     }
 
     // MARK: Tastatur zurück ins Terminal

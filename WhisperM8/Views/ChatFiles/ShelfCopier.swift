@@ -2,14 +2,15 @@ import AppKit
 import UniformTypeIdentifiers
 
 /// Kopieren aus der Dateien-Ansicht. Ein Dokument als Text, ein Bild als Bild, mehrere als Dateien.
-/// Geschrieben wird erst, wenn alles gelesen ist, und nur, wenn der Auftrag dann noch gilt.
+/// Geschrieben wird erst, wenn alles gelesen ist, und nur, wenn der Auftrag dann noch gilt. Ein
+/// Chatwechsel beendet ihn nicht: Man kopiert ja oft, um woanders einzufügen.
 @MainActor final class ShelfCopier {
     typealias Load = (ChatFileShelf.Entry) async throws -> (target: RegieLocalText.Target, bytes: Data)
     enum Outcome: Equatable {
         case copied, failed
         /// Inzwischen liegt etwas anderes in der Zwischenablage. Es bleibt dort.
         case replaced
-        /// Ein neuerer Auftrag oder eine geschlossene Ansicht hat ihn abgelöst.
+        /// Ein neuerer Auftrag hat ihn abgelöst.
         case dropped
     }
 
@@ -27,7 +28,7 @@ import UniformTypeIdentifiers
         self.board = board; self.convert = convert
     }
 
-    func copy(_ files: [ChatFileShelf.Entry], load: Load, active: () -> Bool = { true }) async throws -> Outcome {
+    func copy(_ files: [ChatFileShelf.Entry], load: Load) async throws -> Outcome {
         latest += 1
         let mine = latest, before = board.changeCount
         var items: [NSPasteboardItem] = []
@@ -42,7 +43,7 @@ import UniformTypeIdentifiers
                 // Selbst abräumen: Auf einen fertigen Auftrag zu warten gibt den Main Thread nicht her.
                 if work == running { work = nil }
             }
-            guard mine == latest, active() else { return .dropped }
+            guard mine == latest else { return .dropped }
             let task = Task.detached(priority: .userInitiated) {
                 Part(text: photo ? nil : try ChatFileContent(target: target, bytes: bytes).text, tiff: needsTIFF ? convert(bytes) : nil)
             }
@@ -50,7 +51,7 @@ import UniformTypeIdentifiers
             let result = await task.result
             if work == task { work = nil }
             let part = try result.get()
-            guard mine == latest, active() else { return .dropped }
+            guard mine == latest else { return .dropped }
             let item = NSPasteboardItem()
             if files.count > 1 { item.setString(target.url.absoluteString, forType: .fileURL) }
             if let text = part.text { item.setString(text, forType: .string) }

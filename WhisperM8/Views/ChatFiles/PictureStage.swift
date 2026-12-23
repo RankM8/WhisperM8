@@ -94,6 +94,8 @@ struct PictureLoader {
     /// Nachbarn, die sich nicht vorladen ließen. Erst beim Ansehen gibt es einen neuen Versuch.
     @ObservationIgnored private var passed: Set<UUID> = []
     @ObservationIgnored private var lastVisible: Set<UUID> = []
+    /// Der laufende Druck auf ⌘W hat hier schon etwas geschlossen.
+    @ObservationIgnored private var closeHeld = false
     /// Laufende Prüfungen vorgeladener Bilder, je gezeigtem Bild höchstens eine.
     @ObservationIgnored private var checks: [UUID: Task<Void, Never>] = [:]
 
@@ -128,6 +130,17 @@ struct PictureLoader {
 
     /// ⌘W und Esc: erst die Bilder, dann das große Dokument.
     func leave() { if isOpen { close() } else { readsWide = false } }
+
+    /// ⌘W aus dem Fenster-Monitor. Schließt beim Drücken eins, Bild oder großes Dokument. Wird die
+    /// Taste gehalten, enden ihre Wiederholungen hier und schließen nicht den Chat-Tab dahinter.
+    /// `KeyRest` hilft dabei nicht: Der Monitor sieht ⌘W vor jeder Ansicht, und das Loslassen einer
+    /// Taste mit ⌘ meldet macOS nicht. Deshalb beendet erst der nächste neue Druck die Sperre.
+    func takesCloseShortcut(isRepeat: Bool) -> Bool {
+        if isRepeat, closeHeld { return true }
+        closeHeld = coversWindow
+        if closeHeld { leave() }
+        return closeHeld
+    }
 
     private func reset() {
         files = []; first = 0; second = 0; comparing = false; secondSide = false
