@@ -115,6 +115,15 @@ final class StatisticsCoreTests: XCTestCase {
         }
     }
 
+    func testContextMarkBeforeOrAfterFastSuffix() {
+        for id in ["gpt-6.3-astra-fast[1m]", "gpt-6.3-astra[1m]-fast", "openai/gpt-6.3-astra-fast[900k]"] {
+            XCTAssertEqual(ModelPricing.price(for: id)?.output, 80, id)
+            XCTAssertEqual(ModelPricing.displayName(for: id), "GPT 6.3 Astra (Fast)", id)
+        }
+        XCTAssertEqual(ModelPricing.estimate(for: "claude-opus-5-7-fast[1m]")?.price.output, 40)
+        XCTAssertEqual(ModelPricing.displayName(for: "claude-opus-5-6[1m]"), "Opus 5.6")
+    }
+
     func testNewerVersionsAreEstimatedFromTheirOwnFamily() throws {
         let cases = [
             ("claude-opus-5-7", "claude-opus-5-6"), ("claude-opus-6", "claude-opus-5-6"),

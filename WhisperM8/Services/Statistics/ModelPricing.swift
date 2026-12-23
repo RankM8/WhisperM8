@@ -122,7 +122,7 @@ enum ModelPricing {
         for id in [
             "claude-fable-5-2", "claude-mythos-5-2",
             "claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8",
-            "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna",
+            "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna",
             "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.4", "gpt-5.4-mini",
             "gpt-5.3-codex", "gpt-5.2", "gpt-5.1", "gpt-5",
         ] { factors[id] = 2 }
@@ -136,7 +136,7 @@ enum ModelPricing {
     /// ohne Kontext-Markierung (`[1m]`) und ohne Datums-Snapshot
     /// (`-20251001`, `-2025-08-07`). Liefert auch, ob es der Fast-Modus war.
     static func canonicalID(for model: String) -> (id: String, fast: Bool) {
-        var name = model.lowercased().trimmingCharacters(in: .whitespaces)
+        var name = withoutContextMark(model.lowercased().trimmingCharacters(in: .whitespaces))
         var fast = false
         if name.hasSuffix(fastSuffix) {
             fast = true
@@ -145,9 +145,6 @@ enum ModelPricing {
         // Proxy-Präfixe wie `openai/gpt-6.1-sol` abschneiden.
         if let slash = name.lastIndex(of: "/") {
             name = String(name[name.index(after: slash)...])
-        }
-        if let bracket = name.firstIndex(of: "[") {
-            name = String(name[..<bracket])
         }
         var parts = name.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
         // Anthropic: `-20251001`.
@@ -161,6 +158,14 @@ enum ModelPricing {
             parts.removeLast(3)
         }
         return (parts.joined(separator: "-"), fast)
+    }
+
+    /// Ohne Kontext-Markierung; sie steht vor oder hinter der Fast-Endung
+    /// (`…[1m]-fast` aus den Protokollen, `…-fast[1m]` als Modell-Alias).
+    private static func withoutContextMark(_ name: String) -> String {
+        guard let open = name.firstIndex(of: "[") else { return name }
+        guard let close = name[open...].firstIndex(of: "]") else { return String(name[..<open]) }
+        return String(name[..<open] + name[name.index(after: close)...])
     }
 
     /// Preis für ein Modell, `nil` für unbekannte Modelle (die Seite zeigt sie
@@ -235,7 +240,7 @@ enum ModelPricing {
 
     /// Lesbarer Name für die Tabelle: `claude-opus-5-5` → „Opus 5.5“.
     static func displayName(for model: String) -> String {
-        var name = model
+        var name = withoutContextMark(model)
         var suffix = ""
         if name.hasSuffix(fastSuffix) {
             name.removeLast(fastSuffix.count)

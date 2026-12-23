@@ -49,7 +49,8 @@ Token-Angaben werden vor dem Dekodieren aussortiert.
   bereinigt. Komprimierte `rollout-*.jsonl.zst` liest der Leser gestreamt mit
   `zstd -dc` (Homebrew). Fehlt `zstd`, werden sie übersprungen und die Seite
   sagt das. Auf dem Entwickler-Mac lagen zwei Drittel der Codex-Historie so vor.
-- **Fast-Modus** bekommt die Endung `-fast` und den doppelten Preis.
+- **Fast-Modus** bekommt die Endung `-fast` und den Preis der Fast-Liste
+  (meist das Doppelte); führt die Liste keinen, bleibt er ohne Gegenwert.
 - **Preise:** `ModelPricing` (USD je Million Token, Quellen im Code).
   Gesucht wird die exakte Modell-ID (ohne Datum, `[1m]` und Proxy-Präfix),
   kein Präfix: `claude-opus-4-8` landet nicht beim Opus-4.0-Preis. Eine neuere
