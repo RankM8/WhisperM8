@@ -85,6 +85,12 @@ struct AppPreferences {
         nonmutating set { setOptionalString(newValue, forKey: Keys.selectedAudioDeviceUID) }
     }
 
+    /// Mikrofon-Wächter: holt Bluetooth-Kopfhörer aus dem hängenden Headset-Profil.
+    var isAudioInputGuardEnabled: Bool {
+        get { boolWithDefault(false, forKey: Keys.audioInputGuardEnabled) }
+        nonmutating set { defaults.set(newValue, forKey: Keys.audioInputGuardEnabled) }
+    }
+
     /// Theme-Override: `system` (default, folgt macOS), `light` oder `dark`.
     /// Wird vom `ThemeManager` und einem optionalen Settings-Picker gelesen.
     var appearanceOverride: AppearanceOverride {
@@ -1193,6 +1199,7 @@ enum PreferenceKeys {
     static let overlayPositionX = "overlayPositionX"
     static let overlayPositionY = "overlayPositionY"
     static let selectedAudioDeviceUID = "selectedAudioDeviceUID"
+    static let audioInputGuardEnabled = "audioInputGuardEnabled"
     static let debugFileLoggingEnabled = "debugFileLoggingEnabled"
     static let defaultOutputModeID = "defaultOutputModeID"
     static let lastSelectedOutputModeID = "lastSelectedOutputModeID"

@@ -77,7 +77,6 @@ enum PreferenceBedienweg {
     /// Der UI-Weg existiert, läuft aber über einen Manager oder eine Ansicht außerhalb der
     /// geprüften Dateien.
     static let indirectUI: [Entry] = [
-        Entry(key: "selectedAudioDeviceUID", reason: "Mikrofon-Auswahl auf der Seite Recording und im Menüleisten-Menü über AudioDeviceManager."),
         Entry(key: "appearanceOverride", reason: "Theme-Auswahl auf der Seite General über ThemeManager."),
         Entry(key: "agentTabGroupingEnabled", reason: "Wird im Tab-Menü der Agent-Chats-Ansicht umgeschaltet."),
         Entry(key: "statisticsSubscriptions", reason: "Abo-Liste auf der Seite Statistik, gespeichert über StatisticsSettings.setSubscriptions."),

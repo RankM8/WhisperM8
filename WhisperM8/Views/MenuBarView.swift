@@ -5,7 +5,6 @@ import ApplicationServices
 
 struct MenuBarView: View {
     @Environment(AppState.self) private var appState
-    @State private var deviceManager = AudioDeviceManager.shared
     /// Geteilte Registry der laufenden Vordergrund-PTYs — liefert die Anzahl
     /// für den "Stop all"-Eintrag und triggert dessen Sichtbarkeit.
     @ObservedObject private var terminalRegistry = AgentTerminalRegistry.shared
@@ -139,22 +138,7 @@ struct MenuBarView: View {
 
         Divider()
 
-        // Input Device Picker (inline, not nested Menu)
-        Picker(selection: Binding(
-            get: { deviceManager.selectedDeviceUID ?? "" },
-            set: { deviceManager.selectedDeviceUID = $0.isEmpty ? nil : $0 }
-        ), label: Label("Input Device", systemImage: "mic")) {
-            Text("System Default").tag("")
-            if !deviceManager.availableDevices.isEmpty {
-                Divider()
-                ForEach(deviceManager.availableDevices) { device in
-                    Text(device.name).tag(device.uid)
-                }
-            }
-        }
-        .onAppear {
-            deviceManager.refreshDevices()
-        }
+        MicrophoneMenuSection(isDictating: appState.isRecording || appState.isStartingRecording)
 
         if voiceGate.isEnabled {
             Divider()

@@ -376,6 +376,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 shortcutLabel: { KeyboardShortcuts.getShortcut(for: QuickActionShortcuts.name(for: OutputMode.correctID))?.description }
             )
             ClipboardHistoryController.shared.start()
+            // Mikrofon-Wächter (Standard aus). Nie in der Test-Instanz: Der
+            // System-Eingang gilt für den ganzen Mac.
+            if !AppInstance.isTestInstance { AudioInputGuard.shared.start() }
             // Controller-Steuerung (Standard aus): startet nur, wenn sie in
             // den Einstellungen eingeschaltet ist.
             ControllerRuntime.shared.start()

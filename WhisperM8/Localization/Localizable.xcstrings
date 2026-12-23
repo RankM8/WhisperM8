@@ -1,6 +1,196 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Dictation Microphone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diktat-Mikrofon"
+          }
+        }
+      }
+    },
+    "System Microphone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System-Mikrofon"
+          }
+        }
+      }
+    },
+    "Repair Audio": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio reparieren"
+          }
+        }
+      }
+    },
+    "Repair Now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt reparieren"
+          }
+        }
+      }
+    },
+    "Automatic (%@)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch (%@)"
+          }
+        }
+      }
+    },
+    "Same as system": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie im System"
+          }
+        }
+      }
+    },
+    "WhisperM8 always records with this microphone, whatever the system uses. Automatic takes the built-in one, or a wired one when the lid is closed. AirPods switch to headset mode while they record.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WhisperM8 nimmt immer mit diesem Mikrofon auf, egal was das System benutzt. Automatisch nimmt das eingebaute, bei geschlossenem Deckel ein kabelgebundenes. AirPods wechseln beim Aufnehmen in den Headset-Modus."
+          }
+        }
+      }
+    },
+    "Bring Bluetooth headphones back to stereo": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth-Kopfhörer zurück auf Stereo holen"
+          }
+        }
+      }
+    },
+    "When no app uses a microphone anymore but the headphones stay in headset mode, WhisperM8 switches the system microphone to one without Bluetooth.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nutzt keine App mehr ein Mikrofon und die Kopfhörer hängen trotzdem im Headset-Modus, stellt WhisperM8 das System-Mikrofon auf eines ohne Bluetooth um."
+          }
+        }
+      }
+    },
+    "Does the same right away. Also in the menu bar.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Macht dasselbe sofort. Auch in der Menüleiste."
+          }
+        }
+      }
+    },
+    "Your headphones are back in stereo.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Kopfhörer sind wieder in Stereo."
+          }
+        }
+      }
+    },
+    "Nothing to repair: the output is not in headset mode.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts zu reparieren: Der Ausgang ist nicht im Headset-Modus."
+          }
+        }
+      }
+    },
+    "The system microphone is already not a Bluetooth device. Another app is probably keeping the headset mode on.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das System-Mikrofon ist schon kein Bluetooth-Gerät. Vermutlich hält eine andere App den Headset-Modus."
+          }
+        }
+      }
+    },
+    "Not while you are dictating. Try again afterwards.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht während eines Diktats. Versuch es danach noch einmal."
+          }
+        }
+      }
+    },
+    "Nothing changed: %@ is using a microphone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts geändert: %@ nutzt ein Mikrofon."
+          }
+        }
+      }
+    },
+    "Nothing changed: an app is using a microphone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts geändert: Eine App nutzt ein Mikrofon."
+          }
+        }
+      }
+    },
+    "Nothing changed: there is no other microphone to switch to.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts geändert: Es gibt kein anderes Mikrofon zum Umstellen."
+          }
+        }
+      }
+    },
+    "The system microphone was switched, but the output is still in headset mode.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das System-Mikrofon ist umgestellt, der Ausgang aber noch im Headset-Modus."
+          }
+        }
+      }
+    },
+    "macOS did not accept the new system microphone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS hat das neue System-Mikrofon nicht angenommen."
+          }
+        }
+      }
+    },
     " Last automatic attempt: %@": {
       "localizations": {
         "de": {
@@ -4147,16 +4337,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Änderungen"
-          }
-        }
-      }
-    },
-    "Changes apply to the next recording. Bluetooth devices may fall back to System Default.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Änderungen gelten ab der nächsten Aufnahme. Bluetooth-Geräte können auf den Systemstandard zurückfallen."
           }
         }
       }
@@ -9607,16 +9787,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eingabe"
-          }
-        }
-      }
-    },
-    "Input Device": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eingabegerät"
           }
         }
       }
