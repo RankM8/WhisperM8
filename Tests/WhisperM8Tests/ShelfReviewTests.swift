@@ -136,6 +136,20 @@ import XCTest
         XCTAssertEqual(onMain.withLock { $0 }, false, "Umwandeln gehört nicht auf den Main Thread")
     }
 
+    /// Eine TIFF-Datei ist schon, was andere Programme brauchen. Ihre Bytes gehen unverändert weiter.
+    func testTIFFFileIsCopiedUntouched() async throws {
+        let bytes = data(image(40, 30), .tiff)
+        let asked = OSAllocatedUnfairLock(initialState: 0), board = board()
+        let copier = ShelfCopier(board: board) { _ in asked.withLock { $0 += 1 }; return Data([1, 2, 3]) }
+        for name in ["Scan.tiff", "Scan.tif"] {
+            let url = try write(name, bytes), target = try RegieLocalText.Target(URL(fileURLWithPath: RegiePreviewPlan.localPath(url.path)))
+            let outcome = try await copier.copy([entry(name)]) { _ in (target, bytes) }
+            XCTAssertEqual(outcome, .copied)
+            XCTAssertEqual(board.data(forType: .tiff), bytes, name)
+        }
+        XCTAssertEqual(asked.withLock { $0 }, 0)
+    }
+
     /// Gehaltenes ⌘C: höchstens eine Umwandlung zugleich, Überholtes wandelt gar nicht erst um.
     func testRepeatedCopiesConvertOneAtATime() async throws {
         let bytes = data(image(30, 20), .jpeg), url = try write("Foto.jpg", bytes)
@@ -266,6 +280,26 @@ import XCTest
         try await wait { stage.images[files[2].id] != nil }
         try await Task.sleep(for: .milliseconds(40))
         XCTAssertFalse(opened.contains(files[2].id), "Unverändert heißt: nicht noch einmal entpacken")
+    }
+
+    /// Gelesen ist B schon, entpackt noch nicht. Dann wird die Datei ersetzt, und der Nutzer blättert zu B.
+    func testPreloadStillRunningWhenShownIsCheckedAtTheEnd() async throws {
+        let files = (0..<4).map { entry("\($0).png") }, stage = PictureStage(), b = files[1].id
+        var replaced = false, checked = 0
+        stage.open(files, at: files[0].id, source: source(unchanged: { file in
+            if file.id == b { checked += 1 }
+            return !(replaced && file.id == b)
+        }) { [self] file, _, opened in
+            guard file.id == b, !opened else { return image(file.id == b ? 40 : 30, 20) }
+            try await Task.sleep(for: .milliseconds(120))
+            return image(30, 20)
+        })
+        try await wait { stage.images[files[0].id] != nil }
+        XCTAssertNil(stage.images[b])
+        replaced = true
+        stage.step(1)
+        try await wait("neue Fassung") { stage.images[b]?.width == 40 }
+        XCTAssertEqual(checked, 1)
     }
 
     func testFailedPictureIsTriedAgainOnReturn() async throws {

@@ -35,8 +35,8 @@ import UniformTypeIdentifiers
         for file in files {
             let (target, bytes) = try await load(file)
             let type = UTType(filenameExtension: file.ext) ?? .png
-            // Viele Programme nehmen von Bildern nur PNG oder TIFF an.
-            let needsTIFF = file.photo && files.count == 1 && type != .png
+            // Viele Programme nehmen von Bildern nur PNG oder TIFF an. Beides geht unverändert weiter.
+            let needsTIFF = file.photo && files.count == 1 && type != .png && type != .tiff
             let photo = file.photo, convert = convert
             while let running = work {
                 _ = await running.result

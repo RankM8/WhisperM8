@@ -302,6 +302,8 @@ struct PictureLoader {
         case .success(let image):
             loaded[file.id] = job.size
             if max(image.width, image.height) >= images[file.id].map({ max($0.width, $0.height) }) ?? 0 { images[file.id] = image }
+            // Als Nachbar gelesen, inzwischen angesehen: Seitdem kann die Datei ersetzt sein.
+            if !job.opened, visible.contains(where: { $0.id == file.id }) { check(file) }
         case .failure(let error):
             // Die Vorschau bleibt stehen. Der nächste Zoom versucht es noch einmal.
             guard images[file.id] == nil else { wanted[file.id] = nil; return }

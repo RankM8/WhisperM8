@@ -80,6 +80,12 @@ extension AgentTerminalController {
     /// „arbeitet“ sagt. Einmal je Klick, nie in einem Body.
     func mentionBlock(status: AgentSessionRuntimeStatus?, now: Date = Date()) -> ChatFileMention.Block? {
         if Self.enterPending(for: sessionID, now: now) || Self.clearedForPaste(sessionID, now: now) { return .delivering }
+        // Läge vermutlich noch ein abgebrochener Prompt im Feld, räumte `sendPrompt` es erst auf und fügte
+        // 150 ms später ein. Bis dahin gälten diese Prüfungen nicht mehr: Ein Auftrag der Warteschlange
+        // nähme die Namen mit. Ohne Aufräumen folgt das Einfügen auf die Prüfung ohne Pause.
+        if Self.clearsBeforeSubmit(draft: composerDraft, profile: command.keyboardProfile, status: status) {
+            return .board(.inputUncertain)
+        }
         if controllerChoiceListOpen(status: status, at: now) { return .menuOpen }
         if codexApprovalOnScreen() { return .board(.awaitingInput) }
         // Codex' Feld liest die App nicht, seine Listen nennen unten aber die Tasten. agy prüft sich selbst.

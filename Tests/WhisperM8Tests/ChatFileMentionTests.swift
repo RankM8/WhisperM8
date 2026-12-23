@@ -124,6 +124,28 @@ import XCTest
         }
     }
 
+    /// Nach einem Abbruch liegt vermutlich der alte Prompt im Feld. Das Schreiben räumte es erst auf und
+    /// fügte 150 ms später ein. In dieser Lücke kann die Warteschlange zustellen oder ein Dialog aufgehen.
+    func testFieldThatNeedsClearingFirstTakesNothing() throws {
+        try screen(field) { fixture, _, _ in
+            let controller = fixture.controller, inputs = BoardChatInputs()
+            var writes = 0
+            inputs.chatState = { _ in .ready }; inputs.approvalPending = { _ in false }
+            inputs.fieldVisibility = { _ in .empty }
+            inputs.insert = { _, _ in writes += 1; return true }
+            let say = ChatFileMention.make(inputs: inputs, controller: { _ in controller }, status: { _ in .idle })
+            controller.noteInterruptSent(status: .working)
+            XCTAssertTrue(AgentTerminalController.clearsBeforeSubmit(draft: controller.composerDraft, profile: .claudeCodeChat, status: .idle))
+            XCTAssertEqual(say(files, chat: fixture.sessionID, title: "Ole"),
+                           .refused(BoardChatInputRules.message(.inputUncertain, chatName: "Ole")))
+            XCTAssertEqual(writes, 0)
+            // Steht eigener Text im Feld, wird nicht aufgeräumt, sondern sofort angehängt.
+            controller.noteComposerTextInserted()
+            XCTAssertEqual(say(files, chat: fixture.sessionID, title: "Ole"), .inserted)
+            XCTAssertEqual(writes, 1)
+        }
+    }
+
     /// Befund 2: Der Bildschirm zeigt den Dialog schon, der Status sagt noch „arbeitet“.
     func testDialogsOnScreenBlockEvenWhileTheStatusLags() throws {
         let question = rule + "\n ☐ Farbe\nWelche Farbe?\n❯ 1. Rot\n  2. Gruen\n  3. Type something.\n" + rule
