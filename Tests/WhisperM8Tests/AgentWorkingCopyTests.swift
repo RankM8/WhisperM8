@@ -12,7 +12,8 @@ final class AgentWorkingCopyTests: XCTestCase {
     func testMainFolderAndItsSubfolders() {
         var copies = Set<AgentWorkingCopy>()
         for cwd in [project, project + "/", project + "/WhisperM8/Views"] {
-            let copy = AgentWorkingCopyClassifier.classify(cwd: cwd, projectPath: project, git: nil, transcriptBranch: "main")
+            let git = GitLocation(root: project, gitDir: project + "/.git", branch: "main")
+            let copy = AgentWorkingCopyClassifier.classify(cwd: cwd, projectPath: project, git: git)
             XCTAssertEqual(copy.kind, .mainFolder, cwd)
             XCTAssertNil(copy.name)
             XCTAssertEqual(copy.branch, "main")
@@ -26,7 +27,9 @@ final class AgentWorkingCopyTests: XCTestCase {
     func testClaudeWorktreeAndItsSubfolders() {
         let base = project + "/.claude/worktrees/bindung-fremdes-transcript"
         for cwd in [base, base + "/Tests/WhisperM8Tests"] {
-            let copy = AgentWorkingCopyClassifier.classify(cwd: cwd, projectPath: project, git: nil, transcriptBranch: "feat/x")
+            let git = GitLocation(root: base, gitDir: project + "/.git/worktrees/w", branch: "feat/x",
+                                  commonDir: project + "/.git")
+            let copy = AgentWorkingCopyClassifier.classify(cwd: cwd, projectPath: project, git: git)
             XCTAssertEqual(copy.kind, .worktree, cwd)
             XCTAssertEqual(copy.name, "bindung-fremdes-transcript")
             XCTAssertEqual(copy.path, base)
@@ -49,33 +52,38 @@ final class AgentWorkingCopyTests: XCTestCase {
     func testSiblingWorktreeOfTheSameRepoIsAWorktree() {
         // ListM8-Dev-Slot: Ordner neben dem Projekt, .git zeigt auf <Projekt>/.git/worktrees/<n>.
         let git = GitLocation(root: "/Users/demo/repos/whisperm8-abc190",
-                              gitDir: project + "/.git/worktrees/whisperm8-abc190", branch: "feat/abc")
+                              gitDir: project + "/.git/worktrees/whisperm8-abc190", branch: "feat/abc",
+                              commonDir: project + "/.git")
         let copy = AgentWorkingCopyClassifier.classify(
             cwd: "/Users/demo/repos/whisperm8-abc190/api", projectPath: project, git: git)
         XCTAssertEqual(copy, AgentWorkingCopy(kind: .worktree, path: "/Users/demo/repos/whisperm8-abc190",
-                                              name: "whisperm8-abc190", branch: "feat/abc"))
+                                              name: "whisperm8-abc190", branch: "feat/abc", source: .shell))
     }
 
     func testHeadBranchWinsOverAStaleTranscriptBranch() {
         // Review WM8-60: Claude schreibt nach dem Wechsel in die Arbeitskopie
         // noch minutenlang gitBranch=main.
         let cwd = project + "/.claude/worktrees/wt"
-        let git = GitLocation(root: cwd, gitDir: project + "/.git/worktrees/wt", branch: "feat/WM8-60")
-        XCTAssertEqual(AgentWorkingCopyClassifier.classify(
-            cwd: cwd, projectPath: project, git: git, transcriptBranch: "main").branch, "feat/WM8-60")
-        // Losgelöster HEAD: kein Branch, auch nicht der alte aus dem Verlauf.
-        let detached = GitLocation(root: cwd, gitDir: project + "/.git/worktrees/wt", branch: nil)
-        XCTAssertNil(AgentWorkingCopyClassifier.classify(
-            cwd: cwd, projectPath: project, git: detached, transcriptBranch: "main").branch)
+        let entry = WatchedSession(id: UUID(), provider: .claude, cwd: project, externalSessionID: "x",
+                                   transcriptURL: nil, lastTurnFinishedAt: nil)
+        let tail = #"{"cwd":"\#(cwd)","gitBranch":"main"}"#
+        var git = GitLocation(root: cwd, gitDir: project + "/.git/worktrees/wt", branch: "feat/demo",
+                              commonDir: project + "/.git")
+        func observed() -> AgentWorkingCopy? {
+            AgentSessionRuntimeWatcher.workingCopy(in: tail, entry: entry, gitLocation: { _ in git }, resolve: { $0 })
+        }
+        XCTAssertEqual(observed()?.branch, "feat/demo")
+        git.branch = nil
+        git.isDetached = true
+        XCTAssertEqual(observed()?.detachedHead, true)
+        XCTAssertNil(observed()?.branch)
     }
 
-    func testPrivateTmpCountsAsTmpAndDetachedHeadHasNoBranch() {
-        let copy = AgentWorkingCopyClassifier.classify(cwd: "/private/tmp/p/sub", projectPath: "/tmp/p", git: nil,
-                                                       transcriptBranch: "HEAD")
-        XCTAssertEqual(copy.kind, .mainFolder)
+    func testPrivateTmpCountsAsTmpWithoutAssumingMain() {
+        let copy = AgentWorkingCopyClassifier.classify(cwd: "/private/tmp/p/sub", projectPath: "/tmp/p", git: nil)
+        XCTAssertEqual(copy.kind, .folder)
+        XCTAssertEqual(copy.path, "/tmp/p")
         XCTAssertNil(copy.branch)
-        XCTAssertNil(AgentWorkingCopyClassifier.classify(cwd: project, projectPath: project, git: nil,
-                                                         transcriptBranch: "").branch)
     }
 
     // MARK: - Ableitung aus dem Verlauf
@@ -128,9 +136,9 @@ final class AgentWorkingCopyTests: XCTestCase {
         let stat = AgentTranscriptFileStat(mtime: Date(), size: 10)
         let read = AgentSessionRuntimeWatcher.pollSnapshot(
             for: entry, now: Date(), statProvider: { _ in stat }, tailProvider: { _, _ in tail }, urlResolver: { _ in url })
-        // /a existiert nicht → kein Repo lesbar → Branch laut Verlauf.
-        XCTAssertEqual(read.workingCopy, AgentWorkingCopy(kind: .worktree, path: "/a/.claude/worktrees/w",
-                                                          name: "w", branch: "feat/z"))
+        // Der Name allein belegt weder eine Arbeitskopie noch deren Branch.
+        XCTAssertEqual(read.workingCopy, AgentWorkingCopy(kind: .folder, path: "/a",
+                                                          name: nil, branch: nil, source: .shell))
         // Stat-first: unveränderte Datei → gecachter Ort, kein Tail-Read.
         entry.lastStat = stat
         entry.cachedWorkingCopy = read.workingCopy
@@ -168,6 +176,7 @@ final class AgentWorkingCopyTests: XCTestCase {
         let gitDir = root.appendingPathComponent("main/.git/worktrees/wt")
         try FileManager.default.createDirectory(at: gitDir, withIntermediateDirectories: true)
         try "ref: refs/heads/fix/x\n".write(to: gitDir.appendingPathComponent("HEAD"), atomically: true, encoding: .utf8)
+        try "../..\n".write(to: gitDir.appendingPathComponent("commondir"), atomically: true, encoding: .utf8)
         let worktree = root.appendingPathComponent("wt")
         try FileManager.default.createDirectory(at: worktree, withIntermediateDirectories: true)
         try "gitdir: ../main/.git/worktrees/wt\n".write(
@@ -384,6 +393,7 @@ final class AgentWorkingCopyTests: XCTestCase {
                                        transcriptPath: nil, transcriptSizeBytes: nil, availability: .missingTranscript)
         XCTAssertTrue(ChatsOutput.sessionJSON(entry: entry, runtime: runtime, selfID: nil, live: false)["workingCopy"] is NSNull)
         session.workingCopy = AgentWorkingCopy(kind: .mainFolder, path: "/a", name: nil, branch: "main")
+        session.workingCopy?.source = .shell
         let withCopy = ChatsSessionEntry(session: session, projectName: "p", projectPath: "/a")
         let dict = ChatsOutput.sessionJSON(entry: withCopy, runtime: runtime, selfID: nil, live: false)["workingCopy"]
         XCTAssertEqual((dict as? [String: Any])?["kind"] as? String, "main")
@@ -399,7 +409,7 @@ final class AgentWorkingCopyTests: XCTestCase {
         XCTAssertFalse(AgentWorkingCopyBadge.isConspicuous(main), "buchhaltung: GitHub-Standard spielt keine Rolle")
         XCTAssertTrue(AgentWorkingCopyBadge.isConspicuous(
             AgentWorkingCopy(kind: .worktree, path: "/a/.claude/worktrees/w", name: "w", branch: "main")))
-        XCTAssertTrue(AgentWorkingCopyBadge.isConspicuous(
+        XCTAssertFalse(AgentWorkingCopyBadge.isConspicuous(
             AgentWorkingCopy(kind: .otherFolder, path: "/x", name: "x", branch: nil)))
     }
 
@@ -436,7 +446,7 @@ final class AgentWorkingCopyTests: XCTestCase {
         c.workingCopy = AgentWorkingCopy(kind: .worktree, path: "/p/.claude/worktrees/w", name: "w", branch: "w")
         var workspace = AgentWorkspace(projects: [project], sessions: [a, b, c])
 
-        let fresh = AgentWorkingCopy(kind: .mainFolder, path: "/p", name: nil, branch: "feat/x")
+        let fresh = AgentWorkingCopy(kind: .mainFolder, path: "/p", name: nil, branch: "feat/x", source: .shell)
         XCTAssertTrue(AgentSessionStore.applyWorkingCopy(fresh, for: a.id, to: &workspace))
         XCTAssertEqual(workspace.sessions[0].workingCopy?.branch, "feat/x")
         XCTAssertEqual(workspace.sessions[1].workingCopy?.branch, "feat/x", "ruhender Chat im selben Ordner zieht mit")
@@ -448,8 +458,10 @@ final class AgentWorkingCopyTests: XCTestCase {
         let nested = GitLocation(root: "/p/.build/checkouts/SwiftTerm", gitDir: "/p/.build/checkouts/SwiftTerm/.git",
                                  branch: nil, isDetached: true)
         let copy = AgentWorkingCopyClassifier.classify(cwd: "/p/.build/checkouts/SwiftTerm", projectPath: "/p", git: nested)
-        XCTAssertEqual(copy.kind, .mainFolder)
-        XCTAssertEqual(copy.branchFromNestedRepo, true)
+        XCTAssertEqual(copy.kind, .repository)
+        XCTAssertEqual(copy.name, "SwiftTerm")
+        XCTAssertEqual(copy.path, nested.root)
+        XCTAssertNil(copy.branchFromNestedRepo)
         let atRoot = AgentWorkingCopyClassifier.classify(
             cwd: "/p/src", projectPath: "/p", git: GitLocation(root: "/p", gitDir: "/p/.git", branch: "main"))
         XCTAssertNil(atRoot.branchFromNestedRepo)

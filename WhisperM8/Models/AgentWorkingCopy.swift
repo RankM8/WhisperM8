@@ -1,24 +1,23 @@
 import Foundation
 
-/// Wo ein Chat zuletzt gearbeitet hat: im Hauptordner seines Projekts, in
-/// einer eigenen Arbeitskopie (Git-Worktree) oder in einem anderen Ordner —
-/// samt Branch. Abgeleitet aus dem Ende des Verlaufs (Claude: `cwd` je Zeile,
-/// Codex: `cwd` im `turn_context`), nicht aus dem Startordner: Ein Chat, der
-/// im Hauptordner startet und dann in eine Arbeitskopie wechselt, zeigt die
-/// Arbeitskopie.
+/// Zuletzt beobachteter Arbeitsort. Die Projektbindung ist kein Beleg
+/// für den Git-Ort, gerade beim Start oberhalb mehrerer Repos.
 struct AgentWorkingCopy: Codable, Equatable, Hashable {
+    enum Source: String, Codable { case shell, write, shared }
+
     enum Kind: String, Codable {
+        case folder // cwd bekannt, Git-Ort nicht bestätigt
         case mainFolder
+        case repository // eigene Git-Wurzel unterhalb des Projektordners
         case worktree
         case otherFolder
     }
 
     var kind: Kind
-    /// Wurzel des Orts (Projektordner, Wurzel der Arbeitskopie bzw. des
-    /// Repos), nicht der rohe `cwd`: Ein Sprung in einen Unterordner ändert
-    /// den Ort nicht und schreibt deshalb nichts.
+    /// Git-Wurzel, ohne Git der Projektordner oder der fremde Ordner.
+    /// Unterordner desselben Orts lösen keine Schreibvorgänge aus.
     var path: String
-    /// Name der Arbeitskopie bzw. des anderen Ordners; `nil` im Hauptordner.
+    /// Name des Git-Kindprojekts, der Arbeitskopie oder des fremden Ordners.
     var name: String?
     /// `nil`, wenn unbekannt (kein Git, losgelöster HEAD).
     var branch: String?
@@ -28,10 +27,16 @@ struct AgentWorkingCopy: Codable, Equatable, Hashable {
     var defaultBranch: String? = nil
     /// HEAD zeigt auf einen Commit statt auf einen Branch (WM8-73).
     var detachedHead: Bool? = nil
-    /// Der Branch stammt aus einem inneren Repo unterhalb von `path`
-    /// (Submodul, `.build/checkouts/…`). Dann gilt er nur für diesen Chat und
-    /// wird nicht an andere Chats im selben Ordner weitergegeben (Vic, WM8-73).
+    /// Altbestand: Der Branch stammte nicht aus dem gespeicherten Pfad.
+    /// Solche Einträge dürfen weder Branches liefern noch empfangen.
     var branchFromNestedRepo: Bool? = nil
+
+    /// Fehlend im Altbestand. Allein der alte Wert „Hauptordner“ belegt kein Git.
+    var source: Source? = nil
+
+    var hasConfirmedHead: Bool {
+        kind != .folder && branchFromNestedRepo != true && (branch != nil || detachedHead == true)
+    }
 
     /// Der Pfad für Anzeige und Terminal: nur druckbare Zeichen (WM8-73).
     /// Vergleiche nutzen `path`.
@@ -60,71 +65,71 @@ struct AgentWorkingCopy: Codable, Equatable, Hashable {
     }
 }
 
-enum AgentWorkingCopyClassifier {
-    /// Ordner, in dem Claude Code seine Arbeitskopien anlegt.
-    static let claudeWorktreeMarker = "/.claude/worktrees/"
-
-    /// Pur: ordnet `cwd` dem Projekt zu.
-    /// - Parameter git: Repo-Wurzel, Git-Verzeichnis und Branch des `cwd`
-    ///   (`GitHeadReader`), `nil` ohne Repo oder bei gelöschtem Ordner.
-    /// - Parameter transcriptBranch: Branch laut Verlauf. Nur Rückfall, wenn
-    ///   kein Repo lesbar ist: Claude schreibt nach einem Ordnerwechsel noch
-    ///   minutenlang den alten Branch (Review WM8-60).
-    static func classify(
-        cwd: String,
-        projectPath: String,
-        git: GitLocation?,
-        transcriptBranch: String? = nil
-    ) -> AgentWorkingCopy {
-        var copy = classifyPlace(cwd: cwd, projectPath: projectPath, git: git, transcriptBranch: transcriptBranch)
-        // Inneres Repo: Wurzel und Git-Verzeichnis gehören nicht zum Ort
-        // (ein Projekt hinter einem Symlink erkennt `isProjectRepo` am Git-Verzeichnis).
-        if let git, normalized(git.root) != copy.path, normalized(git.gitDir) != copy.path + "/.git" {
-            copy.branchFromNestedRepo = true
-        }
+extension AgentChatSession {
+    /// Ohne erneuten Zugriff auf Git: Alte Hauptordner wurden auch ohne
+    /// Repository geraten. Vermischte Pfade sind nicht rekonstruierbar.
+    var reportedWorkingCopy: AgentWorkingCopy? {
+        guard let copy = workingCopy, copy.branchFromNestedRepo != true,
+              copy.kind != .mainFolder || copy.source != nil else { return nil }
         return copy
     }
 
-    private static func classifyPlace(
-        cwd: String,
-        projectPath: String,
-        git: GitLocation?,
-        transcriptBranch: String?
-    ) -> AgentWorkingCopy {
+    var displayedWorkingCopy: AgentWorkingCopy? {
+        guard let copy = reportedWorkingCopy, copy.hasConfirmedHead else { return nil }
+        return copy
+    }
+}
+
+enum AgentWorkingCopyClassifier {
+    static func classify(cwd: String, projectPath: String, git: GitLocation?,
+                         source: AgentWorkingCopy.Source = .shell,
+                         projectGit: () -> GitLocation? = { nil }) -> AgentWorkingCopy {
         let cwd = normalized(cwd)
         let project = normalized(projectPath)
-        let rawBranch = git != nil ? git?.branch : transcriptBranch
-        let branch = rawBranch.flatMap(displayName).flatMap { $0 == "HEAD" ? nil : $0 }
-        let detached: Bool? = git?.isDetached == true ? true : nil
-        let worktreesOfProject = project + claudeWorktreeMarker
-        // 1. Arbeitskopie von Claude Code unter <Projekt>/.claude/worktrees/<name>.
-        if cwd.hasPrefix(worktreesOfProject),
-           let name = cwd.dropFirst(worktreesOfProject.count).split(separator: "/").first.map(String.init),
-           !name.isEmpty {
-            return AgentWorkingCopy(kind: .worktree, path: worktreesOfProject + name, name: displayName(name),
-                                    branch: branch, defaultBranch: git?.defaultBranch.flatMap(displayName),
-                                    detachedHead: detached)
+        let prefix = project == "/" ? "/" : project + "/"
+        let insideProject = cwd == project || cwd.hasPrefix(prefix)
+        guard let git, git.branch != nil || git.isDetached, let checkout = git.checkout else {
+            if insideProject {
+                return AgentWorkingCopy(kind: .folder, path: project, name: nil, branch: nil, source: source)
+            }
+            return AgentWorkingCopy(kind: .otherFolder, path: cwd,
+                                    name: displayName((cwd as NSString).lastPathComponent), branch: nil, source: source)
         }
-        // 2. Andere Arbeitskopie desselben Repos (etwa ein Ordner neben dem
-        //    Projekt): ihr Git-Verzeichnis liegt unter <Projekt>/.git/worktrees/.
-        if let git, normalized(git.gitDir).hasPrefix(project + "/.git/worktrees/") {
-            let root = normalized(git.root)
-            return AgentWorkingCopy(kind: .worktree, path: root,
-                                    name: displayName((root as NSString).lastPathComponent), branch: branch,
-                                    defaultBranch: git.defaultBranch.flatMap(displayName), detachedHead: detached)
+
+        // Pfad und HEAD kommen immer aus demselben Checkout. Die Regel für
+        // Gruppennamen in der Seitenleiste ist hierfür unerheblich.
+        let root = normalized(git.root)
+        let kind: AgentWorkingCopy.Kind
+        let common = normalized(git.commonDir ?? git.gitDir)
+        // Am eigenen Stamm oder bei einem direkten Verweis auf dessen .git
+        // ist kein zweiter Lookup nötig. Sonst kann auch das Projekt selbst
+        // eine Arbeitskopie sein. Nur gemeinsame Verwaltung belegt Verwandtschaft.
+        let atProject = root == project || (insideProject && project.hasPrefix(root + "/"))
+            || common == project + "/.git"
+        if checkout == .linked {
+            if atProject {
+                kind = .worktree
+            } else if let origin = projectGit() {
+                kind = origin.checkout != nil && normalized(origin.commonDir ?? origin.gitDir) == common
+                    ? .worktree : .otherFolder
+            } else {
+                kind = insideProject ? .worktree : .otherFolder
+            }
+        } else if root != project && root.hasPrefix(prefix) {
+            kind = .repository
+        } else if atProject || insideProject {
+            kind = .mainFolder
+        } else if let origin = projectGit(), origin.checkout != nil,
+                  normalized(origin.commonDir ?? origin.gitDir) == common {
+            kind = .mainFolder
+        } else {
+            kind = .otherFolder
         }
-        // 3. Hauptordner samt Unterordnern — auch erkannt am Git-Verzeichnis
-        //    des Projekts, falls ein Pfad trotz Auflösung abweicht.
-        let isProjectRepo = git.map { normalized($0.gitDir) == project + "/.git" } ?? false
-        if cwd == project || cwd.hasPrefix(project + "/") || isProjectRepo {
-            return AgentWorkingCopy(kind: .mainFolder, path: project, name: nil, branch: branch,
-                                    defaultBranch: git?.defaultBranch.flatMap(displayName), detachedHead: detached)
-        }
-        // 4. Alles andere, auch Arbeitskopien fremder Projekte.
-        let root = git.map { normalized($0.root) } ?? cwd
-        return AgentWorkingCopy(kind: .otherFolder, path: root,
-                                name: displayName((root as NSString).lastPathComponent), branch: branch,
-                                defaultBranch: git?.defaultBranch.flatMap(displayName), detachedHead: detached)
+        return AgentWorkingCopy(kind: kind, path: root,
+                                name: kind == .mainFolder ? nil : displayName((root as NSString).lastPathComponent),
+                                branch: git.branch.flatMap(displayName),
+                                defaultBranch: git.defaultBranch.flatMap(displayName),
+                                detachedHead: git.isDetached ? true : nil, source: source)
     }
 
     /// Branch- und Ordnernamen kommen aus fremden Dateien und landen im

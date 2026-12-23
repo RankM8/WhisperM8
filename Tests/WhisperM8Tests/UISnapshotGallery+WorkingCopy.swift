@@ -7,20 +7,28 @@ import SwiftUI
 /// kleinen Zeichen.
 extension UISnapshotGallery {
     private static let workingCopyCases: [(title: String, account: String, copy: AgentWorkingCopy)] = [
-        ("Jarvis · Supervisor", "main",
-         AgentWorkingCopy(kind: .mainFolder, path: "/Users/demo/repos/whisperm8", name: nil, branch: "main",
-                          defaultBranch: "main")),
-        ("Fin · Insel: Tastatur", "main",
-         AgentWorkingCopy(kind: .mainFolder, path: "/Users/demo/repos/whisperm8", name: nil,
-                          branch: "feat/insel-tastatur", defaultBranch: "main")),
-        ("Dex · Ticket-Board", "main",
-         AgentWorkingCopy(kind: .worktree, path: "/Users/demo/repos/whisperm8/.claude/worktrees/WM8-37-ticket-board",
-                          name: "WM8-37-ticket-board", branch: "feat/WM8-37-ticket-board", defaultBranch: "main")),
-        ("WM8-60 Gus · Arbeitsordner: je Chat anzeigen", "RankM8",
-         AgentWorkingCopy(kind: .worktree, path: "/Users/demo/repos/whisperm8/.claude/worktrees/bindung-fremdes-transcript",
-                          name: "bindung-fremdes-transcript", branch: "feat/WM8-60-arbeitsordner-anzeige")),
-        ("Ole · Terminal-Tab: Zähler", "main",
-         AgentWorkingCopy(kind: .worktree, path: "/Users/demo/repos/whisperm8/.claude/worktrees/neustart",
+        ("Demo · Übersicht", "main",
+         AgentWorkingCopy(kind: .mainFolder, path: "/Users/demo/repos/atelier", name: nil, branch: "main",
+                          defaultBranch: "main", source: .shell)),
+        ("Demo · Shop", "main",
+         AgentWorkingCopy(kind: .repository, path: "/Users/demo/sammlung/shop", name: "shop", branch: "main")),
+        ("Demo · Lager", "main",
+         AgentWorkingCopy(kind: .repository, path: "/Users/demo/sammlung/lager", name: "lager", branch: "main")),
+        ("Demo · Sammelordner", "main",
+         AgentWorkingCopy(kind: .folder, path: "/Users/demo/sammlung", name: nil, branch: nil)),
+        ("Demo · Arbeitskopie", "main",
+         AgentWorkingCopy(kind: .worktree, path: "/Users/demo/kopie/shop", name: "shop", branch: "main", source: .write)),
+        ("Demo · Tastatur", "main",
+         AgentWorkingCopy(kind: .mainFolder, path: "/Users/demo/repos/atelier", name: nil,
+                          branch: "feat/insel-tastatur", defaultBranch: "main", source: .write)),
+        ("Demo · Aufgaben", "main",
+         AgentWorkingCopy(kind: .worktree, path: "/Users/demo/repos/atelier/.claude/worktrees/aufgaben",
+                          name: "aufgaben", branch: "feat/aufgaben", defaultBranch: "main")),
+        ("Demo · Sehr langer Titel für den schmalen Kopf", "Studio",
+         AgentWorkingCopy(kind: .worktree, path: "/Users/demo/repos/atelier/.claude/worktrees/bindung-fremdes-transcript",
+                          name: "bindung-fremdes-transcript", branch: "feat/arbeitsordner-anzeige")),
+        ("Demo · Zähler", "main",
+         AgentWorkingCopy(kind: .worktree, path: "/Users/demo/repos/atelier/.claude/worktrees/neustart",
                           name: "neustart", branch: "neustart/integration")),
         ("Codex · Notizen", "main",
          AgentWorkingCopy(kind: .otherFolder, path: "/tmp/skizze", name: "skizze", branch: nil)),
@@ -61,48 +69,57 @@ extension UISnapshotGallery {
         }
     }
 
-    private struct TabAndSidebar: View {
-        var body: some View {
-            HStack(alignment: .top, spacing: 16) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("SIDEBAR").font(.system(size: 11, weight: .bold)).foregroundStyle(AgentTheme.textTertiary)
-                        .padding(.bottom, 4)
-                    ForEach(Array(UISnapshotGallery.workingCopyCases.enumerated()), id: \.offset) { _, item in
-                        HStack(spacing: 6) {
-                            Circle().fill(AgentTheme.textTertiary).frame(width: 6, height: 6)
-                            Text(item.title).font(.system(size: 12)).foregroundStyle(AgentTheme.textPrimary)
-                                .lineLimit(1).truncationMode(.tail)
-                            AgentWorkingCopyMarker(copy: item.copy)
-                            Spacer(minLength: 0)
-                        }
-                        .frame(height: 24)
+    /// Die echten kompakten Zeilen: Auswahl ohne Minus, Hover mit Minus,
+    /// Ticket und Ortsmarke nebeneinander, auch auf der schmalen Breite.
+    @MainActor
+    private static func tabAndSidebar() -> Fixture {
+        let store = AgentSessionRuntimeStatusStore()
+        let project = AgentProject(name: "Atelier", path: "/demo/atelier", color: "#3D6DF2")
+        let rows = workingCopyCases.map { item in
+            var session = AgentChatSession(provider: .claude, projectID: project.id, title: item.title)
+            session.workingCopy = item.copy
+            store.setStatus(.idle, for: session.id)
+            return session
+        }
+        let action = SidebarCloseAction.endSession
+        func column(_ width: CGFloat) -> some View {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(rows.indices, id: \.self) { index in
+                    if index < 5 {
+                        PinnedSessionRow(session: rows[index], project: project, isSelected: index == 1,
+                                         statusStore: store, closeIcon: action.icon, closeHelp: action.help,
+                                         onSelect: {}, onClose: {}, isHovered: index == 2)
+                    } else {
+                        SessionListButton(session: rows[index], isSelected: index == 6, isOpenTab: true,
+                                          accentColorHex: nil, statusStore: store, isAutoRenaming: false,
+                                          closeIcon: action.icon, closeHelp: action.help,
+                                          onSelect: {}, onClose: {}, isHovered: index == 7)
                     }
                 }
-                .frame(width: 300, alignment: .leading)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("TABS").font(.system(size: 11, weight: .bold)).foregroundStyle(AgentTheme.textTertiary)
-                        .padding(.bottom, 4)
-                    HStack(spacing: 2) {
-                        ForEach(Array(UISnapshotGallery.workingCopyCases.prefix(3).enumerated()), id: \.offset) { index, item in
-                            HStack(spacing: 5) {
-                                AgentWorkingCopyMarker(copy: item.copy)
-                                Text(item.title).font(.system(size: 11.5)).lineLimit(1).truncationMode(.tail)
-                                    .foregroundStyle(index == 1 ? AgentTheme.textPrimary : AgentTheme.textSecondary)
-                            }
-                            .padding(.horizontal, 8)
-                            .frame(width: 150, height: 26)
-                            .background(index == 1 ? AgentTheme.tabSelected : AgentTheme.tabBar)
-                        }
+            }.frame(width: width).background(AppTheme.sidebar)
+        }
+        return Fixture(name: "arbeitsordner-tab-seitenleiste", size: CGSize(width: 720, height: 360),
+                       storage: [PreferenceKeys.ticketBoardEnabled: true]) {
+            AnyView(VStack(spacing: 10) {
+                HStack(spacing: 2) {
+                    ForEach(0..<5, id: \.self) { index in
+                        ChatTabButton(session: rows[index], project: project, isSelected: index == 1,
+                                      isMultiSelected: false, statusStore: store, width: 133, onSelect: {}, onClose: {})
                     }
-                }
+                }.background(AgentTheme.tabBar)
+                HStack(spacing: 12) { column(276); column(354) }
             }
+            .environment(\.regieTicketKeys, { $0 == rows[2].id || $0 == rows[7].id ? ["DEMO-12"] : [] })
+            .environment(\.regieTicketAction, { _ in })
+            .frame(maxWidth: .infinity, maxHeight: .infinity).background(AgentTheme.background))
         }
     }
 
+    @MainActor
     static func workingCopyFixtures() -> [Fixture] {
         // Breit (Einzelkachel) und schmal (vier Spalten, ~400 pt je Kachel).
         func headers(_ name: String, width: CGFloat) -> Fixture {
-            Fixture(name: "arbeitsordner-kachelkopf-\(name)", size: CGSize(width: width, height: 220)) {
+            Fixture(name: "arbeitsordner-kachelkopf-\(name)", size: CGSize(width: width, height: 325)) {
                 AnyView(VStack(spacing: 1) {
                     ForEach(Array(workingCopyCases.enumerated()), id: \.offset) { _, item in
                         HeaderRow(title: item.title, account: item.account, copy: item.copy)
@@ -117,12 +134,7 @@ extension UISnapshotGallery {
         return [
             headers("breit", width: 720),
             headers("schmal", width: 424),
-            Fixture(name: "arbeitsordner-tab-seitenleiste", size: CGSize(width: 820, height: 210)) {
-                AnyView(TabAndSidebar()
-                    .padding(12)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .background(AgentTheme.background))
-            },
+            tabAndSidebar(),
         ]
     }
 }

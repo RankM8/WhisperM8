@@ -1,32 +1,25 @@
 import SwiftUI
 
-/// Marke „Wo arbeitet der Chat?“ (WM8-60, seit WM8-73 nach dem Vorbild
-/// Orca). Sie unterscheidet nur den Ordner: Hauptordner grau mit seinem
-/// Branch („Main folder · develop“), Arbeitskopie und fremder Ordner lila
-/// mit Name und Branch; nennt der Name den Branch schon, nur einmal. Über den
-/// Branch wird nicht geurteilt (kein „Standard-Branch“ mehr): Bei Repos, deren
-/// GitHub-Standard nicht der Arbeits-Branch ist, war die Marke sonst dauerhaft
-/// lila. Losgelöster HEAD steht als „detached“ da. Immer sichtbar (kein
-/// Hover-only), Schrift 11 pt, Erklärung und Pfad im Tooltip.
+/// Der Ort steht im Kopf, die Herkunft in Hilfe und Vorlesetext.
+/// Der Branch entscheidet nicht über die Farbe.
 struct AgentWorkingCopyBadge: View {
     let copy: AgentWorkingCopy
 
-    /// Lila wie der Branch-Tag (`BranchTag`): weder Grün (heißt „arbeitet“)
-    /// noch der Akzent (heißt „ausgewählt“).
+    /// Die Projektauswahl behält ihr bisheriges Lila.
     static let elsewhereColor = Color(red: 0.62, green: 0.45, blue: 0.95)
+    static let markerColor = Color.dynamic(light: Color(hex: "#6841A6"), dark: Color(hex: "#B399ED"))
 
-    private var isElsewhere: Bool { copy.kind != .mainFolder }
+    private var isElsewhere: Bool { Self.isConspicuous(copy) }
 
     /// Auffällig ist nur ein anderer Ordner als der Hauptordner.
     static func isConspicuous(_ copy: AgentWorkingCopy) -> Bool {
-        copy.kind != .mainFolder
+        copy.hasConfirmedHead && copy.kind != .mainFolder
     }
 
-    private var color: Color { Self.isConspicuous(copy) ? Self.elsewhereColor : AgentTheme.textTertiary }
+    private var color: Color { Self.isConspicuous(copy) ? Self.markerColor : AgentTheme.textSecondary }
 
-    /// Hauptordner: „Main folder“; woanders: der Name.
-    private var placeText: String {
-        isElsewhere ? (copy.name ?? "") : String(localized: "Main folder")
+    static func placeText(_ copy: AgentWorkingCopy) -> String {
+        copy.kind == .mainFolder ? String(localized: "Main folder") : (copy.name ?? "")
     }
 
     /// Branch oder „detached“; `nil`, wenn nichts bekannt ist.
@@ -45,13 +38,15 @@ struct AgentWorkingCopyBadge: View {
     /// nur das Symbol. Der Titel davor behält so Vorrang, ohne dass die Marke
     /// zu unlesbaren Fetzen zusammengedrückt wird.
     var body: some View {
+        if copy.hasConfirmedHead { badge }
+    }
+
+    private var badge: some View {
         ViewThatFits(in: .horizontal) {
             if showsBranch {
                 chip(place: .full, branch: .full)
                 chip(place: .full, branch: .truncated(110))
                 if !isElsewhere {
-                    // Wenig Platz im Hauptordner: der Branch bleibt, das
-                    // Ordner-Symbol sagt „Hauptordner“.
                     chip(place: .hidden, branch: .full)
                     chip(place: .hidden, branch: .truncated(90))
                 }
@@ -77,9 +72,9 @@ struct AgentWorkingCopyBadge: View {
             Image(systemName: Self.iconName(copy.kind)).font(.system(size: 9, weight: .semibold))
             switch place {
             case .full:
-                Text(placeText).font(placeFont).lineLimit(1).fixedSize()
+                Text(Self.placeText(copy)).font(placeFont).lineLimit(1).fixedSize()
             case .truncated(let width):
-                Text(placeText).font(placeFont).lineLimit(1).truncationMode(.middle).frame(width: width, alignment: .leading)
+                Text(Self.placeText(copy)).font(placeFont).lineLimit(1).truncationMode(.middle).frame(width: width, alignment: .leading)
             case .hidden:
                 EmptyView()
             }
@@ -110,7 +105,8 @@ struct AgentWorkingCopyBadge: View {
 
     static func iconName(_ kind: AgentWorkingCopy.Kind) -> String {
         switch kind {
-        case .mainFolder: return "folder"
+        case .folder: return "info.circle"
+        case .mainFolder, .repository: return "folder"
         case .worktree: return "square.on.square"
         case .otherFolder: return "folder.badge.questionmark"
         }
@@ -119,13 +115,22 @@ struct AgentWorkingCopyBadge: View {
     static func accessibilityText(_ copy: AgentWorkingCopy) -> String {
         let place: String
         switch copy.kind {
-        case .mainFolder: place = String(localized: "Works in the main folder")
-        case .worktree: place = String(localized: "Works in the worktree \(copy.name ?? "")")
-        case .otherFolder: place = String(localized: "Works outside the project in \(copy.displayPath)")
+        case .folder: return ""
+        case .mainFolder: place = placeText(copy)
+        case .repository: place = String(localized: "Repository \(copy.name ?? "")")
+        case .worktree: place = String(localized: "Worktree \(copy.name ?? "")")
+        case .otherFolder: place = String(localized: "Outside the project: \(copy.displayPath)")
         }
-        if let branch = copy.branch { return place + ", " + String(localized: "branch \(branch)") }
-        if copy.detachedHead == true { return place + ", " + String(localized: "detached HEAD") }
-        return place
+        let description: String
+        switch copy.source {
+        case .write: description = String(localized: "Last file change: \(place)")
+        case .shell: description = String(localized: "Shell directory: \(place)")
+        case .shared: description = String(localized: "Shared checkout: \(place)")
+        case nil: description = place
+        }
+        if let branch = copy.branch { return description + ", " + String(localized: "branch \(branch)") }
+        if copy.detachedHead == true { return description + ", " + String(localized: "detached HEAD") }
+        return description
     }
 }
 
@@ -139,7 +144,7 @@ struct AgentWorkingCopyMarker: View {
         if let copy, AgentWorkingCopyBadge.isConspicuous(copy) {
             Image(systemName: AgentWorkingCopyBadge.iconName(copy.kind))
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(AgentWorkingCopyBadge.elsewhereColor)
+                .foregroundStyle(AgentWorkingCopyBadge.markerColor)
                 .help(AgentWorkingCopyBadge.accessibilityText(copy))
                 .accessibilityLabel(AgentWorkingCopyBadge.accessibilityText(copy))
         }
