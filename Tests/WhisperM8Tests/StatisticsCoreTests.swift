@@ -40,6 +40,10 @@ final class StatisticsCoreTests: XCTestCase {
         XCTAssertEqual(opus.cacheRead, 0.2)
         XCTAssertEqual(opus.output, 20)
         XCTAssertEqual(ModelPricing.price(for: "claude-opus-5-5-fast")?.output, 40)
+        // Opus 5.6 kostet laut Preisliste (23.12.2026) dasselbe wie 5.5.
+        XCTAssertEqual(ModelPricing.price(for: "claude-opus-5-6"), opus)
+        XCTAssertEqual(ModelPricing.price(for: "claude-opus-5-6-fast")?.output, 40)
+        XCTAssertEqual(ModelPricing.displayName(for: "claude-opus-5-6"), "Opus 5.6")
         XCTAssertEqual(ModelPricing.price(for: "claude-opus-4-1-20250805")?.output, 75)
         XCTAssertEqual(ModelPricing.price(for: "claude-opus-4-5-20251101")?.output, 25)
         XCTAssertEqual(ModelPricing.price(for: "gpt-6.1-sol")?.cacheRead, 0.10)

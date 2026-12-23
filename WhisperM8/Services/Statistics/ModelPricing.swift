@@ -72,11 +72,11 @@ enum ModelPricing {
             for id in ids { table[id] = price }
         }
         // Anthropic. Cache-Lesen laut Tabelle: 0,025× bei Fable 5.1 und 5.2,
-        // 0,05× bei Opus/Sonnet 5.5, sonst 0,1×.
+        // 0,05× bei Opus 5.5/5.6 und Sonnet 5.5, sonst 0,1×.
         add(["claude-fable-5-2", "claude-mythos-5-2"], .anthropic(input: 8, cacheRead: 0.20, output: 40))
         add(["claude-fable-5-1", "claude-mythos-5-1"], .anthropic(input: 10, cacheRead: 0.25, output: 50))
         add(["claude-fable-5", "claude-mythos-5"], .anthropic(input: 10, cacheRead: 1, output: 50))
-        add(["claude-opus-5-5"], .anthropic(input: 4, cacheRead: 0.20, output: 20))
+        add(["claude-opus-5-6", "claude-opus-5-5"], .anthropic(input: 4, cacheRead: 0.20, output: 20))
         add(["claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5"],
             .anthropic(input: 5, cacheRead: 0.50, output: 25))
         add(["claude-opus-4-1", "claude-opus-4", "claude-opus-4-0"], .anthropic(input: 15, cacheRead: 1.50, output: 75))
@@ -113,14 +113,14 @@ enum ModelPricing {
 
     /// Fast-Modus als Faktor auf den Standardpreis, nur wo die Listen ihn
     /// führen; sonst bleibt ein `-fast`-Modell ohne Preis. Anthropic: Fable 5.2
-    /// 16 $/80 $, Opus 5.5 8 $/40 $, Opus 5 und 4.8 10 $/50 $. OpenAI „Fast tier“ (früher Priority):
+    /// 16 $/80 $, Opus 5.6 und 5.5 8 $/40 $, Opus 5 und 4.8 10 $/50 $. OpenAI „Fast tier“ (früher Priority):
     /// meist das Doppelte, gpt-5.5 12,50 $/75 $, gpt-5-mini 0,45 $/3,60 $,
     /// o3 3,50 $/14 $.
     private static let fastFactor: [String: Double] = {
         var factors: [String: Double] = [:]
         for id in [
             "claude-fable-5-2", "claude-mythos-5-2",
-            "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8",
+            "claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8",
             "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna",
             "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.4", "gpt-5.4-mini",
             "gpt-5.3-codex", "gpt-5.2", "gpt-5.1", "gpt-5",
