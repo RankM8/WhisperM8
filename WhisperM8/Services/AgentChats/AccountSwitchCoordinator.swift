@@ -82,6 +82,7 @@ final class AccountSwitchCoordinator {
         isCaller: (UUID) -> Bool = { _ in false },
         targetTrustsProject: (UUID) -> Bool
     ) -> AccountSwitchPlanner.Decision {
+        let plan = plan.protecting(sharedChats())
         guard isEnabled else {
             return AccountSwitchPlanner.Decision(
                 targetProfile: plan.targetProfile, moveNow: plan.movable, skipped: plan.skipped)
@@ -96,6 +97,14 @@ final class AccountSwitchCoordinator {
         )
     }
 
+    /// ChatGPT wechselt nur den Stempel, der Verlauf bleibt liegen. Dort zählt
+    /// ein geteiltes Gespräch nicht. Ein Neustart braucht aber weiter genau
+    /// einen lebenden Prozess, sonst lehnte die Startsperre ihn danach ab.
+    private func sharedChats(_ mode: Move.Mode = .claude) -> [UUID: String] {
+        guard mode != .gptNext else { return [:] }
+        return AccountMoveFacts.sharedConversations(in: dependencies.workspace().sessions, processesOnly: mode == .gptRestart)
+    }
+
     // MARK: - Ausführen
 
     /// Führt eine Entscheidung aus: Ruhendes sofort, Beschäftigtes vormerken.
@@ -107,17 +116,26 @@ final class AccountSwitchCoordinator {
         batchID: UUID = UUID()
     ) async -> AccountMoveService.Outcome {
         var outcome = AccountMoveService.Outcome()
+        let shared = sharedChats()
+        let selected = decision.moveNow + decision.switchNow + decision.waitForTurn.map(\.candidate)
+        for chat in selected {
+            if let reason = shared[chat.id] { outcome.failed.append((chat.title, reason)) }
+        }
         if !decision.moveNow.isEmpty {
             let blocked = await dependencies.legacyWriterBlocks(decision.moveNow.map(\.sessionID), beforeStop: false)
             let workspace = dependencies.workspace()
             let plan = AccountMovePlanner.Plan(
-                targetProfile: decision.targetProfile, movable: decision.moveNow.filter { blocked[$0.id] == nil }, skipped: [])
-            outcome.failed += decision.moveNow.compactMap { item in blocked[item.id].map { (item.title, $0) } }
+                targetProfile: decision.targetProfile, movable: decision.moveNow.filter { blocked[$0.id] == nil },
+                skipped: []).protecting(shared)
+            outcome.failed += decision.moveNow.compactMap { item in
+                shared[item.id] == nil ? blocked[item.id].map { (item.title, $0) } : nil
+            }
             let built = AccountMoveFacts.moves(for: plan, sessions: workspace.sessions, projects: workspace.projects)
             outcome.merge(dependencies.perform(built.moves, batchID))
+            relocationHistory.resolveClaudeMoves(outcome.moved)
             outcome.failed += built.unresolved.map { ($0.title, "Projektpfad unbekannt") }
         }
-        for (candidate, reason) in decision.waitForTurn {
+        for (candidate, reason) in decision.waitForTurn where shared[candidate.id] == nil {
             if pending[candidate.sessionID]?.approval != nil { cancel(sessionID: candidate.sessionID) }
             pending[candidate.sessionID] = PendingSwitch(
                 targetProfile: decision.targetProfile, targetName: targetName, reason: reason,
@@ -132,7 +150,7 @@ final class AccountSwitchCoordinator {
         // (Jarvis, Queue, Task-Notification) — dann nicht mitten hinein
         // anhalten, sondern vormerken (Review 11.10.2026).
         var stillIdle: [UUID] = []
-        for candidate in decision.switchNow {
+        for candidate in decision.switchNow where shared[candidate.id] == nil {
             let id = candidate.sessionID
             if let reason = AccountSwitchPlanner.waitReason(
                 status: dependencies.status(id),
@@ -194,20 +212,22 @@ final class AccountSwitchCoordinator {
         let workspace = dependencies.workspace()
         var checked: [UUID: PendingSwitch] = [:]
         var deferred: [UUID: PendingSwitch] = [:]
+        let shared = sharedChats()
         for (id, entry) in pending where !inFlight.contains(id) {
+            if (entry.approval?.destination.mode ?? .claude) == .claude, let reason = shared[id] {
+                pending.removeValue(forKey: id)
+                if entry.approval == nil {
+                    reportDeferred(id, entry, workspace.sessions.first { $0.id == id }?.title, reason)
+                } else { closePending(entry, failure: reason) }
+                continue
+            }
             guard let session = workspace.sessions.first(where: { $0.id == id }),
                   session.status != .archived else {
                 pending.removeValue(forKey: id)
                 closePending(entry, failure: String(localized: "Chat archived or removed"))
                 continue
             }
-            if dependencies.now().timeIntervalSince(entry.since) > Self.maxPendingAge {
-                pending.removeValue(forKey: id)
-                closePending(entry, failure: String(localized: "Switch expired after 30 minutes. Check the chat and try again."))
-                Logger.agentStore.info(
-                    "account_switch_expired session=\(id.uuidString, privacy: .public) reason=\(entry.reason.rawValue, privacy: .public)")
-                continue
-            }
+            if expireIfNeeded(id, entry: entry, title: session.title) { continue }
             if let approval = entry.approval {
                 guard !checkingRelocations.contains(id) else { continue }
                 // Beim manuellen Stoppen verschwindet der Controller unter Umständen
@@ -261,7 +281,8 @@ final class AccountSwitchCoordinator {
             dependencies.processID(item.id).map { (item.id, $0) }
         }, uniquingKeysWith: { first, _ in first })
         let proofs = await dependencies.relocation.proofs(items.filter(\.running))
-        let before = await dependencies.legacyWriterBlocks(Array(ids), beforeStop: true)
+        var before = await dependencies.legacyWriterBlocks(Array(ids), beforeStop: true)
+        for (id, reason) in sharedChats() where ids.contains(id) { before[id] = reason }
         let current = currentSources(ids)
         var ready: [UUID] = [], closed: [UUID] = []
         let changed = String(localized: "Switch no longer safe. Review the chat and create a new preview.")
@@ -269,10 +290,9 @@ final class AccountSwitchCoordinator {
             let running = dependencies.isRunning(id)
             let valid = original[id] != nil && original[id] == current[id] && isEnabled &&
                 (!running || (pids[id] != nil && pids[id] == dependencies.processID(id)))
-            if dependencies.now().timeIntervalSince(entry.since) > Self.maxPendingAge {
-                pending[id] = nil
-                reportDeferred(id, entry, titles[id], String(localized: "Switch expired after 30 minutes. Check the chat and try again."))
-            } else if !valid || before[id] != nil {
+            // Ein Weg für Ablaufhinweise, mit dem letzten Wartegrund.
+            if expireIfNeeded(id, entry: entry, title: titles[id] ?? "") { continue }
+            if !valid || before[id] != nil {
                 pending[id] = nil
                 reportDeferred(id, entry, titles[id], before[id] ?? changed)
             } else if running, let reason = relocationWaitReason(id) {
@@ -289,6 +309,7 @@ final class AccountSwitchCoordinator {
         }
         let candidates = closed + Array(exited)
         var failures = await dependencies.legacyWriterBlocks(candidates, beforeStop: false)
+        for (id, reason) in sharedChats() where candidates.contains(id) { failures[id] = reason }
         let after = currentSources(Set(candidates))
         for id in candidates where after[id] != original[id] || pending[id] != nil { failures[id] = changed }
         let permitted = candidates.filter { failures[$0] == nil }
@@ -405,7 +426,7 @@ final class AccountSwitchCoordinator {
         guard !ids.isEmpty else { return AccountMoveService.Outcome() }
         let workspace = dependencies.workspace()
         let sessions = workspace.sessions.filter { ids.contains($0.id) }
-        let plan = dependencies.plan(sessions, workspace.projects, targetName)
+        let plan = dependencies.plan(sessions, workspace.projects, targetName).protecting(sharedChats())
         let built = AccountMoveFacts.moves(for: plan, sessions: sessions, projects: workspace.projects)
         var outcome = dependencies.perform(built.moves, batchID)
         relocationHistory.resolveClaudeMoves(outcome.moved)
@@ -414,9 +435,9 @@ final class AccountSwitchCoordinator {
             failure(move.sessionID, error.message)
         }
         for item in built.unresolved { failure(item.id, String(localized: "Unknown project folder")) }
-        for item in plan.skipped { failure(item.candidate.id, item.reason.label) }
+        for item in plan.skipped { failure(item.candidate.id, item.label) }
         outcome.failed += built.unresolved.map { ($0.title, "Projektpfad unbekannt") }
-        outcome.failed += plan.skipped.map { ($0.candidate.title, $0.reason.label) }
+        outcome.failed += plan.skipped.map { ($0.candidate.title, $0.label) }
         return outcome
     }
 
@@ -463,9 +484,7 @@ extension AccountSwitchCoordinator.Dependencies {
                 // Startzustand heißt „noch ohne Beleg“ (übernommener Chat nach
                 // dem Neustart, WM8-97): nicht als ruhend werten, sonst hielte
                 // ein vorgemerkter Wechsel einen arbeitenden Chat an.
-                let coordinator = AgentSessionStatusCoordinator.shared
-                if case .launching = coordinator.lifecycleState(for: id) { return nil }
-                return coordinator.statusStore.status(for: id)
+                return AgentSessionStatusCoordinator.shared.statusForAccountSwitch(id)
             },
             // Schätzung plus Bildschirm wie die Warteschlange (WM8-123): Ein
             // wieder gelöschtes Diktat hält den Wechsel nicht mehr bis zum
@@ -475,7 +494,7 @@ extension AccountSwitchCoordinator.Dependencies {
                     status: AgentSessionStatusCoordinator.shared.statusStore.status(for: id)) == true
             },
             openBackgroundTasks: { ClaudeBackgroundTaskMonitor.shared.openTaskCount(liveSessionID: $0) },
-            workspace: { AgentWorkspaceUIModel.shared.workspace },
+            workspace: { AgentSessionStore().loadWorkspace() },
             plan: { sessions, projects, targetName in
                 let profiles = ClaudeAccountProfiles()
                 let target = AccountMovePlanner.normalize(targetName)
@@ -582,6 +601,22 @@ extension AccountSwitchCoordinator {
         return result
     }
 
+    struct RetryPreview: Identifiable {
+        let inventory: Move.Inventory
+        let preview: Move.Preview
+        var id: UUID { inventory.id }
+    }
+
+    /// Auch „Zurück“ aus der Vorschau darf nicht die übrigen Chats auswählen.
+    func previewExpiredRelocation(_ expired: Move.Expiration, inventory: Move.Inventory) async -> RetryPreview? {
+        guard expired.fromBulkMove else { return nil }
+        var selection = inventory
+        selection.items = inventory.items.filter { $0.id == expired.sessionID }
+        guard selection.items.count == 1 else { return nil }
+        let preview = await previewRelocation(selection.items, to: expired.destination)
+        return RetryPreview(inventory: selection, preview: preview)
+    }
+
     func previewRelocation(_ items: [Move.Item], to target: Move.Destination) async -> Move.Preview {
         var seen = Set<UUID>()
         let unique = items.filter { seen.insert($0.id).inserted }.map { item in
@@ -600,9 +635,11 @@ extension AccountSwitchCoordinator {
         let problems = await dependencies.relocation.inspect(candidates.map(\.source), target)
         let blocked = await writerBlocks(candidates.map(\.source), mode: target.mode, beforeStop: true)
         let enabled = dependencies.relocation.enabled(target.mode)
+        let shared = sharedChats(target.mode)
         let current = currentSources(seen)
         func action(_ item: Move.Item) -> Move.Action {
             let id = item.id
+            if let reason = shared[id] { return .blocked(reason) }
             guard enabled, current[id] == item.source, item.running == dependencies.isRunning(id),
                   !item.running || item.runningGPT == dependencies.relocation.runningGPT(id) else {
                 return .blocked(String(localized: "Chat or settings changed"))
@@ -675,8 +712,9 @@ extension AccountSwitchCoordinator {
         var blocked: [UUID: String] = [:]
         if !restart.isEmpty || target.mode == .claude {
             let all = direct + stopped
-            let problems = await dependencies.relocation.inspect(all.map(\.source), target)
+            var problems = await dependencies.relocation.inspect(all.map(\.source), target)
             blocked = await writerBlocks(all.map(\.source), mode: target.mode, beforeStop: false)
+            for (id, reason) in sharedChats(target.mode) where reserved.contains(id) { problems[id] = reason }
             let current = currentSources(reserved)
             direct = all.filter { item in
                 if let reason = blocked[item.id] {
@@ -726,6 +764,7 @@ extension AccountSwitchCoordinator {
         // Kein automatischer Wiederanlauf neben einem fremden Schreiber.
         let failed = stopped.filter { !result.moved.contains($0.id) && blocked[$0.id] == nil }
         if !failed.isEmpty { await recover(failed, mode: target.mode, proofs: preview.proofs, result: result) }
+        relocationHistory.resolveExpirations(for: result.moved.subtracting(result.failures.keys), to: target)
         return result
     }
 
@@ -765,6 +804,28 @@ extension AccountSwitchCoordinator {
         }
     }
 
+    /// Auch Einzelwechsel und CLI-Vormerkungen haben keinen offenen Ergebnisdialog.
+    /// Deshalb immer eine Meldung mit dem letzten Wartegrund in die Seitenleiste legen.
+    private func expireIfNeeded(_ id: UUID, entry: PendingSwitch, title: String) -> Bool {
+        guard dependencies.now().timeIntervalSince(entry.since) > Self.maxPendingAge else { return false }
+        pending.removeValue(forKey: id)
+        let expiration = Move.Expiration(sessionID: id,
+            destination: entry.approval?.destination ?? .init(mode: .claude, name: entry.targetName),
+            fromBulkMove: entry.approval != nil, reason: entry.reason)
+        let name = title.isEmpty ? String(id.uuidString.prefix(8)) : title
+        if var approval = entry.approval {
+            approval.title = name
+            publish(approval, owner: scheduledResults.removeValue(forKey: id), moved: false,
+                    failure: expiration.message, expiration: expiration)
+        } else {
+            relocationHistory.notices.append(.init(title: name, target: "Claude → " + entry.targetName,
+                failure: expiration.message, expiration: expiration))
+        }
+        Logger.agentStore.info(
+            "account_switch_expired session=\(id.uuidString, privacy: .public) reason=\(entry.reason.rawValue, privacy: .public)")
+        return true
+    }
+
     private func closePending(_ entry: PendingSwitch, failure: String?) {
         guard let approval = entry.approval else { return }
         let owner = scheduledResults.removeValue(forKey: approval.source.id)
@@ -772,14 +833,14 @@ extension AccountSwitchCoordinator {
     }
 
     private func publish(_ approval: Move.Approval, owner: Move.Result?, moved: Bool,
-                         failure: String?, recovered: Bool = false) {
+                         failure: String?, recovered: Bool = false, expiration: Move.Expiration? = nil) {
         let source = approval.source
         owner?.finish(source.id, moved: moved, failure: failure, recovered: recovered)
         let provider = approval.destination.mode == .claude ? "Claude" : "ChatGPT"
         let from = approval.destination.mode == .claude ? source.claude : approval.runningGPT ?? String(localized: "Unknown")
         let route = provider + " · " + from + " → " + approval.destination.name
         relocationHistory.notices.append(.init(title: approval.title ?? String(source.id.uuidString.prefix(8)),
-                                               target: route, failure: failure))
+                                               target: route, failure: failure, expiration: expiration))
     }
 
     private func resumeRelocations(_ entries: [UUID: PendingSwitch]) async {
@@ -795,15 +856,16 @@ extension AccountSwitchCoordinator {
             let proofs = await dependencies.relocation.proofs(items.filter(\.running))
             var problems = await dependencies.relocation.inspect(sources, target)
             problems.merge(await writerBlocks(sources, mode: target.mode, beforeStop: true), uniquingKeysWith: { _, reason in reason })
+            for (id, reason) in sharedChats(target.mode) where entries[id] != nil { problems[id] = reason }
             let current = currentSources(Set(sources.map(\.id)))
             var lines: [Move.Line] = []
             var owners: [UUID: Move.Result] = [:]
             for (approval, item) in zip(approvals, items) {
                 let id = item.id
                 guard let entry = pending[id], entry == entries[id], !inFlight.contains(id) else { continue }
+                if expireIfNeeded(id, entry: entry, title: item.title) { continue }
                 let running = dependencies.isRunning(id)
                 guard dependencies.relocation.enabled(target.mode), isEnabled, target.mode != .gptNext,
-                      dependencies.now().timeIntervalSince(entry.since) <= Self.maxPendingAge,
                       current[id] == approval.source, problems[id] == nil,
                       !running || (item.running && dependencies.processID(id) == approval.pid
                         && dependencies.relocation.runningGPT(id) == approval.runningGPT

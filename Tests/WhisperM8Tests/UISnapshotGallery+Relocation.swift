@@ -34,6 +34,18 @@ extension UISnapshotGallery {
                     result.failures[chats[1].id] = String(localized: "Check the process, original account, folder approval and history before manually resuming the chat.")
                     return AnyView(ChatRelocationSheet(inventory: inventory, preview: preview, result: result))
                 },
+                Fixture(name: "kontoumzug-verfallen", size: CGSize(width: 690, height: 340)) {
+                    let history = ChatRelocation.History()
+                    let expiration = ChatRelocation.Expiration(sessionID: chats[1].id, destination: preview.target,
+                                                            fromBulkMove: true, reason: .unsentInput)
+                    history.notices = [.init(title: "Outline", target: "ChatGPT · main → Desk", failure: nil),
+                        .init(title: "Garden guide: check the planting calendar", target: "ChatGPT · main → Desk",
+                              failure: expiration.message, expiration: expiration)]
+                    return AnyView(HStack(spacing: 0) {
+                        ChatMoveNoticeStrip(history: history).frame(width: 280).background(AgentTheme.sidebar)
+                        ChatMoveNoticeList(history: history)
+                    })
+                },
                 Fixture(name: "kontoumzug-meldungen", size: CGSize(width: 410, height: 340)) {
                     let history = ChatRelocation.History()
                     history.notices = [.init(title: "Outline", target: "ChatGPT · main → Desk", failure: nil),

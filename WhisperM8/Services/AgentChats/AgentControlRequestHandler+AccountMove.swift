@@ -143,9 +143,9 @@ extension AgentControlRequestHandler {
             let target = AccountMovePlanner.normalize(targetName)
             let targetIsLoggedIn = targetCheck.loginProblem == nil
 
-            let workspace = AgentWorkspaceUIModel.shared.workspace
+            let workspace = AgentSessionStore().loadWorkspace()
             let registry = AgentTerminalRegistry.shared
-            let statusStore = AgentSessionStatusCoordinator.shared.statusStore
+            let coordinator = AgentSessionStatusCoordinator.shared
             let projectNames = Dictionary(
                 workspace.projects.map { ($0.id, $0.name) },
                 uniquingKeysWith: { first, _ in first }
@@ -170,6 +170,7 @@ extension AgentControlRequestHandler {
                 candidates: AccountMoveFacts.candidates(
                     for: sessions, projects: workspace.projects, target: target,
                     profiles: profiles, writers: previewWriters,
+                    shared: AccountMoveFacts.sharedConversations(in: workspace.sessions),
                     isRunning: { registry.controller(for: $0)?.isRunning == true }),
                 targetProfile: target,
                 targetIsLoggedIn: targetIsLoggedIn
@@ -187,13 +188,13 @@ extension AgentControlRequestHandler {
                 // vormerken würde.
                 isWorking: { id in
                     AccountMoveStopResumePlanner.isBusy(
-                        status: statusStore.status(for: id),
+                        status: coordinator.statusForAccountSwitch(id),
                         openBackgroundTasks: ClaudeBackgroundTaskMonitor.shared.openTaskCount(liveSessionID: id))
                 },
                 // Wie der Kontowechsel in der App: Schätzung plus Bildschirm (WM8-123).
                 mayHaveUnsentInput: { id in
                     registry.controller(for: id)?.mayHaveUnsentInputForAccountSwitch(
-                        status: statusStore.status(for: id)) == true
+                        status: coordinator.statusStore.status(for: id)) == true
                 }
             )
             let blockedByID = Dictionary(
@@ -229,7 +230,7 @@ extension AgentControlRequestHandler {
             for skip in plan.skipped {
                 let id = skip.candidate.sessionID
                 items[id]?.reason = skip.reason.rawValue
-                items[id]?.reasonLabel = skip.reason.label
+                items[id]?.reasonLabel = skip.label
                 if skip.reason == .targetNotLoggedIn, let problem = targetCheck.loginProblem {
                     items[id]?.reasonLabel = Self.targetLoginLabel(problem)
                 }
@@ -282,9 +283,9 @@ extension AgentControlRequestHandler {
                 var toSchedule: [(sessionID: UUID, reason: AccountSwitchPlanner.WaitReason)] = []
                 for id in trust.scheduleAfterTurn {
                     let reason = AccountSwitchPlanner.waitReason(
-                        status: statusStore.status(for: id),
+                        status: coordinator.statusForAccountSwitch(id),
                         mayHaveUnsentInput: registry.controller(for: id)?.mayHaveUnsentInputForAccountSwitch(
-                            status: statusStore.status(for: id)) == true,
+                            status: coordinator.statusStore.status(for: id)) == true,
                         openBackgroundTasks: ClaudeBackgroundTaskMonitor.shared.openTaskCount(liveSessionID: id)
                     ) ?? .turnRunning
                     toSchedule.append((id, reason))
@@ -370,7 +371,7 @@ extension AgentControlRequestHandler {
         let prepared = preparation
         let executionWriters = await AccountMoveWriters.fresh()
         let executed: [UUID: MoveAccountItem] = await MainActor.run {
-            let workspace = AgentWorkspaceUIModel.shared.workspace
+            let workspace = AgentSessionStore().loadWorkspace()
             let registry = AgentTerminalRegistry.shared
             let profiles = ClaudeAccountProfiles()
             let sessions = workspace.sessions.filter { attemptIDs.contains($0.id) }
@@ -381,6 +382,7 @@ extension AgentControlRequestHandler {
                 candidates: AccountMoveFacts.candidates(
                     for: sessions, projects: workspace.projects, target: prepared.target,
                     profiles: profiles, writers: executionWriters,
+                    shared: AccountMoveFacts.sharedConversations(in: workspace.sessions),
                     isRunning: { registry.controller(for: $0)?.isRunning == true }),
                 targetProfile: prepared.target,
                 targetIsLoggedIn: targetIsLoggedIn
@@ -399,7 +401,7 @@ extension AgentControlRequestHandler {
                 results[skip.candidate.sessionID]?.reason = skip.reason.rawValue
                 let stopped = [.externalWriter, .backgroundWriter, .scheduleUnavailable].contains(skip.reason)
                     && exitedIDs.contains(skip.candidate.sessionID)
-                results[skip.candidate.sessionID]?.reasonLabel = AccountMoveWriters.message(skip.reason.label, stopped: stopped)
+                results[skip.candidate.sessionID]?.reasonLabel = AccountMoveWriters.message(skip.label, stopped: stopped)
             }
 
             let built = AccountMoveFacts.moves(for: plan, sessions: sessions, projects: workspace.projects)
@@ -409,6 +411,7 @@ extension AgentControlRequestHandler {
                 results[candidate.sessionID]?.reasonLabel = "Projektpfad unbekannt"
             }
             let outcome = AccountMoveService().perform(built.moves)
+            AccountSwitchCoordinator.shared.relocationHistory.resolveClaudeMoves(outcome.moved)
             let movedByID = Dictionary(
                 outcome.moved.map { ($0.sessionID, $0) },
                 uniquingKeysWith: { first, _ in first }

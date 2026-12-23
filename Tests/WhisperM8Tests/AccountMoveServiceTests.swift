@@ -87,6 +87,258 @@ final class AccountMoveServiceTests: XCTestCase {
         )
     }
 
+    private func chatWithOriginal() throws -> AgentChatSession {
+        var chat = try makeSession(externalID: "original", profile: nil)
+        chat.confirmForegroundSession("selected")
+        _ = try store.upsertSession(chat)
+        try writeTranscript("original", in: "main")
+        try writeTranscript("selected", in: "main")
+        return chat
+    }
+
+    private func hasFile(_ name: String, _ profile: String) -> Bool {
+        FileManager.default.fileExists(atPath: projectsDir(profile).appendingPathComponent(name + ".jsonl").path)
+    }
+
+    func testMoveAndUndoLeaveExclusiveOriginalInPlace() throws {
+        let chat = try chatWithOriginal()
+        let subagents = projectsDir("main").appendingPathComponent("original/subagents")
+        try FileManager.default.createDirectory(at: subagents, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: subagents.appendingPathComponent("job.jsonl"))
+        let result = service.perform([move(chat, to: "ai3")])
+        XCTAssertEqual(result.moved.map(\.sessionID), [chat.id])
+        XCTAssertTrue(result.failed.isEmpty)
+        XCTAssertEqual(service.journal.lastBatch().count, 1)
+        XCTAssertTrue(hasFile("selected", "ai3"))
+        XCTAssertFalse(hasFile("selected", "main"))
+        for key in ["original", "original/subagents/job"] {
+            XCTAssertTrue(hasFile(key, "main"), key)
+            XCTAssertFalse(hasFile(key, "ai3"), key)
+        }
+        let current = try XCTUnwrap(store.loadWorkspace().sessions.first { $0.id == chat.id })
+        XCTAssertEqual(current.originalExternalSessionID, "original")
+        XCTAssertEqual(current.confirmedExternalSessionID, "selected")
+        XCTAssertEqual(current.claudeProfileName, "ai3")
+        let undo = service.undoLastBatch(cwdResolver: { _ in self.cwd }, externalIDResolver: { _ in current.externalSessionID })
+        XCTAssertEqual(undo.moved.map(\.sessionID), [chat.id])
+        for key in ["selected", "original", "original/subagents/job"] {
+            XCTAssertTrue(hasFile(key, "main"), key)
+            XCTAssertFalse(hasFile(key, "ai3"), key)
+        }
+        XCTAssertNil(store.loadWorkspace().sessions.first { $0.id == chat.id }?.claudeProfileName)
+    }
+
+    private func originalLocation(_ chat: AgentChatSession) async -> ClaudeExternalIDRecovery.OriginalLocation {
+        await ClaudeExternalIDRecovery.originalLocation(for: chat, cwd: cwd, home: home)
+    }
+
+    func testReturnAfterMoveUsesOriginalAccountAndPersistsIt() async throws {
+        let chat = try chatWithOriginal()
+        let result = service.perform([move(chat, to: "ai3")])
+        XCTAssertEqual(result.moved.count, 1)
+        let moved = try XCTUnwrap(store.loadWorkspace().sessions.first { $0.id == chat.id })
+        let available = await originalLocation(moved)
+        XCTAssertEqual(available, .selectedAvailable)
+        try FileManager.default.moveItem(at: projectsDir("ai3").appendingPathComponent("selected.jsonl"),
+                                         to: home.appendingPathComponent("saved.jsonl"))
+        let location = await originalLocation(moved)
+        XCTAssertEqual(location, .found("main"))
+        XCTAssertEqual(store.loadWorkspace().sessions.first { $0.id == chat.id }, moved, "Die Suche liest nur")
+        guard case .found(let profile) = location else { return XCTFail() }
+        XCTAssertTrue(try store.returnToOriginalConversation(moved, profile: profile))
+        let disk = AgentWorkspaceRepository(fileURL: storeURL).loadReadOnly()
+        let restored = try XCTUnwrap(disk.sessions.first { $0.id == chat.id })
+        XCTAssertNil(restored.claudeProfileName)
+        XCTAssertEqual(restored.externalSessionID, "original")
+        XCTAssertNil(restored.confirmedExternalSessionID)
+        XCTAssertEqual(restored.shouldLaunchOnOpen, true)
+        XCTAssertTrue(hasFile("original", "main"))
+        XCTAssertFalse(hasFile("original", "ai3"))
+    }
+
+    func testReturnUsesOnlyMatchingProfileAndBuildsResumeInIt() async throws {
+        var chat = try makeSession(externalID: "original", profile: "ai3")
+        chat.confirmForegroundSession("selected")
+        _ = try store.upsertSession(chat)
+        try writeTranscript("original", in: "third")
+        let lookup = await originalLocation(chat)
+        XCTAssertEqual(lookup, .found("third"))
+        guard case .found(let profile) = lookup else { return XCTFail() }
+        XCTAssertTrue(try store.returnToOriginalConversation(chat, profile: profile))
+        let restored = try XCTUnwrap(store.loadWorkspace().sessions.first { $0.id == chat.id })
+        XCTAssertEqual(restored.claudeProfileName, "third")
+        var builder = AgentCommandBuilder(commandResolver: { _ in "/synthetic/claude" })
+        builder.extraArgumentsResolver = { _ in [] }
+        builder.gptBackendEnabledResolver = { false }
+        builder.claudePluginEnvironmentResolver = { [:] }
+        builder.backgroundWorkerResolver = { _, _ in nil }
+        builder.runningSessionProcessResolver = { _ in nil }
+        let profiles = try XCTUnwrap(profiles)
+        builder.claudeProfileEnvironmentResolver = { profiles.environmentOverrides(forProfile: $0) }
+        builder.claudeTranscriptLocator = { id, path in profiles.locateTranscript(externalSessionID: id, cwd: path) }
+        let project = AgentProject(name: "Test", path: home.path)
+        let command = try builder.command(for: restored, project: project)
+        XCTAssertEqual(AgentSessionStore.resumedSessionID(in: command.arguments), "original")
+        XCTAssertEqual(command.environmentOverrides["CLAUDE_CONFIG_DIR"], profiles.configDir(forProfile: "third").path)
+    }
+
+    func testReturnDoesNotGuessBetweenTwoProfilesOrWhenOriginalMissing() async throws {
+        var chat = try makeSession(externalID: "original", profile: "ai3")
+        chat.confirmForegroundSession("selected")
+        _ = try store.upsertSession(chat)
+        let missing = await originalLocation(chat)
+        XCTAssertEqual(missing, .missing)
+        try writeTranscript("original", in: "ai3")
+        let unique = await originalLocation(chat)
+        XCTAssertEqual(unique, .found("ai3"))
+        try writeTranscript("original", in: "main")
+        let ambiguous = await originalLocation(chat)
+        XCTAssertEqual(ambiguous, .ambiguous)
+        XCTAssertNotEqual(ambiguous.message, missing.message)
+        XCTAssertEqual(store.loadWorkspace().sessions.first { $0.id == chat.id }, chat)
+        XCTAssertTrue(hasFile("original", "main"))
+        XCTAssertTrue(hasFile("original", "ai3"))
+    }
+
+    func testMoveLeavesAnotherChatsOriginalAlone() throws {
+        let chat = try chatWithOriginal()
+        let owner = try makeSession(externalID: "original", profile: nil)
+        let result = service.perform([move(chat, to: "ai3")])
+        XCTAssertEqual(result.moved.map(\.sessionID), [chat.id])
+        XCTAssertTrue(hasFile("original", "main"))
+        XCTAssertFalse(hasFile("original", "ai3"))
+        XCTAssertTrue(hasFile("selected", "ai3"))
+        XCTAssertEqual(store.loadWorkspace().sessions.first { $0.id == owner.id }, owner)
+    }
+
+    func testMoveIgnoresDuplicateOriginalInTarget() throws {
+        let chat = try chatWithOriginal()
+        try writeTranscript("original", in: "ai3")
+        let result = service.perform([move(chat, to: "ai3")])
+        XCTAssertTrue(result.failed.isEmpty)
+        XCTAssertEqual(result.moved.map(\.sessionID), [chat.id])
+        XCTAssertTrue(hasFile("original", "main"))
+        XCTAssertTrue(hasFile("original", "ai3"))
+        XCTAssertTrue(hasFile("selected", "ai3"))
+        XCTAssertFalse(hasFile("selected", "main"))
+    }
+
+    func testMoveCollisionAtSelectedLeavesOriginalInPlace() throws {
+        let chat = try chatWithOriginal()
+        try writeTranscript("selected", in: "ai3")
+        let result = service.perform([move(chat, to: "ai3")])
+        XCTAssertEqual(result.failed.count, 1)
+        XCTAssertTrue(hasFile("original", "main"))
+        XCTAssertFalse(hasFile("original", "ai3"))
+        XCTAssertTrue(hasFile("selected", "main"))
+    }
+
+    func testMoveDoesNotFetchMissingOriginalFromThirdProfile() throws {
+        var chat = try makeSession(externalID: "original", profile: nil)
+        chat.confirmForegroundSession("selected")
+        _ = try store.upsertSession(chat)
+        try writeTranscript("selected", in: "main")
+        try writeTranscript("original", in: "third")
+        let result = service.perform([move(chat, to: "ai3")])
+        XCTAssertTrue(result.failed.isEmpty)
+        XCTAssertTrue(hasFile("original", "third"))
+        XCTAssertFalse(hasFile("original", "ai3"))
+    }
+
+    func testOriginalOwnedByArchivedChatDoesNotMove() throws {
+        let chat = try chatWithOriginal()
+        let archived = try makeSession(externalID: "original", profile: nil)
+        try store.archiveSession(id: archived.id)
+        let outcome = service.perform([move(chat, to: "ai3")])
+        XCTAssertTrue(outcome.failed.isEmpty)
+        XCTAssertTrue(hasFile("original", "main"))
+        XCTAssertFalse(hasFile("original", "ai3"))
+        XCTAssertTrue(hasFile("selected", "ai3"))
+        XCTAssertNil(store.loadWorkspace().sessions.first { $0.id == archived.id }?.claudeProfileName)
+    }
+
+    func testUndoDoesNotClaimPreexistingOriginalInDestination() throws {
+        var chat = try makeSession(externalID: "original", profile: nil)
+        chat.confirmForegroundSession("selected")
+        _ = try store.upsertSession(chat)
+        try writeTranscript("selected", in: "main")
+        try writeTranscript("original", in: "ai3")
+        let result = service.perform([move(chat, to: "ai3")])
+        XCTAssertEqual(result.moved.map(\.sessionID), [chat.id])
+        let undo = service.undoLastBatch(cwdResolver: { _ in self.cwd }, externalIDResolver: { _ in "selected" })
+        XCTAssertEqual(undo.moved.map(\.sessionID), [chat.id])
+        XCTAssertTrue(undo.failed.isEmpty)
+        XCTAssertTrue(hasFile("selected", "main"))
+        XCTAssertTrue(hasFile("original", "ai3"))
+        XCTAssertFalse(hasFile("original", "main"))
+    }
+
+    func testPartialUndoKeepsFailedAndRunningEntriesForRetry() throws {
+        let first = try makeSession(externalID: "first", profile: nil)
+        let blocked = try makeSession(externalID: "collision", profile: nil)
+        let running = try makeSession(externalID: "running", profile: nil)
+        let chats = [first, blocked, running]
+        for chat in chats { try writeTranscript(try XCTUnwrap(chat.externalSessionID), in: "main") }
+        let result = service.perform(chats.map { move($0, to: "ai3") })
+        XCTAssertEqual(result.moved.count, 3)
+        try writeTranscript("collision", in: "main")
+        let external = { (id: UUID) in chats.first { $0.id == id }?.externalSessionID }
+        let undo = service.undoLastBatch(isRunning: { $0 == running.id }, cwdResolver: { _ in self.cwd }, externalIDResolver: external)
+        XCTAssertEqual(undo.moved.map(\.sessionID), [first.id])
+        XCTAssertEqual(undo.failed.map(\.title), [blocked.title])
+        XCTAssertEqual(undo.skippedRunning, [running.title])
+        XCTAssertEqual(Set(service.journal.lastBatch().map(\.sessionID)), [blocked.id, running.id])
+        XCTAssertTrue(hasFile("collision", "ai3"))
+        try FileManager.default.moveItem(at: projectsDir("main").appendingPathComponent("collision.jsonl"),
+                                         to: home.appendingPathComponent("kept.jsonl"))
+        let retry = service.undoLastBatch(cwdResolver: { _ in self.cwd }, externalIDResolver: external)
+        XCTAssertEqual(Set(retry.moved.map(\.sessionID)), [blocked.id, running.id])
+        XCTAssertTrue(retry.failed.isEmpty)
+        XCTAssertTrue(service.journal.lastBatch().isEmpty)
+    }
+
+    func testFinalRoundHiddenIndexRowFollowsMovedFileAndUndo() throws {
+        let current = try makeSession(externalID: "entry", profile: nil)
+        var hidden = try makeSession(externalID: "entry", profile: nil)
+        hidden.createdManually = nil
+        hidden.status = .closed
+        _ = try store.upsertSession(hidden)
+        try writeTranscript("entry", in: "main")
+        let outcome = service.perform([move(current, to: "ai3")])
+        XCTAssertEqual(outcome.moved.map(\.sessionID), [current.id])
+        XCTAssertTrue(store.loadWorkspace().sessions.allSatisfy { $0.claudeProfileName == "ai3" })
+        let reversed = service.undoLastBatch(cwdResolver: { _ in self.cwd }, externalIDResolver: { _ in "entry" })
+        XCTAssertEqual(reversed.moved.map(\.sessionID), [current.id])
+        XCTAssertTrue(store.loadWorkspace().sessions.allSatisfy { $0.claudeProfileName == nil })
+    }
+
+    func testSameIDInOtherProfileIsNotRestamped() throws {
+        let session = try makeSession(externalID: "copy", profile: nil)
+        var other = try makeSession(externalID: "copy", profile: "sample")
+        other.createdManually = nil
+        other.status = .closed
+        _ = try store.upsertSession(other)
+        try writeTranscript("copy", in: "main")
+        let result = service.perform([move(session, to: "ai3")])
+        XCTAssertEqual(result.moved.map(\.sessionID), [session.id])
+        XCTAssertEqual(store.loadWorkspace().sessions.first { $0.id == other.id }, other)
+    }
+
+    func testSharedConversationCannotMoveEvenWithAnEarlierApproval() throws {
+        let original = try makeSession(externalID: "first", profile: nil)
+        let other = try makeSession(externalID: "selected", profile: nil)
+        try writeTranscript("selected", in: "main")
+        let approved = move(other, to: "ai3")
+        try store.updateSession(id: original.id) { $0.confirmForegroundSession("selected") }
+        let outcome = service.perform([approved])
+        XCTAssertTrue(outcome.moved.isEmpty)
+        XCTAssertTrue(try XCTUnwrap(outcome.failed.first?.message).contains(original.title))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: projectsDir("main").appendingPathComponent("selected.jsonl").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: projectsDir("ai3").appendingPathComponent("selected.jsonl").path))
+        try store.updateSession(id: original.id) { $0.confirmForegroundSession("first") }
+        XCTAssertEqual(service.perform([approved]).moved.map(\.sessionID), [other.id])
+    }
+
     func testMoveStampsSessionAndMovesTranscript() throws {
         let session = try makeSession(externalID: "svc-1", profile: nil)
         try writeTranscript("svc-1", in: "main")

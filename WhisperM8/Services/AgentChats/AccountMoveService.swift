@@ -67,14 +67,17 @@ struct AccountMoveService {
         suspendScans()
         defer { resumeScans() }
 
+        let shared = AccountMoveFacts.sharedConversations(in: store.loadWorkspace().sessions)
         var outcome = Outcome()
         for (index, move) in moves.enumerated() {
             if shouldCancel?() == true {
                 outcome.wasCancelled = true
                 break
             }
-            guard !hasWriter(move.sessionID, move.externalSessionID) else {
-                outcome.failed.append((move.title, AccountMovePlanner.SkipReason.externalWriter.label))
+            let reason = shared[move.sessionID]
+                ?? (hasWriter(move.sessionID, move.externalSessionID) ? AccountMovePlanner.SkipReason.externalWriter.label : nil)
+            if let reason {
+                outcome.failed.append((move.title, reason))
                 progress?(index + 1, moves.count)
                 continue
             }
@@ -92,7 +95,8 @@ struct AccountMoveService {
                         origin: .profile(move.fromProfile)
                     )
                 }
-                try store.setClaudeSessionProfile(id: move.sessionID, profileName: move.toProfile)
+                try store.setClaudeSessionProfile(id: move.sessionID, profileName: move.toProfile,
+                                                  movedExternalID: movedTranscript ? move.externalSessionID : nil)
                 outcome.moved.append(AccountMoveJournal.Entry(
                     batchID: batchID,
                     sessionID: move.sessionID,
@@ -159,15 +163,18 @@ struct AccountMoveService {
         if !running.isEmpty {
             Logger.agentStore.notice("account_move_undo_skipped_running count=\(running.count)")
         }
-        if !outcome.moved.isEmpty {
-            clearLastBatch(batch, keeping: runningIDs)
+        // Nur erfolgreiche Rückwege austragen. Auch bei einem fehlenden
+        // Projektpfad oder einer Zielkollision bleibt der Rest erneut ausführbar.
+        let reverted = Set(outcome.moved.map(\.sessionID))
+        if !reverted.isEmpty {
+            clearLastBatch(batch, keeping: Set(batch.map(\.sessionID)).subtracting(reverted))
         }
         return outcome
     }
 
     /// Entfernt den zurueckgenommenen Batch aus dem Journal, damit
     /// „Rueckgaengig" nicht zweimal dasselbe anbietet. Eintraege der
-    /// uebersprungenen, laufenden Chats (`keeping`) bleiben — mit derselben
+    /// noch offenen Chats (`keeping`) bleiben mit derselben
     /// Batch-ID, also weiterhin der zuletzt zuruecknehmbare Batch.
     private func clearLastBatch(_ batch: [AccountMoveJournal.Entry], keeping keptSessionIDs: Set<UUID>) {
         guard let batchID = batch.first?.batchID else { return }

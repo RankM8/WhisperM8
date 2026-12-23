@@ -114,6 +114,72 @@ final class ChatRelocationTests: XCTestCase {
                        spaces: [], claude: [], gpt: []).items
     }
 
+    func testIndependentSharedConversationBlocksBothBeforeStopping() async {
+        let world = World(), spy = Spy()
+        let first = world.addSession("Eins", running: true, status: .idle)
+        let second = world.addSession("Zwei", running: false)
+        for i in world.sessions.indices { world.sessions[i].createdManually = true }
+        world.sessions[1].externalSessionID = world.sessions[0].externalSessionID?.lowercased()
+        let c = coordinator(world, spy)
+        let selection = items(world)
+        let preview = await c.previewRelocation(selection, to: .init(mode: .claude, name: "Studio"))
+        XCTAssertEqual(preview.lines.count, 2)
+        XCTAssertTrue(preview.lines.allSatisfy { !$0.action.allowed })
+        guard case .blocked(let reason) = preview.lines.first(where: { $0.id == first })?.action else { return XCTFail() }
+        XCTAssertTrue(reason.contains("Zwei"))
+        let decision = c.decide(plan: world.plan([first, second]), targetTrustsProject: { _ in true })
+        XCTAssertEqual(decision.actionableCount, 0)
+        _ = await c.execute(decision, targetName: "Studio")
+        XCTAssertTrue(world.terminated.isEmpty)
+        XCTAssertTrue(world.moved.isEmpty)
+    }
+
+    func testSharedConversationDoesNotBlockChatGPTAssignment() async {
+        let world = World(), spy = Spy()
+        let first = world.addSession("Eins", running: true, status: .idle)
+        _ = world.addSession("Zwei", running: false)
+        for i in world.sessions.indices { world.sessions[i].createdManually = true }
+        world.sessions[1].externalSessionID = world.sessions[0].externalSessionID
+        let c = coordinator(world, spy)
+        let selection = items(world).filter { $0.id == first }
+        for mode in [Move.Mode.gptNext, .gptRestart] {
+            let preview = await c.previewRelocation(selection, to: .init(mode: mode, name: "Studio"))
+            XCTAssertEqual(preview.lines.map(\.action.allowed), [true], mode.rawValue)
+        }
+        let claude = await c.previewRelocation(selection, to: .init(mode: .claude, name: "Studio"))
+        XCTAssertEqual(claude.lines.map(\.action.allowed), [false])
+    }
+
+    func testEndingPredecessorIsNotASecondProcess() {
+        let id = UUID().uuidString
+        let chat = AgentChatSession(provider: .claude, projectID: UUID(), externalSessionID: id, title: "Eins", createdManually: true)
+        let peer = AgentChatSession(provider: .claude, projectID: UUID(), externalSessionID: id, title: "Zwei", createdManually: true)
+        let records = [Int32(11), 12].map { ClaudeSessionRecord(profileName: "main", pid: $0, sessionID: id, kind: "interactive") }
+        XCTAssertNotNil(AccountMoveFacts.sharing(in: [chat], records: records)[chat.id])
+        XCTAssertTrue(AccountMoveFacts.sharing(in: [chat], records: records, isEnding: { $0 == 11 }).isEmpty)
+        // Neustart für ChatGPT: Ein zweiter Tab stört nicht, ein zweiter Prozess schon.
+        XCTAssertTrue(AccountMoveFacts.sharing(in: [chat, peer], records: [records[0]], processesOnly: true).isEmpty)
+        XCTAssertEqual(AccountMoveFacts.sharing(in: [chat, peer], records: records, processesOnly: true).count, 2)
+    }
+
+    func testSharingAfterApprovalCancelsPendingStop() async throws {
+        let world = World(), spy = Spy()
+        let first = world.addSession("Eins", running: true, status: .working)
+        _ = world.addSession("Zwei", running: false)
+        for i in world.sessions.indices { world.sessions[i].createdManually = true }
+        let c = coordinator(world, spy)
+        let preview = await c.previewRelocation(items(world).filter { $0.id == first }, to: .init(mode: .claude, name: "Studio"))
+        guard case .finished = await c.confirmRelocation(preview) else { return XCTFail() }
+        XCTAssertNotNil(c.pending[first])
+        let next = try XCTUnwrap(world.sessions[1].externalSessionID)
+        world.sessions[0].confirmForegroundSession(next)
+        world.status[first] = .idle
+        await c.recheckPending()
+        XCTAssertTrue(world.terminated.isEmpty)
+        XCTAssertTrue(world.moved.isEmpty)
+        XCTAssertNil(c.pending[first])
+    }
+
     func testNextLaunchOnlyStampsConfirmedIDsOnceEvenIfWorking() async {
         let world = World(), spy = Spy()
         let id = world.addSession("Live", running: true, status: .working)
@@ -280,6 +346,57 @@ final class ChatRelocationTests: XCTestCase {
                     : String(localized: "Resume requested in the original account.")))
             }
         }
+    }
+
+    func testOnlySuccessfulSingleRetryClearsItsOwnExpiration() async throws {
+        let world = World(), spy = Spy()
+        let id = world.addSession("Atlas", running: true, status: .working)
+        let other = world.addSession("Atlas", running: true, status: .working)
+        let c = coordinator(world, spy)
+        c.schedule([(id, .turnRunning), (other, .turnRunning)], targetProfile: "Studio", targetName: "Studio")
+        world.clock.addTimeInterval(AccountSwitchCoordinator.maxPendingAge + 1)
+        await c.recheckPending()
+        XCTAssertEqual(c.relocationHistory.notices.count, 2)
+        c.schedule([(id, .turnRunning)], targetProfile: "Studio", targetName: "Studio")
+        await c.recheckPending()
+        XCTAssertEqual(c.relocationHistory.notices.count, 2)
+        world.status[id] = .idle
+        await c.recheckPending()
+        XCTAssertEqual(world.moved.map(\.sessionID), [id])
+        XCTAssertEqual(c.relocationHistory.notices.compactMap { $0.expiration?.sessionID }, [other])
+    }
+
+    func testRetryOfExpiredMoveRechecksOnlyThatChatAndDoesNotReuseApproval() async throws {
+        let world = World(), spy = Spy()
+        let id = world.addSession("Atlas", running: true, status: .working)
+        let c = coordinator(world, spy)
+        let target = Move.Destination(mode: .gptRestart, name: "Desk")
+        let plan = await c.previewRelocation(items(world), to: target)
+        guard case .finished(let result) = await c.confirmRelocation(plan) else { return XCTFail() }
+        world.clock.addTimeInterval(AccountSwitchCoordinator.maxPendingAge + 1)
+        await c.recheckPending()
+        let expiration = try XCTUnwrap(c.relocationHistory.notices.first?.expiration)
+        XCTAssertEqual(expiration.destination, target)
+        XCTAssertEqual(expiration.reason, .turnRunning)
+        XCTAssertEqual(result.failures[id], expiration.message)
+        _ = world.addSession("Atlas", running: true, status: .idle)
+        world.status[id] = .idle
+        spy.blocked.insert(id)
+        let inventory = Move.Inventory(workspace: world.dependencies.workspace(), running: world.running,
+            tabs: [], pins: [], spaces: [], claude: ["main"], gpt: ["Desk"])
+        let retry = await c.previewExpiredRelocation(expiration, inventory: inventory)
+        XCTAssertEqual(retry?.inventory.items.map(\.id), [id])
+        XCTAssertEqual(retry?.preview.lines.map(\.id), [id])
+        XCTAssertEqual(retry?.preview.lines.first?.action, .blocked("No trust"))
+        spy.blocked.remove(id)
+        world.pids[id] = 9876
+        let fresh = await c.previewExpiredRelocation(expiration, inventory: inventory)
+        XCTAssertEqual(fresh?.preview.lines.first?.action, .restart(9876))
+        XCTAssertTrue(c.pending.isEmpty && world.terminated.isEmpty && spy.changes.isEmpty)
+        guard case .finished(let retried) = await c.confirmRelocation(try XCTUnwrap(fresh?.preview)) else { return XCTFail() }
+        XCTAssertEqual(retried.moved, [id])
+        XCTAssertEqual(spy.changes, [id])
+        XCTAssertFalse(c.relocationHistory.notices.contains { $0.expiration?.sessionID == id })
     }
 
     func testDeferredResultReachesOpenSheetAndHistoryEvenOnFailure() async throws {

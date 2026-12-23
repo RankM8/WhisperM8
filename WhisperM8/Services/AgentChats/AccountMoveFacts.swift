@@ -15,6 +15,51 @@ enum AccountMoveFacts {
         session.subagentCwd ?? projects.first(where: { $0.id == session.projectID })?.path
     }
 
+    /// Die Seitenleiste zeigt manuelle Chats und angepinnte Zeilen. Offene
+    /// Tabs sind ebenfalls sichtbar. Ein bloßer Indexfund ist kein zweiter Tab.
+    /// Beim Neustart eines Tabs stehen Vorgänger und neuer Prozess kurz
+    /// nebeneinander in der Registry. Der auslaufende zählt nicht als zweiter,
+    /// ob er noch schreibt, prüft `hasWriter` je Chat.
+    static func sharing(in sessions: [AgentChatSession], records: [ClaudeSessionRecord],
+                        visibleIDs: Set<UUID> = [], processesOnly: Bool = false,
+                        isEnding: (Int32) -> Bool = { _ in false }) -> [UUID: String] {
+        var firstPID: [String: Int32] = [:]
+        var multiple = Set<String>()
+        for record in records where !isEnding(record.pid) {
+            let key = record.sessionID.lowercased()
+            if let pid = firstPID.updateValue(record.pid, forKey: key), pid != record.pid { multiple.insert(key) }
+        }
+        var first: [String: AgentChatSession] = [:]
+        var blocked: [UUID: String] = [:]
+        func reason(_ peer: AgentChatSession) -> String {
+            let name = peer.title.isEmpty ? String(peer.id.uuidString.prefix(8)) : peer.title
+            return String(localized: "Also open in chat “\(name)”. Switch conversations there before moving this chat.")
+        }
+        for session in sessions where session.provider == .claude && session.effectiveKind == .chat {
+            guard let key = session.externalSessionID?.lowercased(), !key.isEmpty else { continue }
+            if multiple.contains(key) { blocked[session.id] = AccountMovePlanner.SkipReason.sharedConversation.label }
+            guard !processesOnly, session.status != .archived, session.archivedAt == nil,
+                  session.isManuallyCreated || session.status == .running || visibleIDs.contains(session.id) else { continue }
+            if let peer = first[key], peer.id != session.id {
+                blocked[session.id] = reason(peer)
+                blocked[peer.id] = reason(session)
+            } else { first[key] = session }
+        }
+        return blocked
+    }
+
+    @MainActor static func sharedConversations(in sessions: [AgentChatSession], processesOnly: Bool = false) -> [UUID: String] {
+        var visible = Set<UUID>()
+        if AppInstance.isAppBundleProcess {
+            let state = AgentWindowStore.shared.state
+            visible.formUnion(AgentTerminalRegistry.shared.activeSessionIDs)
+            visible.formUnion(state.pinnedSessionIDs)
+            for window in state.windows { visible.formUnion(window.openTabIDs) }
+        }
+        return sharing(in: sessions, records: Array(ClaudeRegistryStatusSource.shared.recordsByPID.values), visibleIDs: visible,
+                       processesOnly: processesOnly, isEnding: { ProcessTerminationLedger.shared.isBeingTerminated(pid: $0) })
+    }
+
     /// Das Ergebnis ist ein Snapshot: die Kollisionspruefung wird beim
     /// tatsaechlichen Move erneut gemacht, weil zwischen Vorschau und
     /// Ausfuehrung Zeit vergeht.
@@ -24,6 +69,7 @@ enum AccountMoveFacts {
         target: String?,
         profiles: ClaudeAccountProfiles = ClaudeAccountProfiles(),
         writers: AccountMoveWriters.Snapshot = .init(),
+        shared: [UUID: String] = [:],
         isRunning: (UUID) -> Bool
     ) -> [AccountMovePlanner.Candidate] {
         sessions.map { session in
@@ -46,7 +92,8 @@ enum AccountMoveFacts {
                 hasTargetConflict: conflict,
                 externalWriter: block == .externalWriter || liveWriter(session.id, session.externalSessionID, excludingOwnProcess: true),
                 backgroundWriter: block == .backgroundWriter,
-                scheduleUnavailable: block == .scheduleUnavailable
+                scheduleUnavailable: block == .scheduleUnavailable,
+                sharingReason: shared[session.id]
             )
         }
     }

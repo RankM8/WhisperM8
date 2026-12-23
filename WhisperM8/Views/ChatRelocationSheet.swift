@@ -261,13 +261,24 @@ struct ChatMoveNoticeStrip: View {
         let count = history.notices.count
         if count > 0 {
             let errors = history.notices.filter { $0.failure != nil }.count
+            let expired = history.notices.last { $0.expiration != nil }
             Button { presented = true } label: {
                 HStack {
                     Image(systemName: errors == 0 ? "checkmark.circle" : "exclamationmark.triangle")
-                    Text("Chat moves: \(count) · Errors: \(errors)")
-                    Spacer()
+                        .foregroundStyle(errors == 0 ? AppTheme.textPrimary : AppTheme.statusAwaiting)
+                    VStack(alignment: .leading, spacing: 3) {
+                        if let expired, let details = expired.expiration {
+                            if expired.hasExpired { Text("Account switch expired").bold() } else { Text("Account switch not applied").bold() }
+                            Text(verbatim: expired.title).lineLimit(1)
+                            Text(verbatim: expired.hasExpired ? details.explanation : expired.failure ?? details.explanation)
+                                .lineLimit(4).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Text("Chat moves: \(count) · Errors: \(errors)").foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
                 }.font(.system(size: 12, weight: .medium)).padding(9).contentShape(Rectangle())
+                    .background(AppTheme.statusAwaiting.opacity(expired == nil ? 0 : 0.12))
             }
             .buttonStyle(.plain)
             .popover(isPresented: $presented) {

@@ -59,7 +59,7 @@ struct AgentChatsClaudeAccountsTab: View {
                     subtitle: "Creates a separate Claude login (own CLAUDE_CONFIG_DIR). Settings, plugins, and commands are shared with the main account."
                 ) {
                     HStack(spacing: 8) {
-                        TextField("e.g. studio-demo", text: $newProfileName)
+                        TextField("e.g. power-user2", text: $newProfileName)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(size: 12, weight: .regular, design: .monospaced))
                             .frame(width: 180)

@@ -201,12 +201,25 @@ enum ChatRelocation {
         }
     }
 
-    /// Für einen erneuten Versuch nur das Ziel merken, nie die frühere Freigabe.
+    /// Nur Ziel und Chat merken, nie eine alte Freigabe erneut verwenden.
     struct Expiration: Equatable {
         let sessionID: UUID
         let destination: Destination
         let fromBulkMove: Bool
         let reason: AccountSwitchPlanner.WaitReason
+
+        var explanation: String {
+            switch reason {
+            case .turnRunning: return String(localized: "The chat was not confirmed idle.")
+            case .awaitingInput: return String(localized: "A question or approval was still open.")
+            case .unsentInput: return String(localized: "The input field was not clearly empty.")
+            case .backgroundTasks: return String(localized: "Background tasks were still running.")
+            }
+        }
+
+        var message: String {
+            String(localized: "Account switch expired after 30 minutes.") + " " + explanation
+        }
     }
 
     struct Notice: Identifiable {
@@ -215,11 +228,16 @@ enum ChatRelocation {
         var target: String
         var failure: String?
         var expiration: Expiration? = nil
+
+        /// Ein gesperrter Versuch lässt sich ebenso wiederholen, ist aber nicht abgelaufen.
+        var hasExpired: Bool { expiration.map { $0.message == failure } ?? false }
     }
 
     @Observable final class History {
         var notices: [Notice] = []
 
+        /// Erst ein gelungener Wechsel an dasselbe Ziel erledigt den Hinweis.
+        /// Titel sind nicht eindeutig, und ein Chat kann beide Kontoarten wechseln.
         func resolveClaudeMoves(_ moved: [AccountMoveJournal.Entry]) {
             guard !notices.isEmpty else { return }
             for (name, entries) in Dictionary(grouping: moved, by: { $0.toProfile ?? "main" }) {

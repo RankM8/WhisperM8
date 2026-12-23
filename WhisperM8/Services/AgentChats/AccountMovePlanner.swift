@@ -25,6 +25,7 @@ enum AccountMovePlanner {
         var externalWriter = false
         var backgroundWriter = false
         var scheduleUnavailable = false
+        var sharingReason: String? = nil
 
         var id: UUID { sessionID }
     }
@@ -43,6 +44,7 @@ enum AccountMovePlanner {
         case notAChat
         case alreadyInTarget
         case targetConflict
+        case sharedConversation
         case targetNotLoggedIn
 
         var label: String {
@@ -54,6 +56,7 @@ enum AccountMovePlanner {
             case .backgroundAgent: return String(localized: "background agent")
             case .notAChat: return String(localized: "not a Claude chat")
             case .alreadyInTarget: return String(localized: "already in this account")
+            case .sharedConversation: return String(localized: "This conversation is shared by multiple chats or processes. It cannot be moved to another account.")
             case .targetConflict: return String(localized: "target already has a transcript with this ID")
             case .targetNotLoggedIn: return String(localized: "target account is not logged in")
             }
@@ -63,6 +66,7 @@ enum AccountMovePlanner {
     struct Skip: Equatable {
         var candidate: Candidate
         var reason: SkipReason
+        var label: String { reason == .sharedConversation ? candidate.sharingReason ?? reason.label : reason.label }
     }
 
     struct Plan: Equatable {
@@ -73,12 +77,30 @@ enum AccountMovePlanner {
         var isEmpty: Bool { movable.isEmpty }
         var targetLabel: String { targetProfile ?? ClaudeAccountProfiles.mainProfileName }
 
+        /// Vor der Stoppentscheidung prüfen, auch wenn nur einer der Chats ausgewählt wurde.
+        func protecting(_ shared: [UUID: String]) -> Plan {
+            guard !shared.isEmpty else { return self }
+            var result = self
+            func blocked(_ candidate: Candidate) -> Skip {
+                var chat = candidate
+                chat.sharingReason = shared[chat.id]
+                return Skip(candidate: chat, reason: .sharedConversation)
+            }
+            result.movable.removeAll { shared[$0.id] != nil }
+            result.skipped = skipped.map { item in
+                item.reason == .running && shared[item.candidate.id] != nil ? blocked(item.candidate) : item
+            }
+            result.skipped += movable.filter { shared[$0.id] != nil }.map(blocked)
+            return result
+        }
+
         /// Uebersprungene, nach Grund gruppiert — Reihenfolge stabil fuer die
         /// Anzeige im Bestaetigungsdialog.
         func skippedByReason() -> [(reason: SkipReason, candidates: [Candidate])] {
             let order: [SkipReason] = [
                 .targetNotLoggedIn, .notAChat, .backgroundAgent,
-                .scheduleUnavailable, .backgroundWriter, .externalWriter, .running, .alreadyInTarget, .targetConflict,
+                .sharedConversation, .scheduleUnavailable, .backgroundWriter, .externalWriter,
+                .running, .alreadyInTarget, .targetConflict,
             ]
             return order.compactMap { reason in
                 let matches = skipped.filter { $0.reason == reason }.map(\.candidate)
@@ -131,6 +153,7 @@ enum AccountMovePlanner {
             break
         }
         if normalize(candidate.currentProfile) == target { return .alreadyInTarget }
+        if candidate.sharingReason != nil { return .sharedConversation }
         if candidate.scheduleUnavailable { return .scheduleUnavailable }
         if candidate.backgroundWriter { return .backgroundWriter }
         if candidate.externalWriter { return .externalWriter }

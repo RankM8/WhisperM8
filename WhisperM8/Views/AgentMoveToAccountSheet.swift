@@ -145,8 +145,11 @@ struct AgentMoveToAccountSheet: View {
                     section(
                         title: String(localized: "Skipped — \(group.reason.label) (\(group.candidates.count))"),
                         systemImage: "minus.circle",
-                        titles: group.candidates.map(\.title),
-                        muted: true
+                        titles: group.candidates.map { chat in
+                            guard group.reason == .sharedConversation, let reason = chat.sharingReason else { return chat.title }
+                            return "\(chat.title): \(reason)"
+                        },
+                        muted: true, wrap: group.reason == .sharedConversation
                     )
                 }
 
@@ -248,7 +251,8 @@ struct AgentMoveToAccountSheet: View {
         title: String,
         systemImage: String,
         titles: [String],
-        muted: Bool = false
+        muted: Bool = false,
+        wrap: Bool = false
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(title, systemImage: systemImage)
@@ -258,7 +262,8 @@ struct AgentMoveToAccountSheet: View {
                 Text("• \(name)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(wrap ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: wrap)
             }
             if titles.count > 12 {
                 Text("… and \(titles.count - 12) more")

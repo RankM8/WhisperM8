@@ -7,19 +7,30 @@ import SwiftUI
 extension AgentChatsView {
     // MARK: - Vorschau
 
-    /// Ein erneuter Versuch führt nur zur aktualisierten Vorschau.
+    /// Ein neuer Versuch öffnet nur die passende Vorschau. Der alte Wechsel
+    /// gilt nicht als Zustimmung für den aktuellen Chat oder Prozess.
     func retryAccountSwitch(_ expired: ChatRelocation.Expiration) {
-        guard AccountSwitchCoordinator.shared.pending[expired.sessionID] == nil else {
+        let coordinator = AccountSwitchCoordinator.shared
+        guard coordinator.pending[expired.sessionID] == nil else {
             errorMessage = String(localized: "Another switch is pending")
             return
         }
-        guard !expired.fromBulkMove, expired.destination.mode == .claude,
-              let session = workspace.sessions.first(where: { $0.id == expired.sessionID }),
+        guard let session = workspace.sessions.first(where: { $0.id == expired.sessionID }),
               ChatRelocation.eligible(session) else {
             errorMessage = String(localized: "Chat archived or removed")
             return
         }
-        requestAccountMove([session], toProfileNamed: expired.destination.name)
+        if expired.fromBulkMove {
+            Task { @MainActor in
+                guard let retry = await coordinator.previewExpiredRelocation(expired, inventory: .current()) else {
+                    errorMessage = String(localized: "Chat archived or removed")
+                    return
+                }
+                retryAccountPreview = retry
+            }
+        } else {
+            requestAccountMove([session], toProfileNamed: expired.destination.name)
+        }
     }
 
     /// Sammelt die Fakten fuer den Planer — derselbe Baustein wie
@@ -29,6 +40,7 @@ extension AgentChatsView {
             for: sessions,
             projects: workspace.projects,
             target: target, writers: writers,
+            shared: AccountMoveFacts.sharedConversations(in: workspace.sessions),
             isRunning: { terminalRegistry.controller(for: $0)?.isRunning == true }
         )
     }
@@ -194,6 +206,8 @@ extension AgentChatsView {
         if !outcome.skippedRunning.isEmpty {
             // Auch ohne offenes Sheet sichtbar (Rueckgaengig aus dem Kontextmenue).
             errorMessage = String(localized: "Not reverted because still running: \(outcome.skippedRunning.joined(separator: ", ")) — pause the chat and choose “Undo last account switch” again.")
+        } else if let failure = outcome.failed.first, pendingAccountMove == nil {
+            errorMessage = failure.title + ": " + failure.message
         } else if outcome.moved.isEmpty, outcome.failed.isEmpty {
             errorMessage = String(localized: "There is no account switch that could be reverted.")
         }
