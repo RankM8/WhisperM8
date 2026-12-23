@@ -165,6 +165,7 @@ extension UISnapshotGallery {
         return [
             page("statistik-woche", height: 2_800, db: demo),
             page("statistik-heute", height: 1_150, db: demo, period: .day),
+            page("statistik-gestern", height: 1_150, db: demo, period: .yesterday),
             page("statistik-letzte-woche", height: 1_150, db: demo, period: .lastWeek),
             page("statistik-eigener-zeitraum", height: 1_150, db: demo, period: .custom, custom: StatisticsDayRange(
                 from: Calendar.current.date(byAdding: .day, value: -20, to: statisticsNow)!,

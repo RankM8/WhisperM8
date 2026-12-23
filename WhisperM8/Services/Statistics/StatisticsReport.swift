@@ -1,10 +1,11 @@
 import Foundation
 
-/// Zeitraum der Statistik-Seite. `lastWeek` und `lastMonth` sind die ganze
+/// Zeitraum der Statistik-Seite. `yesterday` ist der ganze Vortag, `lastWeek` und `lastMonth` sind die ganze
 /// Vorwoche bzw. der ganze Vormonat; `custom` nimmt die Tage aus
 /// `StatisticsDayRange`.
 enum StatisticsPeriod: String, CaseIterable, Identifiable, Sendable {
     case day
+    case yesterday
     case week
     case lastWeek
     case month
@@ -332,6 +333,8 @@ extension StatisticsReport {
         switch period {
         case .day:
             return (today, calendar.date(byAdding: .day, value: 1, to: today) ?? now)
+        case .yesterday:
+            return (calendar.date(byAdding: .day, value: -1, to: today) ?? today, today)
         case .week:
             let start = StatisticsTime.startOfWeek(for: now, calendar: calendar)
             return (start, calendar.date(byAdding: .day, value: 7, to: start) ?? now)
@@ -364,7 +367,7 @@ extension StatisticsReport {
         let start = range.start
         let prevStart: Date?
         switch period {
-        case .day: prevStart = calendar.date(byAdding: .day, value: -1, to: start)
+        case .day, .yesterday: prevStart = calendar.date(byAdding: .day, value: -1, to: start)
         case .week, .lastWeek: prevStart = calendar.date(byAdding: .weekOfYear, value: -1, to: start)
         case .month, .lastMonth: prevStart = calendar.date(byAdding: .month, value: -1, to: start)
         case .custom:
@@ -375,6 +378,11 @@ extension StatisticsReport {
         guard let prevStart,
               let prevEnd = calendar.date(byAdding: .second, value: -1, to: start) else { return nil }
         return (prevStart, prevEnd)
+    }
+
+    /// Zeigt der freie Zeitraum Stunden, weil er nur einen Tag umfasst?
+    static func customUsesHours(range: (start: Date, end: Date), calendar: Calendar) -> Bool {
+        calendar.dateComponents([.day], from: range.start, to: range.end).day == 1
     }
 
     /// Zeigt der freie Zeitraum Monate statt Tage?
@@ -409,20 +417,10 @@ extension StatisticsReport {
         locale: Locale
     ) -> [Bucket] {
         switch period {
-        case .day:
-            let key = StatisticsTime.dayKey(for: now, calendar: calendar)
-            let day = database.days[key]
-            let currentHour = calendar.component(.hour, from: now)
-            return (0..<24).map { hour in
-                Bucket(
-                    id: hour,
-                    label: hour % 6 == 0 ? "\(hour)" : "",
-                    detail: "\(hour)–\(hour + 1)",
-                    activeSeconds: day?.hourlyActiveSeconds[safe: hour] ?? 0,
-                    agentSeconds: day?.hourlyAgentSeconds[safe: hour] ?? 0,
-                    isFuture: hour > currentHour
-                )
-            }
+        case .day, .yesterday:
+            return hourBuckets(database: database, dayStart: range.start, now: now, calendar: calendar)
+        case .custom where customUsesHours(range: range, calendar: calendar):
+            return hourBuckets(database: database, dayStart: range.start, now: now, calendar: calendar)
         case .custom where customUsesMonths(range: range, calendar: calendar):
             return monthBuckets(database: database, range: range, now: now, calendar: calendar, locale: locale)
         case .all:
@@ -455,6 +453,28 @@ extension StatisticsReport {
                     isFuture: key > todayKey
                 )
             }
+        }
+    }
+
+    /// 24 Balken eines Tages. In der Zukunft liegen nur Stunden von heute.
+    private static func hourBuckets(
+        database: StatsDatabase,
+        dayStart: Date,
+        now: Date,
+        calendar: Calendar
+    ) -> [Bucket] {
+        let day = database.days[StatisticsTime.dayKey(for: dayStart, calendar: calendar)]
+        let isToday = calendar.isDate(dayStart, inSameDayAs: now)
+        let currentHour = calendar.component(.hour, from: now)
+        return (0..<24).map { hour in
+            Bucket(
+                id: hour,
+                label: hour % 6 == 0 ? "\(hour)" : "",
+                detail: "\(hour)–\(hour + 1)",
+                activeSeconds: day?.hourlyActiveSeconds[safe: hour] ?? 0,
+                agentSeconds: day?.hourlyAgentSeconds[safe: hour] ?? 0,
+                isFuture: isToday && hour > currentHour
+            )
         }
     }
 

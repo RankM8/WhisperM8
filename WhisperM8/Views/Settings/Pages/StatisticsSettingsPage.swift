@@ -247,12 +247,13 @@ struct StatisticsSettingsPage: View {
 
     // MARK: - Kopf
 
-    /// Zeitraum als Menü: Mit „Letzte Woche“, „Letzter Monat“ und dem freien
-    /// Zeitraum wären es sieben Segmente, die schieben „Teilen…“ aus der Seite.
+    /// Zeitraum als Menü: Mit „Gestern“, „Letzte Woche“, „Letzter Monat“ und
+    /// dem freien Zeitraum wären es acht Segmente, die schieben „Teilen…“ aus der Seite.
     private var controlsBar: some View {
         HStack(spacing: 12) {
             Picker("Period", selection: $periodRaw) {
                 Text("Today").tag(StatisticsPeriod.day.rawValue)
+                Text("Yesterday").tag(StatisticsPeriod.yesterday.rawValue)
                 Text("This week").tag(StatisticsPeriod.week.rawValue)
                 Text("Last week").tag(StatisticsPeriod.lastWeek.rawValue)
                 Text("This month").tag(StatisticsPeriod.month.rawValue)
@@ -286,6 +287,7 @@ struct StatisticsSettingsPage: View {
             Text("From")
                 .font(.system(size: 12))
                 .foregroundStyle(AppTheme.textSecondary)
+                .fixedSize()
             DatePicker(
                 "From",
                 selection: Binding(
@@ -301,6 +303,7 @@ struct StatisticsSettingsPage: View {
             Text("To")
                 .font(.system(size: 12))
                 .foregroundStyle(AppTheme.textSecondary)
+                .fixedSize()
             DatePicker(
                 "To",
                 selection: Binding(

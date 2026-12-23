@@ -72,7 +72,9 @@ struct StatisticsPageData: Sendable, Equatable {
         now: Date,
         calendar: Calendar
     ) -> [String: StatisticsModelSource] {
-        let keys = StatisticsReport.keys(from: report.rangeStart, through: min(report.rangeEnd, now), calendar: calendar)
+        // `rangeEnd` ist exklusiv, wie in `StatisticsReport.build`.
+        let lastMoment = min(report.rangeEnd.addingTimeInterval(-1), now)
+        let keys = StatisticsReport.keys(from: report.rangeStart, through: lastMoment, calendar: calendar)
         var accountsByModel: [String: Set<String>] = [:]
         for key in keys {
             guard let day = database.days[key] else { continue }
@@ -117,6 +119,8 @@ enum StatisticsPeriodText {
         switch report.period {
         case .day:
             return String(localized: "today")
+        case .yesterday:
+            return String(localized: "yesterday")
         case .week:
             return String(localized: "this week")
         case .lastWeek:

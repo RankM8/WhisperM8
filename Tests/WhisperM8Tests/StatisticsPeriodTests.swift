@@ -1,7 +1,7 @@
 import XCTest
 @testable import WhisperM8
 
-/// Zeiträume „Letzte Woche“, „Letzter Monat“ und „Eigener Zeitraum“.
+/// Zeiträume „Gestern“, „Letzte Woche“, „Letzter Monat“ und „Eigener Zeitraum“.
 final class StatisticsPeriodTests: XCTestCase {
     private var calendar: Calendar = {
         var cal = Calendar(identifier: .gregorian)
@@ -19,7 +19,10 @@ final class StatisticsPeriodTests: XCTestCase {
         var db = StatsDatabase()
         var cursor = date(2026, 10, 1)
         while cursor <= date(2026, 12, 14) {
-            db.updateDay(StatisticsTime.dayKey(for: cursor, calendar: calendar)) { $0.activeSeconds = 3600 }
+            db.updateDay(StatisticsTime.dayKey(for: cursor, calendar: calendar)) {
+                $0.activeSeconds = 3600
+                $0.addHourly(active: 3600, hour: 20)
+            }
             cursor = calendar.date(byAdding: .day, value: 1, to: cursor)!
         }
         return db
@@ -31,6 +34,28 @@ final class StatisticsPeriodTests: XCTestCase {
     private func report(_ period: StatisticsPeriod, custom: StatisticsDayRange? = nil) -> StatisticsReport {
         StatisticsReport.build(database: database(), period: period, customRange: custom, now: now, calendar: calendar,
                                locale: Locale(identifier: "de_DE"))
+    }
+
+    func testYesterdayIsTheFullPreviousDayByHour() {
+        let report = report(.yesterday)
+        XCTAssertEqual(report.rangeStart, date(2026, 12, 13))
+        XCTAssertEqual(report.rangeEnd, date(2026, 12, 14))
+        XCTAssertEqual(report.activeSeconds, 3600, "heute zählt nicht mit")
+        XCTAssertEqual(report.previousActiveSeconds, 3600, "Vergleich mit dem Tag davor")
+        XCTAssertEqual(report.buckets.count, 24)
+        XCTAssertEqual(report.buckets[20].activeSeconds, 3600)
+        XCTAssertFalse(report.buckets.contains(where: \.isFuture), "20 Uhr gestern ist vorbei, auch wenn es heute erst 15 Uhr ist")
+    }
+
+    /// Ein Modell, das erst heute über den Proxy lief, darf die Quelle von gestern nicht ändern.
+    func testModelSourcesIgnoreTheDayAfterThePeriod() {
+        var db = StatsDatabase()
+        let usage = TokenUsage(messages: 1, input: 10, output: 10)
+        db.updateDay("2026-12-13") { $0.addTokens(usage, model: "gpt-5.6-sol", account: "codex", project: nil) }
+        db.updateDay("2026-12-14") { $0.addTokens(usage, model: "gpt-5.6-sol", account: "main", project: nil) }
+        let data = StatisticsPageData.build(database: db, period: .yesterday, accountFilter: nil, subscriptions: [],
+                                            usdEurRate: 1, now: now, calendar: calendar)
+        XCTAssertEqual(data.modelSources["gpt-5.6-sol"], .codex)
     }
 
     func testLastWeekIsTheFullPreviousWeekWithoutTodayOrTheNextMonday() {
@@ -74,7 +99,8 @@ final class StatisticsPeriodTests: XCTestCase {
         let day = date(2026, 12, 3)
         let report = report(.custom, custom: StatisticsDayRange(from: day, to: day))
         XCTAssertEqual(report.activeSeconds, 3600)
-        XCTAssertEqual(report.buckets.count, 1)
+        XCTAssertEqual(report.buckets.count, 24, "ein Tag zeigt Stunden statt eines einzelnen Balkens")
+        XCTAssertEqual(StatisticsSettingsPage.bucketUnitText(report, calendar: calendar), String(localized: "Per hour"))
         let text = StatisticsPeriodText.customRangeText(report, locale: Locale(identifier: "de_DE"), calendar: calendar)
         XCTAssertFalse(text.contains("–"), "ein Tag ohne Bindestrich: \(text)")
     }

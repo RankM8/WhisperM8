@@ -14464,12 +14464,32 @@
         }
       }
     },
+    "Per hour": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro Stunde"
+          }
+        }
+      }
+    },
     "Per hour, today": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Pro Stunde, heute"
+          }
+        }
+      }
+    },
+    "Per hour, yesterday": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro Stunde, gestern"
           }
         }
       }
@@ -23720,6 +23740,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gelb"
+          }
+        }
+      }
+    },
+    "Yesterday": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestern"
+          }
+        }
+      }
+    },
+    "yesterday": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gestern"
+          }
+        }
+      }
+    },
+    "Day before: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag davor: %@"
           }
         }
       }

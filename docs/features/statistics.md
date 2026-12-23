@@ -7,7 +7,7 @@ description: Statistik-Seite in den Einstellungen – aktive Zeit, Agenten-Zeit,
 # Statistik
 
 Die Seite „Statistics“ (Einstellungen, Gruppe App) zeigt, wie viel mit
-WhisperM8 gearbeitet wird: heute, diese und letzte Woche, dieser und letzter
+WhisperM8 gearbeitet wird: heute, gestern, diese und letzte Woche, dieser und letzter
 Monat, insgesamt oder in einem frei gewählten Zeitraum. Anlass war,
 dass die macOS-Bildschirmzeit WhisperM8 nicht als eigene App aufführt (die Zeit
 landet dort vermutlich unter „Andere“, weil die App ohne Team-ID signiert ist).
@@ -64,16 +64,17 @@ Der Gegenwert ist ausdrücklich nicht das, was der Nutzer zahlt.
 ### Zeiträume
 
 Der Zeitraum ist ein Menü oben links (`StatisticsPeriod`, gespeichert in
-`statisticsPeriod`). Mit sieben Einträgen hätte ein Segment-Schalter „Teilen…“
+`statisticsPeriod`). Mit acht Einträgen hätte ein Segment-Schalter „Teilen…“
 aus der Seite geschoben.
 
 | Zeitraum | Tage | Vergleich unter „Aktive Zeit“ | Balken |
 |---|---|---|---|
 | Heute | heute | Vortag | Stunden |
+| Gestern | ganzer Vortag | Tag davor | Stunden |
 | Diese Woche / Dieser Monat | laufende Woche (ab Montag) bzw. Monat | Vorwoche bzw. Vormonat | Tage |
 | Letzte Woche / Letzter Monat | ganze Vorwoche bzw. ganzer Vormonat | Woche bzw. Monat davor | Tage |
 | Gesamt | ab dem Monat des ersten Eintrags | – | Monate |
-| Eigener Zeitraum | von–bis, beide Tage eingeschlossen | gleich viele Tage davor | Tage, ab 63 Tagen Monate |
+| Eigener Zeitraum | von–bis, beide Tage eingeschlossen | gleich viele Tage davor | Tage; ein einzelner Tag Stunden, ab 63 Tagen Monate |
 
 Der eigene Zeitraum (`StatisticsDayRange`) speichert erster und letzter Tag in
 `statisticsCustomFrom` und `statisticsCustomTo`; ohne Wahl gelten die letzten
@@ -165,5 +166,5 @@ Entwurf: [`../design/statistik.html`](../design/statistik.html).
 Statistik, Bildschirmzeit, aktive Zeit, Agenten-Zeit, Token, Kosten,
 API-Gegenwert, Hebel, Abo, Limit, Wochenlimit, Commits, Pull Requests,
 `StatisticsStore`, `StatisticsReport`, `StatisticsLogScanner`, `ModelPricing`,
-`statisticsEnabled`, Zeitraum, letzte Woche, letzter Monat, eigener Zeitraum,
+`statisticsEnabled`, Zeitraum, gestern, letzte Woche, letzter Monat, eigener Zeitraum,
 `StatisticsPeriod`, `StatisticsDayRange`, `statisticsCustomFrom`
