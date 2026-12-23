@@ -23,6 +23,13 @@ extension AgentTerminalController {
     /// (WM8-119). Gesetzt beim Einfügen, gelöscht, sobald das Enter entschieden ist.
     @MainActor static var pendingEnterSince: [UUID: Date] = [:]
 
+    /// Wann das Feld zuletzt für einen Auftrag geleert wurde, dessen Text 150 ms später kommt
+    /// (`sendPrompt`). So lange ist noch kein Enter vermerkt, das Feld aber nicht mehr frei.
+    @MainActor static var clearedForPasteAt: [UUID: Date] = [:]
+    @MainActor static func clearedForPaste(_ sessionID: UUID, now: Date = Date()) -> Bool {
+        clearedForPasteAt[sessionID].map { now.timeIntervalSince($0) < 0.5 } ?? false
+    }
+
     /// Wartet bei diesem Chat ein Enter auf seinen Text? (`DelayedEnterLanding.enterPending`)
     @MainActor static func enterPending(for sessionID: UUID, now: Date = Date()) -> Bool {
         DelayedEnterLanding.enterPending(since: pendingEnterSince[sessionID], now: now)

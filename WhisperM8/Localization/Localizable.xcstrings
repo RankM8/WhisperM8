@@ -33494,6 +33494,36 @@
           }
         }
       }
+    },
+    "Not copied: something else reached the clipboard first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht kopiert: In der Zwischenablage liegt inzwischen etwas anderes."
+          }
+        }
+      }
+    },
+    "%@ is just receiving another message. Nothing was added. Try again in a moment.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bekommt gerade eine andere Nachricht. Es wurde nichts eingefügt. Versuch es gleich noch einmal."
+          }
+        }
+      }
+    },
+    "A selection is open in %@. Close it first. Nothing was added.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %@ ist eine Auswahl offen. Schließe sie zuerst. Es wurde nichts eingefügt."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -119,10 +119,7 @@ extension AgentChatsView {
         guard modifiers == .command,
               event.charactersIgnoringModifiers == "w" else { return event }
         // Ein großes Bild oder Dokument verdeckt den Chat: ⌘W schließt es, nie den Tab dahinter.
-        if pictureStage.coversWindow {
-            pictureStage.leave()
-            return nil
-        }
+        if pictureStage.takesCloseShortcut(isRepeat: event.isARepeat) { return nil }
         // Tickets verdecken den gewählten Tab: ⌘W schließt dann die Tickets.
         if isTicketsModeActive {
             windowStore.setTicketsMode(false, in: windowID)

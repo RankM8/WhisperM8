@@ -527,6 +527,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
             status: AgentSessionStatusCoordinator.shared.statusStore.status(for: sessionID)
         ) {
             sendComposerClear()
+            if submit { Self.clearedForPasteAt[sessionID] = Date() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
                 self?.pastePrompt(text, submit: submit)
             }

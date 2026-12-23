@@ -111,7 +111,7 @@ struct PictureStageView: View {
                 else { StageButton("Pin to top", "pin", help: "Pin to top (A)") { source.pin(file) } }
                 Button { mention() } label: { Text("Mention in chat") }.buttonStyle(ShelfPrimaryButton()).padding(.horizontal, 2)
                 StageButton("Copy picture", "doc.on.doc", help: "Copy picture") { source.copy([file]) }
-                StageButton("Show in Finder", "folder", help: "Show in Finder") { source.reveal(file) }
+                StageButton("Show in Finder", "folder", help: "Show in Finder") { reveal(file) }
                 Menu {
                     Button("File information", systemImage: "info.circle") { source.info(file) }
                     Divider()
@@ -177,8 +177,8 @@ struct PictureStageView: View {
             if image == nil {
                 if let problem = stage.problems[file.id] {
                     VStack(spacing: 10) {
-                        Text(verbatim: ChatFileNotice.message(problem)).multilineTextAlignment(.center)
-                        if problem.offersFinder { Button("Show in Finder") { source.reveal(file) } }
+                        Text(verbatim: ChatFileNotice.message(problem.reason)).multilineTextAlignment(.center)
+                        if problem.reason.offersFinder { Button("Show in Finder") { reveal(file) } }
                     }.frame(maxWidth: 420).padding(16).background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 10))
                 } else { ProgressView().controlSize(.small) }
             }
@@ -231,6 +231,11 @@ struct PictureStageView: View {
     }
     private func original(_ canvas: CGSize) { stage.zoom.toggle(at: nil, view: canvas, pixels: pixels, exact: true) }
 
+    /// Ein beschädigtes Bild lässt sich nicht mehr als Eintrag prüfen, sein gemerktes Ziel schon.
+    private func reveal(_ file: ChatFileShelf.Entry) {
+        if let target = stage.problems[file.id]?.target { source.revealTarget(target) } else { source.reveal(file) }
+    }
+
     private func mention() {
         guard let file = stage.active else { return }
         if source.mention([file]) { stage.close() }
@@ -240,7 +245,9 @@ struct PictureStageView: View {
         let command = !event.modifierFlags.intersection([.command, .control, .option]).isEmpty
         if command {
             guard event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "c", let file = stage.active else { return false }
-            source.copy([file]); return true
+            // Gehalten heißt nicht: immer wieder kopieren.
+            if !event.isARepeat { source.copy([file]) }
+            return true
         }
         switch event.keyCode {
         case 123: stage.step(-1)

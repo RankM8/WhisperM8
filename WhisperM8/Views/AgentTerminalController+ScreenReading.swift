@@ -73,6 +73,25 @@ extension AgentTerminalController {
                                     inputMayBeLoading: composerDraft.remainingInputGrace(now: now) > 0)
     }
 
+    /// Nimmt gerade eine Auswahl oder Suche die Tasten? Liest bis zu 48 Zeilen: Ein langer Entwurf
+    /// oder viele Zeilen unter dem Feld schieben seine obere Linie aus den üblichen 16. Für „Im Chat
+    /// nennen“ (WM8-184), einmal je Klick.
+    func choiceListOnScreen() -> Bool {
+        terminal.flushPendingOutput()
+        return Self.showsChoiceList(ControllerScreenCapture.calloutLines(of: terminal.getTerminal()).lines.map(\.full))
+    }
+
+    /// Pur: Hinweiszeile einer Liste ganz unten, ausführlich („Enter to select · Esc to cancel“) oder
+    /// knapp („enter select · esc cancel“). Unter einem sichtbaren Eingabefeld zählt sie nicht, dort
+    /// steht sie auch im Alltag. „esc to interrupt“ gehört zur laufenden Arbeit, nicht zu einer Liste.
+    nonisolated static func showsChoiceList(_ lines: [String]) -> Bool {
+        if let box = ControllerScreenReading.promptBox(in: lines),
+           !ControllerScreenReading.dialogBelow(Array(lines[(box.lower + 1)...])) { return false }
+        let hint = lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.suffix(3).joined(separator: " ").lowercased()
+        return hint.range(of: #"\benter (to )?(select|confirm|continue|choose|view|open|apply|set)\b|\btype to \w|\besc (to )?(cancel|close|exit|clear|go back|back)\b"#,
+                          options: .regularExpression) != nil
+    }
+
     /// Untere Zeilen eines laufenden Claude-Chats: unten wie der Controller,
     /// hochgescrollt vom lebendigen Bildschirm. `nil` bei Codex und Shell.
     private func claudeSendCheckLines()
