@@ -117,15 +117,18 @@ final class StatisticsFormattingTests: XCTestCase {
         XCTAssertEqual(StatisticsPalette.slot(for: "claude-sonnet-5-5", order: order), 1)
     }
 
-    func testPaletteIsStableAndGreyBeyondFourModels() {
-        let models = ["claude-opus-5-5", "claude-sonnet-5-5", "gpt-6.1-sol", "gpt-5.6-sol", "claude-haiku-5"]
+    func testPaletteIsStableAndGreyBeyondSevenModels() {
+        let models = ["claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-sonnet-5-5", "gpt-6.1-sol",
+                      "gpt-5.6-sol", "claude-fable-5-2", "claude-haiku-5"]
         let db = database(models.enumerated().map { index, model in
-            ("2026-11-0\(index + 1)", model, "main", TokenUsage(messages: 1, output: (5 - index) * 1_000_000))
+            ("2026-11-0\(index + 1)", model, "main", TokenUsage(messages: 1, output: (8 - index) * 1_000_000))
         })
         let first = StatisticsPalette.modelOrder(database: db)
         XCTAssertEqual(first, StatisticsPalette.modelOrder(database: db))
-        XCTAssertEqual(first.count, 5)
-        XCTAssertNil(StatisticsPalette.slot(for: first[4], order: first))
+        XCTAssertEqual(first.count, 8)
+        XCTAssertEqual(StatisticsColors.palette.count, StatisticsPalette.slotCount)
+        XCTAssertNotNil(StatisticsPalette.slot(for: first[6], order: first))
+        XCTAssertNil(StatisticsPalette.slot(for: first[7], order: first))
         XCTAssertNil(StatisticsPalette.slot(for: "unknown-model", order: first))
     }
 

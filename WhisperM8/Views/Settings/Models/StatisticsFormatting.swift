@@ -129,7 +129,7 @@ enum StatisticsFormat {
 /// Woche oder ein einzelnes Konto gewählt ist.
 enum StatisticsPalette {
     /// So viele Farben hat die Referenzpalette; weitere Modelle werden grau.
-    static let slotCount = 4
+    static let slotCount = 7
 
     /// Modelle in Palettenreihenfolge: Gegenwert absteigend, dann Token, dann Name.
     static func modelOrder(database: StatsDatabase) -> [String] {
@@ -152,7 +152,7 @@ enum StatisticsPalette {
             .map(\.model)
     }
 
-    /// Palettenplatz 0…3 oder `nil` (grau) für Modelle jenseits der vier Farben.
+    /// Palettenplatz 0…6 oder `nil` (grau) für Modelle jenseits der sieben Farben.
     static func slot(for model: String, order: [String]) -> Int? {
         guard let index = order.firstIndex(of: model), index < slotCount else { return nil }
         return index

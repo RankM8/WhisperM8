@@ -52,7 +52,11 @@ Token-Angaben werden vor dem Dekodieren aussortiert.
 - **Fast-Modus** bekommt die Endung `-fast` und den doppelten Preis.
 - **Preise:** `ModelPricing` (USD je Million Token, Quellen im Code).
   Gesucht wird die exakte Modell-ID (ohne Datum, `[1m]` und Proxy-Präfix),
-  kein Präfix: `claude-opus-4-8` landet nicht beim Opus-4.0-Preis. Unbekannte
+  kein Präfix: `claude-opus-4-8` landet nicht beim Opus-4.0-Preis. Eine neuere
+  Version einer bekannten Reihe (etwa ein künftiges Opus) rechnet mit dem Preis der
+  neuesten bekannten Version, bis die Tabelle nachgezogen ist; die Zeile zeigt
+  dann „≈“ und das Vergleichsmodell. Der Gegenwert entsteht erst beim Anzeigen,
+  ein nachgetragener Preis gilt also auch rückwirkend. Alle anderen unbekannten
   Modelle erscheinen ohne Gegenwert statt mit einem geratenen; unter der
   Tabelle steht, wie viele Token das betrifft.
 - **Euro:** EZB-Referenzkurs (`StatisticsExchangeRate`), Rückfall 0,92.

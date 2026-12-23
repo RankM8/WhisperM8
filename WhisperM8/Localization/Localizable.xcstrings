@@ -33114,6 +33114,16 @@
           }
         }
       }
+    },
+    "Estimated at the price of %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschätzt zum Preis von %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -8,9 +8,12 @@ enum StatisticsColors {
         Color.dynamic(light: Color(hex: "#eb6834"), dark: Color(hex: "#d95926")),
         Color.dynamic(light: Color(hex: "#1baf7a"), dark: Color(hex: "#199e70")),
         Color.dynamic(light: Color(hex: "#eda100"), dark: Color(hex: "#c98500")),
+        Color.dynamic(light: Color(hex: "#e87ba4"), dark: Color(hex: "#d55181")),
+        Color.dynamic(light: Color(hex: "#008300"), dark: Color(hex: "#008300")),
+        Color.dynamic(light: Color(hex: "#4a3aa7"), dark: Color(hex: "#9085e9")),
     ]
 
-    /// Modelle jenseits der vier Farben.
+    /// Modelle jenseits der sieben Farben.
     static let other = AppTheme.textTertiary
 
     static func model(_ model: String, order: [String]) -> Color {

@@ -20,6 +20,10 @@ extension UISnapshotGallery {
         let models: [(String, String, TokenUsage)] = [
             ("claude-opus-5-5", "main", TokenUsage(messages: 25_822, input: 120_000, output: 21_400_000, cacheWrite5m: 228_200_000, cacheRead: 7_640_000_000)),
             ("claude-sonnet-5-5", "RankM8", TokenUsage(messages: 141, output: 240_000, cacheWrite5m: 700_000, cacheRead: 28_100_000)),
+            ("claude-opus-5-6", "main", TokenUsage(messages: 18_020, input: 38_000, output: 32_100_000, cacheWrite1h: 764_500_000, cacheRead: 9_230_000_000)),
+            ("claude-sonnet-5-6", "RankM8", TokenUsage(messages: 820, input: 1_600, output: 1_900_000, cacheWrite1h: 15_600_000, cacheRead: 218_000_000)),
+            // Neuer als die Preistabelle: zeigt den geschätzten Wert mit „≈“.
+            ("claude-sonnet-7", "main", TokenUsage(messages: 64, input: 900, output: 310_000, cacheWrite1h: 2_100_000, cacheRead: 41_000_000)),
             ("gpt-6.1-sol", "main", TokenUsage(messages: 1_201, input: 5_470_000, output: 380_000, cacheRead: 161_500_000)),
             ("gpt-5.6-sol", "codex", TokenUsage(messages: 82, input: 400_000, output: 50_000, cacheRead: 2_500_000)),
             // Ohne offiziellen Preis: zeigt den Hinweis unter der Tabelle.

@@ -102,7 +102,7 @@ extension StatisticsSettingsPage {
                     numberCell(StatisticsFormat.tokens(row.usage.output, locale: f))
                     numberCell(StatisticsFormat.tokens(row.usage.cacheWrite, locale: f))
                     numberCell(StatisticsFormat.tokens(row.usage.cacheRead, locale: f))
-                    numberCell(row.eur.map { StatisticsFormat.euro($0, locale: f) } ?? "–", emphasized: true)
+                    numberCell(valueText(row), emphasized: true)
                 }
                 .padding(.vertical, 8)
                 tableDivider(strong: false)
@@ -120,6 +120,12 @@ extension StatisticsSettingsPage {
             .foregroundStyle(AppTheme.textPrimary)
             .padding(.top, 8)
         }
+    }
+
+    /// Geschätzte Beträge tragen ein „≈“.
+    private func valueText(_ row: StatisticsReport.ModelRow) -> String {
+        guard let eur = row.eur else { return "–" }
+        return (row.estimatedFrom == nil ? "" : "≈ ") + StatisticsFormat.euro(eur, locale: locale)
     }
 
     private func tableDivider(strong: Bool) -> some View {
@@ -148,6 +154,11 @@ extension StatisticsSettingsPage {
                 }
                 .font(.system(size: 11))
                 .foregroundStyle(AppTheme.textTertiary)
+                if let basis = row.estimatedFrom {
+                    Text(String(localized: "Estimated at the price of \(basis)"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
             }
         }
         .lineLimit(1)

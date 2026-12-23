@@ -64,6 +64,9 @@ struct StatisticsReport: Equatable, Sendable {
         /// `nil`: Modell ohne bekannten Preis.
         var usd: Double?
         var eur: Double?
+        /// Anzeigename des Modells, dessen Preis geschätzt angesetzt ist;
+        /// `nil` bei Listenpreis oder ohne Preis.
+        var estimatedFrom: String?
     }
 
     struct ProjectRow: Equatable, Sendable, Identifiable {
@@ -229,7 +232,8 @@ extension StatisticsReport {
                 isOpenAI: ModelPricing.isOpenAIModel(model),
                 usage: usage,
                 usd: usd,
-                eur: usd.map { $0 * usdEurRate }
+                eur: usd.map { $0 * usdEurRate },
+                estimatedFrom: ModelPricing.estimate(for: model).map { ModelPricing.displayName(for: $0.basis) }
             )
         }
         .filter { !$0.usage.isEmpty }

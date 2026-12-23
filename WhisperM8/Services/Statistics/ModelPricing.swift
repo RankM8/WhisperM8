@@ -5,14 +5,17 @@ import Foundation
 /// das nicht.
 ///
 /// Quellen (abgerufen am 5. November 2026, Fable/Mythos 5.2 ergänzt am
-/// 11. Dezember 2026; Standard-Stufe, kurzer Kontext):
+/// 11. Dezember 2026, Opus 5.6, Sonnet 5.6, GPT 6.2 und 6.3 am 23. Dezember
+/// 2026; Standard-Stufe, kurzer Kontext):
 /// - Anthropic: https://platform.claude.com/docs/en/about-claude/pricing
 ///   („Model pricing“ und „Fast mode pricing“)
 /// - OpenAI: https://developers.openai.com/api/docs/pricing
 ///   („Standard“ und „Fast tier“)
 ///
-/// Nur Modelle mit offiziellem Preis stehen in der Tabelle. Alles andere
-/// bleibt ohne Gegenwert, statt über ein Präfix bei einem verwandten Modell zu
+/// Nur Modelle mit offiziellem Preis stehen in der Tabelle. Eine neuere Version
+/// einer bekannten Reihe rechnet bis zur Pflege mit dem Preis der letzten
+/// bekannten und ist als geschätzt markiert (`estimate`). Alles andere bleibt
+/// ohne Gegenwert, statt über ein Präfix bei einem verwandten Modell zu
 /// landen (früher fiel `claude-opus-4-8` auf den Opus-4.0-Preis und
 /// `gpt-5.4-mini` auf den von `gpt-5`).
 ///
@@ -72,7 +75,7 @@ enum ModelPricing {
             for id in ids { table[id] = price }
         }
         // Anthropic. Cache-Lesen laut Tabelle: 0,025× bei Fable 5.1 und 5.2,
-        // 0,05× bei Opus 5.5/5.6 und Sonnet 5.5, sonst 0,1×.
+        // 0,05× bei Opus und Sonnet 5.5/5.6, sonst 0,1×.
         add(["claude-fable-5-2", "claude-mythos-5-2"], .anthropic(input: 8, cacheRead: 0.20, output: 40))
         add(["claude-fable-5-1", "claude-mythos-5-1"], .anthropic(input: 10, cacheRead: 0.25, output: 50))
         add(["claude-fable-5", "claude-mythos-5"], .anthropic(input: 10, cacheRead: 1, output: 50))
@@ -80,7 +83,7 @@ enum ModelPricing {
         add(["claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5"],
             .anthropic(input: 5, cacheRead: 0.50, output: 25))
         add(["claude-opus-4-1", "claude-opus-4", "claude-opus-4-0"], .anthropic(input: 15, cacheRead: 1.50, output: 75))
-        add(["claude-sonnet-5-5"], .anthropic(input: 2, cacheRead: 0.10, output: 10))
+        add(["claude-sonnet-5-6", "claude-sonnet-5-5"], .anthropic(input: 2, cacheRead: 0.10, output: 10))
         add(["claude-sonnet-5"], .anthropic(input: 2, cacheRead: 0.20, output: 10))
         add(["claude-sonnet-4-6", "claude-sonnet-4-5", "claude-sonnet-4", "claude-sonnet-4-0"],
             .anthropic(input: 3, cacheRead: 0.30, output: 15))
@@ -88,11 +91,9 @@ enum ModelPricing {
         add(["claude-haiku-4-5"], .anthropic(input: 1, cacheRead: 0.10, output: 5))
         add(["claude-3-5-haiku"], .anthropic(input: 0.80, cacheRead: 0.08, output: 4))
         // OpenAI
-        // 8 $/40 $ laut Preisliste vom 12.12.2026; Cache-Lesen dort nicht genannt,
-        // angenommen 0,05× wie bei gpt-6.1.
-        add(["gpt-6.3-astra"], .openAI(input: 8, cachedInput: 0.40, output: 40))
+        add(["gpt-6.3-astra", "gpt-6.2-astra"], .openAI(input: 8, cachedInput: 0.40, output: 40))
         add(["gpt-6-astra", "gpt-6-astra-law"], .openAI(input: 10, cachedInput: 1, output: 50))
-        add(["gpt-6.1-sol"], .openAI(input: 2, cachedInput: 0.10, output: 10))
+        add(["gpt-6.2-sol", "gpt-6.1-sol"], .openAI(input: 2, cachedInput: 0.10, output: 10))
         add(["gpt-6.1-terra"], .openAI(input: 1, cachedInput: 0.05, output: 5))
         add(["gpt-6-sol"], .openAI(input: 2, cachedInput: 0.20, output: 10))
         add(["gpt-6-luna"], .openAI(input: 0.10, cachedInput: 0.01, output: 0.50))
@@ -121,7 +122,7 @@ enum ModelPricing {
         for id in [
             "claude-fable-5-2", "claude-mythos-5-2",
             "claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8",
-            "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna",
+            "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna",
             "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.4", "gpt-5.4-mini",
             "gpt-5.3-codex", "gpt-5.2", "gpt-5.1", "gpt-5",
         ] { factors[id] = 2 }
@@ -171,8 +172,65 @@ enum ModelPricing {
         return fastFactor[id].map { price.scaled($0) }
     }
 
+    /// Geschätzter Preis für eine neuere Version einer bekannten Reihe.
+    struct Estimate: Equatable, Sendable {
+        var price: ModelPrice
+        /// Modell-ID, deren Preis angesetzt ist.
+        var basis: String
+    }
+
+    /// Schätzung für ein Modell, das neuer ist als jede Version seiner Reihe in
+    /// der Tabelle: Es rechnet mit dem Preis der neuesten bekannten Version.
+    /// Ohne diesen Schritt fehlte ein neues Hauptmodell bis zur nächsten Pflege
+    /// ganz im Gegenwert. Ältere Lücken (`claude-opus-4-9`), fremde Reihen und
+    /// ein Fast-Modus ohne bekannten Faktor bleiben ohne Preis.
+    static func estimate(for model: String) -> Estimate? {
+        guard price(for: model) == nil else { return nil }
+        let (id, fast) = canonicalID(for: model)
+        guard let wanted = lineage(of: id), let newest = newestKnown[wanted.family],
+              newest.version.lexicographicallyPrecedes(wanted.version),
+              let price = price(for: newest.id + (fast ? fastSuffix : ""))
+        else { return nil }
+        return Estimate(price: price, basis: newest.id)
+    }
+
+    /// Neueste Version je Reihe aus der Preistabelle.
+    private static let newestKnown: [String: (id: String, version: [Int])] = {
+        var result: [String: (id: String, version: [Int])] = [:]
+        for id in table.keys.sorted() {
+            guard let line = lineage(of: id) else { continue }
+            if let known = result[line.family], !known.version.lexicographicallyPrecedes(line.version) { continue }
+            result[line.family] = (id, line.version)
+        }
+        return result
+    }()
+
+    /// Reihe und Version: `claude-opus-5-6` → („claude-opus“, [5, 6]),
+    /// `gpt-6.3-astra` → („gpt-astra“, [6, 3]). `nil` bei anderen Formen.
+    static func lineage(of id: String) -> (family: String, version: [Int])? {
+        let parts = id.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count >= 2 else { return nil }
+        if parts[0] == "claude" {
+            let numbers = parts.dropFirst(2).map { Int($0) }
+            guard Int(parts[1]) == nil, (1...2).contains(numbers.count), !numbers.contains(nil) else { return nil }
+            return ("claude-" + parts[1], normalized(numbers.compactMap { $0 }))
+        }
+        if parts[0] == "gpt" {
+            let numbers = parts[1].split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
+            guard (1...2).contains(numbers.count), !numbers.contains(nil) else { return nil }
+            return ((["gpt"] + parts.dropFirst(2)).joined(separator: "-"), normalized(numbers.compactMap { $0 }))
+        }
+        return nil
+    }
+
+    /// `[5]` und `[5, 0]` sind dieselbe Version.
+    private static func normalized(_ version: [Int]) -> [Int] {
+        version.count == 1 ? version + [0] : version
+    }
+
+    /// Kosten zum Listenpreis, sonst zum geschätzten; `nil` ohne beides.
     static func costUSD(model: String, usage: TokenUsage) -> Double? {
-        price(for: model)?.cost(of: usage)
+        (price(for: model) ?? estimate(for: model)?.price)?.cost(of: usage)
     }
 
     /// Lesbarer Name für die Tabelle: `claude-opus-5-5` → „Opus 5.5“.

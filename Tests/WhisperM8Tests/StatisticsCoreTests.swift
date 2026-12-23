@@ -102,6 +102,53 @@ final class StatisticsCoreTests: XCTestCase {
         }
     }
 
+    func testCurrentModelsHaveListPrices() throws {
+        let sonnet = try XCTUnwrap(ModelPricing.price(for: "claude-sonnet-5-6"))
+        XCTAssertEqual(sonnet, .anthropic(input: 2, cacheRead: 0.10, output: 10))
+        // Für Sonnet 5.6 führt die Liste keinen Fast-Modus.
+        XCTAssertNil(ModelPricing.costUSD(model: "claude-sonnet-5-6-fast", usage: TokenUsage(messages: 1, output: 1)))
+        XCTAssertEqual(ModelPricing.price(for: "gpt-6.2-sol"), .openAI(input: 2, cachedInput: 0.10, output: 10))
+        XCTAssertEqual(ModelPricing.price(for: "gpt-6.2-sol-fast")?.output, 20)
+        XCTAssertEqual(ModelPricing.price(for: "gpt-6.3-astra-fast")?.cacheRead, 0.80)
+        for id in ["claude-opus-5-6", "claude-sonnet-5-6", "gpt-6.2-sol", "gpt-6.3-astra"] {
+            XCTAssertNil(ModelPricing.estimate(for: id), id)
+        }
+    }
+
+    func testNewerVersionsAreEstimatedFromTheirOwnFamily() throws {
+        let cases = [
+            ("claude-opus-5-7", "claude-opus-5-6"), ("claude-opus-6", "claude-opus-5-6"),
+            ("claude-opus-5-10-20270101", "claude-opus-5-6"), ("claude-sonnet-6[1m]", "claude-sonnet-5-6"),
+            ("openai/gpt-6.4-astra", "gpt-6.3-astra"), ("gpt-7-sol", "gpt-6.2-sol"),
+        ]
+        for (model, basis) in cases {
+            let estimate = try XCTUnwrap(ModelPricing.estimate(for: model), model)
+            XCTAssertEqual(estimate.basis, basis, model)
+            XCTAssertEqual(estimate.price, ModelPricing.price(for: basis), model)
+            XCTAssertNil(ModelPricing.price(for: model), model)
+        }
+        XCTAssertEqual(ModelPricing.estimate(for: "claude-opus-5-7-fast")?.price.output, 40)
+        // Kein Schätzwert: ältere Lücken, unbekannte Reihen, Fast ohne Faktor.
+        for id in ["claude-opus-4-9", "claude-haiku-5", "claude-neu-6", "gpt-5.4-pro", "claude-sonnet-6-fast",
+                   "claude-3-5-sonnet", "opus", "z-ai/glm-5.3-flash", "<synthetic>", ""] {
+            XCTAssertNil(ModelPricing.estimate(for: id), id)
+        }
+    }
+
+    func testReportMarksEstimatedValue() throws {
+        var db = StatsDatabase()
+        db.updateDay("2026-11-05") { day in
+            day.tokens["claude-opus-5-6"] = ["main": TokenUsage(messages: 1, output: 1_000_000)]
+            day.tokens["claude-opus-5-7"] = ["main": TokenUsage(messages: 1, output: 2_000_000)]
+        }
+        let report = StatisticsReport.build(database: db, period: .all, now: date(2026, 11, 5, 20), calendar: calendar)
+        XCTAssertEqual(report.unpricedTokens, 0)
+        XCTAssertEqual(report.totalUSD, 60, accuracy: 0.0001)
+        XCTAssertEqual(report.models.first?.displayName, "Opus 5.7")
+        XCTAssertEqual(report.models.first?.estimatedFrom, "Opus 5.6")
+        XCTAssertNil(try XCTUnwrap(report.models.last).estimatedFrom)
+    }
+
     func testReportCountsTokensWithoutPrice() {
         var db = StatsDatabase()
         db.updateDay("2026-11-05") { day in
