@@ -29,6 +29,8 @@ final class LocalizationCatalogTests: XCTestCase {
         "WhisperM8/Models/DictationLanguage.swift",
         "WhisperM8/Services/Shared/AgentCLIInstaller.swift",
         "WhisperM8/Views/SidebarStayAwakeButton.swift",
+        "WhisperM8/Views/MicrophonePickers.swift",
+        "WhisperM8/Services/Shared/AudioInputGuard.swift",
         "WhisperM8/Windows/KeyboardLockPanel.swift",
         "WhisperM8/Services/Dictation/QuickActionRunner.swift",
         "WhisperM8/Views/Tickets/TicketErrorText.swift",

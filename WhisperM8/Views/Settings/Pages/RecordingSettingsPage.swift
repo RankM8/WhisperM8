@@ -10,11 +10,9 @@ struct RecordingSettingsPage: View {
     @AppStorage("autoPasteEnabled") private var autoPasteEnabled = true
 
     @State private var deviceManager = AudioDeviceManager.shared
-    @State private var selectedDeviceUID: String = ""
-
-    private var inputDeviceOptions: [AudioDevice] {
-        [AudioDevice.systemDefault] + deviceManager.availableDevices
-    }
+    @State private var inputGuard = AudioInputGuard.shared
+    @AppStorage(PreferenceKeys.selectedAudioDeviceUID) private var selectedDeviceUID = ""
+    @AppStorage(PreferenceKeys.audioInputGuardEnabled) private var audioInputGuardEnabled = false
 
     var body: some View {
         SettingsPageContainer(
@@ -37,15 +35,27 @@ struct RecordingSettingsPage: View {
 
             SettingsSection("Microphone") {
                 SettingsPickerRow(
-                    title: "Input Device",
-                    subtitle: "Changes apply to the next recording. Bluetooth devices may fall back to System Default.",
+                    title: "Dictation Microphone",
+                    subtitle: "WhisperM8 always records with this microphone, whatever the system uses. Automatic takes the built-in one, or a wired one when the lid is closed. AirPods switch to headset mode while they record.",
                     selection: $selectedDeviceUID,
-                    options: inputDeviceOptions.map(\.uid)
+                    options: DictationMicrophoneOption.all(devices: deviceManager.availableDevices, selection: selectedDeviceUID)
                 ) { uid in
-                    Text(settingsLocalized: inputDeviceName(for: uid))
+                    Text(verbatim: DictationMicrophoneOption.title(uid, manager: deviceManager))
                 }
-                .onChange(of: selectedDeviceUID) { _, newValue in
-                    deviceManager.selectedDeviceUID = newValue.isEmpty ? nil : newValue
+
+                SettingsToggleRow(
+                    title: "Bring Bluetooth headphones back to stereo",
+                    subtitle: "When no app uses a microphone anymore but the headphones stay in headset mode, WhisperM8 switches the system microphone to one without Bluetooth.",
+                    isOn: $audioInputGuardEnabled
+                )
+
+                SettingsButtonRow(
+                    title: "Repair Audio",
+                    subtitle: "Does the same right away. Also in the menu bar."
+                ) {
+                    Button("Repair Now") { MicrophoneMenuSection.repair(inputGuard) }
+                        .buttonStyle(SettingsButtonStyle.standard)
+                        .disabled(inputGuard.isRepairing)
                 }
             }
 
@@ -127,15 +137,6 @@ struct RecordingSettingsPage: View {
         }
         .onAppear {
             deviceManager.refreshDevices()
-            selectedDeviceUID = deviceManager.selectedDeviceUID ?? ""
         }
-    }
-
-    private func inputDeviceName(for uid: String) -> String {
-        guard !uid.isEmpty else {
-            return AudioDevice.systemDefault.name
-        }
-
-        return deviceManager.availableDevices.first { $0.uid == uid }?.name ?? String(localized: "Missing device")
     }
 }

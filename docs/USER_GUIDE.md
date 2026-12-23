@@ -233,7 +233,7 @@ pages sit behind *Show Agent Chats settings*.
 
 | Page | What you find there |
 |---|---|
-| **Recording** | Hotkey (hold or toggle), input device, audio ducking, overlay layout, auto-paste |
+| **Recording** | Hotkey (hold or toggle), dictation microphone, bringing Bluetooth headphones back to stereo, audio ducking, overlay layout, auto-paste |
 | **Transcription** | Provider (Groq/OpenAI), API key, model and price, spoken language |
 | **AI Output** | ChatGPT connection for Codex, output modes, templates, test lab |
 | **Context & Privacy** | Selected text and visual context (screenshots, screen clips), deleting context files |

@@ -364,6 +364,9 @@ final class RecordingCoordinator {
             // Routing-Listener im Manager faengt den Switch auf das HFP-Profil
             // (eigene DeviceID auf manchen Macs) automatisch ab und duckt es ebenfalls.
             try await PerfBudgets.engineStart.withInterval {
+                if AudioDeviceManager.shared.isBluetoothSelected {
+                    await AudioInputGuard.shared.prepareForDictation()
+                }
                 AudioDuckingManager.shared.beginCapture()
                 try await audioRecorder.startRecording()
                 // Bluetooth-Mikro: jetzt steht meist das Headset-Profil, das
