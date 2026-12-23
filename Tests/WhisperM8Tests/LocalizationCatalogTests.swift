@@ -219,6 +219,7 @@ final class LocalizationCatalogTests: XCTestCase {
         "WhisperM8/Views/ChatFiles/ShelfOverview.swift",
         "WhisperM8/Views/ChatFiles/ShelfEntry+Display.swift",
         "WhisperM8/Views/ChatFiles/PictureStageView.swift",
+        "WhisperM8/Views/ChatFiles/ShelfCopier.swift",
         "WhisperM8/Services/AgentChats/ChatFileMention.swift",
         "WhisperM8/Views/ChatFileReader.swift",
         "WhisperM8/Views/ShelfDocument.swift",

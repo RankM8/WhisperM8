@@ -73,6 +73,16 @@ extension AgentTerminalController {
                                     inputMayBeLoading: composerDraft.remainingInputGrace(now: now) > 0)
     }
 
+    /// Steht unten die Hinweiszeile einer Auswahl oder Suche („Enter to select · Esc to cancel“,
+    /// „Type to search“)? Nur aussagekräftig, wenn kein Eingabefeld erkannt ist: Unter dem echten
+    /// Feld kommen solche Hinweise auch vor. Für „Im Chat nennen“ (WM8-184).
+    func choiceListHintOnScreen() -> Bool {
+        guard let capture = claudeSendCheckLines() else { return false }
+        let hint = capture.lines.map(\.full).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            .suffix(3).joined(separator: " ").lowercased()
+        return ["esc to ", "enter to ", "type to "].contains { hint.contains($0) }
+    }
+
     /// Untere Zeilen eines laufenden Claude-Chats: unten wie der Controller,
     /// hochgescrollt vom lebendigen Bildschirm. `nil` bei Codex und Shell.
     private func claudeSendCheckLines()

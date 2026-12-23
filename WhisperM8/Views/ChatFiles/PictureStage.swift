@@ -17,6 +17,31 @@ import SwiftUI
     }
 }
 
+/// Warum ein Bild nicht zu sehen ist. Das geprüfte Ziel erlaubt den Weg über den Finder.
+struct PictureFailure: Error, Equatable {
+    let reason: RegieLocalText.Failure
+    var target: RegieLocalText.Target?
+}
+
+/// Lädt ein Bild der Ablage. Ein geändertes Original wird nur übernommen, wenn der Nutzer es ansieht.
+struct PictureLoader {
+    let shelf: ChatFileShelf
+    let chat: UUID
+
+    func load(_ file: ChatFileShelf.Entry, _ size: Int, opened: Bool,
+              adopted: @MainActor (ChatFileShelf.State) -> Void) async throws -> CGImage {
+        do { return try await shelf.picture(chat, file: file, maxPixels: size).image }
+        catch ChatFileShelf.Failure.changed where opened {
+            // Wie beim Klick auf ein Dokument: Das geänderte Original wird neu geprüft und übernommen.
+            // Nie für die vorgeladenen Nachbarn, die hat niemand geöffnet.
+            let next = try await shelf.page(chat, intent: .select(file.id))
+            guard next.content?.image != nil, let entry = next.state.current else { throw PictureFailure(reason: next.problem ?? .changed, target: next.finderTarget) }
+            await adopted(next.state)
+            return try await shelf.picture(chat, file: entry, maxPixels: size).image
+        }
+    }
+}
+
 /// Was die Großansicht von der Ablage braucht. Lebt nur, solange sie offen ist.
 @MainActor struct PictureStageSource {
     let chat: UUID
@@ -24,11 +49,15 @@ import SwiftUI
     let note: ShelfNote
     /// `true`, wenn der Nutzer das Bild wirklich ansieht. Nur dann darf ein geändertes Original übernommen werden.
     let picture: (ChatFileShelf.Entry, Int, Bool) async throws -> CGImage
+    /// Steht auf der Platte noch genau die Fassung aus dem Index?
+    var unchanged: (ChatFileShelf.Entry) async -> Bool = { _ in true }
     let pin: (ChatFileShelf.Entry) -> Void
     /// `true`, wenn die Namen im Eingabefeld stehen.
     let mention: ([ChatFileShelf.Entry]) -> Bool
     let copy: ([ChatFileShelf.Entry]) -> Void
     let reveal: (ChatFileShelf.Entry) -> Void
+    /// Weg zum Finder für ein beschädigtes Bild. Prüft das gemerkte Ziel noch einmal.
+    var revealTarget: (RegieLocalText.Target) -> Void = { _ in }
     let info: (ChatFileShelf.Entry) -> Void
     let remove: (ChatFileShelf.Entry) -> Void
 }
@@ -52,13 +81,19 @@ import SwiftUI
     @ObservationIgnored weak var wideScroll: NSScrollView?
 
     private(set) var images: [UUID: CGImage] = [:]
-    private(set) var problems: [UUID: RegieLocalText.Failure] = [:]
+    private(set) var problems: [UUID: PictureFailure] = [:]
+    private struct Job { let token: UUID, size: Int, opened: Bool, task: Task<Void, Never> }
     /// Je Bild der jüngste Auftrag. Ergebnisse älterer Aufträge verfallen.
-    @ObservationIgnored private var loading: [UUID: UUID] = [:]
-    /// Gezeigtes und seine Nachbarn. Alles andere darf nicht nachträglich in den Speicher.
-    @ObservationIgnored private var kept: Set<UUID> = []
-    /// Größte schon verlangte Kante. Fällt ein Bild kleiner aus als gemerkt, wird es nicht endlos nachgeladen.
-    @ObservationIgnored private var asked: [UUID: Int] = [:]
+    @ObservationIgnored private var jobs: [UUID: Job] = [:]
+    /// Auch abgebrochene zählen, bis sie wirklich zu Ende sind: Ein begonnenes Entpacken hält nichts auf.
+    @ObservationIgnored private var running = 0
+    /// Verlangte volle Größe der gezeigten Bilder, und was dafür schon geladen wurde. Fällt ein Bild
+    /// kleiner aus als gemerkt, wird es so nicht endlos nachgeladen.
+    @ObservationIgnored private var wanted: [UUID: Int] = [:]
+    @ObservationIgnored private var loaded: [UUID: Int] = [:]
+    /// Nachbarn, die sich nicht vorladen ließen. Erst beim Ansehen gibt es einen neuen Versuch.
+    @ObservationIgnored private var passed: Set<UUID> = []
+    @ObservationIgnored private var lastVisible: Set<UUID> = []
 
     var isOpen: Bool { source != nil }
     /// Verdeckt sie den Chat? Dann gehören Klicks, Scrollen und ⌘W ihr.
@@ -94,7 +129,9 @@ import SwiftUI
 
     private func reset() {
         files = []; first = 0; second = 0; comparing = false; secondSide = false
-        zoom = PictureZoom(); images = [:]; problems = [:]; loading = [:]; kept = []; asked = [:]
+        zoom = PictureZoom(); images = [:]; problems = [:]
+        for job in jobs.values { job.task.cancel() }
+        jobs = [:]; wanted = [:]; loaded = [:]; passed = []; lastVisible = []
     }
 
     // MARK: Blättern und vergleichen
@@ -134,7 +171,7 @@ import SwiftUI
         for file in old {
             // Neue Fassung oder weg: das alte Bild nicht weiter zeigen.
             guard byID[file.id].map({ !$0.sameVersion(file) }) ?? true else { continue }
-            images[file.id] = nil; problems[file.id] = nil; loading[file.id] = nil
+            forget(file.id)
         }
         func place(_ id: UUID?, _ fallback: Int) -> Int {
             files.firstIndex { $0.id == id } ?? min(fallback, files.count - 1)
@@ -147,26 +184,51 @@ import SwiftUI
     // MARK: Laden
 
     static let preview = 2048
+    /// So viele Bilder werden höchstens zugleich entpackt.
+    static let parallel = 2
 
     static func pixels(_ file: ChatFileShelf.Entry, _ image: CGImage?) -> CGSize {
         if let size = file.pixels, size.count == 2 { return CGSize(width: size[0], height: size[1]) }
         return image.map { CGSize(width: $0.width, height: $0.height) } ?? CGSize(width: 3, height: 2)
     }
 
+    /// Gezeigtes zuerst, dann die Nachbarn. Alles andere darf nicht in den Speicher.
+    private var near: [ChatFileShelf.Entry] {
+        comparing || files.count < 2 ? [] : [first + 1, first - 1].compactMap { entry(($0 + files.count) % files.count) }
+    }
+
+    private func forget(_ id: UUID) {
+        jobs.removeValue(forKey: id)?.task.cancel()
+        images[id] = nil; problems[id] = nil; wanted[id] = nil; loaded[id] = nil; passed.remove(id)
+    }
+
     private func loadVisible() {
         guard isOpen else { return }
-        let shown = visible
-        // Nur Gezeigtes und die Nachbarn im Speicher halten, volle Auflösung nur für Gezeigtes.
-        let near = comparing ? [] : [first - 1, first + 1].compactMap { entry(($0 + files.count) % files.count) }
-        let keep = Set((shown + near).map(\.id))
-        kept = keep
-        let visibleIDs = Set(shown.map(\.id))
-        images = images.filter { id, image in
-            keep.contains(id) && (visibleIDs.contains(id) || max(image.width, image.height) <= Self.preview)
+        let shown = visible, visibleIDs = Set(shown.map(\.id)), keep = visibleIDs.union(near.map(\.id))
+        for id in Set(images.keys).union(jobs.keys).union(problems.keys) where !keep.contains(id) { forget(id) }
+        // Volle Auflösung nur für Gezeigtes. Wer zurückkommt, darf sie neu verlangen.
+        for id in keep where !visibleIDs.contains(id) {
+            wanted[id] = nil
+            if let job = jobs[id], job.size > Self.preview { job.task.cancel(); jobs[id] = nil }
+            if let image = images[id], max(image.width, image.height) > Self.preview { images[id] = nil; loaded[id] = nil }
+            else { loaded[id] = loaded[id].map { min($0, Self.preview) } }
         }
-        problems = problems.filter { keep.contains($0.key) }
-        asked = asked.filter { images[$0.key] != nil }
-        for file in shown + near where images[file.id] == nil { load(file, Self.preview) }
+        passed.subtract(visibleIDs)
+        for file in shown where !lastVisible.contains(file.id) && images[file.id] != nil { check(file) }
+        lastVisible = visibleIDs
+        pump()
+    }
+
+    /// Ein vorgeladenes Bild kann inzwischen ersetzt sein. Wer es ansieht, bekommt die aktuelle Fassung.
+    private func check(_ file: ChatFileShelf.Entry) {
+        guard let source else { return }
+        Task { [weak self] in
+            let same = await source.unchanged(file)
+            guard let self, !same, self.source?.chat == source.chat, let now = self.visible.first(where: { $0.id == file.id }),
+                  now.sameVersion(file) else { return }
+            self.forget(file.id)
+            self.pump()
+        }
     }
 
     /// Nur für Bilder der Oberfläche: ohne Warten auf das Laden.
@@ -177,32 +239,50 @@ import SwiftUI
         guard let image = images[file.id] else { return }
         let pixels = Self.pixels(file, image)
         guard zoom.needsFullImage(view: view, pixels: pixels, loaded: max(image.width, image.height), scale: scale) else { return }
-        let size = PictureZoom.fullPixelSize(pixels)
-        if asked[file.id] ?? 0 < size { load(file, size) }
+        guard visible.contains(where: { $0.id == file.id }) else { return }
+        wanted[file.id] = PictureZoom.fullPixelSize(pixels)
+        pump()
     }
 
-    private func load(_ file: ChatFileShelf.Entry, _ size: Int) {
-        guard let source, loading[file.id] == nil else { return }
+    /// Startet, was noch fehlt, höchstens `parallel` zugleich.
+    private func pump() {
+        guard isOpen else { return }
+        let shown = visible
+        for file in shown + near where running < Self.parallel && jobs[file.id] == nil && problems[file.id] == nil && !passed.contains(file.id) {
+            let opened = shown.contains { $0.id == file.id }
+            if images[file.id] == nil { start(file, Self.preview, opened) }
+            else if opened, let size = wanted[file.id], loaded[file.id] ?? 0 < size { start(file, size, opened) }
+        }
+    }
+
+    private func start(_ file: ChatFileShelf.Entry, _ size: Int, _ opened: Bool) {
+        guard let source else { return }
         let token = UUID()
-        loading[file.id] = token; problems[file.id] = nil; asked[file.id] = size
-        let opened = visible.contains { $0.id == file.id }
-        Task { [weak self] in
+        running += 1
+        let task = Task { [weak self] in
             let result: Result<CGImage, Error>
             do { result = .success(try await source.picture(file, size, opened)) } catch { result = .failure(error) }
-            guard let self, self.loading[file.id] == token else { return }
-            self.loading[file.id] = nil
-            guard self.kept.contains(file.id) else { return }
-            switch result {
-            case .success(let image):
-                let near = self.visible.contains { $0.id == file.id } || size <= Self.preview
-                if near, max(image.width, image.height) >= self.images[file.id].map({ max($0.width, $0.height) }) ?? 0 {
-                    self.images[file.id] = image
-                }
-            case .failure(let error):
-                guard self.images[file.id] == nil, self.visible.contains(where: { $0.id == file.id }) else { return }
-                // Erst Nachbar, inzwischen angesehen: jetzt gilt es als geöffnet.
-                if opened { self.problems[file.id] = error as? RegieLocalText.Failure ?? .storage } else { self.load(file, size) }
-            }
+            guard let self else { return }
+            self.running -= 1
+            self.finish(file, token, result)
+            self.pump()
+        }
+        jobs[file.id] = Job(token: token, size: size, opened: opened, task: task)
+    }
+
+    private func finish(_ file: ChatFileShelf.Entry, _ token: UUID, _ result: Result<CGImage, Error>) {
+        guard let job = jobs[file.id], job.token == token else { return }
+        jobs[file.id] = nil
+        switch result {
+        case .success(let image):
+            loaded[file.id] = job.size
+            if max(image.width, image.height) >= images[file.id].map({ max($0.width, $0.height) }) ?? 0 { images[file.id] = image }
+        case .failure(let error):
+            // Die Vorschau bleibt stehen. Der nächste Zoom versucht es noch einmal.
+            guard images[file.id] == nil else { wanted[file.id] = nil; return }
+            if job.opened { problems[file.id] = error as? PictureFailure ?? PictureFailure(reason: error as? RegieLocalText.Failure ?? .storage) }
+            // Erst Nachbar, inzwischen angesehen: Jetzt gilt es als geöffnet, `pump` versucht es neu.
+            else if !visible.contains(where: { $0.id == file.id }) { passed.insert(file.id) }
         }
     }
 }

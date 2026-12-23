@@ -9,7 +9,7 @@ import XCTest
                             earlierCopy: $0 == "Plan.md")
     }
 
-    private func mention(_ refusal: BoardChatInputRules.Refusal? = nil, hasText: Bool = false,
+    private func mention(_ refusal: ChatFileMention.Block? = nil, hasText: Bool = false,
                          writes: Bool = true) -> (ChatFileMention, () -> [String]) {
         final class Log { var texts: [String] = [] }
         let log = Log()
@@ -36,8 +36,8 @@ import XCTest
     }
 
     func testQuestionApprovalMenuLimitAndStoppedChatGetNothing() {
-        for refusal in [BoardChatInputRules.Refusal.awaitingInput, .viewOpen, .starting, .usageLimited, .notRunning,
-                        .stillWorking, .inputUncertain] {
+        for refusal in [ChatFileMention.Block.board(.awaitingInput), .board(.viewOpen), .board(.starting), .board(.usageLimited),
+                        .board(.notRunning), .board(.stillWorking), .board(.inputUncertain), .delivering, .menuOpen] {
             let (say, log) = mention(refusal)
             guard case .refused(let message) = say(files, chat: chat, title: "Ole · Titelbild") else { return XCTFail("\(refusal)") }
             XCTAssertTrue(log().isEmpty, "\(refusal)")
@@ -69,5 +69,94 @@ import XCTest
         state = .viewOpen
         XCTAssertNotEqual(ChatFileMention.live(files, chat: chat, title: "Ole"), .inserted)
         XCTAssertEqual(written, 1)
+    }
+
+    // MARK: Echte Sperren an einem echten Terminal
+
+    /// Ein laufendes Terminal mit gezeichnetem Bildschirm. Der gemeldete Status hinkt
+    /// absichtlich hinterher: Er sagt „arbeitet“, egal was unten steht.
+    private func screen(_ bottom: String, _ body: (QueueFlowFixture, ChatFileMention, () -> Int) throws -> Void) throws {
+        let fixture = try QueueFlowFixture()
+        defer { fixture.tearDown() }
+        fixture.draw(bottom: bottom.replacingOccurrences(of: "\n", with: "\r\n"))
+        final class Log { var count = 0 }
+        let log = Log(), inputs = BoardChatInputs(), controller = fixture.controller
+        inputs.chatState = { _ in .ready }
+        inputs.approvalPending = { _ in
+            DelayedEnterGuard.approvalPending(status: .working, lifecycle: nil, screen: controller.sendCheckScreen().snapshot)
+        }
+        inputs.fieldVisibility = { _ in .unknown }; inputs.hasUnsentInput = { _ in false }
+        inputs.insert = { _, _ in log.count += 1; return true }
+        let say = ChatFileMention.make(inputs: inputs, controller: { $0 == fixture.sessionID ? controller : nil }, status: { _ in .working })
+        try body(fixture, say, { log.count })
+    }
+    private let rule = String(repeating: "─", count: 100)
+    private var field: String { rule + "\n\u{1b}[2m❯\u{a0}\u{1b}[0m\u{1b}[s\n" + rule + "\n  ? for shortcuts\u{1b}[u" }
+
+    func testFreeFieldTakesTheNames() throws {
+        try screen(field) { fixture, say, writes in
+            XCTAssertEqual(say(files, chat: fixture.sessionID, title: "Ole"), .inserted)
+            XCTAssertEqual(writes(), 1)
+        }
+    }
+
+    /// Befund 1: Das Enter eines anderen Auftrags geht 80 ms nach dessen Text raus und nähme die Namen mit.
+    func testAnotherDeliveryWithPendingEnterBlocks() throws {
+        try screen(field) { fixture, say, writes in
+            AgentTerminalController.pendingEnterSince[fixture.sessionID] = Date()
+            defer { AgentTerminalController.pendingEnterSince[fixture.sessionID] = nil }
+            XCTAssertEqual(say(files, chat: fixture.sessionID, title: "Ole"),
+                           .refused(ChatFileMention.Block.delivering.message(chatName: "Ole")))
+            XCTAssertEqual(writes(), 0)
+        }
+    }
+
+    /// Befund 1, frühes Ende: Zwischen dem Leeren eines alten Prompts und dem Einfügen des Auftrags
+    /// liegen 150 ms, in denen noch kein Enter vermerkt ist.
+    func testFieldJustClearedForAnotherDeliveryBlocks() throws {
+        try screen(field) { fixture, say, writes in
+            AgentTerminalController.clearedForPasteAt[fixture.sessionID] = Date()
+            defer { AgentTerminalController.clearedForPasteAt[fixture.sessionID] = nil }
+            XCTAssertNotEqual(say(files, chat: fixture.sessionID, title: "Ole"), .inserted)
+            AgentTerminalController.clearedForPasteAt[fixture.sessionID] = Date(timeIntervalSinceNow: -5)
+            XCTAssertEqual(say(files, chat: fixture.sessionID, title: "Ole"), .inserted)
+            XCTAssertEqual(writes(), 1)
+        }
+    }
+
+    /// Befund 2: Der Bildschirm zeigt den Dialog schon, der Status sagt noch „arbeitet“.
+    func testDialogsOnScreenBlockEvenWhileTheStatusLags() throws {
+        let question = rule + "\n ☐ Farbe\nWelche Farbe?\n❯ 1. Rot\n  2. Gruen\n  3. Type something.\n" + rule
+            + "\n  4. Chat about this\nEnter to select · ↑/↓ to navigate · Esc to cancel"
+        let approval = rule + "\n Bash command\n rm race.txt\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n Esc to cancel · Tab to amend"
+        let model = rule + "\n Select model\n ❯ 1. Default\n   2. Opus\n Enter to confirm · Esc to exit"
+        for (name, bottom) in [("Frage", question), ("Freigabe", approval), ("Modellwahl", model)] {
+            try screen(bottom) { fixture, say, writes in
+                XCTAssertNotEqual(say(files, chat: fixture.sessionID, title: "Ole"), .inserted, name)
+                XCTAssertEqual(writes(), 0, name)
+            }
+        }
+    }
+
+    /// Befund 2: Listen ohne Nummern nehmen den Text als Filter, etwa die Wahl einer alten Sitzung.
+    func testOpenChoiceListsBlock() throws {
+        let resume = rule + "\n Resume session\n ⌕ Search…\n ❯ Reiseplan\n   Titelbild\n Type to search · Enter to select · Esc to cancel"
+        try screen(resume) { fixture, say, writes in
+            XCTAssertNotEqual(say(files, chat: fixture.sessionID, title: "Ole"), .inserted)
+            XCTAssertEqual(writes(), 0)
+        }
+        // Vom Controller geöffnete Auswahl, am Bildschirm nicht sicher zu erkennen.
+        try screen(field) { fixture, _, writes in
+            fixture.controller.noteControllerChoiceListOpened(status: .idle)
+            XCTAssertNotNil(fixture.controller.mentionBlock(status: .idle))
+            XCTAssertEqual(writes(), 0)
+        }
+    }
+
+    /// Das Diktat darf weiter bewusst in eine erkannte Frage schreiben: Seine Regeln sind unberührt.
+    func testDictationRulesStayAsTheyWere() {
+        let id = UUID()
+        XCTAssertEqual(DictationDeliveryRouter.decide(delivery: .init(target: .agentChat(sessionID: id)), text: "Rot",
+                                                      chatState: { _ in .questionAcceptsText }), .writeToQuestion(sessionID: id))
     }
 }

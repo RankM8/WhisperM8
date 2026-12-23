@@ -141,6 +141,8 @@ struct StageKeys: NSViewRepresentable {
         private weak var previous: NSResponder?
         private weak var held: NSWindow?
         private var watch: NSKeyValueObservation?
+        /// Noch gedrückte Taste.
+        private var pressed: UInt16?
 
         override var acceptsFirstResponder: Bool { true }
         override var mouseDownCanMoveWindow: Bool { false }
@@ -152,7 +154,8 @@ struct StageKeys: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window, held !== window else { return }
-            held = window; previous = window.firstResponder
+            held = window
+            previous = (window.firstResponder as? KeyRest)?.previous ?? window.firstResponder
             DispatchQueue.main.async { [weak self] in self?.take() }
             // Ein Chat, der hinter der Ansicht startet, holt sich sonst den Fokus zurück.
             watch = window.observe(\.firstResponder) { [weak self] window, _ in
@@ -165,14 +168,62 @@ struct StageKeys: NSViewRepresentable {
         func release() {
             watch = nil
             guard let held, held.firstResponder === self || held.firstResponder === held else { return }
-            if let view = previous as? NSView, view.window === held { held.makeFirstResponder(view) }
-            else { held.makeFirstResponder(nil) }
+            let target = (previous as? NSView).flatMap { $0.window === held ? $0 : nil }
+            if let pressed { KeyRest.begin(pressed, in: held, previous: target) } else { held.makeFirstResponder(target) }
         }
 
         override func keyDown(with event: NSEvent) {
             // Tab wandert zu den Knöpfen, alles Unbekannte endet hier.
             if event.keyCode == 48 { super.keyDown(with: event); return }
+            // Mit ⌘ meldet macOS das Loslassen nicht, die Taste gälte sonst für immer als gedrückt.
+            pressed = event.modifierFlags.contains(.command) ? nil : event.keyCode
             _ = handle(event)
+        }
+        override func keyUp(with event: NSEvent) { if event.keyCode == pressed { pressed = nil } }
+    }
+
+    /// Esc schließt beim Drücken, die Taste ist dann noch unten. Ihre Wiederholungen gingen sonst ins
+    /// Terminal und brächen dort den laufenden Auftrag ab. Bis zum Loslassen landen sie hier.
+    final class KeyRest: NSResponder {
+        private(set) weak var previous: NSView?
+        private weak var window: NSWindow?
+        private let code: UInt16
+        private var turn = 0
+        /// Das Fenster hält seinen Empfänger nicht fest.
+        private static var current: KeyRest?
+
+        private init(_ code: UInt16, _ window: NSWindow, _ previous: NSView?) {
+            self.code = code; self.window = window; self.previous = previous
+            super.init()
+        }
+        required init?(coder: NSCoder) { nil }
+
+        static func begin(_ code: UInt16, in window: NSWindow, previous: NSView?) {
+            let rest = KeyRest(code, window, previous)
+            current = rest
+            if window.makeFirstResponder(rest) { rest.expire() } else { current = nil; window.makeFirstResponder(previous) }
+        }
+
+        override var acceptsFirstResponder: Bool { true }
+        override func keyDown(with event: NSEvent) {
+            if event.keyCode == code, event.isARepeat { expire(); return }
+            let window = window
+            giveBack()
+            window?.firstResponder?.keyDown(with: event)
+        }
+        override func keyUp(with event: NSEvent) { if event.keyCode == code { giveBack() } }
+        override func resignFirstResponder() -> Bool { if Self.current === self { Self.current = nil }; return true }
+
+        /// Kommt das Loslassen nie an, etwa nach einem Programmwechsel, bleibt die Tastatur nicht hängen.
+        private func expire() {
+            turn += 1
+            let now = turn
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in if let self, self.turn == now { self.giveBack() } }
+        }
+        private func giveBack() {
+            turn += 1
+            guard let window, window.firstResponder === self else { return }
+            window.makeFirstResponder(previous?.window === window ? previous : nil)
         }
     }
 }

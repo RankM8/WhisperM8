@@ -49,7 +49,10 @@ struct ShelfPicture: View {
     let points: CGFloat
     let thumbnails: ShelfThumbnails
     @Environment(\.displayScale) private var scale
-    @State private var loaded: CGImage?
+    @State private var loaded: Loaded?
+
+    /// Gehört zu genau einer Fassung. Nach einem Austausch der Datei zeigt die Kachel lieber nichts als das alte Bild.
+    private struct Loaded { let id: UUID, digest: Data, image: CGImage }
 
     private struct Request: Equatable { let id: UUID, digest: Data, size: Int }
 
@@ -57,12 +60,12 @@ struct ShelfPicture: View {
         let size = ShelfThumbnails.size(for: points, scale: scale)
         ZStack {
             AppTheme.control
-            if let image = thumbnails.ready(file, size: size) ?? loaded {
+            if let image = thumbnails.ready(file, size: size) ?? loaded.flatMap({ $0.id == file.id && $0.digest == file.digest ? $0.image : nil }) {
                 Image(decorative: image, scale: 1).resizable().interpolation(.medium).scaledToFit()
             } else { Image(systemName: "photo").foregroundStyle(AppTheme.textTertiary) }
         }.task(id: Request(id: file.id, digest: file.digest, size: size)) {
             let next = await thumbnails.image(file, size: size)
-            if !Task.isCancelled { loaded = next }
+            if !Task.isCancelled { loaded = next.map { Loaded(id: file.id, digest: file.digest, image: $0) } }
         }
     }
 }

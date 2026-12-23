@@ -25,15 +25,18 @@ struct RegieFilePreview: View {
     var stage = PictureStage()
     var mention: ChatFileMention?
     var undoInterval: Duration = .seconds(10)
+    /// Verkleinert, ganz verdeckt oder ausgeblendet liest niemand „Rückgängig“.
+    var isWindowVisible: (NSWindow?) -> Bool = { $0?.occlusionState.contains(.visible) == true }
     @State private var searchRequest = 0
     @State private var topRequest = 0
     @State private var browse = ShelfBrowse()
     @State private var thumbnails: ShelfThumbnails?
     @State private var note = ShelfNote()
+    @State private var copier = ShelfCopier()
     @State private var info: ChatFileShelf.Entry?
     /// Runden, die bei diesem Besuch noch „Neu“ heißen, obwohl sie schon zu sehen waren.
     @State private var fresh: Set<UUID> = []
-    @State private var pendingSeen: Set<UUID> = []
+    @State private var seen = ShelfSeen()
     @State private var window = ShelfWindow.Box()
     @State private var page: ChatFileShelf.Page?
     /// Das offene Dokument samt geladener Fassung. `nil` zeigt die Übersicht.
@@ -41,6 +44,8 @@ struct RegieFilePreview: View {
     @State private var load = ChatFileLoad()
     @State private var task: Task<Void, Never>?
     @State private var issue: RegieLocalText.Failure?
+    /// Wiederholt den letzten Leseauftrag. `nil`, wenn nicht das Lesen einer Datei scheiterte.
+    @State private var again: (() -> Void)?
     @State private var removal: Removal?
     @State private var retryRemoval: Removal?
     @State private var retained = false
@@ -202,8 +207,16 @@ struct RegieFilePreview: View {
                     .background(AppTheme.panel, in: RoundedRectangle(cornerRadius: 8))
                     .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(AppTheme.borderStrong) }
                     .task(id: undo.id) {
-                        try? await Task.sleep(for: undoInterval)
-                        if !Task.isCancelled { finish(undo.id, restore: false) }
+                        // Danach ist womöglich die letzte Kopie weg. Deshalb zählt nur Zeit, in der der
+                        // Knopf zu sehen ist; war er verdeckt, beginnt die Frist von vorn.
+                        let step = min(undoInterval, .milliseconds(250))
+                        var left = undoInterval
+                        while left > .zero {
+                            try? await Task.sleep(for: step)
+                            guard !Task.isCancelled else { return }
+                            left = !stage.isOpen && isWindowVisible(window.value) ? left - step : undoInterval
+                        }
+                        finish(undo.id, restore: false)
                     }
             }
         }.padding(.bottom, browse.picking && showsOverview ? 58 : 40)
@@ -226,11 +239,20 @@ struct RegieFilePreview: View {
         let target = issue == nil ? page?.finderTarget : nil
         return VStack(spacing: 0) {
             ShelfDocumentHeader(name: target?.url.lastPathComponent ?? "", wide: stage.readsWide, back: { closeDocument() }) {}
-            ScrollView {
-                ChatFileNotice(problem: problem, name: target?.url.lastPathComponent,
-                               reveal: { if let target { reveal(target) } }, reload: { closeDocument(); reload() })
+            // Gescrollt wird nur, wenn die Spalte zu niedrig ist.
+            ViewThatFits(in: .vertical) {
+                notice(problem, target)
+                ScrollView { notice(problem, target) }
             }
+            Spacer(minLength: 0)
         }.background(AppTheme.background)
+    }
+
+    private func notice(_ problem: RegieLocalText.Failure, _ target: RegieLocalText.Target?) -> some View {
+        ChatFileNotice(problem: problem, name: target?.url.lastPathComponent,
+                       reveal: { if let target { reveal(target) } },
+                       reload: { if let again { again() } else { closeDocument(); reload() } },
+                       back: { closeDocument(); reload() })
     }
 
     // MARK: Aktionen
@@ -256,7 +278,8 @@ struct RegieFilePreview: View {
                 removal = Removal(files: files, revision: state.revision)
             },
             mention: say,
-            seen: { files in pendingSeen.formUnion(files.map(\.id)); flushSeen() })
+            seen: { row, files in seen.show(row, files.map(\.id)); flushSeen() },
+            gone: { seen.hide($0) })
     }
 
     private var pictures: [ChatFileShelf.Entry] {
@@ -281,18 +304,11 @@ struct RegieFilePreview: View {
         return PictureStageSource(
             chat: chatID, thumbnails: thumbnails, note: note,
             picture: { file, size, opened in
-                do { return try await shelf.picture(chatID, file: file, maxPixels: size).image }
-                catch ChatFileShelf.Failure.changed where opened {
-                    // Wie beim Klick auf ein Dokument: Das geänderte Original wird neu geprüft und übernommen.
-                    // Nie für die vorgeladenen Nachbarn, die hat niemand geöffnet.
-                    let next = try await shelf.page(chatID, intent: .select(file.id))
-                    guard next.content?.image != nil, let entry = next.state.current else { throw next.problem ?? .changed }
-                    if active { show(next.state) }
-                    return try await shelf.picture(chatID, file: entry, maxPixels: size).image
-                }
+                try await PictureLoader(shelf: shelf, chat: chatID).load(file, size, opened: opened) { if active { show($0) } }
             },
+            unchanged: { file in (try? await shelf.verified(chatID, file: file)) != nil },
             pin: { file in actions.pin([file], file.pinned != true) },
-            mention: actions.mention, copy: actions.copy, reveal: actions.reveal, info: actions.info,
+            mention: actions.mention, copy: actions.copy, reveal: actions.reveal, revealTarget: { reveal($0) }, info: actions.info,
             remove: { actions.remove([$0]) })
     }
 
@@ -307,29 +323,15 @@ struct RegieFilePreview: View {
         }
     }
 
-    /// Ein Dokument als Text, ein Bild als Bild. Mehrere Dateien als Dateien, wie im Finder.
     private func copy(_ files: [ChatFileShelf.Entry]) {
         Task { @MainActor in
             do {
-                var items: [NSPasteboardItem] = []
-                for file in files {
-                    let (target, bytes) = try await shelf.verified(chatID, file: file)
-                    let item = NSPasteboardItem()
-                    if files.count > 1 { item.setString(target.url.absoluteString, forType: .fileURL) }
-                    if !file.photo, let text = try ChatFileContent(target: target, bytes: bytes).text { item.setString(text, forType: .string) }
-                    if file.photo, files.count == 1 {
-                        let type = UTType(filenameExtension: file.ext) ?? .png
-                        item.setData(bytes, forType: .init(type.identifier))
-                        // Viele Programme nehmen nur PNG oder TIFF an.
-                        if type != .png, let tiff = NSImage(data: bytes)?.tiffRepresentation { item.setData(tiff, forType: .tiff) }
-                    }
-                    items.append(item)
+                switch try await copier.copy(files, load: { try await shelf.verified(chatID, file: $0) }, active: { active }) {
+                case .copied: note.show(String(localized: "Copied"))
+                case .failed: note.show(String(localized: "Could not copy."))
+                case .replaced: note.show(String(localized: "Not copied: something else reached the clipboard first."), seconds: 5)
+                case .dropped: break
                 }
-                let board = NSPasteboard.general
-                board.clearContents()
-                let done = board.writeObjects(items)
-                ClipboardInternalWrites.claim(board)
-                note.show(done ? String(localized: "Copied") : String(localized: "Could not copy."))
             } catch { note.show(ChatFileNotice.message(error as? RegieLocalText.Failure ?? .storage), seconds: 5) }
         }
     }
@@ -339,8 +341,7 @@ struct RegieFilePreview: View {
     /// Gesehen ist ein Bild erst, wenn es in der offenen Übersicht des vorderen Fensters steht.
     private func flushSeen() {
         guard active, showsOverview, !stage.isOpen, NSApp.isActive, window.value?.isKeyWindow == true, let state = page?.state else { return }
-        let ids = pendingSeen.intersection(state.unseen ?? [])
-        pendingSeen = []
+        let ids = seen.due(state.unseen ?? [])
         guard !ids.isEmpty else { return }
         Task { @MainActor in
             guard let next = try? await shelf.markSeen(chatID, ids), active else { return }
@@ -406,7 +407,7 @@ struct RegieFilePreview: View {
                 // und Quellansicht des offenen Dokuments bleiben erhalten.
                 apply(result.state)
             } catch {
-                if active && page?.state.undo?.id == token { issue = error as? RegieLocalText.Failure ?? .storage }
+                if active && page?.state.undo?.id == token { again = nil; issue = error as? RegieLocalText.Failure ?? .storage }
             }
         }
     }
@@ -419,13 +420,15 @@ struct RegieFilePreview: View {
         request = nil; browse.endSearch()
         if let page = incoming.page {
             run(.restore, pending: page)
+            // Eine abgelehnte Datei steht nicht im Index. „Neu laden“ prüft denselben Pfad noch einmal.
+            again = { run(.link(incoming.url), focus: true) }
         } else { run(.link(incoming.url), focus: true) }
     }
 
     /// Nur die Liste, ohne eine Datei zu öffnen.
     private func reload() {
         guard active else { return }
-        issue = nil
+        issue = nil; again = nil
         busy = page == nil
         Task { @MainActor in
             do {
@@ -442,6 +445,7 @@ struct RegieFilePreview: View {
         task?.cancel()
         let token = load.begin(chatID)
         retryRemoval = nil; issue = nil; busy = true
+        again = { run(intent, selection: selection, focus: focus) }
         // Eine bewusst gewählte Aufnahme wird auch bei einem sofortigen Tabwechsel zu Ende
         // geschrieben. Nur das Anzeigeergebnis verfällt mit dem Fensterauftrag.
         let job = Task { @MainActor in
@@ -525,7 +529,7 @@ struct RegieFilePreview: View {
                 }
             } catch {
                 guard active else { return }
-                issue = error as? RegieLocalText.Failure ?? .storage
+                again = nil; issue = error as? RegieLocalText.Failure ?? .storage
             }
         }
     }
@@ -648,6 +652,7 @@ struct ChatFileNotice: View {
     let name: String?
     let reveal: () -> Void
     let reload: () -> Void
+    var back: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -659,8 +664,8 @@ struct ChatFileNotice: View {
                 Text("Show the file in Finder to open it yourself.").foregroundStyle(.secondary)
                 Button(action: reveal) { Label("Show in Finder", systemImage: "folder") }
             }
-            if problem.offersFinder { Button("Back to collection", action: reload) }
-            else { Button("Reload", action: reload) }
+            if problem.offersFinder { Button("Back to collection", action: back ?? reload) }
+            else { Button("Reload", action: reload).accessibilityIdentifier("fileShelf.reload") }
         }.font(.system(size: 12)).padding(12).frame(maxWidth: .infinity, alignment: .leading)
     }
 

@@ -15,7 +15,9 @@ import SwiftUI
     /// `true`, wenn die Namen im Eingabefeld stehen.
     var mention: ([ChatFileShelf.Entry]) -> Bool = { _ in false }
     /// Diese Bilder stehen auf dem Bildschirm.
-    var seen: ([ChatFileShelf.Entry]) -> Void = { _ in }
+    var seen: (String, [ChatFileShelf.Entry]) -> Void = { _, _ in }
+    /// Diese Reihe ist nicht mehr auf dem Bildschirm.
+    var gone: (String) -> Void = { _ in }
 }
 
 /// Zustand der Übersicht. Bleibt stehen, während ein Dokument offen ist.
@@ -32,6 +34,8 @@ struct ShelfBrowse: Equatable {
         picking = true
         if chosen.remove(id) == nil { chosen.insert(id) }
     }
+    /// Was Eingabe und Leertaste öffnen: nur, was Filter, Suche und „Alle zeigen“ gerade stehen lassen.
+    func target(in rows: [[UUID]]) -> UUID? { cursor.flatMap { id in rows.contains { $0.contains(id) } ? id : nil } }
     mutating func endPicking() { picking = false; chosen = [] }
     mutating func endSearch() { searches = false; query = "" }
 
@@ -42,6 +46,15 @@ struct ShelfBrowse: Equatable {
         if let cursor, !ids.contains(cursor) { self.cursor = nil }
         if filter == .pinned, !files.contains(where: { $0.pinned == true }) { filter = .all }
     }
+}
+
+/// Welche Bildreihen gerade aufgebaut sind. Verbucht wird erst, wenn die Übersicht wirklich zu
+/// sehen ist, und nur, was dann noch dasteht: Hinter einem Dokument kann eine Reihe kommen und gehen.
+struct ShelfSeen {
+    private var rows: [String: [UUID]] = [:]
+    mutating func show(_ row: String, _ ids: [UUID]) { rows[row] = ids }
+    mutating func hide(_ row: String) { rows[row] = nil }
+    func due(_ unseen: [UUID]) -> Set<UUID> { Set(rows.values.joined()).intersection(unseen) }
 }
 
 struct ShelfOverview: View {
@@ -167,7 +180,7 @@ struct ShelfOverview: View {
         case .escape:
             if browse.picking { browse.endPicking() } else if browse.searches { browse.endSearch() } else { return .ignored }
         case .return, .space:
-            guard let file = state.files.first(where: { $0.id == browse.cursor }) else { return .ignored }
+            guard let target = browse.target(in: rows), let file = state.files.first(where: { $0.id == target }) else { return .ignored }
             if browse.picking { browse.toggle(file.id) } else { actions.open(file) }
         default:
             let direction: ShelfCursor.Direction = key == .leftArrow ? .left : key == .rightArrow ? .right : key == .upArrow ? .up : .down
@@ -242,9 +255,10 @@ struct ShelfOverview: View {
                           picking: browse.picking, chosen: browse.chosen.contains(file.id), cursor: focused && browse.cursor == file.id,
                           thumbnails: thumbnails, actions: actions) { press(file) }.id(file.id)
             }
-        }.padding(.bottom, row.endsRound ? ShelfRows.gap + 8 : ShelfRows.gap).onAppear { actions.seen(row.files) }
+        }.padding(.bottom, row.endsRound ? ShelfRows.gap + 8 : ShelfRows.gap).onAppear { actions.seen(row.id, row.files) }
+            .onDisappear { actions.gone(row.id) }
             // Ein neues oder erneut gezeigtes Bild kann in eine Reihe rutschen, die schon steht.
-            .onChange(of: row.files) { actions.seen(row.files) }
+            .onChange(of: row.files) { actions.seen(row.id, row.files) }
     }
 }
 

@@ -466,7 +466,7 @@ final class ChatFileShelfTests: XCTestCase {
         let reading = ShelfReading()
         reading.opened[a] = current.state.selected
         let view = RegieFilePreview(project: nil, request: .constant(nil), chatID: a, shelf: shelf,
-                                    reading: reading, undoInterval: .seconds(2))
+                                    reading: reading, undoInterval: .seconds(2), isWindowVisible: { _ in true })
         let host = NSHostingView(rootView: view.environment(\.accessibilityEnabled, true))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 720),
                               styleMask: .borderless, backing: .buffered, defer: false)
