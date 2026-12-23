@@ -252,7 +252,13 @@ struct AgentChatsClaudeAccountsTab: View {
     @ViewBuilder
     private func gaugeColumn(for profile: ClaudeAccountProfile) -> some View {
         if profile.isLoggedIn {
-            ClaudeAccountUsageColumn(usage: usageByProfile[profile.name], isLoading: isFetchingUsage)
+            VStack(alignment: .leading, spacing: 5) {
+                ClaudeAccountUsageColumn(usage: usageByProfile[profile.name], isLoading: isFetchingUsage)
+                ExtraResetButton(profile: .claude(profile)) { reading in
+                    if case .claude(let usage) = reading { usageByProfile[profile.name] = usage }
+                    else { usageByProfile[profile.name] = nil }
+                }.disabled(isFetchingUsage || renewalSession != nil || RegieExample.enabled)
+            }
         } else {
             Button("Log in…") {
                 openLoginTerminal(for: profile)

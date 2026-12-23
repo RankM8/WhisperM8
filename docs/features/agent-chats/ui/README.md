@@ -163,6 +163,9 @@ verspricht die Ansicht keinen freien Anteil. Die Fußzeile nennt den jüngsten Z
 eine gemeinsame Messzeit für alle Konten. Die Zeile aufklappen für die vollständige Adresse,
 Anmeldehinweise, geteilte Profile, weitere Zeitfenster und [Extra-Resets](../claude-konten.md#limit-zurücksetzungen).
 Das Pfeilsymbol bei der Uhrzeit steht für die automatische Rücksetzung, nicht für einen Extra-Reset.
+Bei [ChatGPT](../gpt-konten.md#extra-resets-prüfen) steht neben dem Ticketsymbol die Anzahl der
+Extra-Resets oder „—“ bei unbekanntem Bestand. Bezahltes Guthaben wird nicht mitgezählt.
+„Extra-Reset prüfen …“ findest du in den jeweiligen Kontoeinstellungen, nicht in der Übersicht.
 
 Tab und Leertaste bedienen die Schalter und Kontenzeilen. Pos1 und Ende springen in der Liste zum
 Anfang oder Ende. Escape schließt die Details bzw. die Übersicht. Die zugängliche Beschriftung

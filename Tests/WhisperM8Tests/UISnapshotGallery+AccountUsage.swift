@@ -9,7 +9,7 @@ extension UISnapshotGallery {
         let later = now.addingTimeInterval(250000)
         var sample = AccountUsageSnapshot(
             claude: [
-                ClaudeAccountProfile(name: "main", configDir: root, emailAddress: "north@example.invalid", planDisplayName: "Max 5×"),
+                ClaudeAccountProfile(name: "main", configDir: root, emailAddress: "north@example.invalid", organizationName: "Atlas", planDisplayName: "Max 5×"),
                 ClaudeAccountProfile(name: "Studio", configDir: root, emailAddress: "studio@example.invalid", planDisplayName: "Pro")
             ],
             gpt: [GPTAccountProfile(name: "Desk", configDir: root, accountID: "example", emailAddress: "desk@example.invalid", planType: "pro")],
@@ -21,7 +21,7 @@ extension UISnapshotGallery {
                                                          fetchedAt: now, isLive: true)
         let live = CodexUsage(primary: .init(usedPercent: 32, windowMinutes: 10080, resetsAt: later),
                               planType: "pro", emailAddress: "desk@example.invalid", capturedAt: now,
-                              isLive: true, accountID: "example")
+                              isLive: true, accountID: "example", reportedAccountID: "example", extraResetCount: 2)
         sample.codexUsage[.backend("Desk")] = live
         sample.codexUsage[.cli] = live
         var separate = sample
@@ -99,7 +99,43 @@ extension UISnapshotGallery {
                     moveChats: {}, refresh: {}, showAccounts: {}).background(AppTheme.panel))
             }
         }
-        return [fixture("shared", sample), fixture("separate", separate),
+        var resetExample = separate
+        resetExample.claudeUsage["main"]?.limitResets = grants
+        resetExample.gpt.append(.init(name: "North", configDir: root, accountID: "north"))
+        resetExample.codexUsage[.backend("North")] = .init(primary: .init(usedPercent: 81, windowMinutes: 10080, resetsAt: later),
+            emailAddress: "north@example.invalid", capturedAt: now, isLive: true, accountID: "north", reportedAccountID: "north", extraResetCount: 0)
+        let desk = sample.gpt[0]
+        let example = ExtraResetReview.Profile.gpt(desk)
+        func review(_ name: String, _ profile: ExtraResetReview.Profile, _ reading: ExtraResetReview.Reading?,
+                    _ stage: ExtraResetReview.Stage, canContinue: Bool = false) -> Fixture {
+            Fixture(name: "extra-reset-" + name, size: CGSize(width: 530, height: 534)) {
+                AnyView(ExtraResetPanel(profile: profile, reading: reading, stage: stage, busy: false,
+                    canContinue: canContinue, cancel: {}, unused: {}, check: { _ in }))
+            }
+        }
+        let column = Fixture(name: "extra-reset-settings", size: CGSize(width: 420, height: 310)) {
+            AnyView(VStack(alignment: .leading, spacing: 8) {
+                Text(verbatim: "ChatGPT · Desk").bold()
+                GPTResetLine(usage: live, profile: desk)
+                ExtraResetButton(profile: example) { _ in }
+                Divider()
+                Text(verbatim: "Claude · main").bold()
+                ClaudeAccountUsageColumn(usage: resetExample.claudeUsage["main"], isLoading: false, now: now)
+                ExtraResetButton(profile: .claude(sample.claude[0])) { _ in }
+            }.padding().background(AppTheme.panel))
+        }
+        var updated = live
+        updated.extraResetCount = 1
+        updated.primary?.usedPercent = 0
+        return [column, fixture("extra-reset", resetExample, expanded: .chatGPT(.backend("Desk"))),
+                fixture("extra-reset-compact", resetExample, compact: true),
+                review("gpt", example, .gpt(live), .preview, canContinue: true),
+                review("guide", example, .gpt(live), .guide),
+                review("changed", .claude(sample.claude[0]), resetExample.claudeUsage["main"].map(ExtraResetReview.Reading.claude), .changed, canContinue: true),
+                review("uncertain", example, nil, .uncertain),
+                review("fewer", example, .gpt(updated), .fewer),
+                review("unavailable", example, nil, .unavailable),
+                fixture("shared", sample), fixture("separate", separate),
                 fixture("stale", stale, warning: true), fixture("many", many),
                 fixture("gemini", gemini), fixture("gemini-old", oldGemini), fixture("gemini-out", signedOut),
                 fixture("vergleich", comparison), fixture("vergleich-klein", comparison, compact: true),

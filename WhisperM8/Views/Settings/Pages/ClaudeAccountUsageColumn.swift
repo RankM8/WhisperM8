@@ -41,8 +41,10 @@ struct ClaudeAccountUsageColumn: View {
                     }
                 }
                 // Ohne gültigen Login keine alten Zurücksetzungen zeigen.
-                if let resets = usage.limitResets, usage.liveFetchProblem?.invalidatesAccountState != true {
+                if let resets = usage.limitResets, resets.eligible, resets.countReliable, usage.liveFetchProblem?.invalidatesAccountState != true {
                     limitResetsBlock(resets, olderStateAt: usage.limitResetsFetchedAt)
+                } else {
+                    Text("Extra resets: no current data").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 if let problem = usage.liveFetchProblem {
                     Text(settingsLocalized: AgentChatsClaudeAccountsTab.problemText(problem))

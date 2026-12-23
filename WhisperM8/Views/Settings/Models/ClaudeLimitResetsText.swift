@@ -6,7 +6,7 @@ enum ClaudeLimitResetsText {
     /// Kopfzeile: „2 limit resets · first valid until Dec 10“. `nil`, wenn es
     /// nichts zu zeigen gibt (dann steht ein Hinweis oder gar nichts da).
     static func summary(_ resets: ClaudeLimitResets, now: Date) -> String? {
-        guard resets.eligible else { return nil }
+        guard resets.eligible, resets.countReliable else { return nil }
         let count = resets.availableCount(at: now)
         guard count > 0 else { return nil }
         let expiry = resets.nextExpiry(at: now).map { UsageResetDateFormat.day($0, now: now) }
@@ -27,7 +27,7 @@ enum ClaudeLimitResetsText {
     /// nicht „keine“: Der Grund kann auch an der Abfrage liegen (`surface`),
     /// claude.ai zeigt dann trotzdem welche. Dann steht gar nichts da.
     static func hint(_ resets: ClaudeLimitResets, now: Date) -> String? {
-        guard resets.eligible, resets.availableCount(at: now) == 0 else { return nil }
+        guard resets.eligible, resets.countReliable, resets.availableCount(at: now) == 0 else { return nil }
         return String(localized: "No limit resets left")
     }
 

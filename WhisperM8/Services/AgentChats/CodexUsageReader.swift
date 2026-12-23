@@ -45,6 +45,24 @@ struct CodexUsage: Equatable {
     var isLive = false
     /// ID des tatsächlich abgefragten Kontos. Lokale Sitzungsstände haben keine gesicherte Zuordnung.
     var accountID: String?
+    // Anders als der angefragte Account stammt diese ID aus der Antwort.
+    var reportedAccountID: String?
+    var memberID: String?
+    var extraResetCount: Int?
+
+    func matches(_ profile: GPTAccountProfile) -> Bool {
+        guard isLive, let id = accountID, !id.isEmpty, profile.accountID == id,
+              reportedAccountID == nil || reportedAccountID == id else { return false }
+        guard let expected = profile.emailAddress else { return true }
+        return expected.caseInsensitiveCompare(emailAddress ?? "") == .orderedSame
+    }
+
+    /// Kein Vorrat aus lokalen Sitzungen oder aus einem unbestätigten Arbeitsbereich.
+    var verifiedResetCount: Int? {
+        guard isLive, let id = accountID, !id.isEmpty, reportedAccountID == id,
+              let emailAddress, !emailAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return extraResetCount
+    }
 }
 
 struct CodexUsageReader {
@@ -163,7 +181,10 @@ struct CodexUsageFetcher {
         .appendingPathComponent(".codex", isDirectory: true)
     /// Test-Injektion: URL-Request ausfuehren, Antwort-Body liefern.
     var httpBody: (URLRequest) async -> Data? = { request in
-        try? await URLSession.shared.data(for: request).0
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200,
+              http.url == request.url else { return nil }
+        return data
     }
     /// Woher die Credentials kommen. Default: `~/.codex/auth.json` der
     /// Codex-CLI (Diktat, `whisperm8 agent`, ChatGPT.app). Fuer das
@@ -227,10 +248,15 @@ struct CodexUsageFetcher {
 
     /// Nur der Live-Abruf, ohne JSONL-Fallback — fuer Proxy-Konten, deren
     /// Snapshot aus den CLI-Sessions das falsche Konto beschriebe.
-    func fetchLiveUsage() async -> CodexUsage? {
-        guard let credentials = credentialsResolver() else { return nil }
+    func fetchLiveUsage(matching profile: GPTAccountProfile? = nil) async -> CodexUsage? {
+        guard let credentials = credentialsResolver(),
+              !usesProxyStore || credentials.accountID?.isEmpty == false else { return nil }
 
+        if let profile {
+            guard usesProxyStore, profile.accountID == credentials.accountID else { return nil }
+        }
         var request = URLRequest(url: URL(string: "https://chatgpt.com/backend-api/wham/usage")!)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 6
         request.setValue("Bearer \(credentials.accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -239,8 +265,11 @@ struct CodexUsageFetcher {
         }
 
         guard let body = await httpBody(request),
-              var usage = Self.parseWhamUsage(body, fetchedAt: Date()) else { return nil }
+              var usage = Self.parseWhamUsage(body, fetchedAt: Date()),
+              usage.reportedAccountID == nil || usage.reportedAccountID == credentials.accountID,
+              !usesProxyStore || credentialsResolver() == credentials else { return nil }
         usage.accountID = credentials.accountID
+        if let profile, !usage.matches(profile) { return nil }
         // Statistik: Live-Stand ohne eigene Abfrage mitschreiben.
         StatisticsLimitRecorder.recordCodex(usage, account: statisticsAccount)
         return usage
@@ -273,19 +302,22 @@ struct CodexUsageFetcher {
     /// `additional_rate_limits[]` (modell-gescopte Limits mit `limit_name`).
     static func parseWhamUsage(_ data: Data, fetchedAt: Date) -> CodexUsage? {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let rateLimit = obj["rate_limit"] as? [String: Any] else {
-            return nil
-        }
+              obj["error"] == nil || obj["error"] is NSNull else { return nil }
+        let rateLimit = obj["rate_limit"] as? [String: Any] ?? [:]
 
         func window(_ dict: Any?) -> CodexUsage.Window? {
             guard let dict = dict as? [String: Any],
-                  let percent = (dict["used_percent"] as? Double) ?? (dict["used_percent"] as? Int).map(Double.init),
-                  let seconds = dict["limit_window_seconds"] as? Int else {
+                  let number = dict["used_percent"] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  (0...100).contains(number.doubleValue),
+                  let seconds = dict["limit_window_seconds"] as? Int, seconds >= 60 else {
                 return nil
             }
-            let resets = (dict["reset_at"] as? Double) ?? (dict["reset_at"] as? Int).map(Double.init)
+            let resets = (dict["reset_at"] as? NSNumber).flatMap { value -> Double? in
+                guard CFGetTypeID(value) != CFBooleanGetTypeID(), (1...253402300799).contains(value.doubleValue) else { return nil }
+                return value.doubleValue
+            }
             return CodexUsage.Window(
-                usedPercent: percent,
+                usedPercent: number.doubleValue,
                 windowMinutes: seconds / 60,
                 resetsAt: resets.map { Date(timeIntervalSince1970: $0) }
             )
@@ -293,17 +325,22 @@ struct CodexUsageFetcher {
 
         let primary = window(rateLimit["primary_window"])
         let secondary = window(rateLimit["secondary_window"])
-        guard primary != nil || secondary != nil else { return nil }
-
         var scoped: [CodexUsage.ScopedLimit] = []
         for entry in (obj["additional_rate_limits"] as? [[String: Any]]) ?? [] {
             guard let name = entry["limit_name"] as? String,
-                  let limitWindow = window((entry["rate_limit"] as? [String: Any])?["primary_window"]) else {
-                continue
+                  let limits = entry["rate_limit"] as? [String: Any] else { continue }
+            for key in ["primary_window", "secondary_window"] {
+                if let value = window(limits[key]) { scoped.append(.init(name: name, window: value)) }
             }
-            scoped.append(CodexUsage.ScopedLimit(name: name, window: limitWindow))
         }
 
+        // Codex 0.177.1: rate_limit_reset_credits ist NICHT credits (bezahltes Guthaben).
+        let summary = obj["rate_limit_reset_credits"] as? [String: Any]
+        var count: Int?
+        if let value = summary?["available_count"] as? NSNumber,
+           CFGetTypeID(value) != CFBooleanGetTypeID(), let exact = value as? Int,
+           (0...Int(Int32.max)).contains(exact) { count = exact }
+        guard primary != nil || secondary != nil || !scoped.isEmpty || count != nil else { return nil }
         let limitReached = (rateLimit["limit_reached"] as? Bool) == true
             || (rateLimit["allowed"] as? Bool) == false
         return CodexUsage(
@@ -314,7 +351,10 @@ struct CodexUsageFetcher {
             emailAddress: obj["email"] as? String,
             isLimitReached: limitReached,
             capturedAt: fetchedAt,
-            isLive: true
+            isLive: true,
+            reportedAccountID: obj["account_id"] as? String,
+            memberID: obj["user_id"] as? String,
+            extraResetCount: count
         )
     }
 }

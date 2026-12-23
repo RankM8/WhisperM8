@@ -32884,6 +32884,236 @@
           }
         }
       }
+    },
+    "Checked at %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geprüft um %@"
+          }
+        }
+      }
+    },
+    "Check expiry in Codex": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ablauf in Codex prüfen"
+          }
+        }
+      }
+    },
+    "Review extra reset…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra-Reset prüfen …"
+          }
+        }
+      }
+    },
+    "Review extra reset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra-Reset prüfen"
+          }
+        }
+      }
+    },
+    "Workspace: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arbeitsbereich: %@"
+          }
+        }
+      }
+    },
+    "The limits or resets changed. Review the new values before continuing.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limits oder Extra-Resets haben sich geändert. Prüfe die neuen Werte, bevor du fortfährst."
+          }
+        }
+      }
+    },
+    "Redemption not confirmed. Do not try again. Check the provider’s history and refresh the limits.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einlösung nicht bestätigt. Nicht erneut einlösen. Prüfe den Verlauf beim Anbieter und aktualisiere die Limits."
+          }
+        }
+      }
+    },
+    "Fewer resets remain. Only the provider can confirm whether one was used or expired. Do not repeat the action.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Bestand ist gesunken. Nur der Anbieter kann bestätigen, ob ein Reset eingelöst wurde oder abgelaufen ist. Nicht erneut einlösen."
+          }
+        }
+      }
+    },
+    "Automatic resets happen on schedule. Extra resets are separate from paid credits. Do not buy credits or enable paid usage.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die reguläre Rücksetzung erfolgt automatisch. Extra-Resets sind kein bezahltes Guthaben. Kaufe kein Guthaben und aktiviere keine kostenpflichtige Nutzung."
+          }
+        }
+      }
+    },
+    "Another window is already reviewing a reset. Close that review first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In einem anderen Fenster ist bereits eine Reset-Prüfung offen. Schließe sie zuerst."
+          }
+        }
+      }
+    },
+    "Cannot verify this profile or load current limits. No reset was requested. Check the account in Settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profil oder aktuelle Limits konnten nicht geprüft werden. Es wurde kein Reset angefordert. Prüfe das Konto in den Einstellungen."
+          }
+        }
+      }
+    },
+    "Checking this account…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto wird geprüft …"
+          }
+        }
+      }
+    },
+    "I did not redeem": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich habe nichts eingelöst"
+          }
+        }
+      }
+    },
+    "Recheck and show steps": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut prüfen und Anleitung zeigen"
+          }
+        }
+      }
+    },
+    "Check limits again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limits erneut prüfen"
+          }
+        }
+      }
+    },
+    "Expires: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ablauf: %@"
+          }
+        }
+      }
+    },
+    "Expiry and affected limits are not in the count. Verify both in Codex before confirming.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Zähler nennt weder Ablauf noch betroffene Limits. Prüfe beides vor der Bestätigung in Codex."
+          }
+        }
+      }
+    },
+    "Direct redemption is off: Codex may use a different login. Check /usage only in the matching ChatGPT account and workspace.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine direkte Einlösung: Codex kann ein anderes Konto verwenden. Prüfe /usage nur im passenden ChatGPT-Konto und Arbeitsbereich."
+          }
+        }
+      }
+    },
+    "Direct redemption is off: the usage report does not verify the signed-in account. Check /limit-reset in Claude Code or Settings → Usage on claude.ai.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine direkte Einlösung: Die Nutzungsdaten bestätigen das angemeldete Konto nicht. Prüfe /limit-reset in Claude Code oder Einstellungen → Nutzung auf claude.ai."
+          }
+        }
+      }
+    },
+    "Confirm only with the provider": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur beim Anbieter bestätigen"
+          }
+        }
+      }
+    },
+    "In Codex, compare /status with the email and workspace above. If both match, open /usage → Redeem reset.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vergleiche in Codex unter /status die E-Mail-Adresse und den Arbeitsbereich mit den Angaben oben. Stimmen beide überein, öffne /usage → Redeem reset."
+          }
+        }
+      }
+    },
+    "In Claude Code, compare /status with the email and organization above. If both match, open /limit-reset.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vergleiche in Claude Code unter /status die E-Mail-Adresse und die Organisation mit den Angaben oben. Stimmen beide überein, öffne /limit-reset."
+          }
+        }
+      }
+    },
+    "Check the count, expiry, effect and every usage window there. If anything differs or is unclear, cancel. Otherwise confirm exactly one reset there, then check the limits here. Never retry an uncertain result.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe dort Anzahl, Ablauf, Wirkung und alle Zeitfenster. Brich bei Abweichungen oder Unklarheiten ab. Bestätige dort sonst genau einen Reset und prüfe hier die Limits erneut. Bei unklarem Ergebnis nicht wiederholen."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

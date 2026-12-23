@@ -215,7 +215,15 @@ struct GPTAccountsSection: View {
     @ViewBuilder
     private func gaugeColumn(for profile: GPTAccountProfile) -> some View {
         if profile.isLoggedIn {
-            usageView(for: profile)
+            VStack(alignment: .leading, spacing: 5) {
+                usageView(for: profile)
+                GPTResetLine(usage: usageByProfile[profile.name], profile: profile)
+                ExtraResetButton(profile: .gpt(profile)) { reading in
+                    if case .gpt(let usage) = reading { usageByProfile[profile.name] = usage }
+                    else { usageByProfile[profile.name] = nil }
+                    usageProblemByProfile[profile.name] = nil
+                }.disabled(isFetchingUsage || isBusy || loginInProgress || RegieExample.enabled)
+            }
         } else {
             Button {
                 startLogin(for: profile)
@@ -238,9 +246,10 @@ struct GPTAccountsSection: View {
                 if let secondary = usage.secondary {
                     limitGauge(label: secondary.label, percent: secondary.usedPercent, resetsAt: secondary.resetsAt)
                 }
-                ForEach(usage.scopedLimits, id: \.name) { scoped in
+                ForEach(usage.scopedLimits.indices, id: \.self) { index in
+                    let scoped = usage.scopedLimits[index]
                     limitGauge(
-                        label: scoped.name,
+                        label: scoped.name + " · " + scoped.window.label,
                         percent: scoped.window.usedPercent,
                         resetsAt: scoped.window.resetsAt,
                         labelWidth: 88
@@ -399,7 +408,7 @@ struct GPTAccountsSection: View {
                     group.addTask {
                         let usage = await CodexUsageFetcher(
                             proxyAuthFile: service.authFileURL(forProfile: profile.name)
-                        ).fetchLiveUsage()
+                        ).fetchLiveUsage(matching: profile)
                         return (profile, usage)
                     }
                 }
@@ -409,6 +418,10 @@ struct GPTAccountsSection: View {
             }
             await MainActor.run {
                 for (profile, usage) in results {
+                    guard profiles.contains(profile), service.profile(named: profile.name) == profile else {
+                        usageByProfile[profile.name] = nil
+                        continue
+                    }
                     if let usage {
                         usageByProfile[profile.name] = usage
                         usageProblemByProfile[profile.name] = nil

@@ -32,6 +32,14 @@ struct ClaudeAccountUsage: Equatable {
     /// aus `ClaudeLimitResetsFile`). `nil` = so frisch wie `fetchedAt`.
     var limitResetsFetchedAt: Date? = nil
 
+    /// Weitere gemeldete Fenster für die Prüfung vor einem manuellen Reset.
+    struct AdditionalWindow: Equatable {
+        let name: String
+        let percent: Double?
+        let resetsAt: Date?
+    }
+    var additionalWindows: [AdditionalWindow] = []
+
     /// `false` = reiner Fehler-Stand ohne ein einziges Limit (kein Cache
     /// vorhanden) — dann lohnen sich keine Gauge-Zeilen.
     var hasLimitData: Bool {
@@ -232,7 +240,15 @@ struct ClaudeAccountUsageFetcher {
         case problem(ClaudeUsageFetchProblem)
     }
 
-    private func fetchLiveUsage(forProfile name: String) async -> LiveResult {
+    /// Keine Cache-Antwort und keine Zuordnung zum alten Profil nach einem
+    /// Wechsel während des Abrufs. Die Prüfung startet keinen Login-Ping.
+    func fetchForResetReview(_ profile: ClaudeAccountProfile) async -> ClaudeAccountUsage? {
+        guard profiles.profile(named: profile.name) == profile,
+              case .usage(let usage) = await fetchLiveUsage(forProfile: profile.name, verifying: profile) else { return nil }
+        return usage
+    }
+
+    private func fetchLiveUsage(forProfile name: String, verifying profile: ClaudeAccountProfile? = nil) async -> LiveResult {
         guard let secret = readSecret(forProfile: name) else {
             return .problem(.noCredentials)
         }
@@ -262,6 +278,10 @@ struct ClaudeAccountUsageFetcher {
         guard let body, let usage = Self.parseUsage(body, fetchedAt: now(), isLive: true) else {
             return .problem(.httpStatus(status))
         }
+        if let profile {
+            guard profiles.profile(named: name) == profile,
+                  readSecret(forProfile: name)?.accessToken == secret.accessToken else { return .problem(.noCredentials) }
+        }
         writeCache(body, forProfile: name)
         var shown = usage
         if resetsRejected {
@@ -271,7 +291,7 @@ struct ClaudeAccountUsageFetcher {
             rememberLimitResets(body, fetchedAt: usage.fetchedAt, forProfile: name)
         }
         // Kaputter Block: der gemerkte Stand bleibt sichtbar, als älter markiert.
-        if !resetsRejected, shown.limitResets == nil, let entry = limitResetsFile.entry(forProfile: name) {
+        if profile == nil, !resetsRejected, shown.limitResets == nil, let entry = limitResetsFile.entry(forProfile: name) {
             shown.limitResets = entry.resets
             shown.limitResetsFetchedAt = entry.fetchedAt
         }
@@ -315,7 +335,7 @@ struct ClaudeAccountUsageFetcher {
     static let plainUsageURL = URL(string: "https://api.anthropic.com/api/oauth/usage")!
 
     private func usageRequest(token: String, url: URL) -> URLRequest {
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.timeoutInterval = 6
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         // Genau die Kopfzeilen, die Claude Code hier schickt: Authorization,
@@ -439,13 +459,17 @@ struct ClaudeAccountUsageFetcher {
     /// Parst die Endpoint-Antwort (`five_hour`/`seven_day` mit `utilization`
     /// bzw. `used_percentage` und `resets_at` als ISO-String oder Epoch).
     static func parseUsage(_ data: Data, fetchedAt: Date, isLive: Bool) -> ClaudeAccountUsage? {
-        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              obj["error"] == nil || obj["error"] is NSNull else { return nil }
 
+        func percentage(_ value: Any?) -> Double? {
+            guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  (0...100).contains(number.doubleValue) else { return nil }
+            return number.doubleValue
+        }
         func window(_ key: String) -> (Double?, Date?) {
             guard let dict = obj[key] as? [String: Any] else { return (nil, nil) }
-            let percent = (dict["utilization"] as? Double)
-                ?? (dict["used_percentage"] as? Double)
-                ?? (dict["utilization"] as? Int).map(Double.init)
+            let percent = percentage(dict["utilization"] ?? dict["used_percentage"])
             return (percent, parseResetDate(dict["resets_at"]))
         }
 
@@ -457,12 +481,25 @@ struct ClaudeAccountUsageFetcher {
         var modelPercent: Double?
         var modelReset: Date?
         var modelLabel: String?
-        if let limits = obj["limits"] as? [[String: Any]],
-           let scoped = limits.first(where: { ($0["kind"] as? String) == "weekly_scoped" }) {
-            modelPercent = (scoped["percent"] as? Double) ?? (scoped["percent"] as? Int).map(Double.init)
-            modelReset = parseResetDate(scoped["resets_at"])
+        var additional: [ClaudeAccountUsage.AdditionalWindow] = []
+        let limits = (obj["limits"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
+        for (i, scoped) in limits.filter({ $0["kind"] as? String == "weekly_scoped" }).enumerated() {
             let scope = scoped["scope"] as? [String: Any]
-            modelLabel = ((scope?["model"] as? [String: Any])?["display_name"] as? String)
+            let label = (scope?["model"] as? [String: Any])?["display_name"] as? String
+            let percent = percentage(scoped["percent"])
+            let reset = parseResetDate(scoped["resets_at"])
+            if i == 0 {
+                modelPercent = percent
+                modelReset = reset
+                modelLabel = label
+            } else {
+                additional.append(.init(name: label ?? String(localized: "Model"), percent: percent, resetsAt: reset))
+            }
+        }
+        for key in obj.keys.sorted() where key.hasPrefix("seven_day_") && obj[key] is [String: Any] {
+            let (percent, date) = window(key)
+            let name = key.dropFirst("seven_day_".count).replacingOccurrences(of: "_", with: " ").capitalized
+            additional.append(.init(name: name, percent: percent, resetsAt: date))
         }
 
         guard fiveHour != nil || sevenDay != nil || modelPercent != nil else { return nil }
@@ -478,7 +515,7 @@ struct ClaudeAccountUsageFetcher {
             isLive: isLive,
             // Inoffizieller Zusatz: kaputt oder fehlend ergibt `nil`, die
             // Limits oben bleiben davon unberührt.
-            limitResets: ClaudeLimitResets.parse(obj["cedar_ember"])
+            limitResets: ClaudeLimitResets.parse(obj["cedar_ember"]), additionalWindows: additional
         )
     }
 

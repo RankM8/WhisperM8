@@ -24,6 +24,10 @@ final class AccountUsageAccessibilityTests: XCTestCase {
                                            emailAddress: "voice@example.invalid")
         var snapshot = AccountUsageSnapshot(claude: [profile], activeClaude: profile.name)
         snapshot.claudeUsage[profile.name] = ClaudeAccountUsage(sevenDayPercent: 0, fetchedAt: Date(), isLive: true)
+        snapshot.backendEnabled = true
+        snapshot.gpt = [.init(name: "North", configDir: profile.configDir, accountID: "demo")]
+        snapshot.codexUsage[.backend("North")] = CodexUsage(emailAddress: "north@example.invalid", capturedAt: Date(),
+            isLive: true, accountID: "demo", reportedAccountID: "demo", extraResetCount: 2)
         snapshot.gemini = GeminiUsageState(usage: GeminiUsage(groups: [
             .init(name: "Demo Models", buckets: [.init(window: "weekly", remainingFraction: 0.25)])
         ], fetchedAt: Date()))
@@ -43,6 +47,8 @@ final class AccountUsageAccessibilityTests: XCTestCase {
             XCTAssertTrue(text.contains(String(localized: "Active")), text)
             XCTAssertTrue(text.contains(String(localized: "Codex CLI / dictation")), text)
             XCTAssertTrue(text.contains("Demo Models"), text)
+            XCTAssertTrue(text.contains(ExtraResetSummary(gptCount: 2, asOf: nil).countText), text)
+            XCTAssertTrue(text.contains(String(localized: "Extra resets: no current data")), text)
             for percentage: Double? in [nil, 0, 75] {
                 let line = UsageGaugeLine(label: "Demo", percent: percentage, resetsAt: nil)
                 XCTAssertTrue(text.contains(line.spokenValue), text)

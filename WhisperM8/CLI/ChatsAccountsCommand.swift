@@ -107,8 +107,8 @@ enum ChatsAccountsCommand {
             "ineligibleReason": resets.ineligibleReason ?? NSNull(),
             "atLimit": resets.atLimit,
             // `null` = nicht abrufbar (eligible false), nie als 0 lesen.
-            "available": resets.eligible ? resets.availableCount(at: now) : NSNull(),
-            "nextExpiresAt": resets.eligible ? date(resets.nextExpiry(at: now)) : NSNull(),
+            "available": resets.eligible && resets.countReliable ? resets.availableCount(at: now) : NSNull(),
+            "nextExpiresAt": resets.eligible && resets.countReliable ? date(resets.nextExpiry(at: now)) : NSNull(),
             "weeklyResetsAt": date(resets.weeklyResetsAt),
             "cooldownUntil": date(resets.cooldownUntil),
             "grants": resets.grants.map { grant -> [String: Any] in
@@ -188,6 +188,7 @@ enum ChatsAccountsCommand {
         guard resets.eligible else {
             return "nicht abrufbar (\(resets.ineligibleReason ?? "unknown"))"
         }
+        guard resets.countReliable else { return "nicht abrufbar" }
         let count = resets.availableCount(at: now)
         guard count > 0 else { return "keine mehr" }
         let expiry = resets.nextExpiry(at: now).map { germanDate($0, timeZone: timeZone) }

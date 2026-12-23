@@ -53,6 +53,7 @@ struct AccountUsageSnapshot {
     private struct Identity: Hashable {
         let accountID: String
         let email: String
+        let memberID: String?
 
         init?(_ usage: CodexUsage?) {
             guard let usage, usage.isLive,
@@ -61,6 +62,7 @@ struct AccountUsageSnapshot {
                   !address.isEmpty else { return nil }
             accountID = id
             email = address.lowercased()
+            memberID = usage.memberID
         }
     }
 
@@ -172,6 +174,27 @@ final class AccountUsageOverview {
             }
             next.codexUsage[source] = usage
             next.pending.remove(source)
+        }
+    }
+
+    /// Die Nachkontrolle aktualisiert nur das geprüfte Profil. Keine erneute
+    /// Sammelabfrage, keine Übernahme als CLI- oder Standardkonto.
+    func receiveReview(_ reading: ExtraResetReview.Reading?, for profile: ExtraResetReview.Profile) {
+        switch profile {
+        case .claude(let account):
+            guard snapshot.claude.contains(account) else { return }
+            if case .claude(let usage) = reading {
+                snapshot.claudeUsage[account.name] = usage
+                dependencies.limits.record(claude: account.name, usage: usage)
+            } else { snapshot.claudeUsage[account.name] = nil }
+        case .gpt(let account):
+            guard let shown = snapshot.gpt.first(where: { $0.name == account.name }),
+                  shown.configDir == account.configDir, shown.accountID == account.accountID,
+                  shown.emailAddress == nil || shown.emailAddress == account.emailAddress else { return }
+            if case .gpt(let usage) = reading, usage.matches(account) {
+                snapshot.codexUsage[.backend(account.name)] = usage
+                dependencies.limits.record(gpt: account.name, usage: usage)
+            } else { snapshot.codexUsage[.backend(account.name)] = nil }
         }
     }
 

@@ -262,10 +262,13 @@ struct AccountUsageList: View {
                 .font(.system(size: 11)).foregroundStyle(AppTheme.textSecondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let resets = row.resets, resets.total > 0 {
+            if row.showsResetCount && row.resets == nil {
+                Label { Text(verbatim: "—") } icon: { Image(systemName: "ticket") }
+                    .font(.system(size: 11)).foregroundStyle(AppTheme.textSecondary)
+            } else if let resets = row.resets {
                 let ready = resets.usable > 0
                 HStack(spacing: 3) {
-                    if compact || resets.olderStateAt != nil || resets.total > 99 {
+                    if resets.isGPT || compact || resets.olderStateAt != nil || resets.total > 99 {
                         Image(systemName: resets.olderStateAt == nil ? "ticket" : "clock")
                         Text(verbatim: String(resets.total))
                     } else {
@@ -341,6 +344,7 @@ private extension AccountLimitComparison.Row {
         if active { parts.append(String(localized: "Active")) }
         parts += [subtitle, warning ?? ""]
         if let resets { parts += [resets.countText, resets.availability(now: now)] }
+        else if showsResetCount { parts.append(String(localized: "Extra resets: no current data")) }
         parts += lines.map { $0.label + ". " + $0.spoken(remaining: remaining) }
         return parts.filter { !$0.isEmpty }.joined(separator: ". ")
     }

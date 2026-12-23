@@ -38,6 +38,36 @@ Limits einmal mit allen Profilnamen und gegebenenfalls „Auch für Codex-CLI / 
 Eine Adresse kann zu mehreren Arbeitsbereichen gehören, ein Arbeitsbereich zu mehreren Personen.
 Ein lokaler Sitzungsstand ohne sichere Zuordnung bleibt immer unter „Codex-CLI / Diktat“.
 
+## Extra-Resets prüfen
+
+Das Ticketsymbol unter **Limits** und die Zeile unter **Einstellungen → GPT-Backend → ChatGPT-Konten**
+zeigen den Vorrat. Die Zeit neben einem Balken ist die **automatische** Rücksetzung dieses Fensters.
+Bezahltes Guthaben (`credits`) ist kein Extra-Reset. Der vorhandene Leseabruf `wham/usage` liefert
+in `rate_limit_reset_credits.available_count` gegebenenfalls eine eigene Anzahl. Nur eine explizite
+0 bedeutet „keine mehr“. Bei einer fehlenden, kaputten oder nicht sicher zugeordneten Angabe steht
+„—“ oder „kein aktueller Stand“. Lokale Codex-Verläufe liefern dafür keinen Beleg.
+
+**Extra-Reset prüfen …** liest nur das gewählte Profil neu. Die Konto-ID der Antwort, die des
+Profils und der verwendete Arbeitsbereich müssen zusammenpassen, ebenso die E-Mail-Adresse.
+Kein Rückfall auf `main`, die Codex-CLI oder einen Cache. Der Dialog zeigt die gemeldeten Zeitfenster
+mit Auslastung und regulärer Rücksetzung. Vor der Anleitung prüft er den Stand nochmals. Bei Änderungen
+gilt die neue Vorschau und die alte Entscheidung verfällt. Abbrechen ist die Vorgabe.
+
+**Einlösen nur beim Anbieter:** Codex 0.177.1 kennt `/usage` → „Redeem reset“. Der Befehl nutzt den
+eigenen Codex-Login, nicht das markierte Proxy-Profil. Die Anzahl allein belegt weder Ablauf noch
+Wirkung eines einzelnen Resets. Ein interner Verbrauchspfad im CLI-Programm ist kein gesicherter
+Schreibvertrag für Proxy-Profile. Die App schickt keine Reset-Anfrage und bedient kein Terminal.
+Vergleiche zuerst Konto **und** Arbeitsbereich. Kannst du sie nicht eindeutig prüfen, brich ab.
+Prüfe dort Anzahl, Wirkung, alle betroffenen Limits und Ablauf. Bestätige höchstens **einen** Reset.
+Kein Guthaben kaufen. Anschließend im Dialog **Limits erneut prüfen**. Nur der Anbieter bestätigt die
+Einlösung. Auch ein abgelaufener Reset kann den Vorrat verringern.
+
+Die Prüfung gilt fensterübergreifend. Nach Anzeige der Anleitung bleibt eine ungeklärte Einlösung
+für dasselbe Konto auch nach Schließen des Dialogs während der App-Sitzung vorgemerkt. Bei unklarem
+Ergebnis nicht nochmals einlösen. Die App kann keine Aktionen in externen Programmen verhindern.
+Lokaler Entwurf: [Extra-Resets](../../design/extra-resets.html). Tests: `ExtraResetTests`,
+Beispielansichten: `make snapshots ONLY=extra-reset`.
+
 ## Was ein Konto ist
 
 - **`main`** ist der bisherige Default-Store des Proxys unter

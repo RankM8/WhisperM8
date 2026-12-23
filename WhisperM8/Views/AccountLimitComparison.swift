@@ -17,7 +17,7 @@ struct ExtraResetSummary {
 
     init?(_ usage: ClaudeAccountUsage, now: Date, expired: Bool = false) {
         guard !expired, usage.liveFetchProblem?.invalidatesAccountState != true,
-              let resets = usage.limitResets, resets.eligible else { return nil }
+              let resets = usage.limitResets, resets.eligible, resets.countReliable else { return nil }
         let current = usage.isLive && usage.liveFetchProblem == nil && now.timeIntervalSince(usage.fetchedAt) < 60
         let older = usage.limitResetsFetchedAt ?? (current ? nil : usage.fetchedAt)
         olderStateAt = older
@@ -47,6 +47,15 @@ struct ExtraResetSummary {
         }
     }
 
+    init(gptCount: Int, asOf date: Date?) {
+        items = []
+        total = gptCount
+        usable = 0
+        olderStateAt = date
+        isGPT = true
+    }
+
+    private(set) var isGPT = false
     var countText: String {
         if total == 0 { return String(localized: "No limit resets left") }
         if total == 1 { return String(localized: "1 extra reset left") }
@@ -56,6 +65,7 @@ struct ExtraResetSummary {
     func availability(now: Date) -> String {
         if let olderStateAt { return ClaudeLimitResetsText.asOf(olderStateAt, now: now) }
         if total == 0 { return "" }
+        if isGPT { return String(localized: "Check expiry in Codex") }
         if usable == 0 { return String(localized: "Not usable yet") }
         return String(localized: "\(usable) usable now")
     }
@@ -63,7 +73,7 @@ struct ExtraResetSummary {
 
 /// Ein Messwert bleibt auch dann seinem Fenster zugeordnet, wenn der
 /// Anbieter andere Zeiträume oder nur eine Teilmenge liefert.
-struct UsageGaugeLine {
+struct UsageGaugeLine: Equatable {
     let label: String
     let percent: Double?
     let resetsAt: Date?
@@ -122,6 +132,10 @@ struct AccountLimitComparison {
         var details: [String] = []
         var resets: ExtraResetSummary?
         var updatedAt: Date?
+        var showsResetCount: Bool {
+            if case .chatGPT = id { return true }
+            return resets != nil
+        }
 
         /// Unbekannte Zeiträume und zusätzliche Modellgrenzen nicht abschneiden.
         func split(columns: [String]) -> (cells: [UsageGaugeLine], extra: [UsageGaugeLine]) {
@@ -242,6 +256,11 @@ struct AccountLimitComparison {
                     row.details.append(issue)
                 }
                 return row
+            }
+            if let count = usage.verifiedResetCount, profiles.allSatisfy(usage.matches), let date = usage.capturedAt {
+                row.resets = ExtraResetSummary(gptCount: count, asOf: (0..<60).contains(now.timeIntervalSince(date)) ? nil : date)
+            } else {
+                row.details.append(String(localized: "Extra resets: no current data"))
             }
             row.updatedAt = usage.capturedAt
             row.lines = [usage.primary, usage.secondary].compactMap { $0 }.map { UsageGaugeLine(window: $0, stale: !usage.isLive) }

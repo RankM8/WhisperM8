@@ -213,9 +213,9 @@ Cache gilt als derselbe Abruf. Der Statistik-Sammler liest nur den Cache.
 **Anzeige.** In Einstellungen → Konten unter den Limit-Balken (`ClaudeAccountUsageColumn`): eine Kopfzeile
 „2 Limit-Zurücksetzungen · erste gilt bis 10. Dez.“, darunter je Eintrag Art, Ablauf und ob er gerade nutzbar ist, sonst
 der Grund („erst am Limit“, „pausiert“, „Wartezeit läuft“ …). Ohne Zurücksetzungen steht ein kurzer
-Hinweis („Keine Limit-Zurücksetzungen mehr“), aber nur bei `eligible: true`. Bei `eligible: false` steht gar nichts: Das
+Hinweis („Keine Limit-Zurücksetzungen mehr“), aber nur bei `eligible: true`. Bei `eligible: false` fehlt ein aktueller Stand: Das
 heißt nicht „keine“, der Grund kann an der Abfrage liegen (`surface`, siehe Kennung), claude.ai zeigt dann trotzdem
-welche. Ohne Daten steht ebenfalls nichts, und ist der Login weg (`loginExpired`, `noCredentials`), blendet die Karte
+welche. Fehlende oder beschädigte Einträge ergeben keine Null. Ist der Login weg (`loginExpired`, `noCredentials`), blendet die Karte
 gemerkte Zurücksetzungen aus. Trägt der TMPDIR-Cache einen jüngeren Block als die Ablage, gilt der jüngere.
 Snapshot: `make snapshots ONLY=konten-zuruecksetzungen`.
 
@@ -226,6 +226,19 @@ Aufklappen zeigt je Eintrag Anzahl, Art, Status und das Ablaufdatum mit Uhrzeit,
 Gespeicherte oder nicht mehr frische Reset-Zahlen tragen einen Zeitstand statt einer Zusage. Bei abgelaufener
 Anmeldung wird der Vorrat ausgeblendet. Ein fehlender Block ist keine Null. Nur Anzeige, kein Einlösen.
 Beispielansichten: `make snapshots ONLY=kontolimits-vergleich`.
+
+**Einstellungen → Konten → Extra-Reset prüfen …** liest das gewählte Profil neu, ohne Login-Ping.
+Der Dialog zeigt Auslastung und reguläre Rücksetzung je gemeldetem Fenster sowie Art, Anzahl,
+Nutzbarkeit und Ablauf der Extra-Resets. Alte Cache-Werte reichen für die Prüfung nicht. Ändert
+sich der Stand bis zur Anleitung, muss die neue Vorschau geprüft werden.
+
+**Manuell einlösen:** Die Nutzungsantwort bestätigt den angemeldeten Account und die Organisation
+nicht hinreichend für eine direkte Einlösung. Browser und CLI können ein anderes Konto verwenden.
+Prüfe in Claude Code unter `/status` Konto und Organisation, dann unter `/limit-reset` (Version
+2.1.353) oder auf claude.ai unter Einstellungen → Nutzung die genaue Wirkung und den Ablauf.
+Nur bei eindeutiger Übereinstimmung genau einen Reset dort bestätigen, keine bezahlte Nutzung
+aktivieren. Anschließend hier die Limits erneut prüfen. Bei unklarem Ergebnis nie wiederholen.
+Für die [Nachkontrolle](gpt-konten.md#extra-resets-prüfen) gelten dieselben Regeln wie bei ChatGPT.
 
 
 **CLI.** `whisperm8 chats accounts [--json]` listet alle Konten mit letztem Limit-Stand und den Zurücksetzungen

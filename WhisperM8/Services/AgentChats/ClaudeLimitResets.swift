@@ -47,6 +47,8 @@ struct ClaudeLimitResets: Equatable {
     var grants: [Grant]
     var weeklyResetsAt: Date?
     var cooldownUntil: Date?
+    /// Fehlende oder beschädigte Einträge sind kein Beleg für einen leeren Vorrat.
+    var countReliable = true
 
     // Wertelisten wie in Claude Code 2.1.333.
     static let knownIneligibleReasons: Set<String> = [
@@ -97,6 +99,7 @@ struct ClaudeLimitResets: Equatable {
     /// `gives_back_weekly`; `event_props` und unbekannte Felder fallen weg.
     var storageBlock: [String: Any] {
         var block: [String: Any] = ["eligible": eligible, "at_limit": atLimit]
+        if !countReliable { block["count_incomplete"] = true }
         block["ineligible_reason"] = ineligibleReason
         block["weekly_resets_at"] = weeklyResetsAt.map(Self.isoString)
         block["cooldown_until"] = cooldownUntil.map(Self.isoString)
@@ -135,14 +138,17 @@ struct ClaudeLimitResets: Equatable {
         let rawGrants = block["grants"] as? [Any] ?? []
         // Doppelte IDs: der erste Eintrag gilt (die Ansicht braucht eindeutige IDs).
         var seen = Set<String>()
-        let grants = rawGrants.compactMap(parseGrant).filter { seen.insert($0.id).inserted }
+        let parsed = rawGrants.compactMap(parseGrant)
+        let grants = parsed.filter { seen.insert($0.id).inserted }
         return ClaudeLimitResets(
             eligible: eligible,
             ineligibleReason: reason,
             atLimit: bool(block["at_limit"]) ?? false,
             grants: grants,
             weeklyResetsAt: ClaudeAccountUsageFetcher.parseResetDate(block["weekly_resets_at"]),
-            cooldownUntil: ClaudeAccountUsageFetcher.parseResetDate(block["cooldown_until"])
+            cooldownUntil: ClaudeAccountUsageFetcher.parseResetDate(block["cooldown_until"]),
+            countReliable: block["grants"] is [Any] && parsed.count == rawGrants.count
+                && bool(block["count_incomplete"]) != true
         )
     }
 
