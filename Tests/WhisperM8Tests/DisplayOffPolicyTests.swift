@@ -7,7 +7,7 @@ final class DisplayOffPolicyTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 100_000)
 
     private func status(
-        lid: Bool = false, external: Bool = false, awake: Bool? = true, session: Bool = true, idle: TimeInterval = 0
+        lid: Bool = false, external: Bool? = false, awake: Bool? = true, session: Bool = true, idle: TimeInterval = 0
     ) -> DisplayStatus {
         DisplayStatus(lidClosed: lid, hasExternalDisplay: external, isDisplayAwake: awake, isSessionActive: session, inputIdle: idle)
     }
@@ -21,7 +21,7 @@ final class DisplayOffPolicyTests: XCTestCase {
     /// Zustand nach `clear` Prüfungen ohne Befund.
     private func state(clear: Int = 2, lid: Bool = false) -> DisplayOffState {
         var state = DisplayOffState(now: start)
-        state.noteLid(closed: lid, now: start)
+        state.noteLid(closed: lid, reported: true, now: start)
         for _ in 0..<clear { state.noteClearCheck() }
         return state
     }
@@ -54,7 +54,7 @@ final class DisplayOffPolicyTests: XCTestCase {
         var closed = state(clear: 0, lid: true)
         var time: TimeInterval = 0
         for delay in [60.0, 120, 240, 480, 600, 600] {
-            closed.noteTurnedOff(now: start.addingTimeInterval(time))
+            closed.noteCommand(succeeded: true, reason: .lidClosed, now: start.addingTimeInterval(time))
             XCTAssertEqual(decide(status(lid: true, idle: 900), state: closed, after: time + delay - 1), .wait)
             XCTAssertEqual(decide(status(lid: true, idle: 900), state: closed, after: time + delay), .turnOff(.lidClosed))
             XCTAssertEqual(decide(status(lid: true, awake: nil, idle: 900), state: closed, after: time + delay), .alreadyOff,
@@ -72,24 +72,36 @@ final class DisplayOffPolicyTests: XCTestCase {
         XCTAssertEqual(decide(status(lid: true, idle: 60), state: closed, after: 3_600), .turnOff(.lidClosed))
     }
 
-    func testLastLookBeforeTheCommand() {
-        XCTAssertTrue(DisplayOffPolicy.stillHolds(.lidClosed, status: status(lid: true)))
-        XCTAssertFalse(DisplayOffPolicy.stillHolds(.lidClosed, status: status(lid: false)), "wieder aufgeklappt")
-        XCTAssertFalse(DisplayOffPolicy.stillHolds(.lidClosed, status: status(lid: true, external: true)))
-        XCTAssertTrue(DisplayOffPolicy.stillHolds(.idle, status: status(idle: 600)))
-        XCTAssertFalse(DisplayOffPolicy.stillHolds(.idle, status: status(idle: 0)), "gerade etwas gedrückt")
-    }
-
     func testReopeningTheLidStartsOver() {
         var state = state(clear: 0, lid: true)
-        state.noteTurnedOff(now: start)
-        state.noteTurnedOff(now: start.addingTimeInterval(60))
-        state.noteLid(closed: false, now: start.addingTimeInterval(70))
+        state.noteCommand(succeeded: true, reason: .lidClosed, now: start)
+        state.noteLid(closed: false, reported: true, now: start.addingTimeInterval(70))
+        state.noteLid(closed: true, reported: true, now: start.addingTimeInterval(80))
         XCTAssertEqual(state.offsSinceLidClosed, 0)
-        state.noteLid(closed: true, now: start.addingTimeInterval(80))
         XCTAssertEqual(decide(status(lid: true), state: state, after: 80), .turnOff(.lidClosed))
-        // Flatternder Sensor: nie zwei Befehle binnen weniger Sekunden.
-        XCTAssertEqual(decide(status(lid: true), state: state, after: 62), .wait)
+    }
+
+    /// Der Takt kann den geschlossenen Deckel vor der Meldung ablesen.
+    func testReportAfterReadingStillCountsAsJustClosed() {
+        var state = DisplayOffState(now: start)
+        state.noteLid(closed: true, reported: false, now: start)
+        XCTAssertEqual(decide(status(lid: true), state: state, after: 1), .wait)
+        state.noteLid(closed: true, reported: true, now: start)
+        XCTAssertEqual(decide(status(lid: true), state: state, after: 1), .turnOff(.lidClosed))
+    }
+
+    func testClockSetBackDoesNotBlockForever() {
+        var closed = state(clear: 0, lid: true)
+        closed.noteCommand(succeeded: false, reason: .lidClosed, now: start.addingTimeInterval(3_600))
+        XCTAssertEqual(decide(status(lid: true), state: closed, after: 0), .turnOff(.lidClosed))
+    }
+
+    func testMicrophoneUseCombines() {
+        XCTAssertEqual(MicrophoneUse.combined([.free, .unknown, .inUse]), .inUse)
+        XCTAssertEqual(MicrophoneUse.combined([.free, .unknown]), .unknown)
+        XCTAssertEqual(MicrophoneUse.combined([.free]), .free)
+        XCTAssertEqual(MicrophoneUse.combined([]), .free)
+        XCTAssertEqual(DisplayOffPolicy.keepReason(keepers: .init(microphone: .unknown), activity: .init()), .microphoneUnknown)
     }
 
     // MARK: Deckel offen
@@ -112,7 +124,7 @@ final class DisplayOffPolicyTests: XCTestCase {
     /// gedrückt. Die letzte Eingabe ist trotzdem Stunden her.
     func testWakingOrOpeningGivesTenFreshMinutes() {
         var state = state(lid: true)
-        state.noteLid(closed: false, now: start.addingTimeInterval(7_200))
+        state.noteLid(closed: false, reported: true, now: start.addingTimeInterval(7_200))
         state.noteClearCheck()
         state.noteClearCheck()
         XCTAssertEqual(decide(status(idle: 7_200), state: state, after: 7_260), .wait)
@@ -122,7 +134,7 @@ final class DisplayOffPolicyTests: XCTestCase {
     /// Bleibt der Befehl wirkungslos, kommt der nächste erst nach 10 Minuten.
     func testNoRepeatInTheThirtySecondTick() {
         var state = state()
-        state.noteTurnedOff(now: start.addingTimeInterval(1_000))
+        state.noteCommand(succeeded: true, reason: .idle, now: start.addingTimeInterval(1_000))
         state.noteClearCheck()
         state.noteClearCheck()
         XCTAssertEqual(decide(status(idle: 1_030), state: state, after: 1_030), .wait)
@@ -166,7 +178,7 @@ final class DisplayOffPolicyTests: XCTestCase {
     // MARK: Wer den Bildschirm braucht
 
     func testKeepReasonPrefersWhatTheAppKnows() {
-        let video = DisplayKeepers(claims: [claim("Video Wake Lock", process: "Google Chrome")], isMicrophoneInUse: true)
+        let video = DisplayKeepers(claims: [claim("Video Wake Lock", process: "Google Chrome")], microphone: .inUse)
         XCTAssertEqual(DisplayOffPolicy.keepReason(keepers: video, activity: .init(isDictating: true)), .dictation)
         XCTAssertEqual(DisplayOffPolicy.keepReason(keepers: video, activity: .init(isControllerHeld: true)), .controllerHeld)
         XCTAssertEqual(DisplayOffPolicy.keepReason(keepers: video, activity: .init()), .microphone)

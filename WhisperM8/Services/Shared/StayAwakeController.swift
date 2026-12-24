@@ -19,7 +19,9 @@ final class StayAwakeController: ObservableObject {
 
     @Published private(set) var mode: StayAwakeMode = .off
     /// Ist der Ruhezustand gerade wirklich aus?
-    @Published private(set) var isHoldingAwake = false
+    @Published private(set) var isHoldingAwake = false {
+        didSet { if !isHoldingAwake { displayOff.revoke() } }
+    }
     @Published private(set) var permission: PermissionState = .unknown
     /// Admin-Dialog offen: Knopf solange gesperrt.
     @Published private(set) var isAwaitingPermission = false
@@ -152,7 +154,13 @@ final class StayAwakeController: ObservableObject {
 
         // Strom, Akku und das Ende der Nachlaufzeit: alle 30 s reichen.
         // Im selben Takt prüft `displayOff`, ob der Bildschirm ausgehen kann.
-        displayOff.isHoldingAwake = { [weak self] in self?.isHoldingAwake ?? false }
+        displayOff.isHoldingAwake = { [weak self] in
+            guard let self else { return false }
+            return self.isHoldingAwake && self.applied == true
+        }
+        displayOff.ownsStayAwake = {
+            (try? String(contentsOf: marker, encoding: .utf8)).flatMap(StayAwakeMarker.parse)?.pid == owner.pid
+        }
         displayOff.start()
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -320,6 +328,7 @@ final class StayAwakeController: ObservableObject {
         // `removeScript` den Ruhezustand als root selbst zurück.
         guard applied != desired, permission == .ready else { return }
         applied = desired
+        if !desired { displayOff.revoke() }
         let system = self.system
         let marker = self.marker
         let owner = self.owner
@@ -352,7 +361,11 @@ final class StayAwakeController: ObservableObject {
 
     /// Beim Beenden synchron: Danach läuft kein Code mehr, der aufräumen könnte.
     func releaseForTermination() {
-        guard isAvailable, applied == true else { return }
+        guard isAvailable else { return }
+        displayOff.stop()
+        timer?.invalidate()
+        timer = nil
+        guard applied == true else { return }
         applied = false
         // Hat die neue App schon übernommen (Neustart mit Übergabe), bleibt
         // der Mac wach und ihr Merker stehen (WM8-122).

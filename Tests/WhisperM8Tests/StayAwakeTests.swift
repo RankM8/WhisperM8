@@ -335,6 +335,39 @@ final class StayAwakeTests: XCTestCase {
         XCTAssertTrue(controller.isHoldingAwake)
     }
 
+    /// Knopf aus, Beenden oder Übergabe, während das Ausschalten schon
+    /// beschlossen ist: Der Bildschirm bleibt an.
+    @MainActor
+    func testPlannedDisplayOffDiesWithTheButtonQuitAndHandover() {
+        let changes: [(String, @MainActor (StayAwakeController) -> Void)] = [
+            ("Knopf aus", { $0.setWhileWorking(false) }),
+            ("Beenden", { $0.releaseForTermination() }),
+            ("Übergabe", { [marker] _ in try? Data("424242\n1\n".utf8).write(to: marker!) }),
+        ]
+        for (name, change) in changes {
+            let system = FakeStayAwakeSystem(installed: true)
+            let prefs = AppPreferences(defaults: UserDefaults(suiteName: suiteName)!)
+            let controller = StayAwakeController(
+                system: system, preferences: prefs, marker: marker, displayActivity: { DisplayOffActivity() })
+            let working = PassthroughSubject<Bool, Never>()
+            controller.start(workingPublisher: working.eraseToAnyPublisher())
+            waitUntil { controller.permission == .ready }
+            controller.setWhileWorking(true)
+            working.send(true)
+            waitUntil { controller.isHoldingAwake }
+            system.pause(atRead: 2)
+            system.moveLid(closed: true)
+            waitUntil { system.isPaused }
+            change(controller)
+            system.resume()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            XCTAssertEqual(system.displayOffs, 0, name)
+            controller.releaseForTermination()
+            try? FileManager.default.removeItem(at: marker)
+            prefs.stayAwakeWhileWorking = false
+        }
+    }
+
     // MARK: Hilfen
 
     private var marker: URL!
@@ -387,6 +420,10 @@ final class FakeStayAwakeSystem: StayAwakeSystem, @unchecked Sendable {
     private var _keeperReads = 0
     private var _statusReads = 0
     private var _onLid: (@Sendable (Bool) -> Void)?
+    private var _pauseAtRead: Int?
+    private var _isPaused = false
+    private let _resume = DispatchSemaphore(value: 0)
+    private var _offFails = false
 
     init(installed: Bool, installSucceeds: Bool = true) {
         _installed = installed
@@ -450,10 +487,35 @@ final class FakeStayAwakeSystem: StayAwakeSystem, @unchecked Sendable {
         let onLid = lock.withLock { _display.lidClosed = closed; return _onLid }
         onLid?(closed)
     }
-    func displayStatus() -> DisplayStatus { lock.withLock { _statusReads += 1; return _display } }
+    /// Hält die n-te Ablesung ab jetzt an, nachdem sie ihren Wert schon hat:
+    /// Was danach passiert, weiß sie nicht.
+    func pause(atRead count: Int) { lock.withLock { _pauseAtRead = _statusReads + count } }
+    var isPaused: Bool { lock.withLock { _isPaused } }
+    func resume() { _resume.signal() }
+    /// `pmset` scheitert: Der Bildschirm bleibt an.
+    var offFails: Bool {
+        get { lock.withLock { _offFails } }
+        set { lock.withLock { _offFails = newValue } }
+    }
+    func displayStatus() -> DisplayStatus {
+        let (status, pauses) = lock.withLock { () -> (DisplayStatus, Bool) in
+            _statusReads += 1
+            _isPaused = _statusReads == _pauseAtRead
+            return (_display, _isPaused)
+        }
+        if pauses {
+            _ = _resume.wait(timeout: .now() + 5)
+            lock.withLock { _isPaused = false }
+        }
+        return status
+    }
     func displayKeepers() -> DisplayKeepers { lock.withLock { _keeperReads += 1; return _keepers } }
     func turnDisplaysOff() -> Bool {
-        lock.withLock { _displayOffs += 1; _display.isDisplayAwake = false; return true }
+        lock.withLock {
+            _displayOffs += 1
+            if !_offFails { _display.isDisplayAwake = false }
+            return !_offFails
+        }
     }
     func observeLid(_ onChange: @escaping @Sendable (Bool) -> Void) -> AnyObject? {
         lock.withLock { _onLid = onChange }

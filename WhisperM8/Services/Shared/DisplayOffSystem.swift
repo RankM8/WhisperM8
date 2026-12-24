@@ -10,12 +10,12 @@ extension LiveStayAwakeSystem {
     func displayStatus() -> DisplayStatus {
         var count: UInt32 = 0
         var ids = [CGDirectDisplayID](repeating: 0, count: 16)
-        if CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count) != .success { count = 0 }
-        let displays = ids.prefix(Int(count))
+        let isReadable = CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count) == .success
+        let displays = ids.prefix(isReadable ? Int(count) : 0)
         let session = CGSessionCopyCurrentDictionary() as? [String: Any]
         return DisplayStatus(
             lidClosed: LidState.isClosed(),
-            hasExternalDisplay: displays.contains { CGDisplayIsBuiltin($0) == 0 },
+            hasExternalDisplay: isReadable ? displays.contains { CGDisplayIsBuiltin($0) == 0 } : nil,
             isDisplayAwake: displays.isEmpty ? nil : displays.contains { CGDisplayIsAsleep($0) == 0 },
             isSessionActive: session?[kCGSessionOnConsoleKey as String] as? Bool ?? false,
             inputIdle: Self.inputIdle())
@@ -32,7 +32,7 @@ extension LiveStayAwakeSystem {
     }
 
     func displayKeepers() -> DisplayKeepers {
-        DisplayKeepers(claims: Self.displayClaims(), isMicrophoneInUse: Self.isMicrophoneInUse())
+        DisplayKeepers(claims: Self.displayClaims(), microphone: Self.microphoneUse())
     }
 
     // MARK: Zusicherungen
@@ -80,22 +80,51 @@ extension LiveStayAwakeSystem {
     /// Gefragt werden die Geräte, nicht die Prozesse: `MediaRemoteUIService`
     /// (die Wellenform der laufenden Musik) meldet sich dauerhaft als
     /// Aufnehmender, ohne ein Mikrofon zu benutzen.
-    private static func isMicrophoneInUse() -> Bool {
-        let running = AudioProperty.objects(AudioProperty.system, kAudioHardwarePropertyDevices).filter { id in
-            !AudioProperty.objects(id, kAudioDevicePropertyStreams, scope: kAudioObjectPropertyScopeInput).isEmpty
-                && AudioProperty.read(id, kAudioDevicePropertyDeviceIsRunningSomewhere, default: UInt32(0)) == 1
+    private static func microphoneUse() -> MicrophoneUse {
+        guard let devices = audioObjects(AudioProperty.system, kAudioHardwarePropertyDevices) else { return .unknown }
+        return MicrophoneUse.combined(devices.map(microphoneUse))
+    }
+
+    private static func microphoneUse(of device: AudioObjectID) -> MicrophoneUse {
+        guard let inputs = audioObjects(device, kAudioDevicePropertyStreams, scope: kAudioObjectPropertyScopeInput) else {
+            return .unknown
         }
-        guard !running.isEmpty else { return false }
-        let isPureInput = { (id: AudioObjectID) in
-            AudioProperty.objects(id, kAudioDevicePropertyStreams, scope: kAudioObjectPropertyScopeOutput).isEmpty
+        if inputs.isEmpty { return .free }
+        guard let running = audioFlag(device, kAudioDevicePropertyDeviceIsRunningSomewhere) else { return .unknown }
+        if !running { return .free }
+        guard let outputs = audioObjects(device, kAudioDevicePropertyStreams, scope: kAudioObjectPropertyScopeOutput) else {
+            return .unknown
         }
-        if running.contains(where: isPureInput) { return true }
+        if outputs.isEmpty { return .inUse }
         // Kombigeräte (Headset mit einer ID für beides) laufen auch bei reiner
         // Wiedergabe: Dann muss wirklich jemand aufnehmen.
-        return AudioProperty.objects(AudioProperty.system, kAudioHardwarePropertyProcessObjectList).contains {
-            AudioProperty.read($0, kAudioProcessPropertyIsRunningInput, default: UInt32(0)) == 1
-                && AudioProperty.string($0, kAudioProcessPropertyBundleID) != "com.apple.MediaRemoteUIService"
+        guard let processes = audioObjects(AudioProperty.system, kAudioHardwarePropertyProcessObjectList) else {
+            return .unknown
         }
+        return MicrophoneUse.combined(processes.map { process in
+            guard let records = audioFlag(process, kAudioProcessPropertyIsRunningInput) else { return .unknown }
+            let isMediaUI = AudioProperty.string(process, kAudioProcessPropertyBundleID) == "com.apple.MediaRemoteUIService"
+            return records && !isMediaUI ? .inUse : .free
+        })
+    }
+
+    /// Wie `AudioProperty.objects`, unterscheidet aber „keine“ von „Fehler“.
+    private static func audioObjects(
+        _ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+        scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
+    ) -> [AudioObjectID]? {
+        var address = AudioProperty.address(selector)
+        address.mScope = scope
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(object, &address, 0, nil, &size) == noErr else { return nil }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard !ids.isEmpty else { return [] }
+        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &ids) == noErr else { return nil }
+        return Array(ids.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
+    }
+
+    private static func audioFlag(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> Bool? {
+        AudioProperty.read(object, selector, default: UInt32(0)).map { $0 != 0 }
     }
 
     // MARK: Ausschalten
@@ -128,9 +157,17 @@ final class LidObserver {
     static let clamshellMessage: UInt32 = 0x38 << 26 | 13 << 14 | 0x100
 
     /// Gehört dem Rückruf und lebt, bis die Queue keinen mehr zustellen kann.
+    /// Dieselbe Meldung kommt auch, wenn sich nur ändert, ob das Zuklappen
+    /// schlafen legt; weitergegeben wird nur ein echter Wechsel.
     private final class Box {
-        let onChange: @Sendable (Bool) -> Void
+        private let onChange: @Sendable (Bool) -> Void
+        private var isClosed = LidState.isClosed()
         init(_ onChange: @escaping @Sendable (Bool) -> Void) { self.onChange = onChange }
+        func report(closed: Bool) {
+            guard closed != isClosed else { return }
+            isClosed = closed
+            onChange(closed)
+        }
     }
 
     private let queue = DispatchQueue(label: "com.whisperm8.lid", qos: .userInitiated)
@@ -148,7 +185,7 @@ final class LidObserver {
         let result = IOServiceAddInterestNotification(port, root, kIOGeneralInterest, { refcon, _, message, argument in
             guard message == LidObserver.clamshellMessage, let refcon else { return }
             let bits = Int(bitPattern: argument)
-            Unmanaged<Box>.fromOpaque(refcon).takeUnretainedValue().onChange(bits & Int(kClamshellStateBit) != 0)
+            Unmanaged<Box>.fromOpaque(refcon).takeUnretainedValue().report(closed: bits & Int(kClamshellStateBit) != 0)
         }, box.toOpaque(), &notification)
         guard result == KERN_SUCCESS else {
             box.release()

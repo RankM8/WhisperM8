@@ -327,14 +327,20 @@ aufgeht: Wer davor sitzt, hat dann noch nichts gedrückt.
 - **Grenzen:** Eine Webseite mit Endlos-Video im sichtbaren Tab hält den
   Bildschirm an. Ein sichtbares Chrome, das ein Test steuert, zählt als echtes
   Programm. Ein Call ohne Bild, dessen Programm weder Mikrofon noch
-  Zusicherung hält, wird nicht erkannt.
+  Zusicherung hält, wird nicht erkannt. Bildschirm teilen in Chrome ohne Video
+  und ohne offenes Mikrofon schützt nicht, denn es meldet nur `Capturing`. Ein
+  Controller zählt nur über die Controller-Steuerung von WhisperM8, nicht in
+  einem Spiel, das selbst nichts meldet.
 - **Diktat:** Zählt vom Start bis nach dem Einfügen
   (`AppState.isDictationProcessing`), weil die Sperre das Einfügen sonst
   verhindert. Zugeklappt beobachtet der Controller das Ende, statt auf den Takt
-  zu warten. Eine offene Fehlermeldung zählt nicht mehr als Diktat.
+  zu warten. Eine offene Fehlermeldung zählt nicht mehr als Diktat; Prüfungen
+  laufen deshalb über den Run Loop statt über die Main-Queue, die ein Dialog
+  anhält. Schnellaktionen (markierten Text umarbeiten) zählen nicht als Diktat.
 - **Mikrofon:** Gefragt werden die Geräte
   (`kAudioDevicePropertyDeviceIsRunningSomewhere`), nicht die Prozesse:
-  `MediaRemoteUIService` meldet sich dauerhaft als Aufnehmender.
+  `MediaRemoteUIService` meldet sich dauerhaft als Aufnehmender. Antwortet
+  CoreAudio für ein Gerät nicht, bleibt der offene Bildschirm an.
 - **Ausschalten:** `pmset displaysleepnow`, ohne Rechte und ohne eine
   Einstellung zu ändern. Eine öffentliche Schnittstelle gibt es nicht, `pmset`
   ruft selbst ein privates Framework auf. Die App weckt den Bildschirm nie.
@@ -342,7 +348,17 @@ aufgeht: Wer davor sitzt, hat dann noch nichts gedrückt.
   (`kIOPMMessageClamshellStateChange`, `LidObserver`), der Rest läuft im
   30-s-Takt. Zusicherungen und Mikrofone werden bei offenem Deckel erst nach
   60 s ohne Eingabe gelesen und nie, solange der Bildschirm sicher aus ist.
-  Direkt vor dem Befehl werden Deckel und Eingabe noch einmal abgelesen.
+- **Vor dem Befehl** läuft die ganze Regel ein zweites Mal mit frischem Stand.
+  Danach gilt nur noch eine Freigabe (`DisplayOffPermit`), die auf der Queue
+  direkt vor `pmset` geprüft wird. Knopf oder Schalter aus, Beenden, Übergabe an
+  eine neue App (Merker), Deckel-, Monitor- und Benutzerwechsel und das Angehen
+  des Bildschirms entwerten sie.
+- **Fehler:** Ein gescheiterter Befehl zählt nicht als ausgeschaltet und wird
+  nach 1, 2, 4, 8, dann alle 10 min wiederholt. Ist die Liste der Bildschirme
+  nicht lesbar oder der letzte Monitorwechsel keine 3 s her, wird gewartet.
+- **Zuklappen** gilt nur nach einer echten Meldung als frisch. Startet die App
+  bei geschlossenem Deckel, zählen Eingaben. War der Deckel weniger als 10 s
+  offen, läuft der alte Abstand weiter.
 - **Gemessen am 24.12.2026** auf einem MacBook mit OLED, am Strom, zugeklappt,
   ohne externen Bildschirm: Ohne Befehl blieb der eingebaute Bildschirm an.
   Nach `displaysleepnow` schlief er innerhalb von 3 s und blieb bis zur letzten
@@ -353,8 +369,8 @@ aufgeht: Wer davor sitzt, hat dann noch nichts gedrückt.
   „sofort“, sperrt der Mac mit dem Ausschalten. Chats laufen weiter.
 - **Schalter:** Einstellungen › Agent Chats › „Mac wach halten“
   (`stayAwakeDisplayOffEnabled`, ab Werk an). Test-Instanz und Tests fassen den
-  Bildschirm nie an. Logs: `display_off`,
-  `display_off_skipped`, `display_kept_on`.
+  Bildschirm nie an. Logs: `display_off`
+  (mit `result=ok`, `failed` oder `revoked`), `display_kept_on`.
 
 ## Tabs
 

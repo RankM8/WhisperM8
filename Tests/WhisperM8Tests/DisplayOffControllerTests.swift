@@ -1,4 +1,5 @@
 import AppKit
+import os
 import XCTest
 @testable import WhisperM8
 
@@ -30,7 +31,8 @@ final class DisplayOffControllerTests: XCTestCase {
         let controller = DisplayOffController(
             system: system, preferences: preferences, now: { [unowned self] in clock },
             activity: { [unowned self] in activity },
-            onDictationChange: { [unowned self] in dictationObservers.append($0) }, wakeCenter: wakeCenter)
+            onDictationChange: { [unowned self] in dictationObservers.append($0) },
+            wakeCenter: wakeCenter, appCenter: wakeCenter)
         controller.isHoldingAwake = { [unowned self] in holding }
         controller.start()
         controllerQueue = controller.queue
@@ -138,7 +140,7 @@ final class DisplayOffControllerTests: XCTestCase {
         let controller = makeController()
         system.keepers = DisplayKeepers(claims: [DisplayClaim(
             name: "Video Wake Lock", processName: "Google Chrome", executablePath: "", bundleIdentifier: "com.google.Chrome",
-            isBackgroundOnly: false)], isMicrophoneInUse: true)
+            isBackgroundOnly: false)], microphone: .inUse)
         activity.isControllerHeld = true
         await moveLid(closed: true, controller)
         await flush(controller)
@@ -164,6 +166,43 @@ final class DisplayOffControllerTests: XCTestCase {
         clock += 5
         activity.isDictating = false
         dictationChanged()
+        await assertOffs(1)
+    }
+
+    /// Scheitert ein Diktat, wartet die Meldung aus einem Block der Main-Queue
+    /// heraus auf einen Klick. Bis dahin kommt dort nichts mehr an, zugeklappt
+    /// muss der Bildschirm trotzdem ausgehen. Dieser Test läuft selbst in so
+    /// einem Block und dreht nur den Lauf eines Dialogs weiter.
+    func testClosedLidTurnsOffBehindAnOpenAlert() async {
+        let controller = makeController()
+        runLikeAnOpenAlert { system.moveLid(closed: true) }
+        XCTAssertEqual(system.displayOffs, 1)
+        XCTAssertTrue(controller.state.isLidClosed)
+    }
+
+    private func runLikeAnOpenAlert(_ start: () -> Void) {
+        start()
+        // Ein Zeitgeber hält den Lauf am Leben, wie die Ereignisse eines Dialogs.
+        let timer = Timer(timeInterval: 0.02, repeats: true) { _ in }
+        RunLoop.main.add(timer, forMode: .modalPanel)
+        defer { timer.invalidate() }
+        let deadline = Date().addingTimeInterval(3)
+        while system.displayOffs == 0, Date() < deadline {
+            RunLoop.main.run(mode: .modalPanel, before: Date().addingTimeInterval(0.05))
+        }
+    }
+
+    /// Zugeklappt, während die App den Mac nicht wach hielt: Beginnt Stunden
+    /// später ein Chat zu arbeiten, gilt das nicht mehr als gerade zugeklappt.
+    func testClosingWithoutHoldingAwakeIsNotRemembered() async {
+        let controller = makeController()
+        holding = false
+        await moveLid(closed: true, controller)
+        await flush(controller)
+        holding = true
+        await check(controller, after: 7_200, idle: 1)
+        await assertOffs(0)
+        await check(controller, after: 60, idle: 61)
         await assertOffs(1)
     }
 
@@ -226,5 +265,212 @@ final class DisplayOffControllerTests: XCTestCase {
         await check(controller, idle: 5)
         XCTAssertEqual(system.statusReads, 1)
         XCTAssertEqual(system.keeperReads, 0)
+    }
+
+    // MARK: Änderungen, während das Ausschalten schon läuft
+
+    /// Macht den Controller bereit zum Ausschalten, hält die n-te Ablesung an,
+    /// ändert etwas und lässt sie dann mit ihrem alten Stand weiterlaufen.
+    private func offs(
+        lid: Bool, pausingAtRead read: Int, _ change: @MainActor (DisplayOffController) -> Void
+    ) async -> Int {
+        system = FakeStayAwakeSystem(installed: true)
+        activity = DisplayOffActivity()
+        holding = true
+        preferences.isStayAwakeDisplayOffEnabled = true
+        let controller = makeController()
+        if lid {
+            system.pause(atRead: read)
+            system.moveLid(closed: true)
+        } else {
+            await check(controller, after: 570, idle: 570)
+            clock += 30
+            system.display.inputIdle = 600
+            system.pause(atRead: read)
+            controller.check()
+        }
+        for _ in 0..<250 where !system.isPaused { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(system.isPaused, "Ablesung \(read) kam nicht")
+        change(controller)
+        system.resume()
+        await settle(controller)
+        return system.displayOffs
+    }
+
+    /// Alles Angestoßene abwarten: mehrmals Queue und Main Thread.
+    private func settle(_ controller: DisplayOffController) async {
+        for _ in 0..<8 {
+            await withCheckedContinuation { done in controller.queue.async { done.resume() } }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    func testWithoutAChangeTheHeldCommandStillRuns() async {
+        for read in 1...2 {
+            let open = await offs(lid: false, pausingAtRead: read) { _ in }
+            let closed = await offs(lid: true, pausingAtRead: read) { _ in }
+            XCTAssertEqual([open, closed], [1, 1], "Ablesung \(read)")
+        }
+    }
+
+    private func post(_ notification: Notification.Name) { wakeCenter.post(name: notification, object: nil) }
+
+    func testAnythingThatNeedsTheScreenStopsAPlannedCommand() async {
+        let changes: [(String, @MainActor (DisplayOffController) -> Void)] = [
+            ("Schalter aus", { _ in self.preferences.isStayAwakeDisplayOffEnabled = false }),
+            ("hält nicht mehr wach", { _ in self.holding = false }),
+            ("Diktat beginnt", { _ in self.activity.isDictating = true }),
+            ("Taste am Controller", { _ in self.activity.isControllerHeld = true }),
+            ("Eingabe am Controller", { _ in self.activity.controllerIdle = 0 }),
+            ("Bildschirm geht an", { _ in self.post(NSWorkspace.screensDidWakeNotification) }),
+            ("anderer Benutzer", { _ in self.post(NSWorkspace.sessionDidResignActiveNotification) }),
+            ("Monitorwechsel", { _ in self.post(NSApplication.didChangeScreenParametersNotification) }),
+            ("Mikrofon", { _ in self.system.keepers.microphone = .inUse }),
+            ("zugeklappt", { _ in self.system.moveLid(closed: true); self.system.display.hasExternalDisplay = true }),
+        ]
+        for (name, change) in changes {
+            let count = await offs(lid: false, pausingAtRead: 2, change)
+            XCTAssertEqual(count, 0, name)
+        }
+        let recent = await offs(lid: false, pausingAtRead: 1) { _ in self.system.display.inputIdle = 120 }
+        XCTAssertEqual(recent, 0, "die letzte Prüfung verlangt dieselben 10 Minuten")
+    }
+
+    func testReopeningAndMonitorStopAPlannedLidCommand() async {
+        let changes: [(String, @MainActor (DisplayOffController) -> Void)] = [
+            ("aufgeklappt", { _ in self.system.moveLid(closed: false) }),
+            ("Monitor angesteckt", { _ in
+                self.system.display.hasExternalDisplay = true
+                self.wakeCenter.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+            }),
+            ("Diktat beginnt", { _ in self.activity.isDictating = true }),
+        ]
+        for (name, change) in changes {
+            let count = await offs(lid: true, pausingAtRead: 2, change)
+            XCTAssertEqual(count, 0, name)
+        }
+    }
+
+    /// Widerruf im allerletzten Moment, die Regel ist schon zweimal durch.
+    func testRevokedRightBeforeTheCommand() async {
+        let changes: [(String, @MainActor (DisplayOffController) -> Void)] = [
+            ("Schalter aus", { _ in self.preferences.isStayAwakeDisplayOffEnabled = false }),
+            ("Knopf aus", { $0.revoke() }),
+            ("Beenden", { $0.stop() }),
+            ("Bildschirm geht an", { _ in self.post(NSWorkspace.screensDidWakeNotification) }),
+        ]
+        for (name, change) in changes {
+            system = FakeStayAwakeSystem(installed: true)
+            preferences.isStayAwakeDisplayOffEnabled = true
+            let controller = makeController()
+            let reached = OSAllocatedUnfairLock(initialState: false), go = DispatchSemaphore(value: 0)
+            controller.ownsStayAwake = {
+                reached.withLock { $0 = true }
+                _ = go.wait(timeout: .now() + 5)
+                return true
+            }
+            system.moveLid(closed: true)
+            for _ in 0..<250 where !reached.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(10)) }
+            change(controller)
+            go.signal()
+            // Ein neuer Anlauf nach dem Aufwachen darf wieder warten, zählt hier aber nicht.
+            controller.ownsStayAwake = { false }
+            await settle(controller)
+            XCTAssertEqual(system.displayOffs, 0, name)
+            XCTAssertNil(controller.state.lastCommandAt, "verworfen ist kein Versuch")
+        }
+    }
+
+    // MARK: Fehler und Abstand
+
+    func testUnreadableDisplayListNeverTurnsOff() async {
+        let controller = makeController()
+        system.display.hasExternalDisplay = nil
+        await moveLid(closed: true, controller)
+        await check(controller, after: 900, idle: 900)
+        await assertOffs(0, "Fehler ist nicht dasselbe wie „kein externer“")
+        system.display.hasExternalDisplay = false
+        await check(controller)
+        await assertOffs(1, "beim nächsten Takt lesbar")
+    }
+
+    func testMonitorChangeWaitsUntilTheListSettles() async {
+        let controller = makeController()
+        system.display.hasExternalDisplay = true
+        await moveLid(closed: true, controller)
+        await flush(controller)
+        system.display.hasExternalDisplay = false
+        clock += 900
+        system.display.inputIdle = 900
+        wakeCenter.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        await check(controller, after: 1)
+        await assertOffs(0, "gerade erst gewechselt")
+        await check(controller, after: 10)
+        await assertOffs(1)
+    }
+
+    /// App zugeklappt gestartet: Niemand hat gerade zugeklappt, Eingaben zählen.
+    func testStartingWithAClosedLidRespectsInput() async {
+        system.display.lidClosed = true
+        let controller = makeController()
+        await check(controller, idle: 2)
+        await assertOffs(0)
+        await check(controller, after: 60, idle: 62)
+        await assertOffs(1)
+    }
+
+    func testFailedCommandIsRetriedWithDistance() async {
+        let controller = makeController()
+        system.offFails = true
+        await moveLid(closed: true, controller)
+        await assertOffs(1)
+        XCTAssertEqual(controller.state.offsSinceLidClosed, 0, "gescheitert zählt nicht als ausgeschaltet")
+        await check(controller, after: 30)
+        await assertOffs(1, "nicht im Takt")
+        await check(controller, after: 30)
+        await assertOffs(2)
+        await check(controller, after: 60)
+        await assertOffs(2, "der Abstand wächst")
+        system.offFails = false
+        await check(controller, after: 60)
+        await assertOffs(3)
+        XCTAssertEqual(controller.state.offsSinceLidClosed, 1)
+    }
+
+    /// Aufgeklappt gescheitert: Die 10 Minuten beginnen nicht von vorn.
+    func testFailedIdleCommandIsRetriedAfterAMinute() async {
+        let controller = makeController()
+        system.offFails = true
+        await check(controller, after: 600, idle: 600)
+        await check(controller, after: 30, idle: 630)
+        await assertOffs(1)
+        system.offFails = false
+        await check(controller, after: 60, idle: 690)
+        await assertOffs(2)
+    }
+
+    func testFlutteringLidDoesNotBypassTheDistance() async {
+        let controller = makeController()
+        await moveLid(closed: true, controller)
+        await assertOffs(1)
+        for _ in 0..<4 {
+            clock += 6
+            await moveLid(closed: false, controller)
+            system.display.isDisplayAwake = true
+            clock += 1
+            await moveLid(closed: true, controller)
+            await flush(controller)
+        }
+        await assertOffs(1, "28 s Flattern, ein Befehl")
+        await check(controller, after: 60, idle: 60)
+        await assertOffs(2)
+    }
+
+    func testUnknownMicrophoneKeepsTheOpenDisplayOn() async {
+        let controller = makeController()
+        system.keepers.microphone = .unknown
+        await check(controller, after: 900, idle: 900)
+        await check(controller, after: 30, idle: 930)
+        await assertOffs(0)
     }
 }
