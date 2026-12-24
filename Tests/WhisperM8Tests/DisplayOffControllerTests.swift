@@ -12,6 +12,7 @@ final class DisplayOffControllerTests: XCTestCase {
     private var clock = Date(timeIntervalSince1970: 100_000)
     private var activity = DisplayOffActivity()
     private var holding = true
+    private var controllerQueue: DispatchQueue?
     private let wakeCenter = NotificationCenter()
 
     override func setUp() async throws {
@@ -30,6 +31,7 @@ final class DisplayOffControllerTests: XCTestCase {
             activity: { [unowned self] in activity }, wakeCenter: wakeCenter)
         controller.isHoldingAwake = { [unowned self] in holding }
         controller.start()
+        controllerQueue = controller.queue
         return controller
     }
 
@@ -48,6 +50,8 @@ final class DisplayOffControllerTests: XCTestCase {
     /// Der Befehl läuft nach der Entscheidung noch über die Queue.
     private func assertOffs(_ expected: Int, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) async {
         for _ in 0..<250 where system.displayOffs < expected { try? await Task.sleep(for: .milliseconds(20)) }
+        // Auch ein Befehl zu viel soll auffallen: alles Angestoßene abwarten.
+        for _ in 0..<2 { await withCheckedContinuation { done in controllerQueue?.async { done.resume() } ?? done.resume() } }
         XCTAssertEqual(system.displayOffs, expected, message, file: file, line: line)
     }
 
@@ -86,7 +90,7 @@ final class DisplayOffControllerTests: XCTestCase {
         await moveLid(closed: true, controller)
         await assertOffs(1)
         system.display.isDisplayAwake = true
-        await check(controller, after: 30)
+        await check(controller, after: 30, idle: 900)
         await assertOffs(1, "nicht im Takt")
         await check(controller, after: 30)
         await assertOffs(2)
@@ -126,7 +130,7 @@ final class DisplayOffControllerTests: XCTestCase {
         await flush(controller)
         await assertOffs(0)
         activity.isDictating = false
-        await check(controller)
+        await check(controller, after: 60, idle: 60)
         await assertOffs(1)
     }
 
@@ -143,6 +147,20 @@ final class DisplayOffControllerTests: XCTestCase {
         await assertOffs(1, "wer gerade aufweckt, sieht mehr als 30 Sekunden")
         await check(controller, after: 540, idle: 7_230)
         await assertOffs(2)
+    }
+
+    /// Prüfungen von vor einer Pause des Wachhaltens zählen nicht mehr.
+    func testPauseForgetsEarlierClearChecks() async {
+        let controller = makeController()
+        await check(controller, after: 100, idle: 100)
+        await check(controller, after: 30, idle: 130)
+        holding = false
+        await check(controller, after: 30, idle: 160)
+        holding = true
+        await check(controller, after: 3_600, idle: 3_760)
+        await assertOffs(0, "eine einzelne Prüfung kann Chromes Lücke treffen")
+        await check(controller, after: 30, idle: 3_790)
+        await assertOffs(1)
     }
 
     func testSwitchInSettingsTurnsItOffCompletely() async {

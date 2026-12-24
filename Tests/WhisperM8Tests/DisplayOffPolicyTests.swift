@@ -55,10 +55,28 @@ final class DisplayOffPolicyTests: XCTestCase {
         var time: TimeInterval = 0
         for delay in [60.0, 120, 240, 480, 600, 600] {
             closed.noteTurnedOff(now: start.addingTimeInterval(time))
-            XCTAssertEqual(decide(status(lid: true), state: closed, after: time + delay - 1), .wait)
-            XCTAssertEqual(decide(status(lid: true), state: closed, after: time + delay), .turnOff(.lidClosed))
+            XCTAssertEqual(decide(status(lid: true, idle: 900), state: closed, after: time + delay - 1), .wait)
+            XCTAssertEqual(decide(status(lid: true, idle: 900), state: closed, after: time + delay), .turnOff(.lidClosed))
+            XCTAssertEqual(decide(status(lid: true, awake: nil, idle: 900), state: closed, after: time + delay), .alreadyOff,
+                           "kein Bildschirm genannt: nicht endlos wiederholen")
             time += delay
         }
+    }
+
+    /// Monitor kurz abgemeldet oder Bildschirmfreigabe: Der Deckel ist lange
+    /// zu, und trotzdem arbeitet jemand am Mac.
+    func testClosedForLongWaitsWhileSomeoneUsesTheMac() {
+        let closed = state(clear: 0, lid: true)
+        XCTAssertEqual(decide(status(lid: true, idle: 3), state: closed, after: 3_600), .wait)
+        XCTAssertEqual(decide(status(lid: true, idle: 60), state: closed, after: 3_600), .turnOff(.lidClosed))
+    }
+
+    func testLastLookBeforeTheCommand() {
+        XCTAssertTrue(DisplayOffPolicy.stillHolds(.lidClosed, status: status(lid: true)))
+        XCTAssertFalse(DisplayOffPolicy.stillHolds(.lidClosed, status: status(lid: false)), "wieder aufgeklappt")
+        XCTAssertFalse(DisplayOffPolicy.stillHolds(.lidClosed, status: status(lid: true, external: true)))
+        XCTAssertTrue(DisplayOffPolicy.stillHolds(.idle, status: status(idle: 600)))
+        XCTAssertFalse(DisplayOffPolicy.stillHolds(.idle, status: status(idle: 0)), "gerade etwas gedrückt")
     }
 
     func testReopeningTheLidStartsOver() {
@@ -188,9 +206,10 @@ final class DisplayOffPolicyTests: XCTestCase {
 
     // MARK: Systemzugriff
 
-    /// Die echte Fassung verweigert sich in Tests.
-    func testLiveSystemRefusesToTurnDisplaysOffInTests() {
-        XCTAssertFalse(LiveStayAwakeSystem().turnDisplaysOff())
+    /// Nur die Sperre prüfen, nie die echte Funktion aufrufen: Ginge die
+    /// Sperre kaputt, würde sonst der Testlauf den Bildschirm ausschalten.
+    func testLiveSystemIsLockedInTests() {
+        XCTAssertFalse(LiveStayAwakeSystem.mayTouchDisplays)
     }
 
     func testClamshellMessageMatchesTheHeader() {

@@ -19,7 +19,7 @@ final class DisplayOffController {
     private let activity: @MainActor () -> DisplayOffActivity
     private let wakeCenter: NotificationCenter
     /// Eigene Queue: Das Zuklappen soll nicht hinter `sudo` oder `pmset -g` warten.
-    private let queue = DispatchQueue(label: "com.whisperm8.display-off", qos: .utility)
+    let queue = DispatchQueue(label: "com.whisperm8.display-off", qos: .utility)
 
     private(set) var state: DisplayOffState
     private var lidObserver: AnyObject?
@@ -82,6 +82,7 @@ final class DisplayOffController {
     /// `completion` kommt nach der Entscheidung (Tests warten darauf).
     func check(completion: (@MainActor () -> Void)? = nil) {
         guard isActive else {
+            state.forgetClearChecks()
             completion?()
             return
         }
@@ -117,6 +118,10 @@ final class DisplayOffController {
         let count = state.offsSinceLidClosed
         let system = self.system
         queue.async {
+            guard DisplayOffPolicy.stillHolds(reason, status: system.displayStatus()) else {
+                Logger.stayAwake.info("display_off_skipped reason=\(reason.rawValue, privacy: .public)")
+                return
+            }
             let ok = system.turnDisplaysOff()
             Logger.stayAwake.info("display_off reason=\(reason.rawValue, privacy: .public) ok=\(ok, privacy: .public) lid_count=\(count, privacy: .public)")
         }

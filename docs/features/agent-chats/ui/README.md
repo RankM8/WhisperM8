@@ -306,7 +306,7 @@ Name `Capturing`). Solange `isHoldingAwake` gilt, schaltet der
 
 | Lage | Verhalten |
 |---|---|
-| Deckel zu, kein externer Bildschirm | sofort aus; geht er wieder an, erneut nach 1, 2, 4, 8, dann alle 10 min |
+| Deckel zu, kein externer Bildschirm | beim Zuklappen sofort aus; geht er wieder an, erneut nach 1, 2, 4, 8, dann alle 10 min, aber nur, wenn 60 s keine Eingabe kam (Bildschirmfreigabe, Monitor im Standby) |
 | Deckel zu, externer Bildschirm | bleibt an |
 | Deckel offen | aus nach 10 min ohne Maus, Tastatur oder Controller |
 | Diktat, gehaltene Controller-Taste, Mikrofon in Benutzung, Video oder Call | bleibt an, danach beginnen die 10 min neu |
@@ -322,8 +322,8 @@ aufgeht: Wer davor sitzt, hat dann noch nichts gedrückt.
   kommt von einem Test-Browser (`chrome-headless-shell`, „Google Chrome for
   Testing“, Pfade von Playwright und Puppeteer, normales Chrome ohne
   Dock-Symbol, also mit `--headless`). Im Zweifel bleibt der Bildschirm an.
-  Chrome gibt seine Video-Zusicherung zwischendurch kurz zurück; ausgeschaltet
-  wird deshalb erst nach zwei Prüfungen ohne Befund.
+  Chrome gibt seine Video-Zusicherung zwischendurch kurz zurück; bei offenem
+  Deckel wird deshalb erst nach zwei Prüfungen ohne Befund ausgeschaltet.
 - **Grenzen:** Eine Webseite mit Endlos-Video im sichtbaren Tab hält den
   Bildschirm an. Ein sichtbares Chrome, das ein Test steuert, zählt als echtes
   Programm. Ein Call ohne Bild, dessen Programm weder Mikrofon noch
@@ -336,13 +336,15 @@ aufgeht: Wer davor sitzt, hat dann noch nichts gedrückt.
   ruft selbst ein privates Framework auf. Die App weckt den Bildschirm nie.
 - **Takt:** Das Zuklappen meldet `IOPMrootDomain`
   (`kIOPMMessageClamshellStateChange`, `LidObserver`), der Rest läuft im
-  30-s-Takt. Zusicherungen und Mikrofone werden erst nach 60 s ohne Eingabe
-  gelesen und nicht, solange der Bildschirm aus ist.
+  30-s-Takt. Zusicherungen und Mikrofone werden bei offenem Deckel erst nach
+  60 s ohne Eingabe gelesen und nie, solange der Bildschirm sicher aus ist.
+  Direkt vor dem Befehl werden Deckel und Eingabe noch einmal abgelesen.
 - **Sperre:** Steht „Passwort erforderlich“ in den Systemeinstellungen auf
   „sofort“, sperrt der Mac mit dem Ausschalten. Chats laufen weiter.
 - **Schalter:** Einstellungen › Agent Chats › „Mac wach halten“
   (`stayAwakeDisplayOffEnabled`, ab Werk an). Test-Instanz und Tests fassen den
-  Bildschirm nie an. Logs: `display_off`, `display_kept_on`.
+  Bildschirm nie an. Logs: `display_off`,
+  `display_off_skipped`, `display_kept_on`.
 
 ## Tabs
 

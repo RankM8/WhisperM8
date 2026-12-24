@@ -105,10 +105,14 @@ extension LiveStayAwakeSystem {
     /// selbst ruft dazu ein privates Framework auf (`SLSDisplayManager…`), und
     /// der alte Weg über `IODisplayWrangler` ist undokumentiert.
     func turnDisplaysOff() -> Bool {
-        // Tests und Test-Instanz fassen den Bildschirm nie an, auch dann nicht,
-        // wenn jemand die echte Fassung versehentlich einsetzt.
-        guard !AppInstance.isTestInstance, NSClassFromString("XCTestCase") == nil else { return false }
+        guard Self.mayTouchDisplays else { return false }
         return run(SleepDisablePermission.pmset, ["displaysleepnow"]).status == 0
+    }
+
+    /// Tests und Test-Instanz fassen den Bildschirm nie an, auch dann nicht,
+    /// wenn jemand die echte Fassung versehentlich einsetzt.
+    static var mayTouchDisplays: Bool {
+        !AppInstance.isTestInstance && NSClassFromString("XCTestCase") == nil
     }
 
     func observeLid(_ onChange: @escaping @Sendable (Bool) -> Void) -> AnyObject? {

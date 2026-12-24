@@ -90,6 +90,7 @@ struct DisplayOffState: Equatable, Sendable {
     private(set) var quietSince: Date
     private(set) var lastOffAt: Date?
     private(set) var isLidClosed = false
+    private(set) var lidClosedAt: Date?
     /// Wie oft seit dem Zuklappen ausgeschaltet wurde.
     private(set) var offsSinceLidClosed = 0
     /// Prüfungen hintereinander, bei denen niemand den Bildschirm brauchte.
@@ -100,6 +101,7 @@ struct DisplayOffState: Equatable, Sendable {
     mutating func noteLid(closed: Bool, now: Date) {
         guard closed != isLidClosed else { return }
         isLidClosed = closed
+        lidClosedAt = closed ? now : nil
         offsSinceLidClosed = 0
         if !closed { restartQuiet(now: now) }
     }
@@ -111,6 +113,9 @@ struct DisplayOffState: Equatable, Sendable {
     }
 
     mutating func noteClearCheck() { clearChecks += 1 }
+
+    /// Es wurde eine Weile nicht geprüft: Alte Prüfungen sagen nichts mehr.
+    mutating func forgetClearChecks() { clearChecks = 0 }
 
     mutating func noteTurnedOff(now: Date) {
         restartQuiet(now: now)
@@ -126,13 +131,15 @@ enum DisplayOffPolicy {
     /// Zwischen zwei Befehlen liegt immer mindestens so viel, auch wenn der
     /// Deckelsensor flattert.
     static let minimumGap: TimeInterval = 5
+    /// So lange nach der Meldung gilt der Deckel als gerade zugeklappt.
+    static let freshlyClosed: TimeInterval = 10
     static let lidRetryFirst: TimeInterval = 60
     static let lidRetryMax: TimeInterval = 10 * 60
     /// Chrome gibt seine Video-Zusicherung zwischendurch kurz zurück und holt
     /// sie neu. Eine einzelne Prüfung ohne Zusicherung heißt deshalb nichts.
     static let requiredClearChecks = 2
-    /// Vorher sitzt jemand am Mac; wer den Bildschirm braucht, ist dann egal.
-    static let keeperCheckIdle: TimeInterval = 60
+    /// Bei einer jüngeren Eingabe benutzt gerade jemand den Mac.
+    static let inUseIdle: TimeInterval = 60
 
     /// Zugeklappt wieder angegangen: 1, 2, 4, 8, dann alle 10 Minuten.
     static func lidRetryDelay(afterOffs count: Int) -> TimeInterval {
@@ -144,7 +151,7 @@ enum DisplayOffPolicy {
     static func needsKeepers(_ status: DisplayStatus) -> Bool {
         guard status.isSessionActive, status.isDisplayAwake != false else { return false }
         if status.lidClosed { return !status.hasExternalDisplay }
-        return status.inputIdle >= keeperCheckIdle
+        return status.inputIdle >= inUseIdle
     }
 
     static func keepReason(keepers: DisplayKeepers, activity: DisplayOffActivity) -> DisplayKeepReason? {
@@ -170,12 +177,27 @@ enum DisplayOffPolicy {
         if let sinceLastOff, sinceLastOff < minimumGap { return .wait }
 
         if status.lidClosed {
+            // Direkt nach dem Zuklappen zählt die letzte Eingabe nicht. Danach
+            // schon: Wer per Bildschirmfreigabe arbeitet oder gerade seinen
+            // Monitor aufweckt, soll nicht vor einem gesperrten Mac sitzen.
+            let isFresh = state.lidClosedAt.map { now.timeIntervalSince($0) < freshlyClosed } ?? false
+            guard isFresh || status.inputIdle >= inUseIdle else { return .wait }
             guard state.offsSinceLidClosed > 0, let sinceLastOff else { return .turnOff(.lidClosed) }
+            if status.isDisplayAwake == nil { return .alreadyOff }
             return sinceLastOff >= lidRetryDelay(afterOffs: state.offsSinceLidClosed) ? .turnOff(.lidClosed) : .wait
         }
 
         guard status.isDisplayAwake == true, state.clearChecks >= requiredClearChecks else { return .wait }
         let idle = min(status.inputIdle, controllerIdle ?? .infinity, now.timeIntervalSince(state.quietSince))
         return idle >= idleLimit ? .turnOff(.idle) : .wait
+    }
+
+    /// Letzter Blick direkt vor dem Befehl: Hat inzwischen jemand aufgeklappt
+    /// oder etwas eingegeben?
+    static func stillHolds(_ reason: DisplayOffReason, status: DisplayStatus) -> Bool {
+        switch reason {
+        case .lidClosed: return status.lidClosed && !status.hasExternalDisplay
+        case .idle: return status.inputIdle >= inUseIdle
+        }
     }
 }
