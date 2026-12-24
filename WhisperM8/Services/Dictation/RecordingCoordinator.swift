@@ -64,7 +64,9 @@ final class RecordingCoordinator {
     let reportStore: TranscriptRunReportStore
 
     var recordingStartTime: Date?
-    private(set) var isProcessing = false
+    private(set) var isProcessing = false {
+        didSet { appState?.isDictationProcessing = isProcessing }
+    }
     /// Hotkey gedrückt, Mikrofon läuft noch nicht (AirPods: Bluetooth-Profilwechsel 1–2 s).
     private(set) var isStartingRecording = false
     /// ✕ während „Mikrofon verbindet …": Der Start wird nach dem Engine-Start verworfen.

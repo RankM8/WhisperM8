@@ -306,10 +306,10 @@ Name `Capturing`). Solange `isHoldingAwake` gilt, schaltet der
 
 | Lage | Verhalten |
 |---|---|
-| Deckel zu, kein externer Bildschirm | beim Zuklappen sofort aus; geht er wieder an, erneut nach 1, 2, 4, 8, dann alle 10 min, aber nur, wenn 60 s keine Eingabe kam (Bildschirmfreigabe, Monitor im Standby) |
+| Deckel zu, kein externer Bildschirm | immer aus, beim Zuklappen sofort, auch bei Video, Call und offenem Mikrofon; läuft ein Diktat oder seine Umwandlung, direkt danach. Geht er wieder an, erneut nach 1, 2, 4, 8, dann alle 10 min, aber nur, wenn 60 s keine Eingabe kam (Bildschirmfreigabe, Monitor im Standby) |
 | Deckel zu, externer Bildschirm | bleibt an |
 | Deckel offen | aus nach 10 min ohne Maus, Tastatur oder Controller |
-| Diktat, gehaltene Controller-Taste, Mikrofon in Benutzung, Video oder Call | bleibt an, danach beginnen die 10 min neu |
+| Deckel offen, dazu Diktat, gehaltene Controller-Taste, Mikrofon in Benutzung, Video oder Call | bleibt an, danach beginnen die 10 min neu |
 | anderer Benutzer vorn (schneller Benutzerwechsel) | nichts tun |
 
 Die 10 Minuten beginnen auch neu, wenn der Bildschirm angeht oder der Deckel
@@ -328,6 +328,10 @@ aufgeht: Wer davor sitzt, hat dann noch nichts gedrückt.
   Bildschirm an. Ein sichtbares Chrome, das ein Test steuert, zählt als echtes
   Programm. Ein Call ohne Bild, dessen Programm weder Mikrofon noch
   Zusicherung hält, wird nicht erkannt.
+- **Diktat:** Zählt vom Start bis nach dem Einfügen
+  (`AppState.isDictationProcessing`), weil die Sperre das Einfügen sonst
+  verhindert. Zugeklappt beobachtet der Controller das Ende, statt auf den Takt
+  zu warten. Eine offene Fehlermeldung zählt nicht mehr als Diktat.
 - **Mikrofon:** Gefragt werden die Geräte
   (`kAudioDevicePropertyDeviceIsRunningSomewhere`), nicht die Prozesse:
   `MediaRemoteUIService` meldet sich dauerhaft als Aufnehmender.
@@ -339,6 +343,12 @@ aufgeht: Wer davor sitzt, hat dann noch nichts gedrückt.
   30-s-Takt. Zusicherungen und Mikrofone werden bei offenem Deckel erst nach
   60 s ohne Eingabe gelesen und nie, solange der Bildschirm sicher aus ist.
   Direkt vor dem Befehl werden Deckel und Eingabe noch einmal abgelesen.
+- **Gemessen am 24.12.2026** auf einem MacBook mit OLED, am Strom, zugeklappt,
+  ohne externen Bildschirm: Ohne Befehl blieb der eingebaute Bildschirm an.
+  Nach `displaysleepnow` schlief er innerhalb von 3 s und blieb bis zur letzten
+  Messung nach 16 s aus. macOS führt ihn zugeklappt weiter als online.
+  Browser-Tests liefen danach normal, unsichtbar wie sichtbar, samt
+  Bildschirmfotos und Klicks.
 - **Sperre:** Steht „Passwort erforderlich“ in den Systemeinstellungen auf
   „sofort“, sperrt der Mac mit dem Ausschalten. Chats laufen weiter.
 - **Schalter:** Einstellungen › Agent Chats › „Mac wach halten“

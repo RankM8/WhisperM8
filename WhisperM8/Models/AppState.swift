@@ -42,6 +42,10 @@ final class AppState {
     }
     var selectedOutputMode = OutputMode.defaultMode()
     var isPostProcessing = false
+    /// Vom Start bis nach dem Einfügen, ohne Lücke zwischen den Phasen: Nach
+    /// der Nacharbeit ist `recordingPhase` schon `.idle`, der Text aber noch
+    /// nicht abgeliefert. Gepflegt vom RecordingCoordinator.
+    var isDictationProcessing = false
     var lastRawTranscription: String?
     var lastFinalTranscription: String?
     var lastOutputMode: OutputMode?

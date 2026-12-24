@@ -13,6 +13,7 @@ final class DisplayOffControllerTests: XCTestCase {
     private var activity = DisplayOffActivity()
     private var holding = true
     private var controllerQueue: DispatchQueue?
+    private var dictationObservers: [@MainActor () -> Void] = []
     private let wakeCenter = NotificationCenter()
 
     override func setUp() async throws {
@@ -28,7 +29,8 @@ final class DisplayOffControllerTests: XCTestCase {
     private func makeController() -> DisplayOffController {
         let controller = DisplayOffController(
             system: system, preferences: preferences, now: { [unowned self] in clock },
-            activity: { [unowned self] in activity }, wakeCenter: wakeCenter)
+            activity: { [unowned self] in activity },
+            onDictationChange: { [unowned self] in dictationObservers.append($0) }, wakeCenter: wakeCenter)
         controller.isHoldingAwake = { [unowned self] in holding }
         controller.start()
         controllerQueue = controller.queue
@@ -45,6 +47,13 @@ final class DisplayOffControllerTests: XCTestCase {
 
     private func flush(_ controller: DisplayOffController) async {
         await withCheckedContinuation { continuation in controller.check { continuation.resume() } }
+    }
+
+    /// Wie die echte Beobachtung meldet sich jeder Beobachter nur einmal.
+    private func dictationChanged() {
+        let observers = dictationObservers
+        dictationObservers = []
+        observers.forEach { $0() }
     }
 
     /// Der Befehl läuft nach der Entscheidung noch über die Queue.
@@ -123,14 +132,52 @@ final class DisplayOffControllerTests: XCTestCase {
         await assertOffs(1)
     }
 
-    func testDictationKeepsItOnEvenWithClosedLid() async {
+    /// Ein Programm, das Mikrofon oder Video dauernd offen hält, darf den
+    /// Bildschirm unter dem Deckel nicht leuchten lassen.
+    func testVideoCallAndMicrophoneDoNotKeepTheClosedLidOn() async {
+        let controller = makeController()
+        system.keepers = DisplayKeepers(claims: [DisplayClaim(
+            name: "Video Wake Lock", processName: "Google Chrome", executablePath: "", bundleIdentifier: "com.google.Chrome",
+            isBackgroundOnly: false)], isMicrophoneInUse: true)
+        activity.isControllerHeld = true
+        await moveLid(closed: true, controller)
+        await flush(controller)
+        await assertOffs(1)
+    }
+
+    /// Das Diktat läuft zugeklappt zu Ende, dann geht der Bildschirm direkt
+    /// aus: ohne auf den Takt zu warten, und obwohl der Hotkey eben eine
+    /// Eingabe war.
+    func testClosedLidWaitsForDictationAndTurnsOffRightAfter() async {
         let controller = makeController()
         activity.isDictating = true
+        system.display.inputIdle = 1
         await moveLid(closed: true, controller)
         await flush(controller)
         await assertOffs(0)
+
+        clock += 40
+        dictationChanged()
+        await flush(controller)
+        await assertOffs(0, "die Umwandlung läuft noch")
+
+        clock += 5
         activity.isDictating = false
-        await check(controller, after: 60, idle: 60)
+        dictationChanged()
+        await assertOffs(1)
+    }
+
+    /// Mit externem Bildschirm zugeklappt gearbeitet: Meldet der sich kurz ab,
+    /// während jemand tippt, bleibt es ruhig.
+    func testExternalDisplayDroppingOutWhileInUseChangesNothing() async {
+        let controller = makeController()
+        system.display.hasExternalDisplay = true
+        await moveLid(closed: true, controller)
+        await flush(controller)
+        system.display.hasExternalDisplay = false
+        await check(controller, after: 5, idle: 1)
+        await assertOffs(0)
+        await check(controller, after: 60, idle: 61)
         await assertOffs(1)
     }
 

@@ -66,7 +66,8 @@ final class DisplayOffPolicyTests: XCTestCase {
     /// Monitor kurz abgemeldet oder Bildschirmfreigabe: Der Deckel ist lange
     /// zu, und trotzdem arbeitet jemand am Mac.
     func testClosedForLongWaitsWhileSomeoneUsesTheMac() {
-        let closed = state(clear: 0, lid: true)
+        var closed = state(clear: 0, lid: true)
+        closed.noteLidHandled()
         XCTAssertEqual(decide(status(lid: true, idle: 3), state: closed, after: 3_600), .wait)
         XCTAssertEqual(decide(status(lid: true, idle: 60), state: closed, after: 3_600), .turnOff(.lidClosed))
     }
@@ -133,11 +134,28 @@ final class DisplayOffPolicyTests: XCTestCase {
         XCTAssertEqual(decide(status(idle: 900), state: state(clear: 1), after: 5_000), .wait)
     }
 
-    func testReasonsKeepTheDisplayOnInBothCases() {
+    func testReasonsKeepTheOpenDisplayOn() {
         for reason in [DisplayKeepReason.dictation, .controllerHeld, .microphone, .video] {
             XCTAssertEqual(decide(status(idle: 900), keep: reason, state: state(), after: 5_000), .keep(reason))
-            XCTAssertEqual(decide(status(lid: true), keep: reason, state: state(lid: true), after: 0), .keep(reason))
         }
+    }
+
+    /// Unter dem Deckel sieht niemand hin. Nur ein Diktat darf zu Ende laufen,
+    /// weil die Sperre sonst das Einfügen verhindert.
+    func testClosedLidOnlyWaitsForDictation() {
+        for reason in [DisplayKeepReason.controllerHeld, .microphone, .video] {
+            XCTAssertEqual(decide(status(lid: true), keep: reason, state: state(lid: true), after: 0), .turnOff(.lidClosed))
+        }
+        XCTAssertEqual(decide(status(lid: true), keep: .dictation, state: state(lid: true), after: 0), .keep(.dictation))
+    }
+
+    /// Scheitert die Umwandlung, bleibt ihre Fehlermeldung offen, bis jemand
+    /// klickt. Das ist kein laufendes Diktat mehr.
+    func testOpenErrorAlertIsNoDictation() {
+        XCTAssertTrue(DisplayOffPolicy.isDictating(isRecording: true, isConverting: false, isAlertOpen: true))
+        XCTAssertTrue(DisplayOffPolicy.isDictating(isRecording: false, isConverting: true, isAlertOpen: false))
+        XCTAssertFalse(DisplayOffPolicy.isDictating(isRecording: false, isConverting: true, isAlertOpen: true))
+        XCTAssertFalse(DisplayOffPolicy.isDictating(isRecording: false, isConverting: false, isAlertOpen: false))
     }
 
     func testAnotherUsersSessionIsNeverTurnedOff() {
@@ -198,7 +216,7 @@ final class DisplayOffPolicyTests: XCTestCase {
     func testKeepersAreOnlyReadWhenNeeded() {
         XCTAssertFalse(DisplayOffPolicy.needsKeepers(status(idle: 59)))
         XCTAssertTrue(DisplayOffPolicy.needsKeepers(status(idle: 60)))
-        XCTAssertTrue(DisplayOffPolicy.needsKeepers(status(lid: true)))
+        XCTAssertFalse(DisplayOffPolicy.needsKeepers(status(lid: true, idle: 900)), "unter dem Deckel zählen sie nicht")
         XCTAssertFalse(DisplayOffPolicy.needsKeepers(status(lid: true, external: true)))
         XCTAssertFalse(DisplayOffPolicy.needsKeepers(status(awake: false, idle: 900)))
         XCTAssertFalse(DisplayOffPolicy.needsKeepers(status(session: false, idle: 900)))

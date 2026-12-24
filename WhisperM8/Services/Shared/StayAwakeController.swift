@@ -160,6 +160,9 @@ final class StayAwakeController: ObservableObject {
                 self?.displayOff.check()
             }
         }
+        // Auch hinter einem offenen Dialog: Sonst stünde der Takt, solange
+        // etwa eine Fehlermeldung zugeklappt auf einen Klick wartet.
+        if let timer { RunLoop.main.add(timer, forMode: .common) }
         refreshPower()
     }
 

@@ -158,6 +158,7 @@ final class RecordingCoordinatorDeliveryTests: XCTestCase {
 
         pasteSpy = PasteEnvironmentSpy()
         historyRecords = []
+        processingAtDelivery = []
         chatWriter = ChatWriterSpy()
         notices = []
     }
@@ -182,6 +183,9 @@ final class RecordingCoordinatorDeliveryTests: XCTestCase {
         UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
         try? FileManager.default.removeItem(at: tempDir)
     }
+
+    /// Stand von `isDictationProcessing`, während der Text abgeliefert wird.
+    private var processingAtDelivery: [Bool] = []
 
     // MARK: Helfer
 
@@ -210,6 +214,7 @@ final class RecordingCoordinatorDeliveryTests: XCTestCase {
             transcriptionPrewarmer: { _ in },
             dictationHistoryRecorder: { [weak self] record in
                 self?.historyRecords.append(record)
+                self?.processingAtDelivery.append(AppState.shared.isDictationProcessing)
                 return true
             },
             chatWriter: chatWriter,
@@ -574,6 +579,30 @@ final class RecordingCoordinatorDeliveryTests: XCTestCase {
         XCTAssertTrue(chatWriter.stateQueries.isEmpty)
         XCTAssertTrue(chatWriter.writes.isEmpty)
         XCTAssertEqual(historyRecords.map(\.text), ["Wie immer"])
+    }
+
+    /// Für den Bildschirm unter dem Deckel (WM8-186): Das Diktat gilt bis nach
+    /// dem Abliefern als laufend, und sein Ende meldet sich von selbst.
+    func testProcessingLastsUntilDeliveryAndReportsItsEnd() async throws {
+        preferences.isAutoPasteEnabled = false
+        let coordinator = makeCoordinator(text: "Fertig")
+        _ = try prepareRunningRecording(coordinator, target: .frontApp, startedSecondsAgo: 5)
+        var seen: [Bool] = []
+        @MainActor func observe() {
+            DisplayOffActivity.onLiveDictationChange {
+                seen.append(AppState.shared.isDictationProcessing)
+                observe()
+            }
+        }
+        observe()
+
+        await coordinator.stopRecording()
+
+        XCTAssertEqual(processingAtDelivery, [true])
+        XCTAssertFalse(AppState.shared.isDictationProcessing)
+        for _ in 0..<100 where seen.last != false { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(seen.last, false, "das Ende kommt ohne Takt an")
+        XCTAssertTrue(seen.contains(true))
     }
 
     func testCancelledTranscriptionKeepsTargetAndRetryDropsSubmit() async throws {
