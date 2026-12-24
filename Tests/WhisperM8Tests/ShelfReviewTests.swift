@@ -215,6 +215,21 @@ import XCTest
         XCTAssertEqual(board.string(forType: .string), "von woanders"); XCTAssertNil(board.data(forType: .png))
     }
 
+    /// In Chat A kopieren, sofort in Chat B kopieren: B gilt, auch wenn A zuerst fertig würde.
+    func testNewerCopyFromAnotherChatWinsOverAFasterOlderOne() async throws {
+        let url = try write("Notiz.txt", Data("A".utf8))
+        let target = try RegieLocalText.Target(URL(fileURLWithPath: RegiePreviewPlan.localPath(url.path)))
+        func view() -> RegieFilePreview { RegieFilePreview(project: nil, request: .constant(nil), chatID: UUID()) }
+        XCTAssertTrue(view().copier === ShelfCopier.shared && view().copier === view().copier)
+
+        let board = board(), copier = ShelfCopier(board: board), file = entry("Notiz.txt")
+        let older = Task { try await copier.copy([file]) { _ in try await Task.sleep(for: .milliseconds(60)); return (target, Data("A".utf8)) } }
+        try await Task.sleep(for: .milliseconds(20))
+        let newer = Task { try await copier.copy([file]) { _ in try await Task.sleep(for: .milliseconds(160)); return (target, Data("B".utf8)) } }
+        let outcomes = [try await older.value, try await newer.value]
+        XCTAssertEqual(outcomes, [.dropped, .copied]); XCTAssertEqual(board.string(forType: .string), "B")
+    }
+
     // MARK: 6 Vorschaubild
 
     func testNewVersionNeverShowsTheOldThumbnail() async throws {

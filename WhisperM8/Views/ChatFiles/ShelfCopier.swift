@@ -5,6 +5,10 @@ import UniformTypeIdentifiers
 /// Geschrieben wird erst, wenn alles gelesen ist, und nur, wenn der Auftrag dann noch gilt. Ein
 /// Chatwechsel beendet ihn nicht: Man kopiert ja oft, um woanders einzufügen.
 @MainActor final class ShelfCopier {
+    /// Alle Ansichten schreiben in dieselbe Zwischenablage. Mit eigenen Kopierern könnte ein älterer
+    /// Auftrag aus Chat A den neueren aus Chat B verdrängen.
+    static let shared = ShelfCopier()
+
     typealias Load = (ChatFileShelf.Entry) async throws -> (target: RegieLocalText.Target, bytes: Data)
     enum Outcome: Equatable {
         case copied, failed

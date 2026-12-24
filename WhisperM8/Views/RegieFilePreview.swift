@@ -32,7 +32,8 @@ struct RegieFilePreview: View {
     @State private var browse = ShelfBrowse()
     @State private var thumbnails: ShelfThumbnails?
     @State private var note = ShelfNote()
-    @State private var copier = ShelfCopier()
+    /// Einer für alle Chats: Der jüngste Auftrag zählt, egal in welchem Chat er begann.
+    var copier = ShelfCopier.shared
     @State private var info: ChatFileShelf.Entry?
     /// Runden, die bei diesem Besuch noch „Neu“ heißen, obwohl sie schon zu sehen waren.
     @State private var fresh: Set<UUID> = []
