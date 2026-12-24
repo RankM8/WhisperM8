@@ -21,6 +21,8 @@ protocol StayAwakeSystem: Sendable {
     // Bildschirm (WM8-186, `DisplayOffController`)
 
     func displayStatus() -> DisplayStatus
+    /// Nur die Eingabezeit aus `displayStatus()`, für den letzten Blick.
+    func inputIdle() -> TimeInterval
     /// Teurer als `displayStatus()` (Zusicherungen und Mikrofone aller Programme).
     func displayKeepers() -> DisplayKeepers
     /// Schaltet alle Bildschirme sofort aus, ohne eine Einstellung zu ändern.

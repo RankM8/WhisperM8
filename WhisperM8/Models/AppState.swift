@@ -46,6 +46,9 @@ final class AppState {
     /// der Nacharbeit ist `recordingPhase` schon `.idle`, der Text aber noch
     /// nicht abgeliefert. Gepflegt vom RecordingCoordinator.
     var isDictationProcessing = false
+    /// Die Meldung „Transkription fehlgeschlagen“ wartet auf einen Klick.
+    /// Andere Dialoge zählen nicht: Dahinter läuft ein Diktat weiter.
+    var isDictationErrorAlertOpen = false
     var lastRawTranscription: String?
     var lastFinalTranscription: String?
     var lastOutputMode: OutputMode?

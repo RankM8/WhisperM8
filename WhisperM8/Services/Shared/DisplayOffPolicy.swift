@@ -229,8 +229,8 @@ enum DisplayOffPolicy {
 
     /// Scheitert die Umwandlung, wartet ihre Fehlermeldung auf einen Klick.
     /// Zugeklappt könnte das Stunden dauern, deshalb zählt sie nicht mehr.
-    static func isDictating(isRecording: Bool, isConverting: Bool, isAlertOpen: Bool) -> Bool {
-        isRecording || (isConverting && !isAlertOpen)
+    static func isDictating(isRecording: Bool, isConverting: Bool, isErrorAlertOpen: Bool) -> Bool {
+        isRecording || (isConverting && !isErrorAlertOpen)
     }
 
     static func decide(

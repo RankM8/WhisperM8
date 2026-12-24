@@ -334,7 +334,8 @@ aufgeht: Wer davor sitzt, hat dann noch nichts gedrückt.
 - **Diktat:** Zählt vom Start bis nach dem Einfügen
   (`AppState.isDictationProcessing`), weil die Sperre das Einfügen sonst
   verhindert. Zugeklappt beobachtet der Controller das Ende, statt auf den Takt
-  zu warten. Eine offene Fehlermeldung zählt nicht mehr als Diktat; Prüfungen
+  zu warten. Die offene Meldung „Transkription fehlgeschlagen“ zählt nicht mehr
+  als Diktat (`isDictationErrorAlertOpen`), andere Dialoge ändern nichts. Prüfungen
   laufen deshalb über den Run Loop statt über die Main-Queue, die ein Dialog
   anhält. Schnellaktionen (markierten Text umarbeiten) zählen nicht als Diktat.
 - **Mikrofon:** Gefragt werden die Geräte
@@ -350,7 +351,8 @@ aufgeht: Wer davor sitzt, hat dann noch nichts gedrückt.
   60 s ohne Eingabe gelesen und nie, solange der Bildschirm sicher aus ist.
 - **Vor dem Befehl** läuft die ganze Regel ein zweites Mal mit frischem Stand.
   Danach gilt nur noch eine Freigabe (`DisplayOffPermit`), die auf der Queue
-  direkt vor `pmset` geprüft wird. Knopf oder Schalter aus, Beenden, Übergabe an
+  direkt vor `pmset` geprüft wird, und bei offenem Deckel ganz zuletzt noch
+  einmal die Eingabezeit. Knopf oder Schalter aus, Beenden, Übergabe an
   eine neue App (Merker), Deckel-, Monitor- und Benutzerwechsel und das Angehen
   des Bildschirms entwerten sie.
 - **Fehler:** Ein gescheiterter Befehl zählt nicht als ausgeschaltet und wird

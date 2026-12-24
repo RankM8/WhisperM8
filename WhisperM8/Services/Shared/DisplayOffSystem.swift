@@ -16,7 +16,7 @@ extension LiveStayAwakeSystem {
             hasExternalDisplay: online?.contains { CGDisplayIsBuiltin($0) == 0 },
             isDisplayAwake: displays.isEmpty ? nil : displays.contains { CGDisplayIsAsleep($0) == 0 },
             isSessionActive: session?[kCGSessionOnConsoleKey as String] as? Bool ?? false,
-            inputIdle: Self.inputIdle())
+            inputIdle: inputIdle())
     }
 
     /// `nil`, wenn macOS die Liste nicht hergibt.
@@ -29,7 +29,7 @@ extension LiveStayAwakeSystem {
 
     /// Der kleinere von beiden Werten: `combinedSessionState` kennt auch
     /// Eingaben aus einer Bildschirmfreigabe, `hidSystemState` die Geräte.
-    private static func inputIdle() -> TimeInterval {
+    func inputIdle() -> TimeInterval {
         // ~0 = „irgendein Ereignis“ (kCGAnyInputEventType).
         guard let anyEvent = CGEventType(rawValue: ~0) else { return 0 }
         return min(

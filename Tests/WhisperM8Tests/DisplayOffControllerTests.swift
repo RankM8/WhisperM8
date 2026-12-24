@@ -343,6 +343,16 @@ final class DisplayOffControllerTests: XCTestCase {
         XCTAssertEqual(recent, 0, "die letzte Prüfung verlangt dieselben 10 Minuten")
     }
 
+    /// Die Maus bewegt sich, während die zweite Prüfung noch Zusicherungen und
+    /// Mikrofone abfragt: Der gelesene Leerlauf ist dann schon alt.
+    func testInputDuringTheSecondCheckStopsTheCommand() async {
+        let count = await offs(lid: false, pausingAtRead: 2) { _ in self.system.display.inputIdle = 0 }
+        XCTAssertEqual(count, 0)
+        // Zugeklappt zählt die Eingabe weiter nicht.
+        let closed = await offs(lid: true, pausingAtRead: 2) { _ in self.system.display.inputIdle = 0 }
+        XCTAssertEqual(closed, 1)
+    }
+
     func testReopeningAndMonitorStopAPlannedLidCommand() async {
         let changes: [(String, @MainActor (DisplayOffController) -> Void)] = [
             ("aufgeklappt", { _ in self.system.moveLid(closed: false) }),

@@ -254,9 +254,12 @@ final class DisplayOffController {
         // Nur ein Lesen aus `UserDefaults`, das ist von jedem Thread erlaubt.
         nonisolated(unsafe) let preferences = self.preferences
         queue.async { [weak self] in
-            // `nil` = verworfen, zählt nicht als Versuch. Die Freigabe zuletzt.
+            // `nil` = verworfen, zählt nicht als Versuch. Ganz zuletzt die
+            // Eingabe: Während der Abfragen davor kann jemand die Maus bewegt
+            // haben. Zugeklappt zählt sie hier nicht.
             var succeeded: Bool?
-            if ownsStayAwake(), preferences.isStayAwakeDisplayOffEnabled, permit.isValid(ticket) {
+            if ownsStayAwake(), preferences.isStayAwakeDisplayOffEnabled, permit.isValid(ticket),
+               reason == .lidClosed || system.inputIdle() >= DisplayOffPolicy.idleLimit {
                 succeeded = system.turnDisplaysOff()
             }
             Self.onMain {
@@ -289,15 +292,19 @@ final class DisplayOffController {
 extension DisplayOffActivity {
     @MainActor
     static func live() -> DisplayOffActivity {
-        let app = AppState.shared
         let controller = ControllerManager.shared
         return DisplayOffActivity(
-            isDictating: DisplayOffPolicy.isDictating(
-                isRecording: app.isRecording || app.isStartingRecording || app.isScreenClipRecording,
-                isConverting: app.recordingPhase != .idle || app.isDictationProcessing,
-                isAlertOpen: NSApp?.modalWindow != nil),
+            isDictating: isDictating(AppState.shared),
             isControllerHeld: controller.isInputHeld,
             controllerIdle: controller.secondsSinceInput)
+    }
+
+    @MainActor
+    static func isDictating(_ app: AppState) -> Bool {
+        DisplayOffPolicy.isDictating(
+            isRecording: app.isRecording || app.isStartingRecording || app.isScreenClipRecording,
+            isConverting: app.recordingPhase != .idle || app.isDictationProcessing,
+            isErrorAlertOpen: app.isDictationErrorAlertOpen)
     }
 
     @MainActor

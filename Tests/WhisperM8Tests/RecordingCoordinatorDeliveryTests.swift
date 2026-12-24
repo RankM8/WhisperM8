@@ -605,6 +605,34 @@ final class RecordingCoordinatorDeliveryTests: XCTestCase {
         XCTAssertTrue(seen.contains(true))
     }
 
+    /// Nur die Fehlermeldung des Diktats beendet seinen Schutz (WM8-186).
+    func testOnlyTheFailureAlertEndsTheDictation() async throws {
+        let coordinator = makeCoordinator(text: "egal")
+        service.error = URLError(.notConnectedToInternet)
+        _ = try prepareRunningRecording(coordinator, target: .frontApp, startedSecondsAgo: 5)
+        var duringAlert: [Bool] = []
+        coordinator.runFailureAlert = { _ in
+            duringAlert.append(DisplayOffActivity.isDictating(.shared))
+            return .alertSecondButtonReturn
+        }
+        await coordinator.stopRecording()
+        XCTAssertEqual(duringAlert, [false], "die Meldung wartet nur noch auf einen Klick")
+
+        AppState.shared.isTranscribing = true
+        XCTAssertTrue(DisplayOffActivity.isDictating(.shared), "danach zählt ein neues Diktat wieder")
+
+        // Ein anderer Dialog, etwa beim Beenden: unsichtbar und außerhalb.
+        let dialog = NSWindow(
+            contentRect: NSRect(x: -9_000, y: -9_000, width: 1, height: 1), styleMask: .borderless, backing: .buffered, defer: true)
+        dialog.isReleasedWhenClosed = false
+        dialog.alphaValue = 0
+        let session = NSApplication.shared.beginModalSession(for: dialog)
+        XCTAssertNotNil(NSApp.modalWindow)
+        XCTAssertTrue(DisplayOffActivity.isDictating(.shared), "das Diktat läuft hinter dem Dialog weiter")
+        NSApp.endModalSession(session)
+        dialog.close()
+    }
+
     func testCancelledTranscriptionKeepsTargetAndRetryDropsSubmit() async throws {
         let coordinator = makeCoordinator(text: "Zweiter Versuch")
         service.error = CancellationError()

@@ -100,6 +100,8 @@ final class RecordingCoordinator {
     /// Overlay geleert hat — der Merge darf dann nichts nachreichen.
     var userClearedContextDuringCapture = false
     let failedRecordingsStore: FailedRecordingsStore
+    /// Zeigt die Fehlermeldung und wartet auf den Klick (Tests ersetzen es).
+    var runFailureAlert: (NSAlert) -> NSApplication.ModalResponse = { $0.runModal() }
     /// Laufender Transkriptions-Call als cancelbarer Task. `cancelTranscription()`
     /// (Overlay-Button/ESC) cancelt ihn; URLSession bricht den Upload dann ab.
     var transcriptionTask: Task<Void, Error>?

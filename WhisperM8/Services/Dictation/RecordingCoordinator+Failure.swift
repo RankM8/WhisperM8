@@ -104,6 +104,8 @@ extension RecordingCoordinator {
     /// Fehler-Alert mit Retry-Option. Gibt `true` zurück, wenn der User
     /// "Erneut versuchen" gewählt hat.
     func showTranscriptionFailureAlert(title: String, message: String, canRetry: Bool) -> Bool {
+        appState?.isDictationErrorAlertOpen = true
+        defer { appState?.isDictationErrorAlertOpen = false }
         let alert = NSAlert()
         alert.messageText = title
         alert.alertStyle = .warning
@@ -111,11 +113,11 @@ extension RecordingCoordinator {
             alert.informativeText = message + "\n\n" + String(localized: "The recording was saved and can be transcribed again.")
             alert.addButton(withTitle: String(localized: "Try again"))
             alert.addButton(withTitle: String(localized: "Close"))
-            return alert.runModal() == .alertFirstButtonReturn
+            return runFailureAlert(alert) == .alertFirstButtonReturn
         } else {
             alert.informativeText = message
             alert.addButton(withTitle: "OK")
-            _ = alert.runModal()
+            _ = runFailureAlert(alert)
             return false
         }
     }

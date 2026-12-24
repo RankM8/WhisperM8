@@ -57,6 +57,8 @@ final class StayAwakeController: ObservableObject {
     private var started = false
     private var cancellables: Set<AnyCancellable> = []
     private var timer: Timer?
+    private var isPowerCheckRunning = false
+    private var isPowerCheckOutdated = false
     /// Warten darauf, dass `start()` die Freigabe geprüft hat (`whenPermissionKnown`).
     private var permissionWaiters: [@MainActor () -> Void] = []
 
@@ -278,8 +280,16 @@ final class StayAwakeController: ObservableObject {
         Logger.stayAwake.info("stay_awake_mode mode=\(newMode.rawValue, privacy: .public)")
     }
 
+    /// Höchstens eine Prüfung steht aus. Hinter einem Dialog tickt es weiter,
+    /// ihr Ergebnis kommt aber erst nach dem Klick an. Kam inzwischen ein
+    /// weiterer Takt, ist es veraltet: verwerfen und einmal frisch prüfen.
     func refreshPower() {
         guard isAvailable else { return }
+        guard !isPowerCheckRunning else {
+            isPowerCheckOutdated = true
+            return
+        }
+        isPowerCheckRunning = true
         let system = self.system
         // Hält die App den Mac gerade wach, im selben Takt nachsehen, ob es
         // noch gilt (WM8-122): Ein anderer Prozess mit derselben sudo-Regel
@@ -290,6 +300,12 @@ final class StayAwakeController: ObservableObject {
             let actual = verify ? system.isSleepDisabled() : nil
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                self.isPowerCheckRunning = false
+                if self.isPowerCheckOutdated {
+                    self.isPowerCheckOutdated = false
+                    self.refreshPower()
+                    return
+                }
                 self.conditions.onACPower = power.onACPower
                 self.conditions.batteryPercent = power.batteryPercent
                 self.conditions.thermalState = ProcessInfo.processInfo.thermalState

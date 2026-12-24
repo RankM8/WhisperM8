@@ -368,6 +368,39 @@ final class StayAwakeTests: XCTestCase {
         }
     }
 
+    /// Hinter einem Dialog tickt es weiter, die Ergebnisse kommen aber erst
+    /// nach dem Klick an: keine Prüfungen anstauen, und ein Netzteilstand von
+    /// damals schaltet nichts mehr um.
+    @MainActor
+    func testPowerChecksDoNotPileUpBehindADialog() {
+        let system = FakeStayAwakeSystem(installed: true)
+        let (controller, _, working) = makeController(system)
+        controller.start(workingPublisher: working.eraseToAnyPublisher())
+        waitUntil { controller.permission == .ready }
+        controller.setWhileWorking(true)
+        working.send(true)
+        waitUntil { controller.isHoldingAwake }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        let reads = system.powerReads
+        let calls = system.setCalls
+
+        // Ab hier dreht der Main Thread nicht, wie hinter `runModal()`.
+        system.power = (false, 80)
+        controller.refreshPower()
+        let deadline = Date().addingTimeInterval(3)
+        while system.powerReads == reads, Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
+        system.power = (true, 80)
+        for _ in 0..<5 { controller.refreshPower() }
+        Thread.sleep(forTimeInterval: 0.2)
+        XCTAssertEqual(system.powerReads, reads + 1, "nur eine Prüfung steht aus")
+
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        XCTAssertEqual(system.setCalls, calls, "der alte Stand „Akku“ schaltet nicht um")
+        XCTAssertTrue(controller.conditions.onACPower)
+        XCTAssertTrue(controller.isHoldingAwake)
+        XCTAssertEqual(system.powerReads, reads + 2, "einmal frisch nachgeholt")
+    }
+
     // MARK: Hilfen
 
     private var marker: URL!
@@ -424,6 +457,7 @@ final class FakeStayAwakeSystem: StayAwakeSystem, @unchecked Sendable {
     private var _isPaused = false
     private let _resume = DispatchSemaphore(value: 0)
     private var _offFails = false
+    private var _powerReads = 0
 
     init(installed: Bool, installSucceeds: Bool = true) {
         _installed = installed
@@ -465,7 +499,7 @@ final class FakeStayAwakeSystem: StayAwakeSystem, @unchecked Sendable {
     /// Andere Besitzer gelten hier als tot: ein liegengebliebener Merker.
     func isAlive(_ owner: StayAwakeMarker) -> Bool { false }
     func powerState() -> (onACPower: Bool, batteryPercent: Int?) {
-        let p = power
+        let p = lock.withLock { _powerReads += 1; return _power }
         return (p.0, p.1)
     }
 
@@ -490,6 +524,7 @@ final class FakeStayAwakeSystem: StayAwakeSystem, @unchecked Sendable {
     /// Hält die n-te Ablesung ab jetzt an, nachdem sie ihren Wert schon hat:
     /// Was danach passiert, weiß sie nicht.
     func pause(atRead count: Int) { lock.withLock { _pauseAtRead = _statusReads + count } }
+    var powerReads: Int { lock.withLock { _powerReads } }
     var isPaused: Bool { lock.withLock { _isPaused } }
     func resume() { _resume.signal() }
     /// `pmset` scheitert: Der Bildschirm bleibt an.
@@ -509,6 +544,7 @@ final class FakeStayAwakeSystem: StayAwakeSystem, @unchecked Sendable {
         }
         return status
     }
+    func inputIdle() -> TimeInterval { lock.withLock { _display.inputIdle } }
     func displayKeepers() -> DisplayKeepers { lock.withLock { _keeperReads += 1; return _keepers } }
     func turnDisplaysOff() -> Bool {
         lock.withLock {

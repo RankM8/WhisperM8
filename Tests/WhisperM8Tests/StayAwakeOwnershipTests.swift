@@ -201,6 +201,7 @@ private final class OwnershipFakeSystem: StayAwakeSystem, @unchecked Sendable {
     func displayStatus() -> DisplayStatus {
         DisplayStatus(lidClosed: false, hasExternalDisplay: false, isDisplayAwake: nil, isSessionActive: true, inputIdle: 0)
     }
+    func inputIdle() -> TimeInterval { 0 }
     func displayKeepers() -> DisplayKeepers { DisplayKeepers() }
     func turnDisplaysOff() -> Bool { false }
     func observeLid(_ onChange: @escaping @Sendable (Bool) -> Void) -> AnyObject? { nil }

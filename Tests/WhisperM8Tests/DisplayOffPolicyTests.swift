@@ -164,10 +164,10 @@ final class DisplayOffPolicyTests: XCTestCase {
     /// Scheitert die Umwandlung, bleibt ihre Fehlermeldung offen, bis jemand
     /// klickt. Das ist kein laufendes Diktat mehr.
     func testOpenErrorAlertIsNoDictation() {
-        XCTAssertTrue(DisplayOffPolicy.isDictating(isRecording: true, isConverting: false, isAlertOpen: true))
-        XCTAssertTrue(DisplayOffPolicy.isDictating(isRecording: false, isConverting: true, isAlertOpen: false))
-        XCTAssertFalse(DisplayOffPolicy.isDictating(isRecording: false, isConverting: true, isAlertOpen: true))
-        XCTAssertFalse(DisplayOffPolicy.isDictating(isRecording: false, isConverting: false, isAlertOpen: false))
+        XCTAssertTrue(DisplayOffPolicy.isDictating(isRecording: true, isConverting: false, isErrorAlertOpen: true))
+        XCTAssertTrue(DisplayOffPolicy.isDictating(isRecording: false, isConverting: true, isErrorAlertOpen: false))
+        XCTAssertFalse(DisplayOffPolicy.isDictating(isRecording: false, isConverting: true, isErrorAlertOpen: true))
+        XCTAssertFalse(DisplayOffPolicy.isDictating(isRecording: false, isConverting: false, isErrorAlertOpen: false))
     }
 
     func testAnotherUsersSessionIsNeverTurnedOff() {
