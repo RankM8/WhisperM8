@@ -1131,6 +1131,13 @@ struct AppPreferences {
         nonmutating set { defaults.set(newValue, forKey: Keys.stayAwakeWhileWorking) }
     }
 
+    /// Solange die App den Mac wach hält, geht der Bildschirm aus, wenn ihn
+    /// niemand braucht (`DisplayOffPolicy`, WM8-186). Ab Werk an.
+    var isStayAwakeDisplayOffEnabled: Bool {
+        get { boolWithDefault(true, forKey: Keys.stayAwakeDisplayOffEnabled) }
+        nonmutating set { defaults.set(newValue, forKey: Keys.stayAwakeDisplayOffEnabled) }
+    }
+
     /// Automatischer Update-Check gegen die GitHub-Releases (Start + 24 h).
     /// Kill-Switch ohne Rebuild:
     /// `defaults write com.whisperm8.app updateCheckEnabled -bool NO`
@@ -1327,6 +1334,7 @@ enum PreferenceKeys {
     static let agentAwaitingNotificationEnabled = "agentAwaitingNotificationEnabled"
     static let agentAlertLevel = "agentAlertLevel"
     static let stayAwakeWhileWorking = "stayAwakeWhileWorking"
+    static let stayAwakeDisplayOffEnabled = "stayAwakeDisplayOffEnabled"
     static let updateCheckEnabled = "updateCheckEnabled"
     static let codexVoiceGateEnabled = "codexVoiceGateEnabled"
     static let codexVoiceGateDryRun = "codexVoiceGateDryRun"

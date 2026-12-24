@@ -4,6 +4,7 @@ import SwiftUI
 /// einmaligen Freigabe (`SleepDisablePermission`).
 struct StayAwakeSettingsSection: View {
     @AppStorage(PreferenceKeys.stayAwakeWhileWorking) private var stayAwakeWhileWorking = false
+    @AppStorage(PreferenceKeys.stayAwakeDisplayOffEnabled) private var displayOffEnabled = true
     @ObservedObject private var controller = StayAwakeController.shared
 
     var body: some View {
@@ -22,6 +23,12 @@ struct StayAwakeSettingsSection: View {
                         }
                     }
                 )
+            )
+
+            SettingsToggleRow(
+                title: "Turn off the screen when nobody needs it",
+                subtitle: "While WhisperM8 keeps the Mac awake, the screen turns off when you close the lid without an external display, and after 10 minutes without input. It stays on during video, calls and dictation. Chats keep working. Your Mac may lock, as set in System Settings › Lock Screen.",
+                isOn: $displayOffEnabled
             )
 
             SettingsStatusRow(

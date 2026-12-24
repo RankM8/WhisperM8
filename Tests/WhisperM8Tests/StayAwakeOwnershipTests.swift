@@ -196,4 +196,12 @@ private final class OwnershipFakeSystem: StayAwakeSystem, @unchecked Sendable {
     func startWatchdog(appPID: Int32, marker: URL) {}
     func powerState() -> (onACPower: Bool, batteryPercent: Int?) { (true, 80) }
     func isAlive(_ owner: StayAwakeMarker) -> Bool { lock.withLock { _alive.contains(owner) } }
+
+    // Bildschirm (WM8-186): hier ohne Bedeutung.
+    func displayStatus() -> DisplayStatus {
+        DisplayStatus(lidClosed: false, hasExternalDisplay: false, isDisplayAwake: nil, isSessionActive: true, inputIdle: 0)
+    }
+    func displayKeepers() -> DisplayKeepers { DisplayKeepers() }
+    func turnDisplaysOff() -> Bool { false }
+    func observeLid(_ onChange: @escaping @Sendable (Bool) -> Void) -> AnyObject? { nil }
 }

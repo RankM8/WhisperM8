@@ -297,6 +297,53 @@ es nicht, der Mac schlief zugeklappt ein. Seitdem:
   hatte. Leere Merker älterer Fassungen gelten wie bisher als liegengeblieben.
   Log `stay_awake_marker_other_owner`.
 
+**Bildschirm aus (WM8-186, 24.12.2026):** `disablesleep` hält nur den Mac wach.
+Um den Bildschirm kümmerte sich niemand, und unsichtbare Test-Browser melden
+mit jedem Bildschirmfoto „Bildschirm anlassen“ (`NoDisplaySleepAssertion`,
+Name `Capturing`). Solange `isHoldingAwake` gilt, schaltet der
+`DisplayOffController` ihn deshalb selbst aus. Die Regeln stehen pur in
+`DisplayOffPolicy`:
+
+| Lage | Verhalten |
+|---|---|
+| Deckel zu, kein externer Bildschirm | sofort aus; geht er wieder an, erneut nach 1, 2, 4, 8, dann alle 10 min |
+| Deckel zu, externer Bildschirm | bleibt an |
+| Deckel offen | aus nach 10 min ohne Maus, Tastatur oder Controller |
+| Diktat, gehaltene Controller-Taste, Mikrofon in Benutzung, Video oder Call | bleibt an, danach beginnen die 10 min neu |
+| anderer Benutzer vorn (schneller Benutzerwechsel) | nichts tun |
+
+Die 10 Minuten beginnen auch neu, wenn der Bildschirm angeht oder der Deckel
+aufgeht: Wer davor sitzt, hat dann noch nichts gedrückt.
+
+- **Video und Call** erkennt `LiveStayAwakeSystem.displayKeepers()` an den
+  Zusicherungen aller Programme (`IOPMCopyAssertionsByProcess`, nur
+  eingeschaltete vom Typ `PreventUserIdleDisplaySleep` oder
+  `NoDisplaySleepAssertion`). Jede zählt, außer sie heißt `Capturing` oder
+  kommt von einem Test-Browser (`chrome-headless-shell`, „Google Chrome for
+  Testing“, Pfade von Playwright und Puppeteer, normales Chrome ohne
+  Dock-Symbol, also mit `--headless`). Im Zweifel bleibt der Bildschirm an.
+  Chrome gibt seine Video-Zusicherung zwischendurch kurz zurück; ausgeschaltet
+  wird deshalb erst nach zwei Prüfungen ohne Befund.
+- **Grenzen:** Eine Webseite mit Endlos-Video im sichtbaren Tab hält den
+  Bildschirm an. Ein sichtbares Chrome, das ein Test steuert, zählt als echtes
+  Programm. Ein Call ohne Bild, dessen Programm weder Mikrofon noch
+  Zusicherung hält, wird nicht erkannt.
+- **Mikrofon:** Gefragt werden die Geräte
+  (`kAudioDevicePropertyDeviceIsRunningSomewhere`), nicht die Prozesse:
+  `MediaRemoteUIService` meldet sich dauerhaft als Aufnehmender.
+- **Ausschalten:** `pmset displaysleepnow`, ohne Rechte und ohne eine
+  Einstellung zu ändern. Eine öffentliche Schnittstelle gibt es nicht, `pmset`
+  ruft selbst ein privates Framework auf. Die App weckt den Bildschirm nie.
+- **Takt:** Das Zuklappen meldet `IOPMrootDomain`
+  (`kIOPMMessageClamshellStateChange`, `LidObserver`), der Rest läuft im
+  30-s-Takt. Zusicherungen und Mikrofone werden erst nach 60 s ohne Eingabe
+  gelesen und nicht, solange der Bildschirm aus ist.
+- **Sperre:** Steht „Passwort erforderlich“ in den Systemeinstellungen auf
+  „sofort“, sperrt der Mac mit dem Ausschalten. Chats laufen weiter.
+- **Schalter:** Einstellungen › Agent Chats › „Mac wach halten“
+  (`stayAwakeDisplayOffEnabled`, ab Werk an). Test-Instanz und Tests fassen den
+  Bildschirm nie an. Logs: `display_off`, `display_kept_on`.
+
 ## Tabs
 
 Die Tab-Leiste ist global pro Fenster, nicht pro Projekt. `headerTabs` wird aus

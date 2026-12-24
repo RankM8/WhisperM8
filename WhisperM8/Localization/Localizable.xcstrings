@@ -61,6 +61,26 @@
         }
       }
     },
+    "Turn off the screen when nobody needs it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bildschirm ausschalten, wenn ihn niemand braucht"
+          }
+        }
+      }
+    },
+    "While WhisperM8 keeps the Mac awake, the screen turns off when you close the lid without an external display, and after 10 minutes without input. It stays on during video, calls and dictation. Chats keep working. Your Mac may lock, as set in System Settings › Lock Screen.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solange WhisperM8 den Mac wach hält, geht der Bildschirm beim Zuklappen ohne externen Bildschirm aus und sonst nach 10 Minuten ohne Eingabe. Bei Video, Anrufen und Diktat bleibt er an. Chats arbeiten weiter. Der Mac kann dabei sperren, je nach Systemeinstellungen › Sperrbildschirm."
+          }
+        }
+      }
+    },
     "WhisperM8 always records with this microphone, whatever the system uses. Automatic takes the built-in one, or a wired one when the lid is closed. AirPods switch to headset mode while they record.": {
       "localizations": {
         "de": {

@@ -173,6 +173,12 @@ final class ControllerManager {
     /// Uhr für `scrollSnapshot`; Tests stellen sie selbst.
     var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     private var systemPaused = false
+    /// Ist am Controller gerade eine Taste oder ein Stick gehalten? Gemessen am
+    /// Erkenner, damit das Rauschen eines ruhenden Sticks nicht zählt.
+    private(set) var isInputHeld = false
+    private var lastInputAt: TimeInterval?
+    /// Sekunden seit der letzten Eingabe; `nil` = noch keine.
+    var secondsSinceInput: TimeInterval? { lastInputAt.map { max(0, uptime() - $0) } }
 
     init(
         source: ControllerInputSource,
@@ -325,6 +331,8 @@ final class ControllerManager {
     // MARK: - Gesten
 
     private func handle(_ gestures: [ControllerGesture], idleAfter: Bool) {
+        isInputHeld = !idleAfter
+        lastInputAt = uptime()
         // Nach dem Ausschalten können noch Gesten unterwegs sein.
         guard status.isRunning || isDebugRunActive else { return }
         for gesture in gestures {

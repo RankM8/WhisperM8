@@ -44,6 +44,8 @@ final class StayAwakeController: ObservableObject {
     private let queue = DispatchQueue(label: "com.whisperm8.stay-awake", qos: .utility)
     /// Dieser Prozess als Besitzer des Merkers (WM8-122).
     private let owner: StayAwakeMarker
+    /// Schaltet den Bildschirm aus, solange der Mac wach gehalten wird (WM8-186).
+    let displayOff: DisplayOffController
 
     private(set) var conditions = StayAwakeConditions(anyChatWorking: false, onACPower: true, batteryPercent: nil, thermalState: .nominal)
     private var lastWorkingAt: Date?
@@ -64,9 +66,11 @@ final class StayAwakeController: ObservableObject {
             .appendingPathComponent("stay-awake.active"),
         now: @escaping () -> Date = Date.init,
         isAvailable: Bool = !AppInstance.isTestInstance,
-        owner: StayAwakeMarker = StayAwakeMarker(pid: getpid(), startMicros: ProcessStartTime.microseconds(pid: getpid()))
+        owner: StayAwakeMarker = StayAwakeMarker(pid: getpid(), startMicros: ProcessStartTime.microseconds(pid: getpid())),
+        displayActivity: @escaping @MainActor () -> DisplayOffActivity = DisplayOffActivity.live
     ) {
         self.owner = owner
+        displayOff = DisplayOffController(system: system, preferences: preferences, now: now, activity: displayActivity)
         self.system = system
         self.preferences = preferences
         self.marker = marker
@@ -147,8 +151,14 @@ final class StayAwakeController: ObservableObject {
             .store(in: &cancellables)
 
         // Strom, Akku und das Ende der Nachlaufzeit: alle 30 s reichen.
+        // Im selben Takt prüft `displayOff`, ob der Bildschirm ausgehen kann.
+        displayOff.isHoldingAwake = { [weak self] in self?.isHoldingAwake ?? false }
+        displayOff.start()
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshPower() }
+            MainActor.assumeIsolated {
+                self?.refreshPower()
+                self?.displayOff.check()
+            }
         }
         refreshPower()
     }

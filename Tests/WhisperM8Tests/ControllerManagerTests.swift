@@ -332,6 +332,23 @@ final class ControllerManagerScrollSnapshotTests: XCTestCase {
         return result
     }
 
+    /// Für den Bildschirm (WM8-186): Eingaben am Controller zählen, gehalten
+    /// auch ohne neue Geste, und nach dem Loslassen läuft die Zeit.
+    func testRemembersHeldInputAndTimeSinceTheLastOne() async {
+        XCTAssertNil(manager.secondsSinceInput)
+        manager.inject(.stick(.right, x: 0, y: -1))
+        await waitFor { self.manager.isInputHeld }
+        manager.inject(.stick(.right, x: 0, y: 0))
+        await waitFor { !self.manager.isInputHeld }
+        clock += 90
+        XCTAssertEqual(manager.secondsSinceInput, 90)
+    }
+
+    private func waitFor(_ condition: @escaping @MainActor () -> Bool) async {
+        for _ in 0..<150 where !condition() { try? await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(condition())
+    }
+
     /// Schnappschüsse je Sekunde beim Rasen: vorher einer je Geste, jetzt
     /// höchstens vier. Die Zahlen gehen in die Meldung.
     func testScrollingReusesTheSnapshot() {

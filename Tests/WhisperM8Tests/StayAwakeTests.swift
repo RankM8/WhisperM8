@@ -240,6 +240,11 @@ final class StayAwakeTests: XCTestCase {
         XCTAssertEqual(system.permissionChecks, 0, "nie sudo")
         XCTAssertEqual(system.installCalls, 0, "nie ein Admin-Dialog")
         XCTAssertEqual(system.watchdogStarts, 0, "keine Wache")
+        controller.displayOff.check()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertFalse(system.isObservingLid, "kein Beobachter am Deckel")
+        XCTAssertEqual(system.statusReads, 0, "liest den Bildschirm nicht einmal ab")
+        XCTAssertEqual(system.displayOffs, 0, "schaltet nie einen Bildschirm aus")
         XCTAssertEqual(controller.mode, .off)
         XCTAssertEqual(controller.permission, .missing)
         XCTAssertTrue(controller.nextStepNeedsPermission, "Controller-Weg öffnet keinen Dialog")
@@ -300,6 +305,36 @@ final class StayAwakeTests: XCTestCase {
         XCTAssertFalse(SidebarStayAwakeButton.unavailableText.isEmpty)
     }
 
+    // MARK: Bildschirm (WM8-186)
+
+    /// Zuklappen schaltet den Bildschirm nur aus, solange die App den Mac
+    /// wirklich wach hält; am Ruhezustand ändert es nichts.
+    @MainActor
+    func testClosingTheLidTurnsTheDisplayOffOnlyWhileHoldingAwake() {
+        let system = FakeStayAwakeSystem(installed: true)
+        let prefs = AppPreferences(defaults: UserDefaults(suiteName: suiteName)!)
+        let controller = StayAwakeController(
+            system: system, preferences: prefs, marker: marker, displayActivity: { DisplayOffActivity() })
+        let working = PassthroughSubject<Bool, Never>()
+        controller.start(workingPublisher: working.eraseToAnyPublisher())
+        waitUntil { controller.permission == .ready }
+        XCTAssertTrue(system.isObservingLid)
+        system.moveLid(closed: true)
+        waitUntil { controller.displayOff.state.isLidClosed }
+        XCTAssertEqual(system.statusReads, 0, "hält nicht wach: nichts ablesen")
+        system.moveLid(closed: false)
+        waitUntil { !controller.displayOff.state.isLidClosed }
+
+        controller.setWhileWorking(true)
+        working.send(true)
+        waitUntil { controller.isHoldingAwake }
+        let sleepCalls = system.setCalls
+        system.moveLid(closed: true)
+        waitUntil { system.displayOffs == 1 }
+        XCTAssertEqual(system.setCalls, sleepCalls)
+        XCTAssertTrue(controller.isHoldingAwake)
+    }
+
     // MARK: Hilfen
 
     private var marker: URL!
@@ -334,7 +369,7 @@ final class StayAwakeTests: XCTestCase {
     }
 }
 
-private final class FakeStayAwakeSystem: StayAwakeSystem, @unchecked Sendable {
+final class FakeStayAwakeSystem: StayAwakeSystem, @unchecked Sendable {
     private let lock = NSLock()
     private var _installed: Bool
     private let installSucceeds: Bool
@@ -345,6 +380,13 @@ private final class FakeStayAwakeSystem: StayAwakeSystem, @unchecked Sendable {
     private var _externalOverride: Bool?
     private var _permissionChecks = 0
     private var _sleepReads = 0
+    private var _display = DisplayStatus(
+        lidClosed: false, hasExternalDisplay: false, isDisplayAwake: true, isSessionActive: true, inputIdle: 0)
+    private var _keepers = DisplayKeepers()
+    private var _displayOffs = 0
+    private var _keeperReads = 0
+    private var _statusReads = 0
+    private var _onLid: (@Sendable (Bool) -> Void)?
 
     init(installed: Bool, installSucceeds: Bool = true) {
         _installed = installed
@@ -388,5 +430,33 @@ private final class FakeStayAwakeSystem: StayAwakeSystem, @unchecked Sendable {
     func powerState() -> (onACPower: Bool, batteryPercent: Int?) {
         let p = power
         return (p.0, p.1)
+    }
+
+    // Bildschirm (WM8-186)
+    var display: DisplayStatus {
+        get { lock.withLock { _display } }
+        set { lock.withLock { _display = newValue } }
+    }
+    var keepers: DisplayKeepers {
+        get { lock.withLock { _keepers } }
+        set { lock.withLock { _keepers = newValue } }
+    }
+    var displayOffs: Int { lock.withLock { _displayOffs } }
+    var keeperReads: Int { lock.withLock { _keeperReads } }
+    var statusReads: Int { lock.withLock { _statusReads } }
+    var isObservingLid: Bool { lock.withLock { _onLid != nil } }
+    /// Klappt zu oder auf und meldet es wie `IOPMrootDomain`.
+    func moveLid(closed: Bool) {
+        let onLid = lock.withLock { _display.lidClosed = closed; return _onLid }
+        onLid?(closed)
+    }
+    func displayStatus() -> DisplayStatus { lock.withLock { _statusReads += 1; return _display } }
+    func displayKeepers() -> DisplayKeepers { lock.withLock { _keeperReads += 1; return _keepers } }
+    func turnDisplaysOff() -> Bool {
+        lock.withLock { _displayOffs += 1; _display.isDisplayAwake = false; return true }
+    }
+    func observeLid(_ onChange: @escaping @Sendable (Bool) -> Void) -> AnyObject? {
+        lock.withLock { _onLid = onChange }
+        return NSObject()
     }
 }

@@ -17,6 +17,16 @@ protocol StayAwakeSystem: Sendable {
     /// Lebt der eingetragene Besitzer des Merkers noch (PID und, wenn
     /// bekannt, dieselbe Startzeit)?
     func isAlive(_ owner: StayAwakeMarker) -> Bool
+
+    // Bildschirm (WM8-186, `DisplayOffController`)
+
+    func displayStatus() -> DisplayStatus
+    /// Teurer als `displayStatus()` (Zusicherungen und Mikrofone aller Programme).
+    func displayKeepers() -> DisplayKeepers
+    /// Schaltet alle Bildschirme sofort aus, ohne eine Einstellung zu ändern.
+    func turnDisplaysOff() -> Bool
+    /// Meldet Auf- und Zuklappen (`true` = zu), solange das Ergebnis lebt.
+    func observeLid(_ onChange: @escaping @Sendable (Bool) -> Void) -> AnyObject?
 }
 
 struct LiveStayAwakeSystem: StayAwakeSystem {
@@ -77,7 +87,7 @@ struct LiveStayAwakeSystem: StayAwakeSystem {
     }
 
     /// Feste Sprache, damit Ausgaben nie mit Komma oder übersetzt kommen.
-    private func run(_ executable: String, _ arguments: [String]) -> (status: Int32, output: String) {
+    func run(_ executable: String, _ arguments: [String]) -> (status: Int32, output: String) {
         let process = Process()
         let pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: executable)
