@@ -13,6 +13,7 @@ final class DisplayOffControllerTests: XCTestCase {
     private var clock = Date(timeIntervalSince1970: 100_000)
     private var activity = DisplayOffActivity()
     private var holding = true
+    private var displayIDs: [UInt32]? = [1]
     private var controllerQueue: DispatchQueue?
     private var dictationObservers: [@MainActor () -> Void] = []
     private let wakeCenter = NotificationCenter()
@@ -32,7 +33,8 @@ final class DisplayOffControllerTests: XCTestCase {
             system: system, preferences: preferences, now: { [unowned self] in clock },
             activity: { [unowned self] in activity },
             onDictationChange: { [unowned self] in dictationObservers.append($0) },
-            wakeCenter: wakeCenter, appCenter: wakeCenter)
+            wakeCenter: wakeCenter, appCenter: wakeCenter,
+            displayIDs: { [unowned self] in displayIDs })
         controller.isHoldingAwake = { [unowned self] in holding }
         controller.start()
         controllerQueue = controller.queue
@@ -315,6 +317,11 @@ final class DisplayOffControllerTests: XCTestCase {
 
     private func post(_ notification: Notification.Name) { wakeCenter.post(name: notification, object: nil) }
 
+    private func changeMonitor() {
+        displayIDs = (displayIDs ?? []) + [UInt32(displayIDs?.count ?? 0) + 2]
+        post(NSApplication.didChangeScreenParametersNotification)
+    }
+
     func testAnythingThatNeedsTheScreenStopsAPlannedCommand() async {
         let changes: [(String, @MainActor (DisplayOffController) -> Void)] = [
             ("Schalter aus", { _ in self.preferences.isStayAwakeDisplayOffEnabled = false }),
@@ -324,7 +331,7 @@ final class DisplayOffControllerTests: XCTestCase {
             ("Eingabe am Controller", { _ in self.activity.controllerIdle = 0 }),
             ("Bildschirm geht an", { _ in self.post(NSWorkspace.screensDidWakeNotification) }),
             ("anderer Benutzer", { _ in self.post(NSWorkspace.sessionDidResignActiveNotification) }),
-            ("Monitorwechsel", { _ in self.post(NSApplication.didChangeScreenParametersNotification) }),
+            ("Monitorwechsel", { _ in self.changeMonitor() }),
             ("Mikrofon", { _ in self.system.keepers.microphone = .inUse }),
             ("zugeklappt", { _ in self.system.moveLid(closed: true); self.system.display.hasExternalDisplay = true }),
         ]
@@ -341,7 +348,7 @@ final class DisplayOffControllerTests: XCTestCase {
             ("aufgeklappt", { _ in self.system.moveLid(closed: false) }),
             ("Monitor angesteckt", { _ in
                 self.system.display.hasExternalDisplay = true
-                self.wakeCenter.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+                self.changeMonitor()
             }),
             ("Diktat beginnt", { _ in self.activity.isDictating = true }),
         ]
@@ -402,7 +409,7 @@ final class DisplayOffControllerTests: XCTestCase {
         system.display.hasExternalDisplay = false
         clock += 900
         system.display.inputIdle = 900
-        wakeCenter.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        changeMonitor()
         await check(controller, after: 1)
         await assertOffs(0, "gerade erst gewechselt")
         await check(controller, after: 10)
@@ -464,6 +471,31 @@ final class DisplayOffControllerTests: XCTestCase {
         await assertOffs(1, "28 s Flattern, ein Befehl")
         await check(controller, after: 60, idle: 60)
         await assertOffs(2)
+    }
+
+    /// Kurz nachgesehen und wieder zugeklappt ist kein Flattern.
+    func testClosingAgainAfterAShortLookTurnsOffAtOnce() async {
+        let controller = makeController()
+        await moveLid(closed: true, controller)
+        await assertOffs(1)
+        clock += 30
+        await moveLid(closed: false, controller)
+        system.display.isDisplayAwake = true
+        clock += 8
+        await moveLid(closed: true, controller)
+        await assertOffs(2)
+    }
+
+    /// macOS meldet „Bildschirm geändert“ auch, wenn nur der HDR-Spielraum
+    /// schwankt. Das darf das Ausschalten nicht aufhalten.
+    func testScreenMessageWithoutAnotherMonitorChangesNothing() async {
+        let controller = makeController()
+        await check(controller, after: 570, idle: 570)
+        clock += 30
+        system.display.inputIdle = 600
+        post(NSApplication.didChangeScreenParametersNotification)
+        await flush(controller)
+        await assertOffs(1)
     }
 
     func testUnknownMicrophoneKeepsTheOpenDisplayOn() async {

@@ -357,7 +357,7 @@ aufgeht: Wer davor sitzt, hat dann noch nichts gedrückt.
   nach 1, 2, 4, 8, dann alle 10 min wiederholt. Ist die Liste der Bildschirme
   nicht lesbar oder der letzte Monitorwechsel keine 3 s her, wird gewartet.
 - **Zuklappen** gilt nur nach einer echten Meldung als frisch. Startet die App
-  bei geschlossenem Deckel, zählen Eingaben. War der Deckel weniger als 10 s
+  bei geschlossenem Deckel, zählen Eingaben. War der Deckel weniger als 2 s
   offen, läuft der alte Abstand weiter.
 - **Gemessen am 24.12.2026** auf einem MacBook mit OLED, am Strom, zugeklappt,
   ohne externen Bildschirm: Ohne Befehl blieb der eingebaute Bildschirm an.

@@ -40,6 +40,8 @@ final class DisplayOffController {
     private let onDictationChange: @MainActor (@escaping @MainActor () -> Void) -> Void
     private let wakeCenter: NotificationCenter
     private let appCenter: NotificationCenter
+    private let displayIDs: @MainActor () -> [UInt32]?
+    private var knownDisplayIDs: [UInt32]?
     /// Eigene Queue: Das Zuklappen soll nicht hinter `sudo` oder `pmset -g` warten.
     let queue = DispatchQueue(label: "com.whisperm8.display-off", qos: .utility)
     private let permit = DisplayOffPermit()
@@ -60,7 +62,8 @@ final class DisplayOffController {
         onDictationChange: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void
             = DisplayOffActivity.onLiveDictationChange,
         wakeCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
-        appCenter: NotificationCenter = .default
+        appCenter: NotificationCenter = .default,
+        displayIDs: @escaping @MainActor () -> [UInt32]? = { LiveStayAwakeSystem.onlineDisplays() }
     ) {
         self.system = system
         self.preferences = preferences
@@ -69,6 +72,7 @@ final class DisplayOffController {
         self.onDictationChange = onDictationChange
         self.wakeCenter = wakeCenter
         self.appCenter = appCenter
+        self.displayIDs = displayIDs
         state = DisplayOffState(now: now())
     }
 
@@ -81,6 +85,7 @@ final class DisplayOffController {
     func start() {
         guard !isStopped, observers.isEmpty else { return }
         state.restartQuiet(now: now())
+        knownDisplayIDs = displayIDs()
         lidObserver = system.observeLid { [weak self] closed in
             Self.onMain { self?.lidChanged(closed: closed) }
         }
@@ -139,6 +144,10 @@ final class DisplayOffController {
     }
 
     private func displaysChanged() {
+        // Dieselbe Meldung kommt auch, wenn nur der HDR-Spielraum schwankt.
+        let ids = displayIDs()
+        guard ids == nil || ids != knownDisplayIDs else { return }
+        knownDisplayIDs = ids
         permit.revoke()
         state.noteDisplaysChanged(now: now())
         guard state.isLidOffPending else { return }

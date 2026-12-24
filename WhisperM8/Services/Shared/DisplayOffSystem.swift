@@ -8,17 +8,23 @@ import IOKit.pwr_mgt
 /// Bildschirm-Teil der Systemzugriffe des Wach-Knopfs (WM8-186).
 extension LiveStayAwakeSystem {
     func displayStatus() -> DisplayStatus {
-        var count: UInt32 = 0
-        var ids = [CGDirectDisplayID](repeating: 0, count: 16)
-        let isReadable = CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count) == .success
-        let displays = ids.prefix(isReadable ? Int(count) : 0)
+        let online = Self.onlineDisplays()
+        let displays = online ?? []
         let session = CGSessionCopyCurrentDictionary() as? [String: Any]
         return DisplayStatus(
             lidClosed: LidState.isClosed(),
-            hasExternalDisplay: isReadable ? displays.contains { CGDisplayIsBuiltin($0) == 0 } : nil,
+            hasExternalDisplay: online?.contains { CGDisplayIsBuiltin($0) == 0 },
             isDisplayAwake: displays.isEmpty ? nil : displays.contains { CGDisplayIsAsleep($0) == 0 },
             isSessionActive: session?[kCGSessionOnConsoleKey as String] as? Bool ?? false,
             inputIdle: Self.inputIdle())
+    }
+
+    /// `nil`, wenn macOS die Liste nicht hergibt.
+    static func onlineDisplays() -> [CGDirectDisplayID]? {
+        var count: UInt32 = 0
+        var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+        guard CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count) == .success else { return nil }
+        return Array(ids.prefix(Int(count)))
     }
 
     /// Der kleinere von beiden Werten: `combinedSessionState` kennt auch

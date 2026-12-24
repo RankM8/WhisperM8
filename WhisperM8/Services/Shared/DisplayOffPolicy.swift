@@ -187,7 +187,7 @@ enum DisplayOffPolicy {
     static let retryFirst: TimeInterval = 60
     static let retryMax: TimeInterval = 10 * 60
     /// War der Deckel kürzer offen, gilt das nicht als neues Zuklappen.
-    static let lidFlutter: TimeInterval = 10
+    static let lidFlutter: TimeInterval = 2
     /// So lange nach einem Monitorwechsel ist die Liste der Bildschirme nicht
     /// verlässlich.
     static let displaySettle: TimeInterval = 3
