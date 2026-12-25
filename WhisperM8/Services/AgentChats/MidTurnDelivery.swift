@@ -64,7 +64,7 @@ enum MidTurnDelivery {
         midTurnOn && wasWorking && runtime != .working
     }
 
-    static let stoppedMessage = "Der Ziel-Chat hat gerade angehalten; vorgemerkt kommt der Text gleich an."
+    static let stoppedMessage = "Der Ziel-Chat hat gerade angehalten. Es wurde nichts eingefügt."
 
     static func showsOnlyQueuedHint(_ field: ControllerPromptField) -> Bool {
         field.isEmpty && field.rows == 1 && field.cursorRow == 0 && field.cursorAtStart

@@ -50,6 +50,7 @@ extension AgentControlRequestHandler {
         let midTurnOn = submit && AppPreferences.shared.midTurnDelivery.isOn
         let wasWorking = await MainActor.run {
             AgentSessionStatusCoordinator.shared.statusStore.status(for: targetID) == .working
+                && AgentTerminalRegistry.shared.controller(for: targetID)?.command.keyboardProfile == .claudeCodeChat
         }
         if midTurnOn, wasWorking {
             await MidTurnDelivery.waitForOpening(
