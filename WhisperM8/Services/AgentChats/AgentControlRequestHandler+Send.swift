@@ -48,7 +48,10 @@ extension AgentControlRequestHandler {
         // Status selbst vorgibt, bekommt „arbeitet“ nur, wenn er es nennt.
         let explicitStatus = request.params["ifStatus"] != nil && !ifStatus.contains("working")
         let midTurnOn = submit && AppPreferences.shared.midTurnDelivery.isOn
-        if midTurnOn, await MainActor.run(body: { AgentSessionStatusCoordinator.shared.statusStore.status(for: targetID) == .working }) {
+        let wasWorking = await MainActor.run {
+            AgentSessionStatusCoordinator.shared.statusStore.status(for: targetID) == .working
+        }
+        if midTurnOn, wasWorking {
             await MidTurnDelivery.waitForOpening(
                 isBusy: { MidTurnDelivery.isAwaitingReceipt(targetID) },
                 isReadable: {
@@ -123,7 +126,8 @@ extension AgentControlRequestHandler {
                 if Self.approvalPending(targetID, controller) { return .failure(.approvalPending, Self.approvalPendingMessage) } // WM8-75, auch mit --force
                 // Status-Guard (--if-status). --force überstimmt ihn (nie den
                 // Selbst-Send-Schutz).
-                let force = request.params["force"]?.boolValue ?? false
+                let force = MidTurnDelivery.effectiveForce(
+                    requested: request.params["force"]?.boolValue ?? false, midTurnOn: midTurnOn, wasWorking: wasWorking)
                 let reading = controller.composerFieldForSendCheck()
                 let working = submit && runtime == .working && controller.command.keyboardProfile == .claudeCodeChat
                 let sameTranscript = transcript?.deletingPathExtension().lastPathComponent == session.externalSessionID

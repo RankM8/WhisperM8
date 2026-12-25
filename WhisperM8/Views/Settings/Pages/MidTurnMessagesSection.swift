@@ -20,7 +20,9 @@ struct MidTurnMessagesDependencies {
             let added = try write(true)
             AppPreferences.shared.midTurnDelivery = added || ownsKey ? .ownKey : .usersKey
             // Gab es die Datei bisher nicht, fehlt den Profilen noch der Link darauf.
-            if added { ClaudeAccountProfiles.healSharedItemsAtLaunch() }
+            if added {
+                _ = ClaudeAccountProfiles().healSharedItems(backupRoot: backupDir, items: ["keybindings.json"])
+            }
         } else {
             // Aus gilt sofort. Entfernt wird nur der Eintrag der App; misslingt das,
             // merkt sie sich, dass er ihr gehört.
@@ -35,7 +37,11 @@ struct MidTurnMessagesDependencies {
     private static func write(_ enabled: Bool) throws -> Bool {
         try ClaudeQuietSubmitKey.setEnabled(
             enabled, configDir: mainConfigDir,
-            backupDir: AppInstance.applicationSupport.appendingPathComponent("WhisperM8/claude-backups", isDirectory: true))
+            backupDir: backupDir)
+    }
+
+    private static var backupDir: URL {
+        AppInstance.applicationSupport.appendingPathComponent("WhisperM8/claude-backups", isDirectory: true)
     }
 
     private static var mainConfigDir: URL {

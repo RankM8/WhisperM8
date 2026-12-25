@@ -37,7 +37,16 @@ final class MidTurnDeliveryTests: XCTestCase {
 
     func testWorkingChatWithFreeFieldTakesTheMessage() {
         XCTAssertTrue(allowed())
-        XCTAssertTrue(allowed(mayHaveUnsentInput: true), "Ein sichtbar leeres Feld schlägt die Tasten-Schätzung")
+        XCTAssertFalse(allowed(mayHaveUnsentInput: true), "Das Bild kann hinter einem getippten Entwurf herhinken")
+    }
+
+    /// Der Chat hält an, während die Sendung wartet: `--force` darf einen neuen
+    /// Entwurf nicht mitnehmen.
+    func testForceEndsWhereTheChatWasWorking() {
+        XCTAssertFalse(MidTurnDelivery.effectiveForce(requested: true, midTurnOn: true, wasWorking: true))
+        XCTAssertTrue(MidTurnDelivery.effectiveForce(requested: true, midTurnOn: true, wasWorking: false))
+        XCTAssertTrue(MidTurnDelivery.effectiveForce(requested: true, midTurnOn: false, wasWorking: true))
+        XCTAssertFalse(MidTurnDelivery.effectiveForce(requested: false, midTurnOn: true, wasWorking: false))
     }
 
     func testOnlyWhileWorking() {

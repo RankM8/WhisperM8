@@ -20,11 +20,11 @@ extension ClaudeAccountProfiles {
     /// (die Kopie wandert nach `backupRoot`). Abweichende Ordner bleiben
     /// unangetastet und werden nur gemeldet — dort liegt etwas Eigenes.
     /// Idempotent; kostet bei heilem Stand ein `lstat` je Eintrag.
-    func healSharedItems(backupRoot: URL) -> SharedItemsHealReport {
+    func healSharedItems(backupRoot: URL, items: [String] = sharedItems) -> SharedItemsHealReport {
         var report = SharedItemsHealReport()
         let mainDir = configDir(forProfile: Self.mainProfileName)
         for profile in profiles() where profile.name != Self.mainProfileName {
-            for item in Self.sharedItems {
+            for item in items {
                 let source = mainDir.appendingPathComponent(item)
                 let target = profile.configDir.appendingPathComponent(item)
                 let label = "\(profile.name)/\(item)"

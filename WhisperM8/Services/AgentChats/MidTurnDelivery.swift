@@ -47,13 +47,21 @@ enum MidTurnDelivery {
         // Holt der Nutzer gerade etwas ins Feld (Ctrl+S, Undo), ist es vielleicht
         // noch nicht gezeichnet.
         if let secondsSinceUserInput, secondsSinceUserInput < userQuietSeconds { return false }
+        // Ein leer aussehendes Feld hebt Tastenspuren hier nicht auf: Hängt Claude
+        // beim Zeichnen, zeigt der Bildschirm einen getippten Entwurf noch nicht.
+        guard !mayHaveUnsentInput else { return false }
         guard let field = reading.fieldForRelease else { return false }
-        if PromptSubmitCheck.fieldVisiblyEmpty(field: field, profile: profile) { return true }
-        // Neben dem Hinweis könnte gerade ein Entwurf entstehen: Tastenspuren sperren.
-        return !mayHaveUnsentInput && showsOnlyQueuedHint(field)
+        return PromptSubmitCheck.fieldVisiblyEmpty(field: field, profile: profile) || showsOnlyQueuedHint(field)
     }
 
     static let userQuietSeconds: TimeInterval = 1.5
+
+    /// `--force` gilt nicht für eine Sendung, die an einen arbeitenden Chat ging:
+    /// Hält er an, während sie wartet, und der Nutzer beginnt zu tippen, ginge
+    /// sein Entwurf sonst mit raus.
+    static func effectiveForce(requested: Bool, midTurnOn: Bool, wasWorking: Bool) -> Bool {
+        requested && !(midTurnOn && wasWorking)
+    }
 
     static func showsOnlyQueuedHint(_ field: ControllerPromptField) -> Bool {
         field.isEmpty && field.rows == 1 && field.cursorRow == 0 && field.cursorAtStart
@@ -88,7 +96,7 @@ enum MidTurnDelivery {
     /// Notnagel, falls eine Sendung nie endet: so lang wie die Frist des Handlers.
     static let lockSeconds: TimeInterval = 15
 
-    static func newDeliveryID() -> String { String(UUID().uuidString.prefix(8)).lowercased() }
+    static func newDeliveryID() -> String { String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(12)).lowercased() }
 
 
     /// Wartet kurz auf einen günstigen Moment: bis die Sendung davor quittiert ist
