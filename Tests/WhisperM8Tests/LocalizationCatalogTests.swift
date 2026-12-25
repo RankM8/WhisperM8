@@ -15,6 +15,7 @@ final class LocalizationCatalogTests: XCTestCase {
     static let localizedFiles: [String] = [
         "WhisperM8/Views/Settings/RegieSettings.swift",
         "WhisperM8/Views/Settings/Pages/DesktopChatSendersSection.swift",
+        "WhisperM8/Views/Settings/Pages/MidTurnMessagesSection.swift",
         "WhisperM8/Views/Settings/Pages/AntigravitySettingsPage.swift",
         "WhisperM8/Views/Controller/ControllerLabels.swift",
         "WhisperM8/Views/Controller/ControllerLabels+Family.swift",

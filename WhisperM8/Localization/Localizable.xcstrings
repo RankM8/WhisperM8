@@ -1,6 +1,66 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Messages Between Chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachrichten zwischen Chats"
+          }
+        }
+      }
+    },
+    "Deliver while a chat is working": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch während der Arbeit zustellen"
+          }
+        }
+      }
+    },
+    "Messages sent with “chats send” reach a working Claude chat after its current step instead of waiting until it stops. They never answer a question or an approval. Adds the shortcut Ctrl+X Ctrl+Q to Claude Code’s keybindings.json.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachrichten mit „chats send“ erreichen einen arbeitenden Claude-Chat nach dem laufenden Schritt, statt zu warten, bis er anhält. Sie beantworten nie eine Rückfrage oder Freigabe. Trägt die Tastenfolge Ctrl+X Ctrl+Q in die keybindings.json von Claude Code ein."
+          }
+        }
+      }
+    },
+    "Claude Code’s keybindings.json could not be read or written. Nothing was changed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die keybindings.json von Claude Code ließ sich nicht lesen oder schreiben. Es wurde nichts geändert."
+          }
+        }
+      }
+    },
+    "Ctrl+X Ctrl+Q is already used for something else in Claude Code’s keybindings.json. Nothing was changed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ctrl+X Ctrl+Q ist in der keybindings.json von Claude Code schon anders belegt. Es wurde nichts geändert."
+          }
+        }
+      }
+    },
+    "Claude Code’s keybindings.json changed at the same moment. Please try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die keybindings.json von Claude Code hat sich im selben Moment geändert. Bitte versuch es noch einmal."
+          }
+        }
+      }
+    },
     "allow the desktop chat “%@” (%@) as “%@”. It replaces the current one and may pass on your decisions. Confirm only if you just set up this chat yourself": {
       "localizations": {
         "de": {

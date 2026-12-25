@@ -191,7 +191,8 @@ enum MidTurnDelivery {
 }
 
 extension AgentControlRequestHandler {
-    /// Verlauf des Ziels für die Quittung, nur für arbeitende Claude-Chats (sonst
+    /// Verlauf des Ziels für die Quittung, nur für arbeitende Claude-Chats mit
+    /// eigener Tastenfolge (sonst
     /// kein Dateizugriff). Vor dem atomaren Block, weil die Suche I/O macht.
     static func midTurnSource(_ targetID: UUID) async -> MidTurnDelivery.Source? {
         let lookup: (cwd: String, externalID: String)? = await MainActor.run {
@@ -204,9 +205,14 @@ extension AgentControlRequestHandler {
         }
         guard let lookup else { return nil }
         return await Task.detached(priority: .userInitiated) {
-            AgentTranscriptLocator.locate(
+            guard let url = AgentTranscriptLocator.locate(
                 provider: .claude, externalSessionID: lookup.externalID,
-                cwd: AgentSessionStore.canonicalProjectPath(lookup.cwd)).flatMap(MidTurnDelivery.source(url:))
+                cwd: AgentSessionStore.canonicalProjectPath(lookup.cwd)),
+                // Ohne eigene Tastenfolge (Schalter aus) bliebe nur Enter, und das
+                // kann eine gerade aufgehende Rückfrage beantworten: dann vormerken.
+                ClaudeQuietSubmitKey.isBound(configDir: ClaudeQuietSubmitKey.configDir(ofTranscript: url))
+            else { return nil }
+            return MidTurnDelivery.source(url: url)
         }.value
     }
 

@@ -510,7 +510,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
     /// - Returns: `true`, wenn vorher ein zurückgelegter Prompt aus dem
     ///   Eingabefeld geräumt wurde (für die Antwort an den Absender).
     @discardableResult
-    func sendPrompt(_ text: String, submit: Bool) -> Bool {
+    func sendPrompt(_ text: String, submit: Bool, quietSubmit: Bool = false) -> Bool {
         guard isRunning else { return false }
         controllerMarks.choiceListClosed()   // Text ersetzt jede Auswahl des Menüs
         // Nach einem Abbruch oder Rewind steht vermutlich ein alter Prompt im
@@ -533,7 +533,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
             }
             return true
         }
-        pastePrompt(text, submit: submit)
+        pastePrompt(text, submit: submit, quietSubmit: quietSubmit)
         return false
     }
 
@@ -549,7 +549,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
         draft.shouldClearBeforeSubmit && profile == .claudeCodeChat && status == .idle
     }
 
-    private func pastePrompt(_ text: String, submit: Bool) {
+    private func pastePrompt(_ text: String, submit: Bool, quietSubmit: Bool = false) {
         guard isRunning else { return }
         noteAntigravityInsert()
         // Bereinigt: ein eingebettetes ESC[201~ beendete sonst den Paste-Block (LR-CLI-001).
@@ -567,7 +567,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
         // Claude erst, wenn der Text im Feld steht (Bildpfade, WM8-119). Davor
         // neu prüfen: keine Freigabe aufgegangen (WM8-75).
         scheduleDelayedEnter(statusAtPaste: statusForDelayedEnter, questionAtPaste: questionOpenForDelayedEnter,
-                             text: text)
+                             text: text, quietSubmit: quietSubmit)
     }
 
     /// Sendet ein einzelnes ESC an die laufende TUI — Claude/Codex-Abbruch des

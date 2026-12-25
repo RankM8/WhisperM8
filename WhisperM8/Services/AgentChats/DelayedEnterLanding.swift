@@ -45,7 +45,10 @@ enum DelayedEnterLanding {
     ///     geleert (Entwurfs-Tracker).
     static func step(profile: TerminalKeyboardProfile, statusAtPaste: AgentSessionRuntimeStatus?,
                      field: ControllerPromptField?, elapsed: TimeInterval,
-                     waited: Bool, touched: Bool) -> Step {
+                     waited: Bool, touched: Bool, quietSubmit: Bool = false) -> Step {
+        // Mitten in der Arbeit: Was der Nutzer seit dem Einfügen getippt hat,
+        // geht nie mit raus, auch nicht beim ersten Versuch.
+        if quietSubmit { return touched ? .skip : .send }
         // Nur bei Claude im Ruhezustand: Codex' Feld liest die App nicht sicher,
         // und in einer Rückfrage gibt es kein Eingabefeld.
         guard profile == .claudeCodeChat, statusAtPaste == .idle else { return .send }

@@ -932,7 +932,9 @@ enum ChatsCLIHelp {
       whisperm8 chats send <ref> [--] "<prompt>" [--answer] [--no-queue] [--if-status S,S] [--no-submit]
                       [--force] [--json] [--wait-started[=Sekunden]]
                                Arbeitet ein Claude-Chat und ist sein Feld frei, geht der Text
-                               sofort hinein; Claude liest ihn nach dem laufenden Schritt.
+                               sofort hinein, wenn der Nutzer das eingeschaltet hat (CLI & Skills ›
+                               „Auch während der Arbeit zustellen“). Claude liest ihn nach dem
+                               laufenden Schritt.
                                „Eingereiht“ heißt: angenommen, noch nicht gelesen. Bis zum
                                Turn-Ende warten: enqueue.
                                Geht es nicht sofort (Rückfrage offen, startet, Entwurf im

@@ -58,7 +58,12 @@ extension AgentTerminalController {
     /// 16 Zeilen; die gab es schon vorher einmal je Senden. Gewartet wird nur,
     /// solange das Feld leer aussieht, also meist gar nicht, mit Bildpfaden
     /// höchstens 30 Versuche.
-    func scheduleDelayedEnter(statusAtPaste: AgentSessionRuntimeStatus?, questionAtPaste: Bool, text: String) {
+    ///
+    /// `quietSubmit`: mitten in der Arbeit mit `ClaudeQuietSubmitKey` statt Enter
+    /// abschicken. Geht im letzten Moment eine Rückfrage oder Freigabe auf,
+    /// bewirkt die Folge dort nichts.
+    func scheduleDelayedEnter(statusAtPaste: AgentSessionRuntimeStatus?, questionAtPaste: Bool, text: String,
+                              quietSubmit: Bool = false) {
         // agy: eigener, strengerer Weg (Text muss sichtbar im Feld stehen).
         if command.keyboardProfile == .antigravityChat { return scheduleAntigravityEnter(text: text) }
         let pastedAt = Date()
@@ -67,13 +72,13 @@ extension AgentTerminalController {
         let marks = (writes: composerDraft.programmaticWrites, resets: composerDraft.fieldResets)
         Self.pendingEnterSince[sessionID] = pastedAt
         attemptDelayedEnter(statusAtPaste: statusAtPaste, questionAtPaste: questionAtPaste, text: text,
-                            pastedAt: pastedAt, marks: marks, waited: false,
+                            pastedAt: pastedAt, marks: marks, waited: false, quietSubmit: quietSubmit,
                             after: DelayedEnterLanding.firstDelaySeconds)
     }
 
     private func attemptDelayedEnter(statusAtPaste: AgentSessionRuntimeStatus?, questionAtPaste: Bool, text: String,
                                      pastedAt: Date, marks: (writes: Int, resets: Int), waited: Bool,
-                                     after delay: TimeInterval) {
+                                     quietSubmit: Bool, after delay: TimeInterval) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self else { return }
             let sessionID = self.sessionID
@@ -91,10 +96,10 @@ extension AgentTerminalController {
             let elapsed = Date().timeIntervalSince(pastedAt)
             switch DelayedEnterLanding.step(
                 profile: self.command.keyboardProfile, statusAtPaste: statusAtPaste, field: screen?.promptField,
-                elapsed: elapsed, waited: waited, touched: touched) {
+                elapsed: elapsed, waited: waited, touched: touched, quietSubmit: quietSubmit) {
             case .wait:
                 self.attemptDelayedEnter(statusAtPaste: statusAtPaste, questionAtPaste: questionAtPaste, text: text,
-                                         pastedAt: pastedAt, marks: marks, waited: true,
+                                         pastedAt: pastedAt, marks: marks, waited: true, quietSubmit: quietSubmit,
                                          after: DelayedEnterLanding.pollSeconds)
             case .skip:
                 Self.pendingEnterSince[sessionID] = nil
@@ -110,7 +115,7 @@ extension AgentTerminalController {
                 }
                 guard self.delayedEnterAllowed(statusAtPaste: statusAtPaste, questionAtPaste: questionAtPaste,
                                                text: text, screen: screen) else { return }
-                self.terminal.send([0x0D])
+                self.terminal.send(quietSubmit ? ClaudeQuietSubmitKey.bytes : [0x0D])
             }
         }
     }

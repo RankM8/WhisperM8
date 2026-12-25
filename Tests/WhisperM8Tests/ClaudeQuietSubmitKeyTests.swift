@@ -1,0 +1,73 @@
+import XCTest
+@testable import WhisperM8
+
+/// Eintrag der eigenen Tastenfolge in Claudes `keybindings.json`: fremde Einträge
+/// bleiben, Unlesbares wird nie überschrieben.
+final class ClaudeQuietSubmitKeyTests: XCTestCase {
+    private func data(_ json: String) -> Data { Data(json.utf8) }
+    private let foreign = #"{"$docs":"x","bindings":[{"context":"Chat","bindings":{"ctrl+e":"chat:externalEditor"}}]}"#
+
+    func testAddAndRemoveKeepForeignEntries() throws {
+        let on = try XCTUnwrap(ClaudeQuietSubmitKey.updated(data(foreign), enabled: true))
+        XCTAssertTrue(ClaudeQuietSubmitKey.isBound(on))
+        XCTAssertNil(try ClaudeQuietSubmitKey.updated(on, enabled: true), "Schon an: nichts schreiben")
+        let off = try XCTUnwrap(ClaudeQuietSubmitKey.updated(on, enabled: false))
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: off) as? NSDictionary,
+                       try JSONSerialization.jsonObject(with: data(foreign)) as? NSDictionary)
+    }
+
+    func testMissingFile() throws {
+        XCTAssertNil(try ClaudeQuietSubmitKey.updated(nil, enabled: false))
+        XCTAssertTrue(ClaudeQuietSubmitKey.isBound(try XCTUnwrap(ClaudeQuietSubmitKey.updated(nil, enabled: true))))
+    }
+
+    func testNeverOverwritesBrokenOrTakenEntries() {
+        XCTAssertThrowsError(try ClaudeQuietSubmitKey.updated(data("{ kaputt"), enabled: true)) {
+            XCTAssertEqual($0 as? ClaudeQuietSubmitKey.WriteError, .unreadable)
+        }
+        let taken = data(#"{"bindings":[{"context":"Chat","bindings":{"ctrl+x ctrl+q":"chat:stash"}}]}"#)
+        XCTAssertFalse(ClaudeQuietSubmitKey.isBound(taken))
+        XCTAssertThrowsError(try ClaudeQuietSubmitKey.updated(taken, enabled: true)) {
+            XCTAssertEqual($0 as? ClaudeQuietSubmitKey.WriteError, .taken)
+        }
+    }
+
+    func testOnlyTheChatContextAndTheLastEntryCount() {
+        XCTAssertFalse(ClaudeQuietSubmitKey.isBound(
+            data(#"{"bindings":[{"context":"Global","bindings":{"ctrl+x ctrl+q":"chat:submit"}}]}"#)))
+        XCTAssertFalse(ClaudeQuietSubmitKey.isBound(data(
+            #"{"bindings":[{"context":"Chat","bindings":{"ctrl+x ctrl+q":"chat:submit"}},{"context":"Chat","bindings":{"ctrl+x ctrl+q":null}}]}"#)))
+    }
+
+    func testWritesThroughTheSymlinkWithBackup() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("quiet-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let main = root.appendingPathComponent("main"), profile = root.appendingPathComponent("profil")
+        let backups = root.appendingPathComponent("backups")
+        for dir in [main, profile] { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        try data(foreign).write(to: main.appendingPathComponent("keybindings.json"))
+        let link = profile.appendingPathComponent("keybindings.json")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: main.appendingPathComponent("keybindings.json"))
+
+        try ClaudeQuietSubmitKey.setEnabled(true, configDir: profile, backupDir: backups)
+
+        XCTAssertTrue(ClaudeQuietSubmitKey.isBound(configDir: main))
+        XCTAssertNoThrow(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), "Der Link bleibt ein Link")
+        let saved = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: backups, includingPropertiesForKeys: nil).first)
+        XCTAssertEqual(try Data(contentsOf: saved), data(foreign))
+    }
+
+    func testConfigDirOfTranscript() {
+        XCTAssertEqual(ClaudeQuietSubmitKey.configDir(ofTranscript: URL(fileURLWithPath: "/h/.claude/projects/-a-b/s.jsonl")).path, "/h/.claude")
+    }
+
+    /// Mitten in der Arbeit geht nie mit, was der Nutzer nach dem Einfügen tippt.
+    func testTypingAfterThePasteStopsTheSubmit() {
+        func step(touched: Bool) -> DelayedEnterLanding.Step {
+            DelayedEnterLanding.step(profile: .claudeCodeChat, statusAtPaste: .working, field: nil, elapsed: 0.08,
+                                     waited: false, touched: touched, quietSubmit: true)
+        }
+        XCTAssertEqual(step(touched: false), .send)
+        XCTAssertEqual(step(touched: true), .skip)
+    }
+}

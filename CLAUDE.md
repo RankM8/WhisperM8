@@ -122,6 +122,7 @@ Notch: [notch](docs/features/notch.md); Statistik: [statistics](docs/features/st
   (`StatuslineInstaller`: Skripte + `statusLine` in `settings.json`, nutzerausgelöst); geteilte Einträge der
   Profil-Ordner (`ClaudeAccountProfiles+SharedConfig`, Symlinks); lose Skills nach `~/.claude/skills`
   („Install for Terminal…“, nutzerausgelöst) und das Wegsichern alter Kopien nach `skills/.whisperm8-backup/`;
+  `keybindings.json` (`ClaudeQuietSubmitKey`);
   `claude mcp add-json` beim MCP-Angleich (schreibt die CLI selbst); die Login-Erneuerung (Keychain: setzt
   `claudeAiOauth`, schreibt den alten Eintrag zurück, löscht einen neu angelegten; nutzerausgelöst);
   „Zum Hauptkonto machen“ (Keychain, `oauthAccount` in `~/.claude.json`, Mischen von `projects/` und

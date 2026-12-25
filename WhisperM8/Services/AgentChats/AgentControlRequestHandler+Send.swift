@@ -180,7 +180,7 @@ extension AgentControlRequestHandler {
                     }
                     MidTurnDelivery.beginReceipt(targetID)
                 }
-                clearedInput = controller.sendPrompt(marked, submit: submit)
+                clearedInput = controller.sendPrompt(marked, submit: submit, quietSubmit: midTurn)
                 paste = AgentTerminalController.currentAntigravityPaste(targetID)
                 if submit {
                     // Wer wen anstößt, für das Turn-Ende im Journal (WM8-119).
