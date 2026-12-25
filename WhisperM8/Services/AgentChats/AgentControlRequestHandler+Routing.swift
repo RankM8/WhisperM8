@@ -19,6 +19,7 @@ extension AgentControlRequestHandler {
         case submit
         case schedule
         case tickets
+        case desktop
 
         var methods: Set<String> {
             switch self {
@@ -33,6 +34,7 @@ extension AgentControlRequestHandler {
             case .schedule: return AgentControlRequestHandler.scheduleMethods
             case .tickets: return [AgentControlRequestHandler.ticketsOpenMethod,
                                   AgentControlRequestHandler.ticketsLinksChangedMethod]
+            case .desktop: return [AgentControlRequestHandler.desktopIntroduceMethod]
             }
         }
     }
@@ -57,6 +59,7 @@ extension AgentControlRequestHandler {
         case .schedule: return await scheduleRequest(request)
         case .tickets:
             return request.method == Self.ticketsLinksChangedMethod ? await ticketsLinksChanged(request) : await ticketsOpen(request)
+        case .desktop: return await desktopIntroduce(request)
         }
     }
 }

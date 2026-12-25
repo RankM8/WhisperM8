@@ -10,7 +10,7 @@ import Foundation
 /// Das Transcript der Ziel-Session hat den Volltext ohnehin.
 struct ChatsAuditEntry: Codable, Equatable {
     var at: Date
-    var actor: String           // "projekt/titel", "unverified" oder "external"
+    var actor: String           // "projekt/titel", "Desktop-App: Name", "unverified" oder "external"
     var verified: Bool
     var method: String
     var target: String?         // "projekt/titel" der Ziel-Session

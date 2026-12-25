@@ -231,6 +231,18 @@ final class UISnapshotGallery: XCTestCase {
                 }
                 .padding(24))
             },
+            Fixture(name: "cli-desktop-absender", size: CGSize(width: 700, height: 420)) {
+                let friday = DesktopChatSender(sessionID: "0f0e0d0c-1111", name: "Friday", folder: "/repos/Beispiel", pid: 1, processStart: Date())
+                let other = ClaudeSessionRecord(profileName: "main", pid: 1, sessionID: "a1b2c3d4-0000", cwd: "/repos/Notizen",
+                                                name: "Reiseplanung für den Sommer", entrypoint: "claude-desktop")
+                @MainActor func section(_ allowed: [DesktopChatSender], _ running: [ClaudeSessionRecord]) -> DesktopChatSendersSection {
+                    DesktopChatSendersSection(
+                        dependencies: DesktopChatSendersDependencies(
+                            allowed: { allowed }, running: { running }, allow: { _ in .declined }, revoke: { _ in }),
+                        running: running)
+                }
+                return AnyView(VStack(spacing: 24) { section([friday], [other]); section([], []) }.padding(24))
+            },
             // MCP-Angleich über Konten: vollständig, fehlend, Konflikt.
             Fixture(name: "mcp-sync-section", size: CGSize(width: 640, height: 420)) {
                 let snapshot = ClaudeMCPSync.Snapshot(

@@ -15,6 +15,7 @@ struct CLISkillsSettingsPage: View {
             agentSkillsSection
             statuslineSection
             commandLineSection
+            DesktopChatSendersSection()
             transcriptionQuickstartSection
             codexSubagentsQuickstartSection
         }

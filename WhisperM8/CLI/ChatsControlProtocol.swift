@@ -87,6 +87,17 @@ enum ChatsControlProtocol {
 struct ChatsControlActor: Codable, Equatable {
     var sessionID: String?
     var token: String?
+    /// Freigegebener Chat der Claude-Desktop-App. Setzt nur der Server nach der
+    /// Prüfung der Prozesskette; nie Teil des JSON, sonst könnte ein Client
+    /// sich den Namen selbst geben.
+    var desktopSender: DesktopChatSender? = nil
+    /// Geprüfter Desktop-Chat hinter einer Anmeldung (`desktop.introduce`), noch
+    /// ohne Freigabe. Ebenfalls nur vom Server und nie Teil des JSON.
+    var desktopChat: ClaudeSessionRecord? = nil
+
+    private enum CodingKeys: String, CodingKey {
+        case sessionID, token
+    }
 
     init(sessionID: String? = nil, token: String? = nil) {
         self.sessionID = sessionID

@@ -1,6 +1,96 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "allow the desktop chat “%@” (%@) as “%@”. It replaces the current one and may pass on your decisions. Confirm only if you just set up this chat yourself": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "den Desktop-Chat „%1$@“ (%2$@) als „%3$@“ freigeben. Er löst den bisherigen ab und darf deine Entscheidungen weitergeben. Bestätige nur, wenn du diesen Chat gerade selbst eingerichtet hast"
+          }
+        }
+      }
+    },
+    "allow the desktop chat “%@” (%@) as “%@”. It may then pass on your decisions. Confirm only if you just set up this chat yourself": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "den Desktop-Chat „%1$@“ (%2$@) als „%3$@“ freigeben. Er darf dann deine Entscheidungen weitergeben. Bestätige nur, wenn du diesen Chat gerade selbst eingerichtet hast"
+          }
+        }
+      }
+    },
+    "Chats in the Claude desktop app normally appear as “extern” when they write to your chats. Allow a chat and it appears under its own name. Your supervisor chats can then accept decisions it passes on from you, so allow only a chat you trust. This lasts until WhisperM8 or the desktop app restarts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schreibt ein Chat der Claude-Desktop-App an deine Chats, steht dort normalerweise „extern“ als Absender. Gibst du ihn frei, erscheint er mit seinem Namen. Deine Supervisor-Chats können dann Entscheidungen annehmen, die er von dir weitergibt. Gib deshalb nur einen Chat frei, dem du vertraust. Das gilt, bis WhisperM8 oder die Desktop-App neu startet."
+          }
+        }
+      }
+    },
+    "This Mac cannot confirm you right now. Touch ID or a login password is required.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Mac kann dich gerade nicht bestätigen. Nötig ist Touch ID oder ein Anmeldepasswort."
+          }
+        }
+      }
+    },
+    "Claude Desktop Chats": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chats der Claude-Desktop-App"
+          }
+        }
+      }
+    },
+    "Revoke": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entziehen"
+          }
+        }
+      }
+    },
+    "Allow…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freigeben …"
+          }
+        }
+      }
+    },
+    "Appears as “extern”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erscheint als „extern“"
+          }
+        }
+      }
+    },
+    "No chat is running in the Claude desktop app right now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In der Claude-Desktop-App läuft gerade kein Chat."
+          }
+        }
+      }
+    },
     "Dictation Microphone": {
       "localizations": {
         "de": {

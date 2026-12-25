@@ -30,4 +30,42 @@ extension AgentControlServer {
         )
         return corrected
     }
+
+    /// Aufrufer ohne Chat-Identität: Steht dahinter ein Chat der
+    /// Claude-Desktop-App, den der User freigegeben hat, bekommt er seinen
+    /// Namen. Rechte hängen weiter allein an `sessionID` und Token.
+    static func recognizingDesktopSender(
+        _ request: ChatsControlRequest,
+        socket fd: Int32,
+        store: DesktopChatSenderStore = .shared,
+        probes: () -> DesktopChatSenderCheck.Probes = DesktopChatSenderCheck.Probes.live
+    ) -> ChatsControlRequest {
+        guard request.actor.sessionID == nil,
+              !AgentControlRequestHandler.readOnlyMethods.contains(request.method),
+              request.method == AgentControlRequestHandler.desktopIntroduceMethod || !store.all().isEmpty,
+              let peer = HandoverPeer.of(socket: fd), let pid = peer.pid, peer.code != nil else { return request }
+        let recognized = recognizingDesktopSender(
+            request, chain: AgentCallerIdentityCheck.processChain(startingAt: pid), store: store, probes: probes())
+        // Dieselbe Prozessversion vor und nach der Prüfung: Endet der Aufrufer
+        // währenddessen, gilt sie nicht für den nächsten mit seiner PID.
+        guard let after = HandoverPeer.of(socket: fd), after.code != nil,
+              after.pid == peer.pid, after.pidVersion == peer.pidVersion else { return request }
+        return recognized
+    }
+
+    static func recognizingDesktopSender(
+        _ request: ChatsControlRequest,
+        chain: [Int32],
+        store: DesktopChatSenderStore,
+        probes: DesktopChatSenderCheck.Probes
+    ) -> ChatsControlRequest {
+        guard request.actor.sessionID == nil,
+              let record = DesktopChatSenderCheck.desktopRecord(chain: chain, probes: probes) else { return request }
+        var recognized = request
+        recognized.actor.desktopSender = store.sender(for: record)
+        if request.method == AgentControlRequestHandler.desktopIntroduceMethod {
+            recognized.actor.desktopChat = record
+        }
+        return recognized
+    }
 }

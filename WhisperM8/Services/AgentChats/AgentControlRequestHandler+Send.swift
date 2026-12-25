@@ -146,7 +146,8 @@ extension AgentControlRequestHandler {
                 }
                 verify = PromptSubmitCheck.applies(submit: submit, profile: profile, statusAtSend: runtime)
                 // Marker-Zeile voranstellen (Kennzeichnung + Ein-Hop) — nur bei Agent-Chats, nie in eine Shell.
-                let marked = Self.deliveredPrompt(prompt, actor: markerActor, toShell: controller.command.keyboardProfile == .plainShell)
+                let marked = Self.deliveredPrompt(prompt, actor: markerActor,
+                                                  desktop: request.actor.desktopSender, toShell: controller.command.keyboardProfile == .plainShell)
                 pasted = marked
                 clearedInput = controller.sendPrompt(marked, submit: submit)
                 paste = AgentTerminalController.currentAntigravityPaste(targetID)

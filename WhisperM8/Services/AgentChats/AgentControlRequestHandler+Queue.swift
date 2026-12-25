@@ -127,11 +127,12 @@ extension AgentControlRequestHandler {
         }
         let enqueuedVerified = actorID.map {
             AgentSessionTokenRegistry.shared.verify(sessionID: $0, token: request.actor.token)
-        } ?? false
+        } ?? (request.actor.desktopSender != nil)
         let entry: QueuedPrompt
         do {
             entry = try store.enqueue(sessionID: targetID, prompt: prompt, by: actorLabel, verified: enqueuedVerified,
-                                      bySession: enqueuedVerified ? actorID : nil)
+                                      bySession: enqueuedVerified ? actorID : nil,
+                                      desktopGrant: request.actor.desktopSender?.grant)
         } catch {
             // Nicht gesichert → kein Erfolg melden (LR-AK-018).
             await audit(request.actor, method: "queue-enqueue", target: await sessionLabel(targetID),

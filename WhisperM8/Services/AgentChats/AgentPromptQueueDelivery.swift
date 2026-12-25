@@ -105,7 +105,9 @@ final class AgentPromptQueueDelivery {
             retryAfterPendingEnter(sessionID)
             return
         }
-        guard let reserved = store.reserveNext(for: sessionID) else { return }
+        // Freigabe entzogen oder Desktop-Chat beendet: Der Name gilt nicht mehr.
+        guard let reserved = store.reserveNext(for: sessionID)
+            .map(DesktopChatSenderStore.shared.withCurrentProof) else { return }
         // Auch vor dem Update vorgemerkte Slash-Befehle sind keine Eingabe
         // am Terminal, selbst wenn die CLI das spätere Enter so einstuft.
         if AgentControlRequestHandler.isCalloutCommand(reserved.prompt) {
@@ -197,6 +199,7 @@ final class AgentPromptQueueDelivery {
 
         let marked = AgentControlRequestHandler.deliveredPrompt(
             reserved.prompt, actor: "Warteschlange · \(reserved.enqueuedBy)",
+            desktop: DesktopChatSenderStore.shared.sender(forGrant: reserved.desktopGrant),
             toShell: controller.command.keyboardProfile == .plainShell)
         // Ein Entwurf des Users hält die Zustellung oben an (`draftPending`,
         // bleibt in der Queue); ein vermuteter alter Rückleger wird geräumt.

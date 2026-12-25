@@ -49,6 +49,9 @@ struct QueuedPrompt: Codable, Equatable, Identifiable {
     /// Chat, der vorgemerkt hat — nur, wenn er per Token belegt ist. Bleibt
     /// der Auftrag im Eingabefeld stehen, bekommt er Bescheid (Vic zu WM8-100).
     var enqueuedBySessionID: UUID? = nil
+    /// Freigabe eines Desktop-Chats (`DesktopChatSender.grant`). Bewusst nicht in
+    /// der Datei (`CodingKeys`): Nach einem App-Start ist der Name nicht belegt.
+    var desktopGrant: UUID? = nil
     var state: State = .pending
     var deliveredAt: Date?
     var lastError: String?
@@ -69,6 +72,11 @@ struct QueuedPrompt: Codable, Equatable, Identifiable {
     var enterSent: Bool?
     /// Ungeklärt, im Chat nachgesehen und per ID entfernt; nicht „storniert“.
     var reviewed: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, sequence, sessionID, prompt, enqueuedAt, enqueuedBy, enqueuedVerified, enqueuedBySessionID
+        case state, deliveredAt, lastError, enterWithheld, withheldText, withheldAt, enterSent, reviewed
+    }
 
     /// Wartet noch auf Zustellung. `unknown` gehört bewusst NICHT dazu — es
     /// wird nie zugestellt und dürfte sonst als „wartet" gezählt werden.

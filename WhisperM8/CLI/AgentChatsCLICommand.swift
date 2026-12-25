@@ -72,6 +72,8 @@ enum AgentChatsCLICommand {
             return ChatsInterruptCommand.run(rest)
         case "submit":
             return ChatsSubmitCommand.run(rest)
+        case "introduce":
+            return ChatsIntroduceCommand.run(rest)
         case "files":
             return ChatsFilesCommand.run(rest)
         case "preview":
@@ -999,6 +1001,12 @@ enum ChatsCLIHelp {
                                Schickt den Text ab, der im Eingabefeld eines
                                ruhenden Claude-Chats steht (liegengebliebener
                                Auftrag), ohne neuen Text. Nie in eine Freigabe.
+      whisperm8 chats introduce <Name> [--json]
+                               Nur für einen Chat der Claude-Desktop-App: bittet
+                               den Nutzer um die Freigabe, unter diesem Namen
+                               statt als „extern“ zu schreiben. Er bestätigt mit
+                               Touch ID oder Passwort (wartet bis zu 2 min).
+                               Exit 0 freigegeben, 4 abgelehnt, 124 keine Antwort.
       whisperm8 chats preview [--json] -- <Dateipfad>    In der Ablage des eigenen Chats zeigen
       whisperm8 chats files folder                         Privater Ausgabeordner für diesen Chat
       whisperm8 chats files list                           Namen, IDs und Stand der eigenen Ablage

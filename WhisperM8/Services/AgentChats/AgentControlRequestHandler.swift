@@ -906,7 +906,7 @@ final class AgentControlRequestHandler: AgentControlRequestHandling, @unchecked 
 
     func auditActorLabel(_ actor: ChatsControlActor) async -> String {
         guard let idString = actor.sessionID, let id = UUID(uuidString: idString) else {
-            return "extern"
+            return actor.desktopSender?.label ?? "extern"
         }
         let verified = AgentSessionTokenRegistry.shared.verify(sessionID: id, token: actor.token)
         guard verified else { return "unverified" }
@@ -928,6 +928,9 @@ final class AgentControlRequestHandler: AgentControlRequestHandling, @unchecked 
         if let idString = actor.sessionID, let id = UUID(uuidString: idString) {
             verified = AgentSessionTokenRegistry.shared.verify(sessionID: id, token: actor.token)
             label = verified ? await sessionLabel(id) : "unverified"
+        } else if let desktop = actor.desktopSender {
+            verified = true
+            label = desktop.label
         } else {
             verified = false
             label = "external"

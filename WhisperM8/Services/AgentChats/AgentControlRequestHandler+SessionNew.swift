@@ -100,6 +100,13 @@ extension AgentControlRequestHandler {
         let providerRaw = request.params["provider"]?.stringValue ?? "claude"
         let title = request.params["title"]?.stringValue
         let prompt = request.params["prompt"]?.stringValue
+        // Ein neuer Chat bekommt den Text ohne Markerzeile der App. Eine
+        // mitgeschickte sähe aus wie eine echte, etwa die eines freigegebenen
+        // Desktop-Chats.
+        if let prompt, Self.imitatesMarker(prompt) {
+            return .failure(requestID: request.requestID, code: .invalid,
+                            message: "Der Auftrag darf nicht mit „\(Self.markerPrefix)“ beginnen; diese Zeile schreibt nur die App.")
+        }
         let requestedAccount = request.params["account"]?.stringValue
         let model = request.params["model"]?.stringValue
         if request.method == "session.newWithModel" || request.params["model"] != nil {

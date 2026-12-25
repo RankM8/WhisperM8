@@ -398,6 +398,7 @@ final class AgentControlServer: @unchecked Sendable {
         do {
             request = try ChatsControlCodec.decode(ChatsControlRequest.self, from: line)
             request = Self.correctingCallerIdentity(request, socket: fd)
+            request = Self.recognizingDesktopSender(request, socket: fd)
         } catch {
             respond(fd, .failure(requestID: "", code: .invalid, message: "Kaputtes Request-JSON"))
             return
@@ -418,7 +419,8 @@ final class AgentControlServer: @unchecked Sendable {
         if request.isExpired(), !AgentControlRequestHandler.readOnlyMethods.contains(request.method) {
             Logger.agentStore.notice("control_request_expired method=\(request.method, privacy: .public)")
             ChatsAuditLog.shared.append(ChatsAuditEntry(
-                at: Date(), actor: request.actor.sessionID.map { "Chat \($0.prefix(8))" } ?? "external",
+                at: Date(), actor: request.actor.sessionID.map { "Chat \($0.prefix(8))" }
+                    ?? request.actor.desktopSender?.label ?? "external",
                 verified: false, method: request.method, target: nil, outcome: "expired",
                 promptChars: nil, promptHead: nil))
             respond(fd, AgentControlRequestHandler.expiredResponse(request))

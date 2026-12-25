@@ -45,6 +45,8 @@ struct ClaudeSessionRecord: Equatable, Sendable {
     var startedAt: Date? = nil
     /// `jobId` eines Hintergrund-Agents (`kind: "bg"`) — Ziel fuer `claude attach`.
     var jobID: String? = nil
+    /// Womit die Sitzung läuft: `cli`, `claude-desktop`, … (roh).
+    var entrypoint: String? = nil
 
     /// Adresse für `SendMessage({to: …})` über alle Konten.
     var messagingAddress: String? {
@@ -110,7 +112,8 @@ enum ClaudeSessionRegistry {
             startedAt: (object["startedAt"] as? NSNumber).map {
                 Date(timeIntervalSince1970: $0.doubleValue / 1000)
             },
-            jobID: object["jobId"] as? String
+            jobID: object["jobId"] as? String,
+            entrypoint: object["entrypoint"] as? String
         )
     }
 
