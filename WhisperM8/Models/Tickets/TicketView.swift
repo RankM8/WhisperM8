@@ -90,7 +90,7 @@ struct TicketViewCatalog: Equatable {
     ///   - viewerName: voller Name des Nutzers; zählt wird der Vorname.
     static func make(favorites: [TicketView], candidates: [TicketView], viewerName: String) -> TicketViewCatalog {
         var seen = Set<String>()
-        var views = favorites.filter { seen.insert($0.id).inserted }.map { view in
+        var views: [TicketView] = favorites.filter { seen.insert($0.id).inserted }.map { view -> TicketView in
             var view = view
             view.isFavorite = true
             return view
@@ -107,14 +107,14 @@ struct TicketViewCatalog: Equatable {
             views.insert(personal, at: 0)
             defaultID = personal.id
         }
-        let rest = candidates
+        let rest: [TicketView] = candidates
             .filter { seen.insert($0.id).inserted }
-            .map { view in
+            .map { view -> TicketView in
                 var view = view
                 view.isFavorite = false
                 return view
             }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            .sorted { (lhs: TicketView, rhs: TicketView) in lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending }
         views += rest
         return TicketViewCatalog(views: views, defaultID: defaultID ?? favorites.first?.id)
     }

@@ -73,15 +73,16 @@ struct RegieMailProjection {
         let current = round ?? RegieRound(entries: all, cursor: selected)
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let members = spaces.first { $0.id == scope }.map { Set($0.occupiedSessionIDs) }
-        let visible = chats.filter { chat in
+        let visible: [AgentChatSession] = chats.filter { (chat: AgentChatSession) -> Bool in
             if let members, !members.contains(chat.id) { return false }
             if term.isEmpty { return true }
-            let fields = [chat.title, projectMap[chat.projectID]?.name ?? ""]
-                + spaces.filter { $0.occupiedSessionIDs.contains(chat.id) }.map(\.name)
-                + ChatTickets.shared.tickets(of: chat.id).map { $0.ticket.key + " " + $0.ticket.title }
+            let projectName: String = projectMap[chat.projectID]?.name ?? ""
+            let spaceNames: [String] = spaces.filter { $0.occupiedSessionIDs.contains(chat.id) }.map(\.name)
+            let ticketNames: [String] = ChatTickets.shared.tickets(of: chat.id).map { $0.ticket.key + " " + $0.ticket.title }
+            let fields: [String] = [chat.title, projectName] + spaceNames + ticketNames
             return fields.contains { $0.localizedCaseInsensitiveContains(term) }
         }
-        let byID = Dictionary(uniqueKeysWithValues: visible.map { ($0.id, $0) })
+        let byID: [UUID: AgentChatSession] = Dictionary(uniqueKeysWithValues: visible.map { ($0.id, $0) })
         let pending = current.incoming(all).filter { byID[$0.id] != nil }
         let remaining = current.remaining(all).filter { byID[$0.id] != nil }
         var result = Self(round: current, pending: pending, marks: state.saved.filter { byID[$0.chat] != nil },
