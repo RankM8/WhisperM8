@@ -55,7 +55,7 @@ final class ClaudeQuietSubmitKeyTests: XCTestCase {
     }
 
     /// Kürzel, die die Entwurfs-Schätzung übergeht, zählen trotzdem als Eingabe:
-    /// über die echten Eingänge des Terminals (Tastatur, Einfügen, Controller).
+    /// über die echten Eingänge des Terminals (Tastatur, Einfügen, Diktierfunktion).
     @MainActor
     func testEveryUserInputCounts() throws {
         let fixture = try QueueFlowFixture()
@@ -73,6 +73,13 @@ final class ClaudeQuietSubmitKeyTests: XCTestCase {
             with: .keyDown, location: .zero, modifierFlags: .control, timestamp: 0, windowNumber: 0, context: nil,
             characters: "\u{13}", charactersIgnoringModifiers: "s", isARepeat: false, keyCode: 1))
         assertCounts("Ctrl+S") { keyDown(ctrlS) }
+        // Ohne Tastaturereignis: so schreiben Diktierfunktion und Eingabehilfen.
+        let none = NSRange(location: NSNotFound, length: 0)
+        assertCounts("Text vom System") { controller.terminal.insertText("hallo", replacementRange: none) }
+        assertCounts("Zusammensetzen") {
+            controller.terminal.setMarkedText("ha", selectedRange: NSRange(location: 2, length: 0), replacementRange: none)
+        }
+        XCTAssertTrue(controller.terminal.hasMarkedText())
         XCTAssertNotNil(controller.userActivity.lastAt)
     }
 

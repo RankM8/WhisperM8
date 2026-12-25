@@ -1,6 +1,7 @@
 import Foundation
 
-/// Zählt jede Taste und jedes Einfügen des Users in einem Terminal, auch Kürzel,
+/// Zählt jede Eingabe des Users in einem Terminal: Tasten, Einfügen, Controller und
+/// Text direkt vom System (Diktierfunktion des Macs, Eingabehilfen). Auch Kürzel,
 /// die die Entwurfs-Schätzung (`TerminalComposerDraftTracker`) bewusst übergeht:
 /// Ctrl+S holt einen Entwurf zurück, Ctrl+Minus macht rückgängig. Ändert sich der
 /// Zähler zwischen Einfügen und Abschicken, schickt die Zustellung mitten in der

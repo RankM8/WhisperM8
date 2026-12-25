@@ -137,7 +137,7 @@ extension AgentControlRequestHandler {
                 let midTurn = AppPreferences.shared.midTurnDelivery.isOn && MidTurnDelivery.allowed(
                     prompt: prompt, submit: submit, explicitStatus: explicitStatus,
                     profile: controller.command.keyboardProfile, runtime: runtime, reading: reading,
-                    mayHaveUnsentInput: controller.composerDraft.mayHaveUnsentInput,
+                    mayHaveUnsentInput: controller.composerDraft.mayHaveUnsentInput || controller.terminal.hasMarkedText(),
                     secondsSinceUserInput: controller.userActivity.lastAt.map { Date().timeIntervalSince($0) },
                     hasReceiptSource: transcript != nil && sameTranscript,
                     senderAlreadyQueued: AgentPromptQueueStore.shared.openPrompts(for: targetID)

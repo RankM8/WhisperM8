@@ -182,6 +182,21 @@ final class QuietableTerminalView: LocalProcessTerminalView {
         super.paste(sender)
     }
 
+    /// Text direkt vom System, ohne Taste in diesem Fenster: Diktierfunktion des
+    /// Macs, mit der Maus bestätigte Eingabehilfe, Emoji-Auswahl. Auch schon beim
+    /// Zusammensetzen, bevor etwas im Feld steht.
+    var onNativeTextInput: (() -> Void)?
+
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        onNativeTextInput?()
+        super.insertText(string, replacementRange: replacementRange)
+    }
+
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        onNativeTextInput?()
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+    }
+
     /// Wird AUSSCHLIESSLICH vom Output-Pfad (`Terminal.scroll()`) gerufen —
     /// SwiftTerm hat fuer User-getriggerte Scrolls einen anderen Code-Pfad,
     /// der diese Variante nicht feuert. Damit ist hier garantiert: jedes
@@ -768,6 +783,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
             attachedTo: terminal,
             profile: command.keyboardProfile
         )
+        terminal.onNativeTextInput = { [weak self] in self?.userActivity.record() }
         terminal.onPaste = { [weak self] hasText in
             guard let self else { return }
             if hasText { ChatCallouts.shared.userInput(self.sessionID) }
