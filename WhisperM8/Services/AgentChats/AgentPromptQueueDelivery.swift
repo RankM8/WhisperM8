@@ -101,7 +101,8 @@ final class AgentPromptQueueDelivery {
         // Ein Enter wartet noch auf den Text davor (WM8-119, etwa eine
         // Meldung mit Bildpfaden): gleich wieder nachsehen, nicht reservieren.
         // Danach arbeitet der Chat meist, dann stellt das Turn-Ende zu.
-        if AgentTerminalController.enterPending(for: sessionID), !store.openPrompts(for: sessionID).isEmpty {
+        if AgentTerminalController.enterPending(for: sessionID) || MidTurnDelivery.isAwaitingReceipt(sessionID),
+           !store.openPrompts(for: sessionID).isEmpty {
             retryAfterPendingEnter(sessionID)
             return
         }

@@ -44,13 +44,27 @@ extension AgentControlRequestHandler {
             AgentSessionTokenRegistry.shared.verify(sessionID: $0, token: request.actor.token) ? $0 : nil
         }
 
+        // Arbeitet der Chat, zählt nur eine Quittung aus seinem Verlauf.
+        let explicitStatus = request.params["ifStatus"] != nil
+        let receiptSource = explicitStatus || !submit ? nil : await Self.midTurnSource(targetID)
+        if receiptSource != nil {
+            await MidTurnDelivery.waitForOpening(
+                isBusy: { MidTurnDelivery.isAwaitingReceipt(targetID) },
+                isReadable: {
+                    AgentTerminalRegistry.shared.controller(for: targetID)?
+                        .composerFieldForSendCheck().fieldForRelease != nil
+                })
+        }
+        let transcript = receiptSource?.url
+
         let sentAt = Date()
         // ATOMARER MainActor-Block: Guards + Paste ohne await dazwischen.
-        let (outcome, clearedInput, usageWarning, verify, pasted, paste) = await MainActor.run {
-            () -> (SendOutcome, Bool, String?, Bool, String, AgentTerminalController.AntigravityPaste?) in
+        let (outcome, clearedInput, usageWarning, verify, receiptFrom, pasted, paste) = await MainActor.run {
+            () -> (SendOutcome, Bool, String?, Bool, MidTurnDelivery.Source?, String, AgentTerminalController.AntigravityPaste?) in
             var clearedInput = false
             var usageWarning: String?
             var verify = false
+            var receiptFrom: MidTurnDelivery.Source?
             var pasted = ""
             var paste: AgentTerminalController.AntigravityPaste?
             let outcome: SendOutcome = {
@@ -101,14 +115,22 @@ extension AgentControlRequestHandler {
                 // Ein Enter wartet noch auf den Text davor (WM8-119): Jetzt
                 // eingefügt, verschmölzen beide zu einer Meldung. Auch mit
                 // --force nicht; `notReady` lässt die CLI vormerken.
-                if AgentTerminalController.enterPending(for: targetID) {
+                if AgentTerminalController.enterPending(for: targetID) || MidTurnDelivery.isAwaitingReceipt(targetID) {
                     return .failure(.notReady, DelayedEnterLanding.enterPendingMessage)
                 }
                 if Self.approvalPending(targetID, controller) { return .failure(.approvalPending, Self.approvalPendingMessage) } // WM8-75, auch mit --force
                 // Status-Guard (--if-status). --force überstimmt ihn (nie den
                 // Selbst-Send-Schutz).
                 let force = request.params["force"]?.boolValue ?? false
-                if let message = Self.statusGuardMessage(runtime, allowed: ifStatus, force: force) {
+                let reading = controller.composerFieldForSendCheck()
+                let midTurn = !force && MidTurnDelivery.allowed(
+                    prompt: prompt, submit: submit, explicitStatus: explicitStatus,
+                    profile: controller.command.keyboardProfile, runtime: runtime, reading: reading,
+                    mayHaveUnsentInput: controller.composerDraft.mayHaveUnsentInput,
+                    hasReceiptSource: transcript != nil,
+                    senderAlreadyQueued: AgentPromptQueueStore.shared.openPrompts(for: targetID)
+                        .contains { $0.enqueuedBy == markerActor })
+                if !midTurn, let message = Self.statusGuardMessage(runtime, allowed: ifStatus, force: force) {
                     return .failure(.conflict, message)
                 }
                 // Antigravity: nur bei sicher „ruht“ laut agys Statuszeile; auch
@@ -125,7 +147,6 @@ extension AgentControlRequestHandler {
                 // aber nur, wenn die Ansicht unten steht. Sichtbarer Text sperrt
                 // auch hochgescrollt (WM8-123).
                 let profile = controller.command.keyboardProfile
-                let reading = controller.composerFieldForSendCheck()
                 // Eine offene Ansicht nähme das Enter (Zurückspulen: „Enter to
                 // continue“), auch mit --force nicht (WM8-123).
                 if reading.openView != nil { return .failure(.conflict, PromptDeliveryGate.viewOpenMessage) }
@@ -149,6 +170,16 @@ extension AgentControlRequestHandler {
                 let marked = Self.deliveredPrompt(prompt, actor: markerActor,
                                                   desktop: request.actor.desktopSender, toShell: controller.command.keyboardProfile == .plainShell)
                 pasted = marked
+                if midTurn {
+                    // Länge des Verlaufs erst jetzt: Was eine Sendung davor noch
+                    // geschrieben hat, darf diese hier nicht quittieren.
+                    receiptFrom = transcript.flatMap(MidTurnDelivery.source(url:))
+                    // Verlauf gerade verschwunden: ohne Quittung nicht senden.
+                    guard receiptFrom != nil else {
+                        return .failure(.conflict, Self.statusConflictMessage(.working, allowed: ifStatus))
+                    }
+                    MidTurnDelivery.beginReceipt(targetID)
+                }
                 clearedInput = controller.sendPrompt(marked, submit: submit)
                 paste = AgentTerminalController.currentAntigravityPaste(targetID)
                 if submit {
@@ -158,7 +189,19 @@ extension AgentControlRequestHandler {
                 }
                 return .success(session)
             }()
-            return (outcome, clearedInput, usageWarning, verify, pasted, paste)
+            return (outcome, clearedInput, usageWarning, verify, receiptFrom, pasted, paste)
+        }
+
+        // Mitten in der Arbeit: auf Claudes Quittung warten und den Chat danach
+        // für die nächste Sendung freigeben, auf jedem Ausgang.
+        var receipt: MidTurnDelivery.Receipt?
+        if let receiptFrom {
+            let withheldMidTurn = await AgentTerminalController.enterWasWithheld(
+                sessionID: targetID, clearedInput: clearedInput, since: sentAt)
+            if !withheldMidTurn {
+                receipt = await MidTurnDelivery.waitForReceipt(source: receiptFrom, expected: pasted)
+            }
+            await MidTurnDelivery.endReceipt(targetID)
         }
 
         switch outcome {
@@ -206,6 +249,16 @@ extension AgentControlRequestHandler {
             let verdict = verify ? await Self.submitVerdict(targetID) : nil
             completeIdempotency(request.requestID)
             let targetLabel = await sessionLabel(targetID)
+            if receiptFrom != nil, receipt == nil {
+                // Anfrage verbraucht, nie ein zweiter Versuch: höchstens einmal.
+                let inField = await MainActor.run {
+                    AgentTerminalRegistry.shared.controller(for: targetID)?.composerFieldForSendCheck().field?.hasText == true
+                }
+                await audit(request.actor, method: "send", target: targetLabel,
+                            outcome: inField ? "inInputField" : "unconfirmed", prompt: prompt)
+                return inField ? Self.stuckInFieldResponse(requestID: request.requestID)
+                    : Self.midTurnUnconfirmedResponse(requestID: request.requestID)
+            }
             if verdict == .stuckInField {
                 await audit(request.actor, method: "send", target: targetLabel, outcome: "inInputField", prompt: prompt)
                 return Self.stuckInFieldResponse(requestID: request.requestID)
@@ -217,6 +270,7 @@ extension AgentControlRequestHandler {
                 "promptChars": prompt.count,
                 "requestID": request.requestID,
                 "clearedInput": clearedInput,
+                "receipt": receipt.map { ChatsControlJSON.string($0.rawValue) } ?? ChatsControlJSON.null,
                 "submitCheck": verdict.map { ChatsControlJSON.string($0.rawValue) } ?? ChatsControlJSON.null,
                 "warning": usageWarning.map { ChatsControlJSON.string($0) } ?? ChatsControlJSON.null,
             ]))

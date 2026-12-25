@@ -120,6 +120,10 @@ enum ChatsSendCommand {
                 // `--json` trägt immer `outcome` (Vic zu WM8-85); die Textzeile bleibt.
                 if queueIfBusy || json { return finish(.delivered, title: title, prompt: prompt, json: json, server: response) }
                 ChatsLiveSupport.printResult(response, json: json) { result in
+                    // Ehrlich trennen: eingereiht ist noch nicht gelesen.
+                    if result["receipt"]?.stringValue == "queued" {
+                        return "✓ eingereiht bei \(title), Claude liest es nach dem laufenden Schritt (\(prompt.count) Zeichen)"
+                    }
                     let ack = result["ack"]?.stringValue ?? "delivered"
                     return "✓ \(ack) an \(title) (\(prompt.count) Zeichen)"
                 }

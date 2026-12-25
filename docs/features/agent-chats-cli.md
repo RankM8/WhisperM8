@@ -1167,7 +1167,17 @@ dafür sicherer.
   Frage im Freitextfeld des Dialogs und ging als Antwort des Users raus (WM8-71,
   viermal am 13./14.11.). Jetzt wird er vorgemerkt und kommt nach der Antwort;
   `--answer` antwortet bewusst. Die Meldung nennt den Schalter.
-- **Vormerken statt Absage.** Ruht der Chat nicht (arbeitet, offene Rückfrage,
+- **Mitten in der Arbeit.** Arbeitet ein Claude-Chat, schreibt `send` sofort in sein Feld, statt bis zum
+  Turn-Ende vorzumerken (`MidTurnDelivery`). Claude reiht den Text selbst ein und liest ihn nach dem laufenden
+  Schritt; ein laufender Befehl wandert dafür in den Hintergrund. Als zugestellt gilt nur, was Claude im Verlauf
+  quittiert (`receipt`: `queued` = eingereiht, `absorbed` = gelesen, `startedTurn` = neuer Turn). Ohne Quittung
+  endet `send` mit Exit 6 und wiederholt nie. In die Warteschlange gehen weiter: Rückfrage, Freigabe, Limit,
+  Entwurf oder Ansicht im Feld, Slash-Befehle, Bildpfade im Text, `--if-status` und Texte eines Absenders, von dem
+  schon etwas wartet. `enqueue` wartet wie bisher auf das Turn-Ende.
+  Bekannte Grenzen: `chats tail` zeigt mitten im Turn gelesene Nachrichten nicht. Geht genau zwischen der letzten
+  Bildschirmprüfung und dem Enter eine Freigabe auf, träfe das Enter sie (`DelayedEnterGuard`). `chat:sendNow`
+  (Ctrl+X Ctrl+S) schlösse das, bricht aber eine laufende Antwort ab. Gemessen an Claude Code 2.1.358, 25.12.2026.
+- **Vormerken statt Absage.** Nimmt der Chat gerade nichts an (offene Rückfrage,
   startet, Entwurf im Feld, Nutzungslimit, Freigabe offen), legt `send` den
   Auftrag selbst in die Warteschlange und meldet „vorgemerkt als Nr. N“
   (Exit 0, `outcome: queued`). `--no-queue` sagt wie früher mit Exit 4 ab. Nie

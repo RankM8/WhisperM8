@@ -931,8 +931,12 @@ enum ChatsCLIHelp {
       Aufträge, die der Nutzer schon freigegeben hat.
       whisperm8 chats send <ref> [--] "<prompt>" [--answer] [--no-queue] [--if-status S,S] [--no-submit]
                       [--force] [--json] [--wait-started[=Sekunden]]
-                               Ruht der Chat nicht (arbeitet, Rückfrage offen, startet,
-                               Entwurf im Feld, Limit), wird vorgemerkt statt abgesagt;
+                               Arbeitet ein Claude-Chat und ist sein Feld frei, geht der Text
+                               sofort hinein; Claude liest ihn nach dem laufenden Schritt.
+                               „Eingereiht“ heißt: angenommen, noch nicht gelesen. Bis zum
+                               Turn-Ende warten: enqueue.
+                               Geht es nicht sofort (Rückfrage offen, startet, Entwurf im
+                               Feld, Limit, Bildpfad im Text), wird vorgemerkt statt abgesagt;
                                --no-queue sagt wie früher ab (Exit 4).
                                --answer: auch in eine offene Rückfrage (sonst nie, auch
                                nicht mit --force). Mit --if-status wird nie automatisch
