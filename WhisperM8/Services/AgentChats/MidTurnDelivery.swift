@@ -12,7 +12,13 @@ import Foundation
 ///
 /// „Zugestellt“ heißt hier: Die Quittung steht in Claudes Verlauf. Ohne
 /// Quittung meldet `send` einen unklaren Ausgang und sendet nie erneut.
-enum MidTurnDeliveryMode: Int { case off, ownKey, usersKey }
+enum MidTurnDeliveryMode: Int {
+    case off, ownKey, usersKey
+    /// Aus, aber der Eintrag der App ließ sich nicht entfernen: Er gehört ihr weiter.
+    case offOwnKeyLeft
+
+    var isOn: Bool { self == .ownKey || self == .usersKey }
+}
 
 enum MidTurnDelivery {
     /// Abgeblendeter Hinweis im sonst leeren Feld, solange Claude schon eine
@@ -26,7 +32,8 @@ enum MidTurnDelivery {
     static func allowed(
         prompt: String, submit: Bool, explicitStatus: Bool, profile: TerminalKeyboardProfile,
         runtime: AgentSessionRuntimeStatus?, reading: ComposerFieldReading,
-        mayHaveUnsentInput: Bool, hasReceiptSource: Bool, senderAlreadyQueued: Bool
+        mayHaveUnsentInput: Bool, secondsSinceUserInput: TimeInterval?,
+        hasReceiptSource: Bool, senderAlreadyQueued: Bool
     ) -> Bool {
         guard submit, !explicitStatus, profile == .claudeCodeChat, runtime == .working else { return false }
         // Slash-Befehle (`/compact`) wirken auf den ganzen Chat: erst am Turn-Ende.
@@ -37,11 +44,16 @@ enum MidTurnDelivery {
         // Ohne lesbaren Verlauf gäbe es keine Quittung. Wartet vom selben Absender
         // schon etwas, überholte diese Nachricht die frühere.
         guard hasReceiptSource, !senderAlreadyQueued else { return false }
+        // Holt der Nutzer gerade etwas ins Feld (Ctrl+S, Undo), ist es vielleicht
+        // noch nicht gezeichnet.
+        if let secondsSinceUserInput, secondsSinceUserInput < userQuietSeconds { return false }
         guard let field = reading.fieldForRelease else { return false }
         if PromptSubmitCheck.fieldVisiblyEmpty(field: field, profile: profile) { return true }
         // Neben dem Hinweis könnte gerade ein Entwurf entstehen: Tastenspuren sperren.
         return !mayHaveUnsentInput && showsOnlyQueuedHint(field)
     }
+
+    static let userQuietSeconds: TimeInterval = 1.5
 
     static func showsOnlyQueuedHint(_ field: ControllerPromptField) -> Bool {
         field.isEmpty && field.rows == 1 && field.cursorRow == 0 && field.cursorAtStart
@@ -57,31 +69,27 @@ enum MidTurnDelivery {
     /// Chats, deren letzte Sendung noch auf ihre Quittung wartet. Bis dahin geht
     /// keine zweite hinein: Hängt Claude beim Zeichnen, sähe das Feld leer aus,
     /// und beide Texte verschmölzen.
-    @MainActor private static var awaitingReceipt: [UUID: Date] = [:]
+    @MainActor private static var awaitingReceipt: [UUID: (id: String, since: Date)] = [:]
 
     @MainActor static func isAwaitingReceipt(_ sessionID: UUID, now: Date = Date()) -> Bool {
-        guard let since = awaitingReceipt[sessionID] else { return false }
-        return now.timeIntervalSince(since) < windowSeconds + DelayedEnterLanding.maxWaitSeconds + 1
+        guard let since = awaitingReceipt[sessionID]?.since else { return false }
+        return now.timeIntervalSince(since) < lockSeconds
     }
 
-    /// Zuletzt gesendete Texte je Chat, samt Markerzeile (Absender, Minute). Ein
-    /// gleicher Text in derselben Minute ist im Verlauf nicht zu unterscheiden:
-    /// Eine späte Zeile zum ersten quittierte den zweiten.
-    @MainActor private static var recentTexts: [UUID: [(text: String, at: Date)]] = [:]
-
-    /// `false`, wenn genau dieser Text gerade erst hineinging; sonst gemerkt.
-    @MainActor static func claimText(_ text: String, for sessionID: UUID, now: Date = Date()) -> Bool {
-        let recent = (recentTexts[sessionID] ?? []).filter { now.timeIntervalSince($0.at) < 120 }
-        guard !recent.contains(where: { $0.text == text }) else { return false }
-        recentTexts[sessionID] = recent + [(text, now)]
-        return true
+    @MainActor static func beginReceipt(_ sessionID: UUID, id: String, now: Date = Date()) {
+        awaitingReceipt[sessionID] = (id, now)
     }
 
-    static let sameTextMessage = "Genau dieser Text ging gerade erst an den Chat. Kam er an, ist nichts zu tun; "
-        + "sonst kommt dieser hier, sobald der Chat fertig ist."
+    /// Löst nur die eigene Sperre: Eine verspätete Sendung nimmt der nächsten ihre nicht weg.
+    @MainActor static func endReceipt(_ sessionID: UUID, id: String) {
+        if awaitingReceipt[sessionID]?.id == id { awaitingReceipt[sessionID] = nil }
+    }
 
-    @MainActor static func beginReceipt(_ sessionID: UUID, now: Date = Date()) { awaitingReceipt[sessionID] = now }
-    @MainActor static func endReceipt(_ sessionID: UUID) { awaitingReceipt[sessionID] = nil }
+    /// Notnagel, falls eine Sendung nie endet: so lang wie die Frist des Handlers.
+    static let lockSeconds: TimeInterval = 15
+
+    static func newDeliveryID() -> String { String(UUID().uuidString.prefix(8)).lowercased() }
+
 
     /// Wartet kurz auf einen günstigen Moment: bis die Sendung davor quittiert ist
     /// und das Feld lesbar ist (Claude zeichnet beim Arbeiten oft neu). Ohne das
@@ -119,6 +127,14 @@ enum MidTurnDelivery {
         var offset: UInt64
     }
 
+    /// Unmittelbar vor dem Einfügen gelesen, samt Tastenbelegung: Beide können
+    /// sich geändert haben, während die Sendung auf ihren Moment wartete.
+    /// Kosten: eine Dateigröße und eine kleine Datei.
+    static func freshSource(url: URL) -> Source? {
+        guard ClaudeQuietSubmitKey.isBound(configDir: ClaudeQuietSubmitKey.configDir(ofTranscript: url)) else { return nil }
+        return source(url: url)
+    }
+
     static func source(url: URL) -> Source? {
         guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber else {
             return nil
@@ -126,7 +142,8 @@ enum MidTurnDelivery {
         return Source(url: url, offset: size.uint64Value)
     }
 
-    /// Pur: bester Beleg in den neuen Zeilen. Die Nachricht muss genau so
+    /// Pur: bester Beleg in den neuen Zeilen. `expected` trägt eine eindeutige
+    /// Kennung, gleiche Texte sind also unterscheidbar. Die Nachricht muss genau so
     /// angekommen sein: Steht mehr darin, hing sie an einem Entwurf oder einer
     /// anderen Nachricht, und das soll auffallen. Claudes Hülle um lange Texte
     /// (`<pasted_content …>`) zählt nicht. Eine halbe letzte Zeile ist kein JSON
@@ -145,14 +162,10 @@ enum MidTurnDelivery {
             case "queue-operation" where matches(entry["content"] as? String):
                 if entry["operation"] as? String == "enqueue" {
                     best = best ?? .queued
-                } else if best == .queued, entry["reason"] as? String == "absorbed_mid_turn" {
-                    // Nur nach dem eigenen Einreihen: sonst gehört die Zeile zu
-                    // einer früheren Nachricht mit gleichem Text.
+                } else if entry["reason"] as? String == "absorbed_mid_turn" {
                     best = .absorbed
                 }
             case "user" where entry["isSidechain"] as? Bool != true && matches(userText(entry)):
-                // `queued`: eine früher eingereihte Nachricht startet ihren Turn.
-                guard entry["promptSource"] as? String != "queued" || best != nil else { continue }
                 best = .startedTurn
             default:
                 continue
@@ -218,7 +231,7 @@ extension AgentControlRequestHandler {
     /// kein Dateizugriff). Vor dem atomaren Block, weil die Suche I/O macht.
     static func midTurnSource(_ targetID: UUID) async -> MidTurnDelivery.Source? {
         let lookup: (cwd: String, externalID: String)? = await MainActor.run {
-            guard AppPreferences.shared.midTurnDelivery != .off,
+            guard AppPreferences.shared.midTurnDelivery.isOn,
                   AgentSessionStatusCoordinator.shared.statusStore.status(for: targetID) == .working else { return nil }
             let workspace = AgentWorkspaceUIModel.shared.workspace
             guard let session = workspace.sessions.first(where: { $0.id == targetID }), session.provider == .claude,

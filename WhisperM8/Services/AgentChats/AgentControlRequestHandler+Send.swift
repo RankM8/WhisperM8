@@ -47,8 +47,8 @@ extension AgentControlRequestHandler {
         // Arbeitet der Chat, zählt nur eine Quittung aus seinem Verlauf. Wer den
         // Status selbst vorgibt, bekommt „arbeitet“ nur, wenn er es nennt.
         let explicitStatus = request.params["ifStatus"] != nil && !ifStatus.contains("working")
-        let receiptSource = submit ? await Self.midTurnSource(targetID) : nil
-        if receiptSource != nil {
+        let midTurnOn = submit && AppPreferences.shared.midTurnDelivery.isOn
+        if midTurnOn, await MainActor.run(body: { AgentSessionStatusCoordinator.shared.statusStore.status(for: targetID) == .working }) {
             await MidTurnDelivery.waitForOpening(
                 isBusy: { MidTurnDelivery.isAwaitingReceipt(targetID) },
                 isReadable: {
@@ -56,7 +56,8 @@ extension AgentControlRequestHandler {
                         .composerFieldForSendCheck().fieldForRelease != nil
                 })
         }
-        let transcript = receiptSource?.url
+        let transcript = midTurnOn ? await Self.midTurnSource(targetID)?.url : nil
+        let deliveryID = MidTurnDelivery.newDeliveryID()
 
         let sentAt = Date()
         // ATOMARER MainActor-Block: Guards + Paste ohne await dazwischen.
@@ -124,13 +125,21 @@ extension AgentControlRequestHandler {
                 // Selbst-Send-Schutz).
                 let force = request.params["force"]?.boolValue ?? false
                 let reading = controller.composerFieldForSendCheck()
-                let midTurn = !force && MidTurnDelivery.allowed(
+                let working = submit && runtime == .working && controller.command.keyboardProfile == .claudeCodeChat
+                let sameTranscript = transcript?.deletingPathExtension().lastPathComponent == session.externalSessionID
+                let midTurn = AppPreferences.shared.midTurnDelivery.isOn && MidTurnDelivery.allowed(
                     prompt: prompt, submit: submit, explicitStatus: explicitStatus,
                     profile: controller.command.keyboardProfile, runtime: runtime, reading: reading,
                     mayHaveUnsentInput: controller.composerDraft.mayHaveUnsentInput,
-                    hasReceiptSource: transcript != nil,
+                    secondsSinceUserInput: controller.composerDraft.lastUserEventAt.map { Date().timeIntervalSince($0) },
+                    hasReceiptSource: transcript != nil && sameTranscript,
                     senderAlreadyQueued: AgentPromptQueueStore.shared.openPrompts(for: targetID)
                         .contains { $0.enqueuedBy == markerActor })
+                // Eingeschaltet geht in einen arbeitenden Chat nur, was diese Prüfung
+                // besteht: weder --force noch --if-status working heben sie auf.
+                if midTurnOn, working, !midTurn {
+                    return .failure(.conflict, Self.statusConflictMessage(.working, allowed: ["idle"]))
+                }
                 if !midTurn, let message = Self.statusGuardMessage(runtime, allowed: ifStatus, force: force) {
                     return .failure(.conflict, message)
                 }
@@ -169,31 +178,18 @@ extension AgentControlRequestHandler {
                 verify = PromptSubmitCheck.applies(submit: submit, profile: profile, statusAtSend: runtime)
                 // Marker-Zeile voranstellen (Kennzeichnung + Ein-Hop) — nur bei Agent-Chats, nie in eine Shell.
                 let marked = Self.deliveredPrompt(prompt, actor: markerActor,
-                                                  desktop: request.actor.desktopSender, toShell: controller.command.keyboardProfile == .plainShell)
+                                                  desktop: request.actor.desktopSender, toShell: controller.command.keyboardProfile == .plainShell,
+                                                  deliveryID: midTurn ? deliveryID : nil)
                 pasted = marked
-                // Mit eigener Tastenfolge nie mehr Enter in einen arbeitenden Chat,
-                // auch nicht mit --force oder --if-status working.
-                let working = submit && runtime == .working && profile == .claudeCodeChat
-                let quiet = working && transcript != nil
-                // Eingeschaltet, aber Tastenfolge oder Verlauf fehlen (oder der Turn
-                // begann eben erst): ablehnen statt auf Enter zurückzufallen.
-                if working, !quiet, AppPreferences.shared.midTurnDelivery != .off {
-                    return .failure(.conflict, Self.statusConflictMessage(.working, allowed: ["idle"]))
-                }
-                if quiet {
-                    guard MidTurnDelivery.claimText(marked, for: targetID) else {
-                        return .failure(.conflict, MidTurnDelivery.sameTextMessage)
-                    }
-                    // Länge des Verlaufs erst jetzt: Was eine Sendung davor noch
-                    // geschrieben hat, darf diese hier nicht quittieren.
-                    receiptFrom = transcript.flatMap(MidTurnDelivery.source(url:))
-                    // Verlauf gerade verschwunden: ohne Quittung nicht senden.
+                if midTurn {
+                    // Länge des Verlaufs erst jetzt; ohne Quittung oder Tastenfolge nicht senden.
+                    receiptFrom = transcript.flatMap(MidTurnDelivery.freshSource(url:))
                     guard receiptFrom != nil else {
-                        return .failure(.conflict, Self.statusConflictMessage(.working, allowed: ifStatus))
+                        return .failure(.conflict, Self.statusConflictMessage(.working, allowed: ["idle"]))
                     }
-                    MidTurnDelivery.beginReceipt(targetID)
+                    MidTurnDelivery.beginReceipt(targetID, id: deliveryID)
                 }
-                clearedInput = controller.sendPrompt(marked, submit: submit, quietSubmit: quiet)
+                clearedInput = controller.sendPrompt(marked, submit: submit, quietSubmit: midTurn)
                 paste = AgentTerminalController.currentAntigravityPaste(targetID)
                 if submit {
                     // Wer wen anstößt, für das Turn-Ende im Journal (WM8-119).
@@ -218,7 +214,7 @@ extension AgentControlRequestHandler {
         }
         // Erst freigeben, wenn das Ergebnis zugeordnet ist: Sonst zählte ein
         // zurückgehaltenes Abschicken der nächsten Sendung für diese hier.
-        defer { if receiptFrom != nil { Task { @MainActor in MidTurnDelivery.endReceipt(targetID) } } }
+        defer { if receiptFrom != nil { Task { @MainActor in MidTurnDelivery.endReceipt(targetID, id: deliveryID) } } }
 
         switch outcome {
         case .failure(let code, let message):

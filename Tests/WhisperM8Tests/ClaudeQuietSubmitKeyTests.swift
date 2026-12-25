@@ -16,6 +16,12 @@ final class ClaudeQuietSubmitKeyTests: XCTestCase {
                        try JSONSerialization.jsonObject(with: data(foreign)) as? NSDictionary)
     }
 
+    func testRemovingLeavesTheUsersOwnEntryAlone() throws {
+        let users = data(#"{"bindings":[{"context":"Chat","bindings":{"ctrl+x ctrl+q":"chat:submit","ctrl+e":"chat:externalEditor"}}]}"#)
+        XCTAssertNil(try ClaudeQuietSubmitKey.updated(users, enabled: true), "Schon da: nichts schreiben")
+        XCTAssertNil(try ClaudeQuietSubmitKey.updated(users, enabled: false))
+    }
+
     func testMissingFile() throws {
         XCTAssertNil(try ClaudeQuietSubmitKey.updated(nil, enabled: false))
         XCTAssertTrue(ClaudeQuietSubmitKey.isBound(try XCTUnwrap(ClaudeQuietSubmitKey.updated(nil, enabled: true))))

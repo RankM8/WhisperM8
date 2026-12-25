@@ -143,6 +143,7 @@ struct TerminalComposerDraftTracker: Equatable {
     /// macht rückgängig). Ändert er sich zwischen Einfügen und Abschicken,
     /// schickt die Zustellung mitten in der Arbeit nichts ab.
     private(set) var userEvents = 0
+    private(set) var lastUserEventAt: Date?
     /// Aufeinanderfolgende ESC ohne Text dazwischen. Ab zwei oeffnet Claude im
     /// leeren Feld die Rewind-Auswahl; das Return darin ist kein Absenden.
     private var escapeRun = 0
@@ -242,6 +243,7 @@ struct TerminalComposerDraftTracker: Equatable {
         now: Date
     ) {
         userEvents &+= 1
+        lastUserEventAt = now
         guard status != .awaitingInput else {
             // Auch im Antwortfeld kann die CLI noch ein Bild einlesen.
             if Self.isPaste(keyCode: keyCode, modifiers: modifiers) {
@@ -318,6 +320,7 @@ struct TerminalComposerDraftTracker: Equatable {
     /// von der App eingefügter Entwurf behält seinen eigenen Schutz.
     mutating func recordUserPaste(at now: Date = Date()) {
         userEvents &+= 1
+        lastUserEventAt = now
         withheldDelivery?.untouched = false
         mayHaveTypedInput = true
         lastInputAt = now

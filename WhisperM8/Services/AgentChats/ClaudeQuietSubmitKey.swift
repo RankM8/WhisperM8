@@ -100,17 +100,12 @@ enum ClaudeQuietSubmitKey {
             }
             blocks.append(["context": context, "bindings": [chord: action]])
         } else {
-            guard entries(blocks).contains(where: {
-                $0.context == context && $0.keys == chord && $0.value as? String == action
+            // Nur der Block, wie ihn die App anlegt. Hat der User die Folge selbst in
+            // einen seiner Blöcke geschrieben, bleibt sie dort.
+            guard let own = blocks.lastIndex(where: {
+                ($0 as NSDictionary).isEqual(to: ["context": context, "bindings": [chord: action]])
             }) else { return nil }
-            blocks = blocks.compactMap { block in
-                guard block["context"] as? String == context, var keys = block["bindings"] as? [String: Any],
-                      keys[chord] as? String == action else { return block }
-                keys[chord] = nil
-                var rest = block
-                rest["bindings"] = keys
-                return keys.isEmpty ? nil : rest
-            }
+            blocks.remove(at: own)
         }
         root["bindings"] = blocks
         return try JSONSerialization.data(

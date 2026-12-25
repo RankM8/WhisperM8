@@ -13,13 +13,13 @@ final class MidTurnDeliveryTests: XCTestCase {
     private func allowed(
         prompt: String = "Bitte prüfen", submit: Bool = true, explicitStatus: Bool = false,
         profile: TerminalKeyboardProfile = .claudeCodeChat, runtime: AgentSessionRuntimeStatus? = .working,
-        reading: ComposerFieldReading? = nil, mayHaveUnsentInput: Bool = false,
+        reading: ComposerFieldReading? = nil, mayHaveUnsentInput: Bool = false, sinceInput: TimeInterval? = nil,
         hasReceiptSource: Bool = true, senderAlreadyQueued: Bool = false
     ) -> Bool {
         MidTurnDelivery.allowed(
             prompt: prompt, submit: submit, explicitStatus: explicitStatus, profile: profile, runtime: runtime,
             reading: reading ?? ComposerFieldReading(field: field(), atBottom: true),
-            mayHaveUnsentInput: mayHaveUnsentInput, hasReceiptSource: hasReceiptSource,
+            mayHaveUnsentInput: mayHaveUnsentInput, secondsSinceUserInput: sinceInput, hasReceiptSource: hasReceiptSource,
             senderAlreadyQueued: senderAlreadyQueued)
     }
 
@@ -69,6 +69,8 @@ final class MidTurnDeliveryTests: XCTestCase {
         XCTAssertFalse(allowed(prompt: "Schau /tmp/Entwurf.PNG an"), "Bildpfade gehen über die Warteschlange")
         XCTAssertTrue(allowed(prompt: "Schau Sources/Bild.swift an"))
         XCTAssertFalse(allowed(submit: false))
+        XCTAssertFalse(allowed(sinceInput: 0.2), "Der Nutzer bedient gerade das Feld")
+        XCTAssertTrue(allowed(sinceInput: 5))
         XCTAssertFalse(allowed(explicitStatus: true), "--if-status gilt wörtlich")
         XCTAssertFalse(allowed(profile: .codexChat))
         XCTAssertFalse(allowed(hasReceiptSource: false))
@@ -92,23 +94,18 @@ final class MidTurnDeliveryTests: XCTestCase {
     }
 
     /// Zwei gleiche Nachrichten in derselben Minute: Was Claude zur ersten noch
-    /// schreibt, quittiert die zweite nicht.
-    func testLateLinesOfAnEarlierEqualMessageAreNoReceipt() {
-        XCTAssertNil(MidTurnDelivery.receipt(
-            in: queueLine("remove", marked, reason: "absorbed_mid_turn"), expected: marked))
-        XCTAssertNil(MidTurnDelivery.receipt(in: line([
-            "type": "user", "promptSource": "queued", "message": ["role": "user", "content": marked],
-        ]), expected: marked))
-    }
-
-    @MainActor
-    func testTheSameTextGoesInOnlyOncePerMinute() {
-        let id = UUID(), start = Date(timeIntervalSince1970: 100)
-        XCTAssertTrue(MidTurnDelivery.claimText(marked, for: id, now: start))
-        XCTAssertFalse(MidTurnDelivery.claimText(marked, for: id, now: start + 3))
-        XCTAssertTrue(MidTurnDelivery.claimText("anderer Text", for: id, now: start + 3))
-        XCTAssertTrue(MidTurnDelivery.claimText(marked, for: UUID(), now: start + 3))
-        XCTAssertTrue(MidTurnDelivery.claimText(marked, for: id, now: start + 200))
+    /// schreibt, quittiert die zweite nicht, die Kennung unterscheidet sie.
+    func testEqualTextsAreToldApartByTheirDeliveryID() {
+        let first = AgentControlRequestHandler.markedPrompt("Weiter", actor: "Anna", deliveryID: "aaaa1111")
+        let second = AgentControlRequestHandler.markedPrompt("Weiter", actor: "Anna", deliveryID: "bbbb2222")
+        for late in [queueLine("enqueue", first), queueLine("remove", first, reason: "absorbed_mid_turn"),
+                     line(["type": "user", "message": ["role": "user", "content": first]])] {
+            XCTAssertNil(MidTurnDelivery.receipt(in: late, expected: second))
+            XCTAssertNotNil(MidTurnDelivery.receipt(in: late, expected: first))
+        }
+        XCTAssertNotEqual(MidTurnDelivery.newDeliveryID(), MidTurnDelivery.newDeliveryID())
+        XCTAssertFalse(AgentControlRequestHandler.markedPrompt("Weiter", actor: "Anna").contains("#"),
+                       "Der normale Weg behält seine Markerzeile")
     }
 
     func testMergedMessagesAreNoReceipt() {
@@ -119,10 +116,12 @@ final class MidTurnDeliveryTests: XCTestCase {
     @MainActor
     func testOnlyOneSendingAtATimeUntilTheReceipt() {
         let id = UUID(), start = Date(timeIntervalSince1970: 100)
-        MidTurnDelivery.beginReceipt(id, now: start)
+        MidTurnDelivery.beginReceipt(id, id: "a", now: start)
         XCTAssertTrue(MidTurnDelivery.isAwaitingReceipt(id, now: start + 3))
         XCTAssertFalse(MidTurnDelivery.isAwaitingReceipt(id, now: start + 60), "Eine vergessene Sperre läuft ab")
-        MidTurnDelivery.endReceipt(id)
+        MidTurnDelivery.endReceipt(id, id: "aeltere")
+        XCTAssertTrue(MidTurnDelivery.isAwaitingReceipt(id, now: start + 1), "Fremde Sperren bleiben")
+        MidTurnDelivery.endReceipt(id, id: "a")
         XCTAssertFalse(MidTurnDelivery.isAwaitingReceipt(id, now: start + 1))
     }
 

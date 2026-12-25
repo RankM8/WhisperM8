@@ -23,10 +23,16 @@ extension AgentControlRequestHandler {
     /// selbst. Er steht deshalb immer hinter „von“ und kann die Zeile weder
     /// umbrechen noch beenden. Nur ein freigegebener Desktop-Chat (`desktop`)
     /// steht ohne „von“ direkt hinter dem Präfix.
-    static func markedPrompt(_ prompt: String, actor: String, desktop: DesktopChatSender? = nil) -> String {
+    ///
+    /// `deliveryID`: eindeutige Kennung einer Zustellung mitten in der Arbeit;
+    /// daran erkennt die App ihre Quittung im Verlauf (`MidTurnDelivery`).
+    static func markedPrompt(
+        _ prompt: String, actor: String, desktop: DesktopChatSender? = nil, deliveryID: String? = nil
+    ) -> String {
         let time = markerTimeFormatter.string(from: Date())
         let source = desktop?.label ?? "von \(oneLineActor(actor))"
-        return "\(markerPrefix) · \(source) · \(time)]\n\(prompt)"
+        let id = deliveryID.map { " · #\($0)" } ?? ""
+        return "\(markerPrefix) · \(source) · \(time)\(id)]\n\(prompt)"
     }
 
     private static func oneLineActor(_ actor: String) -> String {
@@ -40,9 +46,9 @@ extension AgentControlRequestHandler {
     /// 12.11.2026), und eine Shell hat keinen Agenten, für den die
     /// Ein-Hop-Regel gälte. Die Herkunft steht ohnehin im Audit-Log.
     static func deliveredPrompt(
-        _ prompt: String, actor: String, desktop: DesktopChatSender? = nil, toShell: Bool
+        _ prompt: String, actor: String, desktop: DesktopChatSender? = nil, toShell: Bool, deliveryID: String? = nil
     ) -> String {
-        toShell ? prompt : markedPrompt(prompt, actor: actor, desktop: desktop)
+        toShell ? prompt : markedPrompt(prompt, actor: actor, desktop: desktop, deliveryID: deliveryID)
     }
 
     private static let markerTimeFormatter: DateFormatter = {
