@@ -120,14 +120,16 @@ extension AgentControlRequestHandler {
                 // Ein Enter wartet noch auf den Text davor (WM8-119): Jetzt
                 // eingefügt, verschmölzen beide zu einer Meldung. Auch mit
                 // --force nicht; `notReady` lässt die CLI vormerken.
+                if MidTurnDelivery.stoppedWhileWaiting(midTurnOn: midTurnOn, wasWorking: wasWorking, runtime: runtime) {
+                    return .failure(.conflict, MidTurnDelivery.stoppedMessage)
+                }
                 if AgentTerminalController.enterPending(for: targetID) || MidTurnDelivery.isAwaitingReceipt(targetID) {
                     return .failure(.notReady, DelayedEnterLanding.enterPendingMessage)
                 }
                 if Self.approvalPending(targetID, controller) { return .failure(.approvalPending, Self.approvalPendingMessage) } // WM8-75, auch mit --force
                 // Status-Guard (--if-status). --force überstimmt ihn (nie den
                 // Selbst-Send-Schutz).
-                let force = MidTurnDelivery.effectiveForce(
-                    requested: request.params["force"]?.boolValue ?? false, midTurnOn: midTurnOn, wasWorking: wasWorking)
+                let force = request.params["force"]?.boolValue ?? false
                 let reading = controller.composerFieldForSendCheck()
                 let working = submit && runtime == .working && controller.command.keyboardProfile == .claudeCodeChat
                 let sameTranscript = transcript?.deletingPathExtension().lastPathComponent == session.externalSessionID

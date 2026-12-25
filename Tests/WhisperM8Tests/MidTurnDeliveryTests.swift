@@ -40,13 +40,15 @@ final class MidTurnDeliveryTests: XCTestCase {
         XCTAssertFalse(allowed(mayHaveUnsentInput: true), "Das Bild kann hinter einem getippten Entwurf herhinken")
     }
 
-    /// Der Chat hält an, während die Sendung wartet: `--force` darf einen neuen
-    /// Entwurf nicht mitnehmen.
-    func testForceEndsWhereTheChatWasWorking() {
-        XCTAssertFalse(MidTurnDelivery.effectiveForce(requested: true, midTurnOn: true, wasWorking: true))
-        XCTAssertTrue(MidTurnDelivery.effectiveForce(requested: true, midTurnOn: true, wasWorking: false))
-        XCTAssertTrue(MidTurnDelivery.effectiveForce(requested: true, midTurnOn: false, wasWorking: true))
-        XCTAssertFalse(MidTurnDelivery.effectiveForce(requested: false, midTurnOn: true, wasWorking: false))
+    /// Hält der Chat an, während die Sendung wartet, endet der Sofortversuch, auch
+    /// mit `--force`: Der gewöhnliche Weg nähme einen neuen Entwurf mit.
+    func testAChatThatStopsMeanwhileEndsTheAttempt() {
+        for runtime in [AgentSessionRuntimeStatus.idle, .awaitingInput, nil] {
+            XCTAssertTrue(MidTurnDelivery.stoppedWhileWaiting(midTurnOn: true, wasWorking: true, runtime: runtime))
+        }
+        XCTAssertFalse(MidTurnDelivery.stoppedWhileWaiting(midTurnOn: true, wasWorking: true, runtime: .working))
+        XCTAssertFalse(MidTurnDelivery.stoppedWhileWaiting(midTurnOn: true, wasWorking: false, runtime: .idle))
+        XCTAssertFalse(MidTurnDelivery.stoppedWhileWaiting(midTurnOn: false, wasWorking: true, runtime: .idle))
     }
 
     func testOnlyWhileWorking() {

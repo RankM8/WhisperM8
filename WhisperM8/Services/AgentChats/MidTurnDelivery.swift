@@ -56,12 +56,15 @@ enum MidTurnDelivery {
 
     static let userQuietSeconds: TimeInterval = 1.5
 
-    /// `--force` gilt nicht für eine Sendung, die an einen arbeitenden Chat ging:
-    /// Hält er an, während sie wartet, und der Nutzer beginnt zu tippen, ginge
-    /// sein Entwurf sonst mit raus.
-    static func effectiveForce(requested: Bool, midTurnOn: Bool, wasWorking: Bool) -> Bool {
-        requested && !(midTurnOn && wasWorking)
+    /// Der Chat arbeitete, als die Sendung kam, und hat angehalten, während sie auf
+    /// ihren Moment wartete. Dann nie in den gewöhnlichen Weg mit Enter wechseln:
+    /// Der Nutzer beginnt vielleicht gerade zu tippen. Die CLI merkt vor, und die
+    /// Warteschlange stellt einem ruhenden Chat gleich zu.
+    static func stoppedWhileWaiting(midTurnOn: Bool, wasWorking: Bool, runtime: AgentSessionRuntimeStatus?) -> Bool {
+        midTurnOn && wasWorking && runtime != .working
     }
+
+    static let stoppedMessage = "Der Ziel-Chat hat gerade angehalten; vorgemerkt kommt der Text gleich an."
 
     static func showsOnlyQueuedHint(_ field: ControllerPromptField) -> Bool {
         field.isEmpty && field.rows == 1 && field.cursorRow == 0 && field.cursorAtStart
