@@ -54,14 +54,26 @@ final class ClaudeQuietSubmitKeyTests: XCTestCase {
         XCTAssertTrue(ClaudeQuietSubmitKey.isBound(data("{\"bindings\":[\(own),\(unbound)]}")))
     }
 
-    /// Kürzel, die die Entwurfs-Schätzung übergeht, zählen trotzdem als Eingabe.
-    func testEveryUserKeyCounts() {
-        var tracker = TerminalComposerDraftTracker()
-        for (key, flags) in [(UInt16(1), NSEvent.ModifierFlags.control), (27, .control), (123, []), (0, [])] {
-            let before = tracker.userEvents
-            tracker.recordTerminalKey(keyCode: key, modifiers: flags, status: .working, restoresPromptOnInterrupt: true, now: Date())
-            XCTAssertGreaterThan(tracker.userEvents, before)
+    /// Kürzel, die die Entwurfs-Schätzung übergeht, zählen trotzdem als Eingabe:
+    /// über die echten Eingänge des Terminals (Tastatur, Einfügen, Controller).
+    @MainActor
+    func testEveryUserInputCounts() throws {
+        let fixture = try QueueFlowFixture()
+        defer { fixture.tearDown() }
+        let controller = fixture.controller
+        func assertCounts(_ name: String, _ action: () -> Void) {
+            let before = controller.userActivity.events
+            action()
+            XCTAssertGreaterThan(controller.userActivity.events, before, name)
         }
+        let paste = try XCTUnwrap(controller.terminal.onPaste)
+        assertCounts("Einfügen") { paste(true) }
+        let keyDown = try XCTUnwrap(controller.keyboardShortcutHandler?.onTerminalKeyDownEvent)
+        let ctrlS = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .control, timestamp: 0, windowNumber: 0, context: nil,
+            characters: "\u{13}", charactersIgnoringModifiers: "s", isARepeat: false, keyCode: 1))
+        assertCounts("Ctrl+S") { keyDown(ctrlS) }
+        XCTAssertNotNil(controller.userActivity.lastAt)
     }
 
     func testOnlyTheChatContextAndTheLastEntryCount() {

@@ -414,7 +414,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
     var viewTerminationHandler: ((AgentChatTermination.Outcome) -> Void)?
     let terminal = QuietableTerminalView(frame: .zero)
     let command: AgentLaunchCommand
-    private var keyboardShortcutHandler: TerminalKeyboardShortcutHandler?
+    private(set) var keyboardShortcutHandler: TerminalKeyboardShortcutHandler?
     private var scrollGuard: TerminalScrollGuard?
     /// Finger-Bedienung am Touch-Display (`AgentTerminalController+Touch`).
     var touchGestures: TerminalTouchGestures?
@@ -442,6 +442,8 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
     /// Steht im Composer vielleicht ungesendeter Text? Schutz fuer
     /// `chats move-account --stop-and-resume`, das die TUI beendet.
     private(set) var composerDraft = TerminalComposerDraftTracker()
+    /// Letzte Eingaben des Users, für die Zustellung mitten in der Arbeit.
+    private(set) var userActivity = TerminalUserActivity()
     /// Schutzregeln der Controller-Belegung (gerade gesendet, kein zweites
     /// Escape, frische Eingabe, Auswahl offen); AgentTerminalController+ControllerInput.
     var controllerMarks = ControllerTerminalMarks()
@@ -596,6 +598,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
         if key == .escape, reportsInterrupt, composerDraft.countsAsInterrupt(status: status, now: now) {
             AgentSessionStatusCoordinator.shared.suspectTurnAborted(sessionID)
         }
+        userActivity.record(at: now)
         composerDraft.recordTerminalKey(
             keyCode: key.keyCode, modifiers: key.modifiers, status: status,
             restoresPromptOnInterrupt: isClaude, now: now)
@@ -769,6 +772,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
             guard let self else { return }
             if hasText { ChatCallouts.shared.userInput(self.sessionID) }
             self.noteAntigravityActivity(withText: hasText)
+            self.userActivity.record()
             // „Bearbeiten > Einfügen“ kommt ohne Taste, ein Bild auch ohne Text.
             if self.command.keyboardProfile == .claudeCodeChat { self.composerDraft.recordUserPaste() }
         }
@@ -778,6 +782,7 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
             self.noteAntigravityUserInput()
             // Entwurf, Abbruch (ESC/Ctrl+C) und Rewind schätzen — Regeln und
             // Begründung in `TerminalComposerDraftTracker.recordTerminalKey`.
+            self.userActivity.record()
             self.composerDraft.recordTerminalKey(
                 keyCode: event.keyCode,
                 modifiers: event.modifierFlags,
