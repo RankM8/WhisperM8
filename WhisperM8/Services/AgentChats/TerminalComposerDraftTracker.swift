@@ -138,6 +138,11 @@ struct TerminalComposerDraftTracker: Equatable {
     /// Hat er sich geändert, ist der Auftrag raus, auch wenn danach schon
     /// wieder etwas getippt wurde (WM8-124).
     private(set) var fieldResets = 0
+    /// Zählt jede Taste und jedes Einfügen des Users, auch Kürzel, die die
+    /// Schätzung sonst übergeht (Ctrl+S holt einen Entwurf zurück, Ctrl+Minus
+    /// macht rückgängig). Ändert er sich zwischen Einfügen und Abschicken,
+    /// schickt die Zustellung mitten in der Arbeit nichts ab.
+    private(set) var userEvents = 0
     /// Aufeinanderfolgende ESC ohne Text dazwischen. Ab zwei oeffnet Claude im
     /// leeren Feld die Rewind-Auswahl; das Return darin ist kein Absenden.
     private var escapeRun = 0
@@ -236,6 +241,7 @@ struct TerminalComposerDraftTracker: Equatable {
         restoresPromptOnInterrupt: Bool,
         now: Date
     ) {
+        userEvents &+= 1
         guard status != .awaitingInput else {
             // Auch im Antwortfeld kann die CLI noch ein Bild einlesen.
             if Self.isPaste(keyCode: keyCode, modifiers: modifiers) {
@@ -311,6 +317,7 @@ struct TerminalComposerDraftTracker: Equatable {
     /// dem Dialog, erst der folgende Turn räumt die Schätzung auf. Ein zuvor
     /// von der App eingefügter Entwurf behält seinen eigenen Schutz.
     mutating func recordUserPaste(at now: Date = Date()) {
+        userEvents &+= 1
         withheldDelivery?.untouched = false
         mayHaveTypedInput = true
         lastInputAt = now

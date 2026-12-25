@@ -91,6 +91,26 @@ final class MidTurnDeliveryTests: XCTestCase {
         XCTAssertEqual(MidTurnDelivery.receipt(in: queueLine("enqueue", wrapped), expected: marked), .queued)
     }
 
+    /// Zwei gleiche Nachrichten in derselben Minute: Was Claude zur ersten noch
+    /// schreibt, quittiert die zweite nicht.
+    func testLateLinesOfAnEarlierEqualMessageAreNoReceipt() {
+        XCTAssertNil(MidTurnDelivery.receipt(
+            in: queueLine("remove", marked, reason: "absorbed_mid_turn"), expected: marked))
+        XCTAssertNil(MidTurnDelivery.receipt(in: line([
+            "type": "user", "promptSource": "queued", "message": ["role": "user", "content": marked],
+        ]), expected: marked))
+    }
+
+    @MainActor
+    func testTheSameTextGoesInOnlyOncePerMinute() {
+        let id = UUID(), start = Date(timeIntervalSince1970: 100)
+        XCTAssertTrue(MidTurnDelivery.claimText(marked, for: id, now: start))
+        XCTAssertFalse(MidTurnDelivery.claimText(marked, for: id, now: start + 3))
+        XCTAssertTrue(MidTurnDelivery.claimText("anderer Text", for: id, now: start + 3))
+        XCTAssertTrue(MidTurnDelivery.claimText(marked, for: UUID(), now: start + 3))
+        XCTAssertTrue(MidTurnDelivery.claimText(marked, for: id, now: start + 200))
+    }
+
     func testMergedMessagesAreNoReceipt() {
         XCTAssertNil(MidTurnDelivery.receipt(in: queueLine("enqueue", "Entwurf " + marked), expected: marked))
         XCTAssertNil(MidTurnDelivery.receipt(in: queueLine("enqueue", marked + "\nnoch eine"), expected: marked))

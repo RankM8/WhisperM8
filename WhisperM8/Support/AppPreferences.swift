@@ -647,6 +647,14 @@ struct AppPreferences {
         nonmutating set { defaults.set(newValue, forKey: Keys.claudeLoginExpiryNotifiedMarkers) }
     }
 
+    /// Nachrichten auch in arbeitende Claude-Chats schreiben (`MidTurnDelivery`):
+    /// aus, an mit eigenem Eintrag der App in Claudes `keybindings.json`, oder an
+    /// mit einem, den der User selbst angelegt hat. Ausschalten entfernt nur den eigenen.
+    var midTurnDelivery: MidTurnDeliveryMode {
+        get { MidTurnDeliveryMode(rawValue: defaults.integer(forKey: Keys.midTurnDelivery)) ?? .off }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: Keys.midTurnDelivery) }
+    }
+
     /// Kontowechsel ohne Stoppen: laufende Chats wechseln selbst — ruhende
     /// sofort (anhalten, umziehen, im Tab neu starten), arbeitende nach dem
     /// Turn (Plan claude-account-switch-ohne-stopp.md, Slice 2). Aus = laufende
@@ -1268,6 +1276,7 @@ enum PreferenceKeys {
     static let claudeNativeNameEnabled = "claudeNativeNameEnabled"
     static let claudeSharedMemoryEnabled = "claudeSharedMemoryEnabled"
     static let claudeSharedMemoryMigrationDone = "claudeSharedMemoryMigrationDone"
+    static let midTurnDelivery = "midTurnDelivery"
     static let accountSwitchAfterTurnEnabled = "accountSwitchAfterTurnEnabled"
     static let restartKeepsChatsEnabled = "restartKeepsChatsEnabled"
     static let ticketBoardEnabled = "ticketBoardEnabled"

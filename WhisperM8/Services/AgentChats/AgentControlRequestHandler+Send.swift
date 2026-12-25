@@ -44,9 +44,10 @@ extension AgentControlRequestHandler {
             AgentSessionTokenRegistry.shared.verify(sessionID: $0, token: request.actor.token) ? $0 : nil
         }
 
-        // Arbeitet der Chat, zählt nur eine Quittung aus seinem Verlauf.
-        let explicitStatus = request.params["ifStatus"] != nil
-        let receiptSource = explicitStatus || !submit ? nil : await Self.midTurnSource(targetID)
+        // Arbeitet der Chat, zählt nur eine Quittung aus seinem Verlauf. Wer den
+        // Status selbst vorgibt, bekommt „arbeitet“ nur, wenn er es nennt.
+        let explicitStatus = request.params["ifStatus"] != nil && !ifStatus.contains("working")
+        let receiptSource = submit ? await Self.midTurnSource(targetID) : nil
         if receiptSource != nil {
             await MidTurnDelivery.waitForOpening(
                 isBusy: { MidTurnDelivery.isAwaitingReceipt(targetID) },
@@ -170,7 +171,19 @@ extension AgentControlRequestHandler {
                 let marked = Self.deliveredPrompt(prompt, actor: markerActor,
                                                   desktop: request.actor.desktopSender, toShell: controller.command.keyboardProfile == .plainShell)
                 pasted = marked
-                if midTurn {
+                // Mit eigener Tastenfolge nie mehr Enter in einen arbeitenden Chat,
+                // auch nicht mit --force oder --if-status working.
+                let working = submit && runtime == .working && profile == .claudeCodeChat
+                let quiet = working && transcript != nil
+                // Eingeschaltet, aber Tastenfolge oder Verlauf fehlen (oder der Turn
+                // begann eben erst): ablehnen statt auf Enter zurückzufallen.
+                if working, !quiet, AppPreferences.shared.midTurnDelivery != .off {
+                    return .failure(.conflict, Self.statusConflictMessage(.working, allowed: ["idle"]))
+                }
+                if quiet {
+                    guard MidTurnDelivery.claimText(marked, for: targetID) else {
+                        return .failure(.conflict, MidTurnDelivery.sameTextMessage)
+                    }
                     // Länge des Verlaufs erst jetzt: Was eine Sendung davor noch
                     // geschrieben hat, darf diese hier nicht quittieren.
                     receiptFrom = transcript.flatMap(MidTurnDelivery.source(url:))
@@ -180,7 +193,7 @@ extension AgentControlRequestHandler {
                     }
                     MidTurnDelivery.beginReceipt(targetID)
                 }
-                clearedInput = controller.sendPrompt(marked, submit: submit, quietSubmit: midTurn)
+                clearedInput = controller.sendPrompt(marked, submit: submit, quietSubmit: quiet)
                 paste = AgentTerminalController.currentAntigravityPaste(targetID)
                 if submit {
                     // Wer wen anstößt, für das Turn-Ende im Journal (WM8-119).
@@ -195,14 +208,17 @@ extension AgentControlRequestHandler {
         // Mitten in der Arbeit: auf Claudes Quittung warten und den Chat danach
         // für die nächste Sendung freigeben, auf jedem Ausgang.
         var receipt: MidTurnDelivery.Receipt?
+        var withheldMidTurn = false
         if let receiptFrom {
-            let withheldMidTurn = await AgentTerminalController.enterWasWithheld(
+            withheldMidTurn = await AgentTerminalController.enterWasWithheld(
                 sessionID: targetID, clearedInput: clearedInput, since: sentAt)
             if !withheldMidTurn {
                 receipt = await MidTurnDelivery.waitForReceipt(source: receiptFrom, expected: pasted)
             }
-            await MidTurnDelivery.endReceipt(targetID)
         }
+        // Erst freigeben, wenn das Ergebnis zugeordnet ist: Sonst zählte ein
+        // zurückgehaltenes Abschicken der nächsten Sendung für diese hier.
+        defer { if receiptFrom != nil { Task { @MainActor in MidTurnDelivery.endReceipt(targetID) } } }
 
         switch outcome {
         case .failure(let code, let message):
@@ -233,7 +249,11 @@ extension AgentControlRequestHandler {
                 }
             }
             // Zurückgehaltenes Enter (WM8-75) nie als Erfolg, Idempotenz erst danach.
-            if submit, session.provider != .antigravity, await AgentTerminalController.enterWasWithheld(sessionID: targetID, clearedInput: clearedInput, since: sentAt) {
+            var withheld = withheldMidTurn
+            if receiptFrom == nil, submit, session.provider != .antigravity {
+                withheld = await AgentTerminalController.enterWasWithheld(sessionID: targetID, clearedInput: clearedInput, since: sentAt)
+            }
+            if withheld {
                 // Der Text im Feld ist dieser Auftrag: `chats submit` darf ihn
                 // nach der Freigabe abschicken (WM8-123).
                 await MainActor.run {

@@ -12,6 +12,8 @@ import Foundation
 ///
 /// „Zugestellt“ heißt hier: Die Quittung steht in Claudes Verlauf. Ohne
 /// Quittung meldet `send` einen unklaren Ausgang und sendet nie erneut.
+enum MidTurnDeliveryMode: Int { case off, ownKey, usersKey }
+
 enum MidTurnDelivery {
     /// Abgeblendeter Hinweis im sonst leeren Feld, solange Claude schon eine
     /// Nachricht eingereiht hat.
@@ -61,6 +63,22 @@ enum MidTurnDelivery {
         guard let since = awaitingReceipt[sessionID] else { return false }
         return now.timeIntervalSince(since) < windowSeconds + DelayedEnterLanding.maxWaitSeconds + 1
     }
+
+    /// Zuletzt gesendete Texte je Chat, samt Markerzeile (Absender, Minute). Ein
+    /// gleicher Text in derselben Minute ist im Verlauf nicht zu unterscheiden:
+    /// Eine späte Zeile zum ersten quittierte den zweiten.
+    @MainActor private static var recentTexts: [UUID: [(text: String, at: Date)]] = [:]
+
+    /// `false`, wenn genau dieser Text gerade erst hineinging; sonst gemerkt.
+    @MainActor static func claimText(_ text: String, for sessionID: UUID, now: Date = Date()) -> Bool {
+        let recent = (recentTexts[sessionID] ?? []).filter { now.timeIntervalSince($0.at) < 120 }
+        guard !recent.contains(where: { $0.text == text }) else { return false }
+        recentTexts[sessionID] = recent + [(text, now)]
+        return true
+    }
+
+    static let sameTextMessage = "Genau dieser Text ging gerade erst an den Chat. Kam er an, ist nichts zu tun; "
+        + "sonst kommt dieser hier, sobald der Chat fertig ist."
 
     @MainActor static func beginReceipt(_ sessionID: UUID, now: Date = Date()) { awaitingReceipt[sessionID] = now }
     @MainActor static func endReceipt(_ sessionID: UUID) { awaitingReceipt[sessionID] = nil }
@@ -127,10 +145,14 @@ enum MidTurnDelivery {
             case "queue-operation" where matches(entry["content"] as? String):
                 if entry["operation"] as? String == "enqueue" {
                     best = best ?? .queued
-                } else if entry["reason"] as? String == "absorbed_mid_turn" {
+                } else if best == .queued, entry["reason"] as? String == "absorbed_mid_turn" {
+                    // Nur nach dem eigenen Einreihen: sonst gehört die Zeile zu
+                    // einer früheren Nachricht mit gleichem Text.
                     best = .absorbed
                 }
             case "user" where entry["isSidechain"] as? Bool != true && matches(userText(entry)):
+                // `queued`: eine früher eingereihte Nachricht startet ihren Turn.
+                guard entry["promptSource"] as? String != "queued" || best != nil else { continue }
                 best = .startedTurn
             default:
                 continue
@@ -196,7 +218,8 @@ extension AgentControlRequestHandler {
     /// kein Dateizugriff). Vor dem atomaren Block, weil die Suche I/O macht.
     static func midTurnSource(_ targetID: UUID) async -> MidTurnDelivery.Source? {
         let lookup: (cwd: String, externalID: String)? = await MainActor.run {
-            guard AgentSessionStatusCoordinator.shared.statusStore.status(for: targetID) == .working else { return nil }
+            guard AppPreferences.shared.midTurnDelivery != .off,
+                  AgentSessionStatusCoordinator.shared.statusStore.status(for: targetID) == .working else { return nil }
             let workspace = AgentWorkspaceUIModel.shared.workspace
             guard let session = workspace.sessions.first(where: { $0.id == targetID }), session.provider == .claude,
                   let externalID = session.externalSessionID, !externalID.isEmpty,

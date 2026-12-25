@@ -19,14 +19,42 @@ enum ClaudeQuietSubmitKey {
     /// Ctrl+X, Ctrl+Q.
     static let bytes: [UInt8] = [0x18, 0x11]
 
-    /// Pur: Belegt diese Datei die Folge mit Abschicken? Der letzte Eintrag gilt.
+    /// Pur: Schickt die Folge im Eingabefeld ab, und bedeutet sie sonst nirgends
+    /// etwas? Der letzte Eintrag gilt. Wer sie (oder eine ihrer Tasten) in einem
+    /// anderen Kontext belegt, etwa mit `confirm:yes`, könnte damit eine Freigabe
+    /// bestätigen: dann lieber gar nicht benutzen.
     static func isBound(_ data: Data) -> Bool {
         guard let blocks = parse(data)?["bindings"] as? [[String: Any]] else { return false }
-        var found: Any?
-        for block in blocks where block["context"] as? String == context {
-            if let value = (block["bindings"] as? [String: Any])?[chord] { found = value }
+        return !hasForeignUse(blocks) && ownValue(blocks) as? String == action
+    }
+
+    private static func ownValue(_ blocks: [[String: Any]]) -> Any? {
+        entries(blocks).last { $0.context == context && $0.keys == chord }?.value
+    }
+
+    private static func hasForeignUse(_ blocks: [[String: Any]]) -> Bool {
+        let strokes = chord.split(separator: " ").map(String.init)
+        return entries(blocks).contains { entry in
+            guard !(entry.value is NSNull) else { return false }
+            // Im Eingabefeld darf Ctrl+Q allein belegt sein, nicht aber der Anfang der Folge.
+            if entry.context == context { return entry.keys == strokes[0] }
+            return entry.keys == chord || strokes.contains(entry.keys)
         }
-        return found as? String == action
+    }
+
+    private static func entries(_ blocks: [[String: Any]]) -> [(context: String, keys: String, value: Any)] {
+        blocks.flatMap { block in
+            ((block["bindings"] as? [String: Any]) ?? [:]).map {
+                (block["context"] as? String ?? "", normalized($0.key), $0.value)
+            }
+        }
+    }
+
+    /// „Control + X  control+q“ und „ctrl+x ctrl+q“ sind dieselbe Folge.
+    static func normalized(_ keys: String) -> String {
+        keys.lowercased().replacingOccurrences(of: "control", with: "ctrl")
+            .replacingOccurrences(of: #"\s*\+\s*"#, with: "+", options: .regularExpression)
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     static func isBound(configDir: URL) -> Bool {
@@ -57,7 +85,6 @@ enum ClaudeQuietSubmitKey {
             guard let parsed = parse(data), parsed["bindings"] == nil || parsed["bindings"] is [[String: Any]] else {
                 throw WriteError.unreadable
             }
-            if isBound(data) == enabled { return nil }
             root = parsed
         } else {
             guard enabled else { return nil }
@@ -65,12 +92,17 @@ enum ClaudeQuietSubmitKey {
                     "$docs": "https://code.claude.com/docs/en/keybindings"]
         }
         var blocks = root["bindings"] as? [[String: Any]] ?? []
-        let values = blocks.filter { $0["context"] as? String == context }
-            .compactMap { ($0["bindings"] as? [String: Any])?[chord] }
         if enabled {
-            guard values.isEmpty else { throw WriteError.taken }
+            guard !hasForeignUse(blocks) else { throw WriteError.taken }
+            if let value = ownValue(blocks) {
+                guard value as? String == action else { throw WriteError.taken }
+                return nil
+            }
             blocks.append(["context": context, "bindings": [chord: action]])
         } else {
+            guard entries(blocks).contains(where: {
+                $0.context == context && $0.keys == chord && $0.value as? String == action
+            }) else { return nil }
             blocks = blocks.compactMap { block in
                 guard block["context"] as? String == context, var keys = block["bindings"] as? [String: Any],
                       keys[chord] as? String == action else { return block }
@@ -87,11 +119,14 @@ enum ClaudeQuietSubmitKey {
 
     /// Schreibt die Datei des Hauptkontos (Profile verlinken darauf). Sichert den
     /// Stand davor im App-Ordner und folgt einem Symlink.
-    static func setEnabled(_ enabled: Bool, configDir: URL, backupDir: URL, now: Date = Date()) throws {
+    /// - Returns: Hat die App die Datei geändert? `false` beim Einschalten heißt:
+    ///   Den Eintrag hatte der User schon selbst, er gehört ihm.
+    @discardableResult
+    static func setEnabled(_ enabled: Bool, configDir: URL, backupDir: URL, now: Date = Date()) throws -> Bool {
         let url = fileURL(configDir: configDir).resolvingSymlinksInPath()
         let fm = FileManager.default
         let before = fm.fileExists(atPath: url.path) ? try Data(contentsOf: url) : nil
-        guard let after = try updated(before, enabled: enabled) else { return }
+        guard let after = try updated(before, enabled: enabled) else { return false }
         if let before {
             try fm.createDirectory(at: backupDir, withIntermediateDirectories: true)
             let stamp = ISO8601DateFormatter().string(from: now).replacingOccurrences(of: ":", with: "-")
@@ -105,6 +140,7 @@ enum ClaudeQuietSubmitKey {
         let mode = (try? fm.attributesOfItem(atPath: url.path))?[.posixPermissions]
         try after.write(to: url, options: .atomic)
         if let mode { try? fm.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path) }
+        return true
     }
 
     private static func parse(_ data: Data) -> [String: Any]? {

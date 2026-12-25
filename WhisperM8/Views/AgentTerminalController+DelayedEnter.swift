@@ -69,7 +69,8 @@ extension AgentTerminalController {
         let pastedAt = Date()
         // Stand des Felds nach dem Einfügen: Ändert er sich während des
         // Wartens, hat jemand anderes ins Feld geschrieben oder es abgeschickt.
-        let marks = (writes: composerDraft.programmaticWrites, resets: composerDraft.fieldResets)
+        let marks = (writes: composerDraft.programmaticWrites, resets: composerDraft.fieldResets,
+                     events: composerDraft.userEvents)
         Self.pendingEnterSince[sessionID] = pastedAt
         attemptDelayedEnter(statusAtPaste: statusAtPaste, questionAtPaste: questionAtPaste, text: text,
                             pastedAt: pastedAt, marks: marks, waited: false, quietSubmit: quietSubmit,
@@ -77,7 +78,7 @@ extension AgentTerminalController {
     }
 
     private func attemptDelayedEnter(statusAtPaste: AgentSessionRuntimeStatus?, questionAtPaste: Bool, text: String,
-                                     pastedAt: Date, marks: (writes: Int, resets: Int), waited: Bool,
+                                     pastedAt: Date, marks: (writes: Int, resets: Int, events: Int), waited: Bool,
                                      quietSubmit: Bool, after delay: TimeInterval) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self else { return }
@@ -93,6 +94,7 @@ extension AgentTerminalController {
             let draft = self.composerDraft
             let touched = draft.mayHaveUnsentInput
                 || draft.programmaticWrites != marks.writes || draft.fieldResets != marks.resets
+                || (quietSubmit && draft.userEvents != marks.events)
             let elapsed = Date().timeIntervalSince(pastedAt)
             switch DelayedEnterLanding.step(
                 profile: self.command.keyboardProfile, statusAtPaste: statusAtPaste, field: screen?.promptField,

@@ -6,12 +6,22 @@ struct MidTurnMessagesDependencies {
     var setEnabled: (Bool) throws -> Void
 
     static let live = MidTurnMessagesDependencies(
-        isEnabled: { ClaudeQuietSubmitKey.isBound(configDir: mainConfigDir) },
-        setEnabled: {
-            try ClaudeQuietSubmitKey.setEnabled(
-                $0, configDir: mainConfigDir,
-                backupDir: AppInstance.applicationSupport.appendingPathComponent("WhisperM8/claude-backups", isDirectory: true))
-        })
+        isEnabled: {
+            AppPreferences.shared.midTurnDelivery != .off && ClaudeQuietSubmitKey.isBound(configDir: mainConfigDir)
+        },
+        setEnabled: { try setEnabled($0) })
+
+    private static func setEnabled(_ enabled: Bool) throws {
+        let mode = AppPreferences.shared.midTurnDelivery
+        // Einen Eintrag des Users nie entfernen.
+        if !enabled, mode != .ownKey { AppPreferences.shared.midTurnDelivery = .off; return }
+        // Aus gilt sofort, auch wenn die Datei sich nicht schreiben lässt.
+        if !enabled { AppPreferences.shared.midTurnDelivery = .off }
+        let changed = try ClaudeQuietSubmitKey.setEnabled(
+            enabled, configDir: mainConfigDir,
+            backupDir: AppInstance.applicationSupport.appendingPathComponent("WhisperM8/claude-backups", isDirectory: true))
+        if enabled { AppPreferences.shared.midTurnDelivery = changed || mode == .ownKey ? .ownKey : .usersKey }
+    }
 
     private static var mainConfigDir: URL {
         ClaudeAccountProfiles().configDir(forProfile: ClaudeAccountProfiles.mainProfileName)

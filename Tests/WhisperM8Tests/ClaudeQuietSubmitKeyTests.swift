@@ -32,6 +32,32 @@ final class ClaudeQuietSubmitKeyTests: XCTestCase {
         }
     }
 
+    /// Dieselbe Folge in einem Dialog belegt: Dann könnte sie eine Freigabe bestätigen.
+    func testForeignUseInAnyOtherContextBlocksTheKey() {
+        let own = #"{"context":"Chat","bindings":{"ctrl+x ctrl+q":"chat:submit"}}"#
+        for foreign in [
+            #"{"context":"Confirmation","bindings":{"ctrl+x ctrl+q":"confirm:yes"}}"#,
+            #"{"context":"Select","bindings":{"Control+X control+Q":"select:accept"}}"#,
+            #"{"context":"Confirmation","bindings":{"ctrl+q":"confirm:yes"}}"#,
+            #"{"context":"Global","bindings":{"ctrl+x":"app:redraw"}}"#,
+        ] {
+            XCTAssertFalse(ClaudeQuietSubmitKey.isBound(data("{\"bindings\":[\(own),\(foreign)]}")), foreign)
+            XCTAssertThrowsError(try ClaudeQuietSubmitKey.updated(data("{\"bindings\":[\(foreign)]}"), enabled: true))
+        }
+        let unbound = #"{"context":"Confirmation","bindings":{"ctrl+q":null}}"#
+        XCTAssertTrue(ClaudeQuietSubmitKey.isBound(data("{\"bindings\":[\(own),\(unbound)]}")))
+    }
+
+    /// Kürzel, die die Entwurfs-Schätzung übergeht, zählen trotzdem als Eingabe.
+    func testEveryUserKeyCounts() {
+        var tracker = TerminalComposerDraftTracker()
+        for (key, flags) in [(UInt16(1), NSEvent.ModifierFlags.control), (27, .control), (123, []), (0, [])] {
+            let before = tracker.userEvents
+            tracker.recordTerminalKey(keyCode: key, modifiers: flags, status: .working, restoresPromptOnInterrupt: true, now: Date())
+            XCTAssertGreaterThan(tracker.userEvents, before)
+        }
+    }
+
     func testOnlyTheChatContextAndTheLastEntryCount() {
         XCTAssertFalse(ClaudeQuietSubmitKey.isBound(
             data(#"{"bindings":[{"context":"Global","bindings":{"ctrl+x ctrl+q":"chat:submit"}}]}"#)))

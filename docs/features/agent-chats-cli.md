@@ -1181,7 +1181,10 @@ dafür sicherer.
   Der Schalter trägt deshalb eine eigene Tastenfolge (Ctrl+X Ctrl+Q → `chat:submit`, nur Kontext „Chat“) in Claudes
   `keybindings.json` ein (`ClaudeQuietSubmitKey`): in Rückfragen und Freigaben wirkungslos, laufende Antworten
   laufen weiter, laufende Chats übernehmen sie ohne Neustart. `chat:sendNow` (Ctrl+X Ctrl+S) bricht dagegen die
-  Antwort ab. Ohne Eintrag bleibt es beim Vormerken. Gemessen an Claude Code 2.1.358, 25.12.2026.
+  Antwort ab. Ohne Eintrag bleibt es beim Vormerken, ebenso, wenn die Folge oder eine ihrer Tasten in einem anderen
+  Kontext belegt ist. Eingeschaltet geht auch mit `--force` und `--if-status working` kein Enter mehr in einen
+  arbeitenden Chat. Derselbe Text vom selben Absender in derselben Minute wird vorgemerkt (die Quittung wäre
+  mehrdeutig). Ausschalten entfernt nur einen Eintrag, den die App selbst angelegt hat. Gemessen an Claude Code 2.1.358, 25.12.2026.
 - **Vormerken statt Absage.** Nimmt der Chat gerade nichts an (offene Rückfrage,
   startet, Entwurf im Feld, Nutzungslimit, Freigabe offen), legt `send` den
   Auftrag selbst in die Warteschlange und meldet „vorgemerkt als Nr. N“
