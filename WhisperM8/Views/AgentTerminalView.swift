@@ -184,16 +184,20 @@ final class QuietableTerminalView: LocalProcessTerminalView {
 
     /// Text direkt vom System, ohne Taste in diesem Fenster: Diktierfunktion des
     /// Macs, mit der Maus bestätigte Eingabehilfe, Emoji-Auswahl. Auch schon beim
-    /// Zusammensetzen, bevor etwas im Feld steht.
-    var onNativeTextInput: (() -> Void)?
+    /// Zusammensetzen, bevor etwas im Feld steht. `true` = fertiger Text, der jetzt
+    /// ins Feld geht und den kein Tastendruck ankündigt.
+    var onNativeTextInput: ((Bool) -> Void)?
 
     override func insertText(_ string: Any, replacementRange: NSRange) {
-        onNativeTextInput?()
+        let text = (string as? NSAttributedString)?.string ?? string as? String ?? ""
+        // Gewöhnliches Tippen kommt hier auch vorbei; das schätzt schon die Taste.
+        let isPlainKey = NSApp?.currentEvent?.type == .keyDown && !hasMarkedText()
+        onNativeTextInput?(!text.isEmpty && !isPlainKey)
         super.insertText(string, replacementRange: replacementRange)
     }
 
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
-        onNativeTextInput?()
+        onNativeTextInput?(false)
         super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
     }
 
@@ -783,7 +787,15 @@ final class AgentTerminalController: NSObject, ObservableObject, Identifiable, @
             attachedTo: terminal,
             profile: command.keyboardProfile
         )
-        terminal.onNativeTextInput = { [weak self] in self?.userActivity.record() }
+        terminal.onNativeTextInput = { [weak self] committed in
+            guard let self else { return }
+            self.userActivity.record()
+            // Wie beim Einfügen: Der Text steht gleich im Feld. In einer Rückfrage
+            // gehört er zu deren Antwort, nicht zu einem Entwurf.
+            guard committed, self.command.keyboardProfile == .claudeCodeChat,
+                  AgentSessionStatusCoordinator.shared.statusStore.status(for: self.sessionID) != .awaitingInput else { return }
+            self.composerDraft.recordUserPaste()
+        }
         terminal.onPaste = { [weak self] hasText in
             guard let self else { return }
             if hasText { ChatCallouts.shared.userInput(self.sessionID) }

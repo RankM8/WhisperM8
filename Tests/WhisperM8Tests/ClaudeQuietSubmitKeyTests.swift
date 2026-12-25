@@ -83,6 +83,24 @@ final class ClaudeQuietSubmitKeyTests: XCTestCase {
         XCTAssertNotNil(controller.userActivity.lastAt)
     }
 
+    /// Diktierter Systemtext gilt als Entwurf, auch lange nach der Ruhefrist und
+    /// ohne dass vorher etwas eingefügt wurde. Bloßes Zusammensetzen noch nicht.
+    @MainActor
+    func testTextFromTheSystemIsADraft() throws {
+        let fixture = try QueueFlowFixture()
+        defer { fixture.tearDown() }
+        let controller = fixture.controller
+        let none = NSRange(location: NSNotFound, length: 0)
+        XCTAssertFalse(controller.composerDraft.mayHaveUnsentInput)
+        controller.terminal.setMarkedText("ha", selectedRange: NSRange(location: 2, length: 0), replacementRange: none)
+        XCTAssertFalse(controller.composerDraft.mayHaveUnsentInput)
+        controller.terminal.insertText("", replacementRange: none)
+        XCTAssertFalse(controller.composerDraft.mayHaveUnsentInput)
+        controller.terminal.insertText("hallo", replacementRange: none)
+        XCTAssertTrue(controller.composerDraft.mayHaveUnsentInput)
+        XCTAssertFalse(controller.terminal.hasMarkedText())
+    }
+
     func testOnlyTheChatContextAndTheLastEntryCount() {
         XCTAssertFalse(ClaudeQuietSubmitKey.isBound(
             data(#"{"bindings":[{"context":"Global","bindings":{"ctrl+x ctrl+q":"chat:submit"}}]}"#)))
