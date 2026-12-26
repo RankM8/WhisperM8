@@ -47,7 +47,7 @@ extension AgentControlRequestHandler {
         // Arbeitet der Chat, zählt nur eine Quittung aus seinem Verlauf. Wer den
         // Status selbst vorgibt, bekommt „arbeitet“ nur, wenn er es nennt.
         let explicitStatus = request.params["ifStatus"] != nil && !ifStatus.contains("working")
-        let midTurnOn = submit && AppPreferences.shared.midTurnDelivery.isOn
+        let midTurnOn = submit && InstantDelivery.isOn(for: targetID)
         let wasWorking = await MainActor.run {
             AgentSessionStatusCoordinator.shared.statusStore.status(for: targetID) == .working
                 && AgentTerminalRegistry.shared.controller(for: targetID)?.command.keyboardProfile == .claudeCodeChat
@@ -134,7 +134,7 @@ extension AgentControlRequestHandler {
                 let reading = controller.composerFieldForSendCheck()
                 let working = submit && runtime == .working && controller.command.keyboardProfile == .claudeCodeChat
                 let sameTranscript = transcript?.deletingPathExtension().lastPathComponent == session.externalSessionID
-                let midTurn = AppPreferences.shared.midTurnDelivery.isOn && MidTurnDelivery.allowed(
+                let midTurn = InstantDelivery.isOn(for: targetID) && MidTurnDelivery.allowed(
                     prompt: prompt, submit: submit, explicitStatus: explicitStatus,
                     profile: controller.command.keyboardProfile, runtime: runtime, reading: reading,
                     mayHaveUnsentInput: controller.composerDraft.mayHaveUnsentInput || controller.terminal.hasMarkedText(),

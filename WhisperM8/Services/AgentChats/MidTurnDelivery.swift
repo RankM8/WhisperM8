@@ -12,14 +12,6 @@ import Foundation
 ///
 /// „Zugestellt“ heißt hier: Die Quittung steht in Claudes Verlauf. Ohne
 /// Quittung meldet `send` einen unklaren Ausgang und sendet nie erneut.
-enum MidTurnDeliveryMode: Int {
-    case off, ownKey, usersKey
-    /// Aus, aber der Eintrag der App ließ sich nicht entfernen: Er gehört ihr weiter.
-    case offOwnKeyLeft
-
-    var isOn: Bool { self == .ownKey || self == .usersKey }
-}
-
 enum MidTurnDelivery {
     /// Abgeblendeter Hinweis im sonst leeren Feld, solange Claude schon eine
     /// Nachricht eingereiht hat.
@@ -242,7 +234,7 @@ extension AgentControlRequestHandler {
     /// kein Dateizugriff). Vor dem atomaren Block, weil die Suche I/O macht.
     static func midTurnSource(_ targetID: UUID) async -> MidTurnDelivery.Source? {
         let lookup: (cwd: String, externalID: String)? = await MainActor.run {
-            guard AppPreferences.shared.midTurnDelivery.isOn,
+            guard InstantDelivery.isOn(for: targetID),
                   AgentSessionStatusCoordinator.shared.statusStore.status(for: targetID) == .working else { return nil }
             let workspace = AgentWorkspaceUIModel.shared.workspace
             guard let session = workspace.sessions.first(where: { $0.id == targetID }), session.provider == .claude,
@@ -255,7 +247,7 @@ extension AgentControlRequestHandler {
             guard let url = AgentTranscriptLocator.locate(
                 provider: .claude, externalSessionID: lookup.externalID,
                 cwd: AgentSessionStore.canonicalProjectPath(lookup.cwd)),
-                // Ohne eigene Tastenfolge (Schalter aus) bliebe nur Enter, und das
+                // Ohne eigene Tastenfolge (nicht eingetragen) bliebe nur Enter, und das
                 // kann eine gerade aufgehende Rückfrage beantworten: dann vormerken.
                 ClaudeQuietSubmitKey.isBound(configDir: ClaudeQuietSubmitKey.configDir(ofTranscript: url))
             else { return nil }

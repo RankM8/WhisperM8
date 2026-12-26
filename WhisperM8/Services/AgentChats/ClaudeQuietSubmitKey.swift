@@ -9,8 +9,8 @@ import Foundation
 /// ersten Auswahl. Diese Folge tat in Rückfragen und Freigaben nie etwas und
 /// brach, anders als `chat:sendNow`, auch keine laufende Antwort ab.
 ///
-/// Der Eintrag steht in Claudes `keybindings.json`. Ihn setzt und entfernt nur
-/// der Schalter in den Einstellungen. Laufende Chats übernehmen ihn ohne Neustart.
+/// Der Eintrag steht in Claudes `keybindings.json`. Ihn setzt und entfernt
+/// `InstantDelivery`. Laufende Chats übernehmen ihn ohne Neustart.
 /// Ohne Eintrag schreibt `send` nicht in arbeitende Chats.
 enum ClaudeQuietSubmitKey {
     static let context = "Chat"

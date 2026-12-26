@@ -647,12 +647,23 @@ struct AppPreferences {
         nonmutating set { defaults.set(newValue, forKey: Keys.claudeLoginExpiryNotifiedMarkers) }
     }
 
-    /// Nachrichten auch in arbeitende Claude-Chats schreiben (`MidTurnDelivery`):
-    /// aus, an mit eigenem Eintrag der App in Claudes `keybindings.json`, oder an
-    /// mit einem, den der User selbst angelegt hat. Ausschalten entfernt nur den eigenen.
-    var midTurnDelivery: MidTurnDeliveryMode {
-        get { MidTurnDeliveryMode(rawValue: defaults.integer(forKey: Keys.midTurnDelivery)) ?? .off }
-        nonmutating set { defaults.set(newValue.rawValue, forKey: Keys.midTurnDelivery) }
+    /// `chats send` erreicht arbeitende Claude-Chats sofort (`InstantDelivery`). Ohne
+    /// Schalter in der Oberfläche; Notbremse ist `whisperm8 chats delivery queue`.
+    var isInstantDeliveryEnabled: Bool {
+        get { boolWithDefault(true, forKey: Keys.instantDeliveryEnabled) }
+        nonmutating set { defaults.set(newValue, forKey: Keys.instantDeliveryEnabled) }
+    }
+
+    /// Gilt sie nur für einen Chat (zum Ausprobieren)? `nil` = für alle.
+    var instantDeliveryOnly: UUID? {
+        get { defaults.string(forKey: Keys.instantDeliveryOnly).flatMap(UUID.init(uuidString:)) }
+        nonmutating set { defaults.set(newValue?.uuidString, forKey: Keys.instantDeliveryOnly) }
+    }
+
+    /// Hat die App den Eintrag in Claudes `keybindings.json` selbst angelegt?
+    var ownsInstantDeliveryKey: Bool {
+        get { defaults.bool(forKey: Keys.instantDeliveryOwnsKey) }
+        nonmutating set { defaults.set(newValue, forKey: Keys.instantDeliveryOwnsKey) }
     }
 
     /// Kontowechsel ohne Stoppen: laufende Chats wechseln selbst — ruhende
@@ -1276,7 +1287,9 @@ enum PreferenceKeys {
     static let claudeNativeNameEnabled = "claudeNativeNameEnabled"
     static let claudeSharedMemoryEnabled = "claudeSharedMemoryEnabled"
     static let claudeSharedMemoryMigrationDone = "claudeSharedMemoryMigrationDone"
-    static let midTurnDelivery = "midTurnDelivery"
+    static let instantDeliveryEnabled = "instantDeliveryEnabled"
+    static let instantDeliveryOnly = "instantDeliveryOnly"
+    static let instantDeliveryOwnsKey = "instantDeliveryOwnsKey"
     static let accountSwitchAfterTurnEnabled = "accountSwitchAfterTurnEnabled"
     static let restartKeepsChatsEnabled = "restartKeepsChatsEnabled"
     static let ticketBoardEnabled = "ticketBoardEnabled"

@@ -50,7 +50,7 @@ du einen Prompt `[Board] „<Name>“ (<ref>): …`.
   kommt einmal „ruht, Hintergrund-Lauf läuft noch“,
 - er dir nur kurz auf eine Nachricht geantwortet hat oder dir am Ende des Turns
   selbst geschrieben hat. **Antworten auf deine Fragen siehst du deshalb nur, wenn
-  du nachsiehst** (`tail`) oder der Chat sie per `enqueue` schickt. Verlang das im
+  du nachsiehst** (`tail`) oder der Chat sie per `send` schickt. Verlang das im
   Auftrag.
 
 „Wartet auf dich“ weckt auch bei laufendem Hintergrund-Befehl. Solange du arbeitest, hält die Mod Weckrufe zurück

@@ -74,6 +74,8 @@ enum AgentChatsCLICommand {
             return ChatsSubmitCommand.run(rest)
         case "introduce":
             return ChatsIntroduceCommand.run(rest)
+        case "delivery":
+            return ChatsDeliveryCommand.run(rest)
         case "files":
             return ChatsFilesCommand.run(rest)
         case "preview":
@@ -932,9 +934,7 @@ enum ChatsCLIHelp {
       whisperm8 chats send <ref> [--] "<prompt>" [--answer] [--no-queue] [--if-status S,S] [--no-submit]
                       [--force] [--json] [--wait-started[=Sekunden]]
                                Arbeitet ein Claude-Chat und ist sein Feld frei, geht der Text
-                               sofort hinein, wenn der Nutzer das eingeschaltet hat (CLI & Skills ›
-                               „Auch während der Arbeit zustellen“). Claude liest ihn nach dem
-                               laufenden Schritt.
+                               sofort hinein; Claude liest ihn nach dem laufenden Schritt.
                                „Eingereiht“ heißt: angenommen, noch nicht gelesen. Bis zum
                                Turn-Ende warten: enqueue.
                                Geht es nicht sofort (Rückfrage offen, startet, Entwurf im
@@ -1007,6 +1007,11 @@ enum ChatsCLIHelp {
                                Schickt den Text ab, der im Eingabefeld eines
                                ruhenden Claude-Chats steht (liegengebliebener
                                Auftrag), ohne neuen Text. Nie in eine Freigabe.
+      whisperm8 chats delivery [instant [--only <ref>] | queue] [--json]
+                               Notbremse der Sofort-Zustellung, auch für Chats. `queue`:
+                               `send` an arbeitende Chats wartet wieder bis zum Turn-Ende.
+                               `instant`: wieder sofort (ab Werk). Ohne Angabe der Stand;
+                               Exit 4, wenn sie an ist, aber nicht wirkt.
       whisperm8 chats introduce <Name> [--json]
                                Nur für einen Chat der Claude-Desktop-App: bittet
                                den Nutzer um die Freigabe, unter diesem Namen

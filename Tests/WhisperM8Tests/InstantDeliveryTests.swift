@@ -1,0 +1,119 @@
+import XCTest
+@testable import WhisperM8
+
+/// Sofort-Zustellung ohne Schalter: ab Werk an, die App pflegt ihre Tastenfolge
+/// selbst, die Chats bedienen die Notbremse.
+final class InstantDeliveryTests: XCTestCase {
+    private var home: URL!
+    private var suite: String!
+    private var preferences: AppPreferences!
+    private var profiles: ClaudeAccountProfiles!
+    private var file: URL { home.appendingPathComponent(".claude/keybindings.json") }
+
+    override func setUpWithError() throws {
+        home = FileManager.default.temporaryDirectory.appendingPathComponent("instant-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".claude"), withIntermediateDirectories: true)
+        suite = "instant-\(UUID().uuidString)"
+        preferences = AppPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        profiles = ClaudeAccountProfiles(homeDirectory: home)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: home)
+        UserDefaults().removePersistentDomain(forName: suite)
+    }
+
+    private func sync() -> InstantDelivery.KeyProblem? {
+        InstantDelivery.syncKey(preferences: preferences, profiles: profiles, backupDir: home.appendingPathComponent("backups"))
+    }
+
+    private func request(_ params: [String: ChatsControlJSON]) -> ChatsControlRequest {
+        ChatsControlRequest(actor: ChatsControlActor(sessionID: nil, token: nil),
+                            method: AgentControlRequestHandler.deliveryModeMethod, params: .object(params))
+    }
+
+    func testOnFromTheStartAndTheKeyIsAddedNextToForeignOnes() throws {
+        XCTAssertTrue(InstantDelivery.isOn(for: UUID(), preferences: preferences))
+        try Data(#"{"bindings":[{"context":"Chat","bindings":{"ctrl+e":"chat:externalEditor"}}]}"#.utf8).write(to: file)
+        XCTAssertNil(sync())
+        let text = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(text.contains("chat:externalEditor"))
+        XCTAssertTrue(ClaudeQuietSubmitKey.isBound(Data(text.utf8)))
+        XCTAssertTrue(preferences.ownsInstantDeliveryKey)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: home.appendingPathComponent("backups").path).count, 1)
+        XCTAssertNil(sync(), "Der nächste Start ändert nichts mehr")
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), text)
+    }
+
+    func testTheBrakeRemovesOnlyTheAppsOwnKey() throws {
+        XCTAssertNil(sync())
+        preferences.isInstantDeliveryEnabled = false
+        XCTAssertNil(sync())
+        XCTAssertFalse(ClaudeQuietSubmitKey.isBound(try Data(contentsOf: file)))
+        XCTAssertFalse(preferences.ownsInstantDeliveryKey)
+
+        let users = Data(#"{"bindings":[{"context":"Chat","bindings":{"ctrl+x ctrl+q":"chat:submit"}}]}"#.utf8)
+        try users.write(to: file)
+        preferences.isInstantDeliveryEnabled = true
+        XCTAssertNil(sync())
+        preferences.isInstantDeliveryEnabled = false
+        XCTAssertNil(sync())
+        XCTAssertEqual(try Data(contentsOf: file), users, "Der Eintrag des Users bleibt")
+    }
+
+    func testAFailureKeepsTheOwnershipForTheNextTry() throws {
+        XCTAssertNil(sync())
+        let good = try Data(contentsOf: file)
+        try Data("{ kaputt".utf8).write(to: file)
+        preferences.isInstantDeliveryEnabled = false
+        XCTAssertEqual(sync(), .unreadable)
+        XCTAssertTrue(preferences.ownsInstantDeliveryKey)
+        try good.write(to: file)
+        XCTAssertNil(sync())
+        XCTAssertFalse(ClaudeQuietSubmitKey.isBound(try Data(contentsOf: file)))
+    }
+
+    func testOnlyOneChatForTheFirstTry() async {
+        let chat = UUID()
+        let handler = AgentControlRequestHandler()
+        let on = await handler.deliveryMode(request(["mode": .string("instant"), "only": .string(chat.uuidString)]),
+                                            preferences: preferences, syncKey: { nil })
+        XCTAssertEqual(on.result?["only"]?.stringValue, chat.uuidString)
+        XCTAssertTrue(InstantDelivery.isOn(for: chat, preferences: preferences))
+        XCTAssertFalse(InstantDelivery.isOn(for: UUID(), preferences: preferences))
+
+        _ = await handler.deliveryMode(request(["mode": .string("instant")]), preferences: preferences, syncKey: { nil })
+        XCTAssertTrue(InstantDelivery.isOn(for: UUID(), preferences: preferences), "Danach für alle")
+        _ = await handler.deliveryMode(request(["mode": .string("queue")]), preferences: preferences, syncKey: { nil })
+        XCTAssertFalse(InstantDelivery.isOn(for: chat, preferences: preferences))
+    }
+
+    func testAskingChangesNothingAndNonsenseIsRefused() async {
+        let handler = AgentControlRequestHandler()
+        let state = await handler.deliveryMode(request([:]), preferences: preferences, syncKey: { XCTFail("nur fragen"); return nil })
+        XCTAssertEqual(state.result?["mode"]?.stringValue, "instant")
+        for bad: [String: ChatsControlJSON] in [["mode": .string("aus")], ["mode": .string("queue"), "only": .string(UUID().uuidString)],
+                                               ["mode": .string("instant"), "only": .string("Titel")]] {
+            let answer = await handler.deliveryMode(request(bad), preferences: preferences, syncKey: { XCTFail("abgelehnt"); return nil })
+            XCTAssertFalse(answer.ok)
+        }
+        XCTAssertTrue(preferences.isInstantDeliveryEnabled)
+    }
+
+    func testCommandLine() {
+        var sent: [[String: String]] = []
+        let environment = ChatsDeliveryCommand.Environment(
+            perform: { params in
+                sent.append(params.compactMapValues { $0 as? String })
+                return .ok(.success(requestID: "r", result: .object(["mode": .string("instant"), "keyReady": .bool(false)])))
+            },
+            resolve: { _ in .resolved(UUID(uuidString: "6C7DAE08-C4DE-4397-A881-A569D9C1BB9F")!, "Test") })
+        XCTAssertEqual(ChatsDeliveryCommand.run(["instant", "--only", "Test"], environment: environment), ChatsCLIExit.conflict,
+                       "An, aber ohne Tastenfolge: kein Erfolg")
+        XCTAssertEqual(sent, [["mode": "instant", "only": "6C7DAE08-C4DE-4397-A881-A569D9C1BB9F"]])
+        for bad in [["queue", "--only", "Test"], ["instant", "queue"], ["--only", "Test"], ["an"]] {
+            XCTAssertEqual(ChatsDeliveryCommand.run(bad, environment: environment), ChatsCLIExit.usage)
+        }
+        XCTAssertEqual(sent.count, 1)
+    }
+}

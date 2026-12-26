@@ -161,8 +161,9 @@ Ein Auftrag ist ein Vertrag und nennt:
   gilt.
 - **Was einzeln freigegeben werden muss:** Gitignore, Versionierung, Löschungen,
   History-Rewrites nie als Teil einer Sammel-Freigabe.
-- **Rückweg:** Fertig- und Blockiert-Meldungen per
-  `whisperm8 chats enqueue <deine Kurz-ID> -- "…"`, nie nur „an Jarvis“: Jedes Projekt
+- **Rückweg:** Fertig, blockiert und Fragen per
+  `whisperm8 chats send <deine Kurz-ID> -- "…"` (erreicht dich mitten in der Arbeit),
+  Zwischenstände per `enqueue`, nie nur „an Jarvis“: Jedes Projekt
   hat seinen eigenen Supervisor. Bei unklarem Ausgang nicht wiederholen, erst
   `whisperm8 chats queue <deine Kurz-ID>` lesen. Auch Antworten auf deine Fragen
   kommen so, eine kurze Antwort im Chat weckt dich nicht.
@@ -216,7 +217,7 @@ Nur dann bleibt die App still. Aufbau der Antworten: `references/board.md`, „A
 - **Chat am Limit:** sofort melden, mit Reset-Zeit und Empfehlung
   (`references/betrieb.md`).
 - **Lies deine eigene Warteschlange** (`chats queue @self`). Solange du arbeitest,
-  warten Meldungen an dich dort. Steht ein Chat still, liegt seine Frage oft bei dir.
+  wartet dort, was per `enqueue` kam oder nicht sofort hineinging. Steht ein Chat still, liegt seine Frage oft bei dir.
 - Bei jedem Lagebild: Welcher Chat hat einen offenen Auftrag und ruht trotzdem?
 
 ## Rhythmus

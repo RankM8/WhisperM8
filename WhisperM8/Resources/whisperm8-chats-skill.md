@@ -91,8 +91,9 @@ whisperm8 chats wait --ref <ref> --until idle --timeout 1800   # im Hintergrund,
 
 | Ziel | Befehl | Gut zu wissen |
 |---|---|---|
-| Auftrag schicken | `send <ref> -- "…"` | ruht der Chat nicht, merkt `send` selbst vor (Exit 0). `--wait-started` wartet, bis er arbeitet |
-| Auftrag für danach | `enqueue <ref> -- "…"` | kommt am Turn-Ende, auch bei arbeitendem Chat. Bestätigen lassen wie `send` (Regel 1) |
+| Dringendes oder Auftrag schicken | `send <ref> -- "…"` | ein arbeitender Claude-Chat liest es nach seinem laufenden Schritt. Geht das gerade nicht, merkt `send` selbst vor (Exit 0). `--wait-started` wartet, bis er arbeitet |
+| Unwichtiges oder Auftrag für danach | `enqueue <ref> -- "…"` | kommt erst, wenn der Chat anhält, bei Dauerläufern nach Stunden. Bestätigen lassen wie `send` (Regel 1) |
+| Notbremse der Sofort-Zustellung | `delivery queue`, zurück mit `delivery instant` | gilt für alle Chats; ohne Angabe der Stand. Nur bei Problemen, und dem User melden |
 | Vorgemerktes streichen | `dequeue <ref> <Kurz-ID>` | |
 | Liegengebliebenen Text abschicken | `submit <ref>` | statt neu zu senden |
 | Turn abbrechen | `interrupt <ref>` | nur nach Freigabe |
@@ -124,9 +125,14 @@ whisperm8 chats wait --ref <ref> --until idle --timeout 1800   # im Hintergrund,
 
 ## An einen anderen Chat schreiben
 
+- **Dringend oder nicht:** Dringend ist, worauf jemand wartet oder was seine laufende
+  Arbeit ändert: fertig, blockiert, Urteil, Frage, Antwort, Entscheidung des Users,
+  Widerruf. Das geht per `send` und unterbricht einen laufenden Befehl des Empfängers (er
+  läuft im Hintergrund weiter). Zwischenstände, Hinweise und ein neuer großer Auftrag an
+  einen beschäftigten Chat gehen per `enqueue`.
 - **Meldungen an den Supervisor** (fertig, blockiert, Urteil) gehen immer per
-  `whisperm8 chats enqueue <Supervisor> -- "…"` an die Chat-ID, die dein Auftrag als
-  Rückweg nennt. Nie einen Namen wie „Jarvis“ selbst auflösen: Jedes Projekt hat einen
+  `whisperm8 chats send <Supervisor> -- "…"` an die Chat-ID, die dein Auftrag als
+  Rückweg nennt, auch wenn dort noch `enqueue` steht. Nie einen Namen wie „Jarvis“ selbst auflösen: Jedes Projekt hat einen
   eigenen. Nennt der Auftrag keine ID, such den Absender über die Marker-Zeile
   (`[via whisperm8 chats · von <Projekt>/<Titel> · HH:MM]`) in `chats list` und lass dir
   das Ziel vom User bestätigen.

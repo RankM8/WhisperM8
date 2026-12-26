@@ -331,6 +331,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             // Geteilte Einträge (agents, output-styles, …) in allen Profilen
             // als Link — inhaltsgleiche Kopien werden ersetzt, Abweichendes bleibt.
             ClaudeAccountProfiles.healSharedItemsAtLaunch()
+            // Tastenfolge der Sofort-Zustellung in Claudes keybindings.json.
+            InstantDelivery.syncKey()
             // MCP-Server über alle Konten angleichen — nur bei eingeschaltetem
             // Auto-Angleich (Konten-Seite), nur ergänzen.
             await ClaudeMCPSync.runAtLaunchIfEnabled()

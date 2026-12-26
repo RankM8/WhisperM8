@@ -231,13 +231,6 @@ final class UISnapshotGallery: XCTestCase {
                 }
                 .padding(24))
             },
-            Fixture(name: "cli-nachrichten-sofort", size: CGSize(width: 700, height: 560)) {
-                @MainActor func section(_ on: Bool, _ ready: Bool, _ failure: ClaudeQuietSubmitKey.WriteError?) -> MidTurnMessagesSection {
-                    MidTurnMessagesSection(
-                        dependencies: MidTurnMessagesDependencies(isEnabled: { on }, isKeyReady: { ready }, setEnabled: { _ in }), failure: failure)
-                }
-                return AnyView(VStack(spacing: 24) { section(true, true, nil); section(true, false, nil); section(false, true, .taken) }.padding(24))
-            },
             Fixture(name: "cli-desktop-absender", size: CGSize(width: 700, height: 420)) {
                 let friday = DesktopChatSender(sessionID: "0f0e0d0c-1111", name: "Friday", folder: "/repos/Beispiel", pid: 1, processStart: Date())
                 let other = ClaudeSessionRecord(profileName: "main", pid: 1, sessionID: "a1b2c3d4-0000", cwd: "/repos/Notizen",

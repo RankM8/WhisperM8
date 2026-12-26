@@ -1167,7 +1167,7 @@ dafür sicherer.
   Frage im Freitextfeld des Dialogs und ging als Antwort des Users raus (WM8-71,
   viermal am 13./14.11.). Jetzt wird er vorgemerkt und kommt nach der Antwort;
   `--answer` antwortet bewusst. Die Meldung nennt den Schalter.
-- **Mitten in der Arbeit** (ab Werk aus, Einstellungen › CLI & Skills › „Auch während der Arbeit zustellen“).
+- **Mitten in der Arbeit** (ab Werk an, Notbremse `chats delivery queue`, kein Schalter in der Oberfläche).
   Arbeitet ein Claude-Chat, schreibt `send` sofort in sein Feld, statt bis zum
   Turn-Ende vorzumerken (`MidTurnDelivery`). Claude reiht den Text selbst ein und liest ihn nach dem laufenden
   Schritt; ein laufender Befehl wandert dafür in den Hintergrund. Als zugestellt gilt nur, was Claude im Verlauf
@@ -1178,8 +1178,8 @@ dafür sicherer.
   Bekannte Grenzen: `chats tail` zeigt mitten im Turn gelesene Nachrichten nicht. Geht zwischen
   Einfügen und Abschicken eine Rückfrage auf, kann der Text in ihrem Freitextfeld stehen; beantwortet ist sie nicht.
 - **Warum nicht Enter.** Enter beantwortete im Rennen mit einer aufgehenden Rückfrage fünf von zehn Versuchen.
-  Der Schalter trägt deshalb eine eigene Tastenfolge (Ctrl+X Ctrl+Q → `chat:submit`, nur Kontext „Chat“) in Claudes
-  `keybindings.json` ein (`ClaudeQuietSubmitKey`): in Rückfragen und Freigaben wirkungslos, laufende Antworten
+  Die App trägt deshalb beim Start eine eigene Tastenfolge (Ctrl+X Ctrl+Q → `chat:submit`, nur Kontext „Chat“) in
+  Claudes `keybindings.json` ein (`InstantDelivery`, mit Sicherung in `claude-backups/`): in Rückfragen und Freigaben wirkungslos, laufende Antworten
   laufen weiter, laufende Chats übernehmen sie ohne Neustart. `chat:sendNow` (Ctrl+X Ctrl+S) bricht dagegen die
   Antwort ab. Ohne Eintrag bleibt es beim Vormerken, ebenso, wenn die Folge oder eine ihrer Tasten in einem anderen
   Kontext belegt ist. Eingeschaltet geht auch mit `--force` und `--if-status working` kein Enter mehr in einen

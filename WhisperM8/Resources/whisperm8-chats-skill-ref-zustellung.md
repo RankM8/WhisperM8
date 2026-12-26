@@ -9,12 +9,16 @@ ankommt oder der User einen Auftrag zurückzieht.
 | Meldung | Bedeutung | Was tun |
 |---|---|---|
 | `delivered` | eingefügt und abgeschickt | fertig. Ob der Chat arbeitet, sagt erst `--wait-started` |
-| „vorgemerkt als Nr. N“ (Exit 0) | Der Chat arbeitet, startet, hat eine Rückfrage, eine Freigabe oder einen Entwurf offen oder steht am Limit. Der Auftrag kommt, sobald er kann | **nichts nachschicken**, auch kein `enqueue`: Er käme doppelt |
+| „eingereiht“ (Exit 0, `receipt: queued`) | Der Chat arbeitet und hat den Text angenommen, liest ihn aber erst nach dem laufenden Schritt | **nichts nachschicken**. `tail` zeigt solche Nachrichten nicht |
+| „vorgemerkt als Nr. N“ (Exit 0) | Der Chat startet, arbeitet mit belegtem Eingabefeld, hat eine Rückfrage, eine Freigabe oder einen Entwurf offen oder steht am Limit. Der Auftrag kommt, sobald er kann | **nichts nachschicken**, auch kein `enqueue`: Er käme doppelt |
 | Der Text steht im Eingabefeld, Enter fehlt (Exit 4) | eingefügt, aber nicht abgeschickt | nie neu senden, nie vormerken. `submit <ref>` |
 | `--wait-started` meldet „nicht angekommen“ (Exit 4 oder 124) | Der Text ist meist schon zugestellt, nur der Start fehlt (Limit, Rückfrage, Wartezeit um) | **nicht neu senden**. Erst `queue <ref>` und `tail <ref>` |
 | Andere Absage mit Exit 4 | nur bei `--no-queue`, `--if-status`, `--answer`, `--no-submit`, bei gestopptem Chat (`resume` nehmen) oder an dich selbst | Grund nennen, Optionen zeigen |
-| Exit 5, Exit 6 oder „Zustand unklar“ | Die App hat es vielleicht schon ausgeführt | nicht wiederholen. Erst `chats queue <ref>` und `tail <ref>` |
+| Exit 5, Exit 6 oder „Zustand unklar“ | Die App hat es vielleicht schon ausgeführt | nicht wiederholen. Erst `chats queue <ref>` und `tail <ref>`; bei einem arbeitenden Chat sagt nur ein Blick in den Tab, ob der Text ankam |
 
+- **Direkt oder warten:** `send` erreicht einen arbeitenden Claude-Chat nach seinem laufenden
+  Schritt, `enqueue` wartet, bis er anhält. Macht das Probleme: `whisperm8 chats delivery
+  queue` stellt für alle Chats auf Warten um, `delivery` zeigt den Stand.
 - **Nie `send … || enqueue …`** und nie eine Schleife um einen Sendebefehl.
 - **`enqueue` und `resume` mit Auftrag brauchen dieselbe Bestätigung wie `send`** (Regel 1
   im Skill). Muss ein Text nach einer Absage anders lauten, lass die neue Fassung wieder
