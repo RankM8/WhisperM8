@@ -242,11 +242,17 @@ extension AgentControlRequestHandler {
     }
 
     @MainActor private static func tellSender(of prompt: QueuedPrompt, recipient: String) {
-        guard let sender = prompt.enqueuedBySessionID, sender != prompt.sessionID else { return }
+        // Nie in einen Terminal-Tab: Dort wäre die Meldung ein Befehl.
+        guard let sender = prompt.enqueuedBySessionID, sender != prompt.sessionID,
+              AgentWorkspaceUIModel.shared.workspace.sessions.contains(where: { $0.id == sender && !$0.isTerminal }) else { return }
         let notice = "Deine Nachricht an \(recipient) (Desktop-Chat) wurde dreimal nicht angenommen und steht in "
             + "`whisperm8 chats queue \(prompt.sessionID.uuidString.prefix(8).lowercased())` als gescheitert."
-        guard (try? AgentPromptQueueStore.shared.enqueue(sessionID: sender, prompt: notice, by: "WhisperM8", verified: true)) != nil else { return }
-        AgentPromptQueueDelivery.shared.deliverNext(for: sender)
+        do {
+            _ = try AgentPromptQueueStore.shared.enqueue(sessionID: sender, prompt: notice, by: "WhisperM8", verified: true)
+            AgentPromptQueueDelivery.shared.deliverNext(for: sender)
+        } catch {
+            Logger.agentStore.error("desktop_inbox_notice_failed \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private func desktopMode(_ request: ChatsControlRequest) async -> ChatsControlResponse {
