@@ -127,6 +127,14 @@ if [[ -n "${DEVELOPER_ID_APPLICATION}" ]]; then
     fi
 fi
 
+# Ohne diesen Beleg gibt es kein fertiges Paket: 2.29.0 und 2.30.0 starteten nur
+# auf dem Mac, auf dem sie gebaut wurden.
+echo "Startprobe ohne Build-Ordner..."
+if ! scripts/verify-dmg-start.sh "${DMG_VERSIONED_PATH}"; then
+    mv "${DMG_VERSIONED_PATH}" "${DMG_VERSIONED_PATH%.dmg}-STARTET-NICHT.dmg"
+    exit 1
+fi
+
 # Create stable filename for GitHub latest-download links
 cp "${DMG_VERSIONED_PATH}" "${DMG_LATEST_PATH}"
 

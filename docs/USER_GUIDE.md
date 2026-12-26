@@ -205,6 +205,11 @@ administrator rights. WhisperM8 then adds a rule that allows only this one setti
 Settings → Agent Chats → Workspace → Keep Mac awake. If WhisperM8 quits or crashes, sleep is turned back
 on. Don't carry a closed Mac in a bag while *Always awake* is on: it gets hot.
 
+While WhisperM8 keeps the Mac awake, the screen turns off when nobody needs it: at once when you close the
+lid without an external display (a running dictation finishes first), and with the lid open after 10 minutes
+without input. Video, calls and dictation keep it on. Chats keep working. Turn this off in the same place with
+*Turn off the screen when nobody needs it*.
+
 The setup assistant is in Settings → General → Setup.
 
 ### Quit and resume

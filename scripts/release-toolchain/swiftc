@@ -1,0 +1,29 @@
+#!/bin/bash
+# Compiler-Vorschalter für `make build` (und damit DMG und Homebrew).
+#
+# SwiftPM erzeugt je Paket mit Ressourcen eine `resource_bundle_accessor.swift`,
+# die das Bundle nur an der .app-Wurzel und im Build-Ordner sucht. Im Paket liegt
+# es in Contents/Resources: Auf fremden Macs stürzt die App beim Start ab.
+#
+# Nachträglich patchen und noch einmal bauen reicht nicht: Seit Swift 6.4 schreibt
+# SwiftPM die Datei bei jedem Planen neu (gesperrt bricht der Bau mit „invalid
+# access“ ab). So gingen 2.29.0 und 2.30.0 ungepatcht hinaus. Dieser Vorschalter
+# patcht deshalb zwischen Schreiben und Übersetzen und ruft dann das echte swiftc.
+#
+# Aufruf über SWIFT_EXEC, WM8_ACCESSOR_DIR nennt den Build-Ordner.
+set -euo pipefail
+
+real="$(/usr/bin/xcrun -f swiftc)"
+marker='(Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent'
+
+while IFS= read -r file; do
+    grep -Fq "$marker" "$file" && continue
+    chmod u+w "$file"
+    sed -i '' "s/Bundle\.main\.bundleURL\.appendingPathComponent/$marker/" "$file"
+    if ! grep -Fq "$marker" "$file"; then
+        echo "error: resource_bundle_accessor.swift hat eine neue Form, Patch anpassen: $file" >&2
+        exit 1
+    fi
+done < <(find "${WM8_ACCESSOR_DIR:?}" -path '*/DerivedSources/resource_bundle_accessor.swift' 2>/dev/null)
+
+exec -a "$real" "$real" "$@"

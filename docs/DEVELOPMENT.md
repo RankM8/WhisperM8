@@ -31,7 +31,7 @@ Other targets:
 | `make run` | Quick debug build from the project dir (separate TCC entry) |
 | `make build` | Release build only, creates a local `.app` |
 | `make snapshots` | Render UI fixtures as PNG (light + dark), no app start |
-| `make dmg` | Distributable DMG |
+| `make dmg` | Distributable DMG. Ends with `scripts/verify-dmg-start.sh`: the app from the DMG has to start without the build folder, otherwise there is no package |
 
 Run `scripts/setup-codesign-cert.sh` once for a persistent local signing identity; otherwise
 ad-hoc signing re-prompts for permissions on every rebuild.
