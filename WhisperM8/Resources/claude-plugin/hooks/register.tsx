@@ -1247,6 +1247,73 @@ const clipboardArgs = (input: ClipboardInput): { args: string[] } | { error: str
   }
 }
 
+// MARK: Direkte Nachrichten an einen Chat der Desktop-App
+
+let inboxGeneration = 0
+let inboxRunning = false
+let isDesktopChat = false
+/** So oft sieht die Mod nach, solange die Funktion aus ist. */
+const INBOX_OFF_MS = 5 * MIN
+
+const stopInbox = () => {
+  inboxGeneration += 1
+  inboxRunning = false
+}
+
+const inboxReply = (result: CLIResult): { state?: string; id?: string; text?: string } => {
+  if (!result.ok) return {}
+  try { return JSON.parse(result.stdout) as { state?: string } } catch { return {} }
+}
+
+/**
+ * Andere Chats erreichen einen Chat der Desktop-App direkt: Die Mod holt seine
+ * Nachrichten bei WhisperM8 ab, immer nur eine, gibt sie ab und quittiert. Buch
+ * führt die App; geht hier etwas schief, gibt sie die Nachricht noch einmal heraus.
+ *
+ * Jede kommt mitten in der Arbeit nach dem laufenden Schritt an (`wait: false`), als
+ * Nachricht des Plugins. Sie spricht nie für den User: `asUser` und `consent` bleiben
+ * bewusst weg. Die Schleife läuft, solange der Chat läuft, auch über einen Neustart
+ * von WhisperM8 hinweg.
+ */
+const startInbox = ($: EngineInterface) => {
+  if (inboxRunning) return
+  inboxRunning = true
+  const generation = ++inboxGeneration
+  const isCurrent = () => generation === inboxGeneration && !sessionEnded
+  const inbox = async (...args: string[]) => inboxReply(await cli($, ['chats', 'inbox', ...args], 120_000))
+  void (async () => {
+    let failures = 0
+    while (isCurrent()) {
+      const reply = await inbox('--wait')
+      // Gewechselte Unterhaltung: nichts mehr abgeben, die Nachricht war für die alte.
+      if (!isCurrent()) return
+      if (reply.state === 'off' || reply.state === 'notAllowed') { failures = 0; await sleep($, INBOX_OFF_MS); continue }
+      if (reply.state === 'empty') { failures = 0; continue }
+      if (reply.state !== 'message' || reply.id === undefined || reply.text === undefined) {
+        failures += 1
+        await sleep($, Math.min(5_000 * failures, 60_000))
+        continue
+      }
+      failures = 0
+      let isAccepted = false
+      try {
+        const entered = await $.prompt.submit({ text: reply.text, wait: false })
+        isAccepted = (entered as { drop?: unknown }).drop === undefined
+      } catch {
+        // Unklar, ob sie ankam: zurückmelden, die App kennzeichnet jede weitere Ausgabe.
+      }
+      // Bis die App es bestätigt: Sonst gäbe sie die Nachricht noch einmal heraus.
+      for (let attempt = 1; attempt <= 5; attempt += 1) {
+        const state = (await inbox(isAccepted ? '--ack' : '--reject', reply.id)).state
+        if (state === 'acknowledged' || state === 'rejected' || state === 'unknown' || state === 'notAllowed') break
+        await sleep($, 2_000 * attempt)
+      }
+      if (!isAccepted) await sleep($, 5_000)
+    }
+    if (generation === inboxGeneration) inboxRunning = false
+  })().catch(() => { if (generation === inboxGeneration) inboxRunning = false })
+}
+
 // MARK: Hooks
 
 export const register: Register = (on, options) => {
@@ -1265,8 +1332,13 @@ export const register: Register = (on, options) => {
     if (!sameID(previousID ?? undefined, sessionID ?? undefined)) ownStatus = null
     // Der Task-Zähler gilt in jeder Session, auch außerhalb von WhisperM8.
     await startTasks($).catch(() => undefined)
-    // Außerhalb eines WhisperM8-Chats gibt es weder Board noch Ansagen.
-    if (sessionID === null) return started
+    // Außerhalb eines WhisperM8-Chats gibt es weder Board noch Ansagen. Ein Chat
+    // der Desktop-App hört dafür auf sein Postfach.
+    if (sessionID === null) {
+      isDesktopChat = (await $.env.get('CLAUDE_CODE_ENTRYPOINT')) === 'claude-desktop'
+      if (isDesktopChat) startInbox($)
+      return started
+    }
     try {
       await $.command.register({ name: 'board', description: 'Jarvis-Board zeigen, einklappen oder abschalten', argumentHint: '[an | aus | zu | auf]' })
       await $.command.register({ name: 'callout', description: 'Sprachansagen dieses Chats', argumentHint: calloutHint })
@@ -1371,6 +1443,12 @@ export const register: Register = (on, options) => {
     // folgt kein session.start; die aktiven Board-Dienste bleiben erhalten.
     sessionEnded = e.reason !== 'clear' && e.reason !== 'resume'
     resetCallout()
+    if (isDesktopChat) {
+      // Bei /clear und Wechsel neu ansetzen: Was gerade unterwegs war, galt der
+      // alten Unterhaltung. Erst nach dem Wechsel, dann kennt die App die neue.
+      stopInbox()
+      if (!sessionEnded) void sleep($, 5_000).then(() => startInbox($))
+    }
     if (sessionEnded) stopWatch()
     else loadCallout($)
     return next(e)

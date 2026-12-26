@@ -224,7 +224,10 @@ extension AgentControlRequestHandler {
         defer { if receiptFrom != nil { Task { @MainActor in MidTurnDelivery.endReceipt(targetID, id: deliveryID) } } }
 
         switch outcome {
-        case .failure(let code, let message):
+        case .failure(var code, var message):
+            // Ein Desktop-Chat hat hier kein Terminal: Die CLI merkt dann vor, und er
+            // holt sich die Nachricht selbst.
+            if code == .noPty, await Self.isDesktopChat(targetID) { (code, message) = (.notReady, Self.desktopTargetMessage) }
             // Kein Paste passiert → Reservierung freigeben, damit ein Retry
             // nach behobenem Konflikt (z. B. Ziel wird idle) nicht als Duplikat
             // abgewiesen wird.

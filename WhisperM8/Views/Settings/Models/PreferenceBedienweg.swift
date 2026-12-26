@@ -32,6 +32,7 @@ enum PreferenceBedienweg {
         Entry(key: "claudeNativeNameEnabled", reason: "Notbremse: Claude-Chats starten wieder ohne festen Namen (claude --name), falls eine Claude-Version die Option anders behandelt; ältere Versionen als 2.1.325 bekommen ihn ohnehin nicht."),
         Entry(key: "codexStartGuardEnabled", reason: "Notbremse: Codex-Chats setzen wieder ohne Doppelstart-Prüfung fort, falls eine künftige Codex-Version einen langlebigen Prozess mit resume <id> hält und so jedes Fortsetzen sperrt."),
         Entry(key: "claudeSharedMemoryEnabled", reason: "Notbremse: jedes Claude-Profil nutzt wieder sein eigenes Auto-Memory."),
+        Entry(key: "desktopMessagingEnabled", reason: "Notbremse der direkten Nachrichten mit der Desktop-App; bedienen die Chats selbst mit whisperm8 chats desktop (Entscheidung des Users: keine Bestätigung, kein Schalter)."),
         Entry(key: "instantDeliveryEnabled", reason: "Notbremse der Sofort-Zustellung; bedienen die Chats selbst mit whisperm8 chats delivery (Entscheidung des Users: kein Schalter)."),
         Entry(key: "instantDeliveryOnly", reason: "Sofort-Zustellung nur für einen Chat, zum Ausprobieren: whisperm8 chats delivery instant --only."),
         Entry(key: "instantDeliveryKeyFile", reason: "Merker, keine Einstellung: In dieser Datei stammt der Eintrag der Tastenfolge von der App."),

@@ -1,10 +1,9 @@
 import Darwin
-import LocalAuthentication
 import XCTest
 @testable import WhisperM8
 
-/// Freigegebene Chats der Claude-Desktop-App schreiben unter eigenem Namen
-/// statt als „extern“. Kette: CLI 300 → Shell 200 → Claude 100 → Starter 90 →
+/// Chats der Claude-Desktop-App schreiben unter eigenem Namen statt als „extern“,
+/// ohne Zutun des Users. Belegt wird nur die Herkunft aus der signierten App. Kette: CLI 300 → Shell 200 → Claude 100 → Starter 90 →
 /// Desktop-App 50.
 final class DesktopChatSenderTests: XCTestCase {
     private let friday = "0f0e0d0c-1111-4222-8333-444455556666"
@@ -38,11 +37,11 @@ final class DesktopChatSenderTests: XCTestCase {
     }
 
     private func probes(
-        sessionID: String? = nil, kind: String = "interactive", entrypoint: String? = "claude-desktop",
-        claude: Set<Int32> = [100], desktop: Set<Int32> = [50]
+        sessionID: String? = nil, name: String? = "Friday", kind: String = "interactive",
+        entrypoint: String? = "claude-desktop", claude: Set<Int32> = [100], desktop: Set<Int32> = [50]
     ) -> DesktopChatSenderCheck.Probes {
         let record = ClaudeSessionRecord(profileName: "main", pid: 100, sessionID: sessionID ?? friday, kind: kind,
-                                         entrypoint: entrypoint)
+                                         name: name, entrypoint: entrypoint)
         return .init(record: { $0 == 100 ? record : nil },
                      isClaudeCode: { claude.contains($0) }, isDesktopApp: { desktop.contains($0) })
     }
@@ -61,50 +60,43 @@ final class DesktopChatSenderTests: XCTestCase {
 
     // MARK: Erkennung
 
-    func testAllowedDesktopChatIsRecognized() throws {
-        XCTAssertNil(recognized(), "ohne Freigabe bleibt er extern")
-        store.allow(sender())
+    /// Ohne Zutun des Users, beim ersten Aufruf und nach jedem Neustart von WhisperM8.
+    func testDesktopChatIsRecognizedByItself() throws {
+        let first = try XCTUnwrap(recognized(probes: probes(name: "Friday: Ebene über den Chats")))
+        XCTAssertEqual(first.label, "Desktop-App: Friday")
+        XCTAssertEqual(recognized()?.grant, first.grant, "Ein neuer Titel ändert den Absender nicht")
+        let afterRestart = DesktopChatSenderStore(processStart: { [clock] in clock.start(of: $0) })
+        XCTAssertEqual(afterRestart.recognize(record(name: "Friday"))?.label, "Desktop-App: Friday")
+    }
+
+    func testChosenNameStaysAndKeepsWhatWasQueued() throws {
+        let first = try XCTUnwrap(recognized())
+        let named = store.rename(first, to: "Friday")
         XCTAssertEqual(recognized()?.label, "Desktop-App: Friday")
+        XCTAssertEqual(store.sender(forGrant: first.grant)?.name, named.name)
     }
 
-    func testRevokedChatIsExternalAgain() throws {
-        store.allow(sender())
-        store.revoke(sessionID: friday)
-        XCTAssertNil(recognized())
-    }
-
-    /// Claudes Registry-Datei kann jeder umschreiben: Ein anderer Desktop-Chat
-    /// (101) gibt sich dort Fridays Sitzungs-ID.
-    func testAnotherProcessWithTheSameSessionIDDoesNotCount() {
-        store.allow(sender())
-        let forged = record(pid: 101)
-        XCTAssertNil(recognized(chain: [300, 200, 101, 90, 50], probes: .init(
-            record: { $0 == 101 ? forged : nil }, isClaudeCode: { $0 == 101 }, isDesktopApp: { $0 == 50 })))
-    }
-
-    func testPermissionEndsWithTheProcess() {
-        store.allow(sender())
+    func testNewConversationAndNewProcessStartFresh() throws {
+        let first = try XCTUnwrap(recognized())
+        let next = try XCTUnwrap(recognized(probes: probes(sessionID: "ffffffff-0000-0000-0000-000000000000")))
+        XCTAssertNotEqual(first.grant, next.grant)
+        XCTAssertEqual(store.all().count, 1, "Je Prozess eine Unterhaltung")
         clock.starts[100] = Date(timeIntervalSince1970: 5_000)
-        XCTAssertNil(recognized(), "PID neu vergeben")
+        XCTAssertTrue(store.all().isEmpty, "PID neu vergeben")
         clock.starts[100] = nil
-        XCTAssertTrue(store.all().isEmpty)
-    }
-
-    func testOnlyTheAllowedConversationCounts() throws {
-        store.allow(sender())
-        XCTAssertNil(recognized(probes: probes(sessionID: "ffffffff-0000-0000-0000-000000000000")))
+        XCTAssertNil(recognized(), "Prozess beendet")
     }
 
     /// Eine Registry-Datei allein kann jeder Prozess schreiben.
     func testRegistryEntryWithoutAnthropicsSignatureDoesNotCount() throws {
-        store.allow(sender())
+        _ = store.recognize(record(name: "Friday"))
         XCTAssertNil(recognized(probes: probes(claude: [])), "Claude-Prozess nicht signiert")
         XCTAssertNil(recognized(probes: probes(desktop: [])), "keine Desktop-App darüber (Claude im Terminal)")
         XCTAssertNil(recognized(chain: [300, 200]), "kein Nachfahre des Chats")
     }
 
     func testNestedClaudeAndBackgroundAgentsAreNotTheDesktopChat() throws {
-        store.allow(sender())
+        _ = store.recognize(record(name: "Friday"))
         XCTAssertNil(recognized(probes: probes(claude: [200, 100])), "`claude -p` aus dem Chat heraus")
         XCTAssertNil(recognized(probes: probes(kind: "bg")))
     }
@@ -112,7 +104,7 @@ final class DesktopChatSenderTests: XCTestCase {
     /// Ein anderer Desktop-Chat (100) setzt Fridays Sitzung in einem
     /// Unterprozess fort (200): `claude --resume` behält die Sitzungs-ID.
     func testAnotherDesktopChatCannotResumeTheAllowedConversation() throws {
-        store.allow(sender())
+        _ = store.recognize(record(name: "Friday"))
         let resumed = ClaudeSessionRecord(profileName: "main", pid: 200, sessionID: friday, kind: "interactive",
                                           entrypoint: "claude-desktop")
         XCTAssertNil(recognized(probes: .init(record: { $0 == 200 ? resumed : nil },
@@ -120,7 +112,7 @@ final class DesktopChatSenderTests: XCTestCase {
     }
 
     func testOnlySessionsOfTheDesktopAppCount() throws {
-        store.allow(sender())
+        _ = store.recognize(record(name: "Friday"))
         XCTAssertNil(recognized(probes: probes(entrypoint: "cli")))
         XCTAssertNil(recognized(probes: probes(entrypoint: nil)))
     }
@@ -141,7 +133,7 @@ final class DesktopChatSenderTests: XCTestCase {
     }
 
     func testDesktopSenderGetsNoChatRights() async throws {
-        store.allow(sender())
+        _ = store.recognize(record(name: "Friday"))
         let claimed = request(ChatsControlActor(sessionID: UUID().uuidString, token: "falsch"))
         XCTAssertNil(recognized(claimed), "eine behauptete Chat-Identität wird nicht umgedeutet")
         XCTAssertTrue(AgentControlRequestHandler.rejectsUnverifiedActor(claimed))
@@ -163,7 +155,7 @@ final class DesktopChatSenderTests: XCTestCase {
 
     /// Der Testlauf selbst ist kein Desktop-Chat; prüft auch die echten Signatur-Aufrufe.
     func testRealProcessWithoutDesktopAppIsNotRecognized() throws {
-        store.allow(sender())
+        _ = store.recognize(record(name: "Friday"))
         var fds: [Int32] = [0, 0]
         XCTAssertEqual(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds), 0)
         defer { close(fds[0]); close(fds[1]) }
@@ -181,9 +173,7 @@ final class DesktopChatSenderTests: XCTestCase {
         XCTAssertEqual(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds), 0)
         defer { close(fds[0]); close(fds[1]) }
         let live = DesktopChatSenderStore()
-        let me = record(pid: getpid())
-        let start = try XCTUnwrap(ClaudeSessionRegistry.processStartTime(pid: getpid()))
-        live.allow(DesktopChatSender(sessionID: friday, name: "Friday", folder: nil, pid: getpid(), processStart: start))
+        let me = record(pid: getpid(), name: "Friday: Tests")
         let parent = getppid()
         let probes = DesktopChatSenderCheck.Probes(
             record: { _ in me }, isClaudeCode: { $0 == getpid() }, isDesktopApp: { $0 == parent })
@@ -268,25 +258,23 @@ final class DesktopChatSenderTests: XCTestCase {
         return prompt
     }
 
-    func testQueuedMessageLosesTheNameWithThePermission() {
-        let first = sender()
-        store.allow(first)
+    func testQueuedMessageLosesTheNameWithTheProcess() throws {
+        let first = try XCTUnwrap(store.recognize(record(name: "Friday")))
         let prompt = queued(grant: first.grant)
         XCTAssertEqual(store.withCurrentProof(prompt), prompt)
-        store.revoke(sessionID: friday)
+        clock.starts[100] = nil
         XCTAssertEqual(store.withCurrentProof(prompt).enqueuedBy, "extern")
         XCTAssertFalse(store.withCurrentProof(prompt).enqueuedVerified)
 
-        store.allow(sender(session: "ffffffff-0000-0000-0000-000000000000", pid: 101))
+        _ = store.recognize(record("ffffffff-0000-0000-0000-000000000000", pid: 101, name: "Friday"))
         XCTAssertEqual(store.withCurrentProof(prompt).enqueuedBy, "extern", "auch nicht unter der nächsten Friday")
         XCTAssertEqual(store.withCurrentProof(queued(by: "p/Jarvis", grant: nil)).enqueuedBy, "p/Jarvis")
     }
 
     /// Wer die Datei bearbeitet und auf den nächsten App-Start wartet, bekommt
-    /// keinen Namen, auch nicht bei gültiger Freigabe und in keiner Schreibweise.
+    /// keinen Namen, auch nicht, solange der Chat läuft, und in keiner Schreibweise.
     func testNameFromTheQueueFileIsNotTrusted() throws {
-        let current = sender()
-        store.allow(current)
+        let current = try XCTUnwrap(store.recognize(record(name: "Friday")))
         let url = folder.appendingPathComponent("queue.json")
         let target = UUID()
         let writer = AgentPromptQueueStore(fileURL: url)
@@ -305,177 +293,27 @@ final class DesktopChatSenderTests: XCTestCase {
         }
     }
 
-    // MARK: Anmeldung
+    // MARK: Befehle
 
-    @MainActor
-    private final class Desk {
-        var questions: [DesktopIntroductionDesk.Question] = []
-        var audits: [ChatsAuditEntry] = []
-        var named: [String] = []
-        private var answer: CheckedContinuation<DesktopIntroductionDesk.Confirmation, Never>?
-        private(set) var desk: DesktopIntroductionDesk!
-
-        init(store: DesktopChatSenderStore, start: @escaping (Int32) -> Date?) {
-            desk = DesktopIntroductionDesk(dependencies: .init(
-                store: store, processStart: start,
-                confirm: { [unowned self] question in
-                    self.questions.append(question)
-                    return await withCheckedContinuation { self.answer = $0 }
-                },
-                onAllowed: { [unowned self] in self.named.append($0.name) },
-                audit: { [unowned self] in self.audits.append($0) }))
-        }
-
-        /// Wartet, bis die Frage offen ist, und beantwortet sie.
-        func reply(_ confirmation: DesktopIntroductionDesk.Confirmation, beforehand: () -> Void = {}) async {
-            for _ in 0..<1_000 where answer == nil { await Task.yield() }
-            beforehand()
-            let before = audits.count
-            answer?.resume(returning: confirmation)
-            answer = nil
-            for _ in 0..<1_000 where audits.count == before { await Task.yield() }
-            await Task.yield()
-        }
-    }
-
-    @MainActor
-    private func makeDesk() -> Desk { Desk(store: store, start: { [clock] in clock.start(of: $0) }) }
-
-    @MainActor
-    func testIntroductionNeedsTheUsersConfirmation() async {
-        let test = makeDesk()
-        XCTAssertEqual(test.desk.introduce(record(), name: "Friday", start: false), .none, "Nachfragen öffnet keinen Dialog")
-        XCTAssertEqual(test.desk.introduce(record(), name: "Friday", start: true), .waiting)
-        XCTAssertEqual(test.desk.introduce(record(), name: "Friday", start: true), .waiting)
-        XCTAssertNil(store.sender(for: record()), "vor der Bestätigung gilt nichts")
-        await test.reply(.confirmed)
-        XCTAssertEqual(test.questions.count, 1)
-        XCTAssertEqual(test.desk.introduce(record(), name: "Friday", start: true), .allowed)
-        XCTAssertEqual(store.sender(for: record())?.label, "Desktop-App: Friday")
-        XCTAssertEqual(test.named, ["Friday"])
-        XCTAssertEqual(test.audits.map(\.outcome), ["allowed"])
-    }
-
-    @MainActor
-    func testDeclinedChatCannotAskAgain() async {
-        let test = makeDesk()
-        _ = test.desk.introduce(record(), name: "Friday", start: true)
-        await test.reply(.declined)
-        XCTAssertEqual(test.desk.introduce(record(), name: "Friday", start: true), .declined)
-        XCTAssertEqual(test.desk.introduce(record(), name: "Anders", start: true), .declined)
-        XCTAssertEqual(test.desk.introduce(record("ffffffff-0000-0000-0000-000000000000"), name: "Friday", start: true),
-                       .declined, "auch nicht mit geänderter Sitzungs-ID")
-        XCTAssertEqual(test.questions.count, 1)
-        XCTAssertTrue(store.all().isEmpty)
-    }
-
-    @MainActor
-    func testUnansweredQuestionIsNoRefusal() async {
-        let test = makeDesk()
-        _ = test.desk.introduce(record(), name: "Friday", start: true)
-        await test.reply(.expired)
-        XCTAssertEqual(test.desk.introduce(record(), name: "Friday", start: false), .expired)
-        XCTAssertEqual(test.desk.introduce(record(), name: "Friday", start: true), .waiting)
-        await test.reply(.expired)
-        XCTAssertEqual(test.desk.introduce(record(), name: "Friday", start: true), .declined, "nach zwei offenen Fragen ist Schluss")
-        XCTAssertEqual(test.questions.count, 2)
-    }
-
-    @MainActor
-    func testNewFridayReplacesTheOldOneAndOnlyOneQuestionIsOpen() async {
-        store.allow(sender())
-        let test = makeDesk()
-        let next = record("ffffffff-0000-0000-0000-000000000000", pid: 101)
-        XCTAssertEqual(test.desk.introduce(next, name: "friday", start: true), .waiting)
-        XCTAssertEqual(test.desk.introduce(record(), name: "Edith", start: true), .busy)
-        await test.reply(.confirmed)
-        XCTAssertEqual(test.questions.first?.replacesOther, true)
-        XCTAssertNil(store.sender(for: record()), "die alte verliert den Namen")
-        XCTAssertEqual(store.all().map(\.pid), [101])
-    }
-
-    /// Der zweite Chat fälscht in seiner Registry-Datei Fridays Sitzungs-ID.
-    @MainActor
-    func testReplacementWarningCannotBeSuppressed() async {
-        store.allow(sender())
-        let test = makeDesk()
-        _ = test.desk.introduce(record(pid: 101), name: "Friday", start: true)
-        await test.reply(.declined)
-        XCTAssertEqual(test.questions.first?.replacesOther, true)
-        XCTAssertNotNil(store.sender(for: record()), "ein Nein ändert nichts")
-    }
-
-    @MainActor
-    func testProcessThatEndedDuringTheQuestionGetsNothing() async {
-        let test = makeDesk()
-        _ = test.desk.introduce(record(), name: "Friday", start: true)
-        await test.reply(.confirmed) { self.clock.starts[100] = Date(timeIntervalSince1970: 9_000) }
-        XCTAssertTrue(store.all().isEmpty)
-        XCTAssertEqual(test.audits.map(\.outcome), ["expired"])
-        XCTAssertEqual(test.audits.map(\.verified), [false])
-    }
-
-    func testOnlyProvenDesktopChatsMayIntroduceThemselves() async throws {
-        let introduce = ChatsControlRequest(actor: ChatsControlActor(), method: "desktop.introduce",
-                                            params: .object(["name": .string("Friday"), "start": .bool(true)]))
-        let refused = await AgentControlRequestHandler().handle(introduce)
+    func testOnlyDesktopChatsMayNameThemselves() async {
+        let refused = await AgentControlRequestHandler().handle(ChatsControlRequest(
+            actor: ChatsControlActor(), method: "desktop.introduce", params: .object(["name": .string("Friday")])))
         XCTAssertEqual(refused.error?.code, ChatsControlErrorCode.conflict.rawValue)
-
-        let proven = AgentControlServer.recognizingDesktopSender(introduce, chain: chain, store: store, probes: probes())
-        XCTAssertEqual(proven.actor.desktopChat?.sessionID, friday)
-        XCTAssertNil(proven.actor.desktopSender)
-        let terminal = AgentControlServer.recognizingDesktopSender(
-            introduce, chain: chain, store: store, probes: probes(desktop: []))
-        XCTAssertNil(terminal.actor.desktopChat)
-        let encoded = try XCTUnwrap(String(data: JSONEncoder().encode(proven.actor), encoding: .utf8))
-        XCTAssertFalse(encoded.contains(friday))
     }
 
-    func testForgedTitleAndProjectCannotHideTheWarning() {
-        XCTAssertEqual(DesktopIntroductionDesk.shortText("a\n\n\u{202E}b\t c"), "a b c")
-        XCTAssertEqual(DesktopIntroductionDesk.shortText(String(repeating: "x", count: 5_000)).count, 41)
-        XCTAssertEqual(DesktopIntroductionDesk.shortText("\u{200B}\n"), "?")
-        XCTAssertEqual(DesktopIntroductionDesk.shortText(nil), "?")
-    }
-
-    @MainActor
-    func testQuestionUsesShortenedTexts() async {
-        let test = makeDesk()
-        var forged = record(name: "Titel\n\nzwei")
-        forged.cwd = "/x/" + String(repeating: "p\n", count: 900)
-        _ = test.desk.introduce(forged, name: "Friday", start: true)
-        await test.reply(.declined)
-        XCTAssertEqual(test.questions.first?.chatTitle, "Titel zwei")
-        XCTAssertLessThanOrEqual(test.questions.first?.project.count ?? 99, 41)
-    }
-
-    func testErrorsNeverCountAsConfirmation() {
-        for code in [LAError.userCancel, .authenticationFailed, .userFallback] {
-            XCTAssertEqual(DesktopIntroductionDesk.confirmation(for: LAError(code)), .declined)
+    func testCommands() {
+        var sent: [[String: Any]] = []
+        func answer(_ result: [String: ChatsControlJSON]) -> ([String: Any]) -> ChatsLiveSupport.PerformResult {
+            { sent.append($0); return .ok(.success(requestID: "x", result: .object(result))) }
         }
-        XCTAssertEqual(DesktopIntroductionDesk.confirmation(for: LAError(.appCancel)), .expired)
-        XCTAssertEqual(DesktopIntroductionDesk.confirmation(for: LAError(.passcodeNotSet)), .unavailable)
-        XCTAssertEqual(DesktopIntroductionDesk.confirmation(for: CocoaError(.fileNoSuchFile)), .unavailable)
-    }
-
-    func testIntroduceCommandWaitsForTheAnswer() {
-        func run(_ states: [String]) -> (code: Int32, starts: [Bool]) {
-            var remaining = states
-            var starts: [Bool] = []
-            let code = ChatsIntroduceCommand.run(["Friday"], environment: .init(
-                perform: { params in
-                    starts.append(params["start"] as? Bool ?? false)
-                    let state = remaining.count > 1 ? remaining.removeFirst() : remaining[0]
-                    return .ok(.success(requestID: "x", result: .object(["state": .string(state), "sender": .string("Friday")])))
-                }, pause: {}, attempts: 4))
-            return (code, starts)
-        }
-        XCTAssertEqual(run(["waiting", "waiting", "allowed"]).code, 0)
-        XCTAssertEqual(run(["waiting", "waiting", "allowed"]).starts, [true, false, false], "nur der erste Aufruf fragt")
-        XCTAssertEqual(run(["waiting", "declined"]).code, 4)
-        XCTAssertEqual(run(["waiting", "expired"]).code, 124)
-        XCTAssertEqual(run(["waiting"]).code, 124)
-        XCTAssertEqual(ChatsIntroduceCommand.run([]), 1)
+        XCTAssertEqual(ChatsIntroduceCommand.run(["Friday"], perform: answer(["sender": .string("Desktop-App: Friday")])), 0)
+        XCTAssertEqual(ChatsDesktopCommand.run(["off"], perform: answer(["on": .bool(false)])), 0)
+        XCTAssertEqual(ChatsDesktopCommand.run([], perform: answer(["on": .bool(true)])), 0)
+        XCTAssertEqual(sent.map { $0["name"] as? String }, ["Friday", nil, nil])
+        XCTAssertEqual(sent.map { $0["on"] as? Bool }, [nil, false, nil], "Nur fragen ändert nichts")
+        XCTAssertEqual(ChatsIntroduceCommand.run([], perform: answer([:])), 1)
+        XCTAssertEqual(ChatsDesktopCommand.run(["aus"], perform: answer([:])), 1)
+        XCTAssertEqual(sent.count, 3)
     }
 
     func testRegistryReadsTheEntrypoint() {

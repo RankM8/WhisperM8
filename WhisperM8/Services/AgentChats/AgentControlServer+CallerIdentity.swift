@@ -31,18 +31,19 @@ extension AgentControlServer {
         return corrected
     }
 
-    /// Aufrufer ohne Chat-Identität: Steht dahinter ein Chat der
-    /// Claude-Desktop-App, den der User freigegeben hat, bekommt er seinen
-    /// Namen. Rechte hängen weiter allein an `sessionID` und Token.
+    /// Aufrufer ohne Chat-Identität: Steht dahinter ein Chat der signierten
+    /// Claude-Desktop-App, trägt er seinen Namen, ohne Rückfrage. Rechte hängen
+    /// weiter allein an `sessionID` und Token.
     static func recognizingDesktopSender(
         _ request: ChatsControlRequest,
         socket fd: Int32,
         store: DesktopChatSenderStore = .shared,
+        isEnabled: Bool = AppPreferences.shared.isDesktopMessagingEnabled,
         probes: () -> DesktopChatSenderCheck.Probes = DesktopChatSenderCheck.Probes.live
     ) -> ChatsControlRequest {
         guard request.actor.sessionID == nil,
               !AgentControlRequestHandler.readOnlyMethods.contains(request.method),
-              request.method == AgentControlRequestHandler.desktopIntroduceMethod || !store.all().isEmpty,
+              isEnabled,
               let peer = HandoverPeer.of(socket: fd), let pid = peer.pid, peer.code != nil else { return request }
         let recognized = recognizingDesktopSender(
             request, chain: AgentCallerIdentityCheck.processChain(startingAt: pid), store: store, probes: probes())
@@ -62,10 +63,7 @@ extension AgentControlServer {
         guard request.actor.sessionID == nil,
               let record = DesktopChatSenderCheck.desktopRecord(chain: chain, probes: probes) else { return request }
         var recognized = request
-        recognized.actor.desktopSender = store.sender(for: record)
-        if request.method == AgentControlRequestHandler.desktopIntroduceMethod {
-            recognized.actor.desktopChat = record
-        }
+        recognized.actor.desktopSender = store.recognize(record)
         return recognized
     }
 }

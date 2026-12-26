@@ -74,6 +74,10 @@ enum AgentChatsCLICommand {
             return ChatsSubmitCommand.run(rest)
         case "introduce":
             return ChatsIntroduceCommand.run(rest)
+        case "desktop":
+            return ChatsDesktopCommand.run(rest)
+        case "inbox":
+            return ChatsInboxCommand.run(rest)
         case "delivery":
             return ChatsDeliveryCommand.run(rest)
         case "files":
@@ -1013,11 +1017,16 @@ enum ChatsCLIHelp {
                                `instant`: wieder sofort (ab Werk). Ohne Angabe der Stand;
                                Exit 4, wenn sie an ist, aber nicht wirkt.
       whisperm8 chats introduce <Name> [--json]
-                               Nur für einen Chat der Claude-Desktop-App: bittet
-                               den Nutzer um die Freigabe, unter diesem Namen
-                               statt als „extern“ zu schreiben. Er bestätigt mit
-                               Touch ID oder Passwort (wartet bis zu 2 min).
-                               Exit 0 freigegeben, 4 abgelehnt, 124 keine Antwort.
+                               Nur für einen Chat der Claude-Desktop-App: Name, unter
+                               dem er schreibt. Sonst gilt sein Titel bis zum Doppelpunkt.
+      whisperm8 chats desktop [on | off] [--json]
+                               Chats der Desktop-App und in WhisperM8 schreiben sich
+                               direkt (ab Werk an, ohne Bestätigung). `off` schaltet beide
+                               Richtungen ab. An einen Desktop-Chat gehen `send` und
+                               `enqueue` wie an jeden anderen.
+      whisperm8 chats inbox [--wait | --ack ID | --reject ID]
+                               Für das Plugin whisperm8 in einem Desktop-Chat: seine
+                               Nachrichten abholen.
       whisperm8 chats preview [--json] -- <Dateipfad>    In der Ablage des eigenen Chats zeigen
       whisperm8 chats files folder                         Privater Ausgabeordner für diesen Chat
       whisperm8 chats files list                           Namen, IDs und Stand der eigenen Ablage

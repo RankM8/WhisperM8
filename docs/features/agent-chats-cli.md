@@ -408,35 +408,26 @@ unerreichbar, 6 Ausgang unklar, 124 wait-Timeout, 130 unterbrochen.
   - Grenze: Die CLI prüft lokal nur über Claudes Registry. Ein Hintergrund-
     Prozess ohne Registry-Eintrag sieht lokal weiter die geerbte Identität,
     bei der App kommt er damit aber nicht durch.
-- **Chats der Claude-Desktop-App (seit 25.12.2026):** Sie haben weder Kennung noch
-  Token und erscheinen als `extern`. Mit `whisperm8 chats introduce <Name>` bittet ein
-  solcher Chat um seinen Namen; der User bestätigt mit Touch ID oder Mac-Passwort
-  (alternativ unter Einstellungen › CLI & Skills). Danach beginnen seine Nachrichten mit
-  `[via whisperm8 chats · Desktop-App: Friday · …]`, und der Chat heißt in WhisperM8
-  genauso. Je Name gibt es eine Freigabe, die neue löst ab.
-  - Nachweis je Aufruf (`DesktopChatSenderCheck`): Der nächste Claude-Prozess über dem
-    Socket-Partner ist Anthropics signiertes Claude Code, darüber steht die signierte
-    Desktop-App ohne weiteres Claude dazwischen, und Prozess-ID, Startzeit (Kernel) und
-    Sitzung sind die freigegebenen. Der Client kann den Namen nicht mitschicken.
-  - Die Form der Zeile ist der Beleg für den Empfänger: Alle anderen Absender stehen
-    hinter „von“, und ihr Text kann die Zeile weder umbrechen noch beenden.
-    `chats audit` liest eine Datei, die jeder Prozess des Users ändern kann.
-  - Freigaben liegen nur im Speicher (`DesktopChatSenderStore`). Sie enden mit der App,
-    mit dem Prozess des Desktop-Chats oder wenn er eine neue Sitzung beginnt.
-  - Ein vorgemerkter Auftrag trägt den Namen nur, solange genau die Freigabe gilt, unter
-    der er kam. Nach einem App-Start oder Entzug wird er als `extern` zugestellt.
-  - Es ist höchstens eine Frage offen. Nach einem Nein oder zwei unbeantworteten Fragen
-    fragt derselbe Prozess nicht mehr (`DesktopIntroductionDesk`).
-  - Board, `@self`, Vorschau und Ansagen brauchen weiter Kennung und Token. Wann ein
-    Supervisor eine weitergegebene Entscheidung annimmt, regelt der Skill `jarvis`
-    (`references/betrieb.md`, „Bedienoberfläche“).
-  - Neue Chats bekommen ihren Auftrag ohne Markerzeile. `chats new` lehnt deshalb einen
-    Auftrag ab, der wie eine beginnt.
-  - **Grenzen:** Der Name schützt vor Verwechslung, nicht vor Schadcode desselben Users.
-    Alles, was im Prozessbaum des Desktop-Chats läuft (Subagents, Hooks, MCP-Server,
-    Dateien, die seine Shell lädt), trägt den Namen. Titel und Projekt in der Frage
-    stammen aus Claudes Registry-Datei. In einen Terminal-Tab geht Text immer ohne
-    Markerzeile.
+- **Chats der Claude-Desktop-App:** Sie und die Chats in WhisperM8 schreiben sich direkt, ohne Bestätigung durch
+  den User, auch nach Neustarts und in neuen Unterhaltungen (Entscheidung vom 26.12.2026). `chats desktop off`
+  schaltet beide Richtungen ab, dann erscheinen sie wieder als `extern`.
+  - **Vom Desktop-Chat:** Seine Nachrichten beginnen mit `[via whisperm8 chats · Desktop-App: Friday · …]`. Der Name
+    ist sein Titel bis zum Doppelpunkt oder kommt aus `chats introduce <Name>`. Belegt wird je Aufruf die Herkunft
+    (`DesktopChatSenderCheck`): signiertes Claude Code, darüber die signierte Desktop-App, kein weiteres Claude
+    dazwischen. Alle anderen Absender stehen hinter „von“ und können die Zeile weder umbrechen noch beenden.
+  - **An den Desktop-Chat:** `send` und `enqueue` legen die Nachricht in die gewöhnliche Warteschlange. Das Plugin
+    `whisperm8` in seiner Sitzung holt sie einzeln ab (`chats inbox --wait`), gibt sie mit
+    `$.prompt.submit({ wait: false })` nach dem laufenden Schritt an den Chat und quittiert (`DesktopInbox`). Sie
+    nennt den Absender hinter „von“, sagt, dass sie keine Entscheidung des Users ist, und zitiert den Inhalt. Ohne
+    Quittung kommt sie noch einmal, mit Hinweis; nach drei Ablehnungen gilt sie als gescheitert, und der Absender
+    erfährt es. Beim Verbinden kommt nur, was höchstens zehn Minuten alt ist, für Älteres gibt es einen Hinweis.
+  - Das ersetzt bewusst Claudes Rückfrage zwischen verschiedenen Erlaubnismodi, die die Desktop-App nicht zeigen
+    kann. Voraussetzung ist das geladene Plugin in der Desktop-App (`CLAUDE_CODE_PLUGIN_DIRS`).
+  - Neue Chats bekommen ihren Auftrag ohne Markerzeile. `chats new` lehnt deshalb einen Auftrag ab, der wie eine
+    beginnt. Wann ein Supervisor eine weitergegebene Entscheidung annimmt, regelt der Skill `jarvis`.
+  - **Grenzen:** Belegt ist die Desktop-App, nicht der Name: Jeder Desktop-Chat und alles in seinem Prozessbaum
+    (Subagents, Hooks, MCP-Server) kann sich nennen, wie er will. Ein beim App-Start noch vorgemerkter Auftrag
+    eines Desktop-Chats wird als `extern` zugestellt. In einen Terminal-Tab geht Text immer ohne Markerzeile.
 - **Kill-Switch:** `defaults write com.whisperm8.app agentControlServerEnabled -bool NO`.
 - **Andere Befehle über denselben Socket:** `whisperm8 tickets open <Ticket>` (Methode `tickets.open`, WM8-131)
   holt die App nach vorn und zeigt das Ticket im Board; Doku in [tickets.md](tickets.md).

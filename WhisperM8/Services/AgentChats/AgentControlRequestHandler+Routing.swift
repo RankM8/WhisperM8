@@ -36,7 +36,7 @@ extension AgentControlRequestHandler {
             case .tickets: return [AgentControlRequestHandler.ticketsOpenMethod,
                                   AgentControlRequestHandler.ticketsLinksChangedMethod]
             case .delivery: return [AgentControlRequestHandler.deliveryModeMethod]
-            case .desktop: return [AgentControlRequestHandler.desktopIntroduceMethod]
+            case .desktop: return AgentControlRequestHandler.desktopMethods
             }
         }
     }
@@ -62,7 +62,7 @@ extension AgentControlRequestHandler {
         case .tickets:
             return request.method == Self.ticketsLinksChangedMethod ? await ticketsLinksChanged(request) : await ticketsOpen(request)
         case .delivery: return await deliveryMode(request)
-        case .desktop: return await desktopIntroduce(request)
+        case .desktop: return await desktopRequest(request)
         }
     }
 }

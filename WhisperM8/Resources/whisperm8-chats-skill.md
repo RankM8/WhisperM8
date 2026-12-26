@@ -136,6 +136,8 @@ whisperm8 chats wait --ref <ref> --until idle --timeout 1800   # im Hintergrund,
   eigenen. Nennt der Auftrag keine ID, such den Absender über die Marker-Zeile
   (`[via whisperm8 chats · von <Projekt>/<Titel> · HH:MM]`) in `chats list` und lass dir
   das Ziel vom User bestätigen.
+- **An einen Chat der Claude-Desktop-App** schreibst du wie an jeden anderen, mit `send`
+  oder `enqueue`; „vorgemerkt“ ist dort normal, er holt sich die Nachricht selbst.
 - **Aufträge an arbeitende Chats, Entscheidungen des Users, Codex, Antigravity,
   Terminal-Tabs:** immer CLI. Gestoppte Chats: `resume <ref> --prompt "…"`.
 - **Rückfragen an einen laufenden Claude-Chat und Aufträge an einen ruhenden** gehen

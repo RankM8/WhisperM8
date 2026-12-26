@@ -668,6 +668,13 @@ struct AppPreferences {
         nonmutating set { defaults.set(newValue, forKey: Keys.instantDeliveryKeyFile) }
     }
 
+    /// Chats der Claude-Desktop-App und in WhisperM8 schreiben sich direkt
+    /// (`DesktopInbox`). Abschalten: `whisperm8 chats desktop off`.
+    var isDesktopMessagingEnabled: Bool {
+        get { boolWithDefault(true, forKey: Keys.desktopMessagingEnabled) }
+        nonmutating set { defaults.set(newValue, forKey: Keys.desktopMessagingEnabled) }
+    }
+
     /// Kontowechsel ohne Stoppen: laufende Chats wechseln selbst — ruhende
     /// sofort (anhalten, umziehen, im Tab neu starten), arbeitende nach dem
     /// Turn (Plan claude-account-switch-ohne-stopp.md, Slice 2). Aus = laufende
@@ -1289,6 +1296,7 @@ enum PreferenceKeys {
     static let claudeNativeNameEnabled = "claudeNativeNameEnabled"
     static let claudeSharedMemoryEnabled = "claudeSharedMemoryEnabled"
     static let claudeSharedMemoryMigrationDone = "claudeSharedMemoryMigrationDone"
+    static let desktopMessagingEnabled = "desktopMessagingEnabled"
     static let instantDeliveryEnabled = "instantDeliveryEnabled"
     static let instantDeliveryOnly = "instantDeliveryOnly"
     static let instantDeliveryKeyFile = "instantDeliveryKeyFile"

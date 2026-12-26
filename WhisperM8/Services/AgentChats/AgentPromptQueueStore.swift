@@ -76,11 +76,13 @@ final class AgentPromptQueueStore: @unchecked Sendable {
     /// Der Zustand wird VOR dem Paste persistiert: stürzt die App dazwischen
     /// ab, steht `delivering` auf der Platte und wird beim Start zu `unknown`
     /// statt still erneut zugestellt.
-    func reserveNext(for sessionID: UUID, now: Date = Date()) -> QueuedPrompt? {
+    /// `enqueuedSince`: Älteres überspringen (Desktop-Chats, `DesktopInbox`).
+    func reserveNext(for sessionID: UUID, enqueuedSince: Date? = nil, now: Date = Date()) -> QueuedPrompt? {
         lock.lock()
         defer { lock.unlock() }
         loadIfNeeded()
-        guard let next = AgentPromptQueueLogic.nextDeliverable(for: sessionID, in: prompts),
+        guard let next = AgentPromptQueueLogic.nextDeliverable(
+            for: sessionID, in: prompts.filter { prompt in enqueuedSince.map { prompt.enqueuedAt >= $0 } ?? true }),
               let index = prompts.firstIndex(where: { $0.id == next.id }) else {
             return nil
         }
