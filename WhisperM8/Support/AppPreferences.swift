@@ -661,8 +661,8 @@ struct AppPreferences {
         nonmutating set { defaults.set(newValue, forKey: Keys.instantDeliveryOnly) }
     }
 
-    /// Datei, in der die App ihre Tastenfolge selbst angelegt hat (Symlinks
-    /// aufgelöst). Zeigt `keybindings.json` später woandershin, gehört ihr dort nichts.
+    /// Fingerabdruck (Pfad und Inhalt) der `keybindings.json`, in der die App ihre
+    /// Tastenfolge selbst angelegt hat. Passt er nicht mehr, gehört ihr dort nichts.
     var instantDeliveryKeyFile: String? {
         get { defaults.string(forKey: Keys.instantDeliveryKeyFile) }
         nonmutating set { defaults.set(newValue, forKey: Keys.instantDeliveryKeyFile) }

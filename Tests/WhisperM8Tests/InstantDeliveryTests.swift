@@ -86,6 +86,19 @@ final class InstantDeliveryTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: second), users)
     }
 
+    /// Derselbe Pfad, aber der User hat inzwischen seine eigene Datei dort abgelegt
+    /// oder sie bearbeitet: Dann entfernt die App nichts.
+    func testTheBrakeLeavesAReplacedOrEditedFileAlone() throws {
+        XCTAssertNil(sync())
+        let users = Data(#"{"bindings":[{"context":"Chat","bindings":{"ctrl+x ctrl+q":"chat:submit"}}]}"#.utf8)
+        try users.write(to: file)
+        preferences.isInstantDeliveryEnabled = false
+        XCTAssertNil(sync())
+        XCTAssertEqual(try Data(contentsOf: file), users)
+        XCTAssertNil(sync(), "Auch nicht beim nächsten Start")
+        XCTAssertEqual(try Data(contentsOf: file), users)
+    }
+
     func testOnlyOneChatForTheFirstTry() {
         let chat = UUID()
         func set(_ mode: String, _ only: String? = nil) -> String? {

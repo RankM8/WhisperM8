@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Sofort-Zustellung an arbeitende Chats (`MidTurnDelivery`): ab Werk an, ohne
@@ -7,7 +8,8 @@ import Foundation
 /// Dafür trägt die App ihre Tastenfolge selbst in Claudes `keybindings.json` ein
 /// (`ClaudeQuietSubmitKey`): beim Start und beim Einschalten. Vorhandene Einträge
 /// bleiben, der Stand davor wird gesichert. Ausschalten entfernt den Eintrag wieder,
-/// aber nur, wenn die App ihn angelegt hat.
+/// aber nur, wenn die App ihn angelegt hat und die Datei seitdem unverändert ist.
+/// Sonst bleibt er stehen; ohne die App bewirkt er nichts.
 enum InstantDelivery {
     /// Gilt sie für diesen Zielchat?
     static func isOn(for sessionID: UUID, preferences: AppPreferences = .shared) -> Bool {
@@ -30,6 +32,13 @@ enum InstantDelivery {
 
     private static let lock = NSLock()
 
+    /// Pfad und Inhalt: Eine andere oder inzwischen geänderte Datei gehört dem User.
+    private static func fingerprint(_ path: String) -> String? {
+        FileManager.default.contents(atPath: path).map {
+            path + "\n" + SHA256.hash(data: $0).map { String(format: "%02x", $0) }.joined()
+        }
+    }
+
     /// Bringt die Tastendatei auf den gewünschten Stand. `nil` = alles in Ordnung.
     /// Dateizugriff: nicht auf dem Main Thread aufrufen.
     @discardableResult
@@ -46,13 +55,15 @@ enum InstantDelivery {
         do {
             if preferences.isInstantDeliveryEnabled {
                 if try ClaudeQuietSubmitKey.setEnabled(true, configDir: main, backupDir: backupDir) {
-                    preferences.instantDeliveryKeyFile = file
+                    preferences.instantDeliveryKeyFile = fingerprint(file)
                     // Gab es die Datei bisher nicht, fehlt den Profilen noch der Link darauf.
                     _ = profiles.healSharedItems(backupRoot: backupDir, items: ["keybindings.json"])
                 }
             } else if let owned = preferences.instantDeliveryKeyFile {
-                // Nur in genau der Datei, in der die App ihn angelegt hat.
-                if owned == file { try ClaudeQuietSubmitKey.setEnabled(false, configDir: main, backupDir: backupDir) }
+                // Gerade kein gültiges JSON: später noch einmal ansehen, nichts vergessen.
+                if let data = FileManager.default.contents(atPath: file),
+                   (try? JSONSerialization.jsonObject(with: data)) == nil { throw ClaudeQuietSubmitKey.WriteError.unreadable }
+                if owned == fingerprint(file) { try ClaudeQuietSubmitKey.setEnabled(false, configDir: main, backupDir: backupDir) }
                 preferences.instantDeliveryKeyFile = nil
             }
             return nil
