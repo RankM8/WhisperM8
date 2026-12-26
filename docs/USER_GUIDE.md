@@ -181,6 +181,14 @@ VoiceOver reads the status out loud. You can get a notification and a sound when
 
 WhisperM8 asks before an action interrupts a chat that is still working.
 
+### Messages between chats
+
+Chats can write to each other: ask one to tell another something, and it uses `whisperm8 chats send`. A
+Claude chat that is working reads the message after its current step. This also works with Claude Code
+chats in the Claude desktop app, once you have set up the project folder. Messages arrive without a
+confirmation and never count as your decision. Setup, turning it off and the entry WhisperM8 adds to
+Claude's `keybindings.json`: [Desktop app connection](features/desktop-verbindung.md) (in German).
+
 ### Keep the Mac awake
 
 The button with the moon at the bottom of the sidebar, next to the archive, keeps your Mac from sleeping

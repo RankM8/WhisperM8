@@ -411,7 +411,7 @@ unerreichbar, 6 Ausgang unklar, 124 wait-Timeout, 130 unterbrochen.
 - **Chats der Claude-Desktop-App:** Sie und die Chats in WhisperM8 schreiben sich direkt, ohne Bestätigung durch
   den User, auch nach Neustarts und in neuen Unterhaltungen (Entscheidung vom 26.12.2026). `chats desktop off`
   schaltet beide Richtungen ab, dann erscheinen sie wieder als `extern`.
-  - **Vom Desktop-Chat:** Seine Nachrichten beginnen mit `[via whisperm8 chats · Desktop-App: Friday · …]`. Der Name
+  - **Vom Desktop-Chat:** Seine Nachrichten beginnen mit `[via whisperm8 chats · Desktop-App: Testchat · …]`. Der Name
     ist sein Titel bis zum Doppelpunkt oder kommt aus `chats introduce <Name>`. Belegt wird je Aufruf die Herkunft
     (`DesktopChatSenderCheck`): signiertes Claude Code, darüber die signierte Desktop-App, kein weiteres Claude
     dazwischen. Alle anderen Absender stehen hinter „von“ und können die Zeile weder umbrechen noch beenden.
@@ -424,7 +424,8 @@ unerreichbar, 6 Ausgang unklar, 124 wait-Timeout, 130 unterbrochen.
     das Plugin nichts ab. Nach `/clear` gibt die App erst wieder etwas heraus, wenn Plugin und Claudes Registry
     dieselbe Unterhaltung nennen. Beim Verbinden kommt nur, was höchstens zehn Minuten alt ist, für Älteres gibt es einen Hinweis.
   - Das ersetzt bewusst Claudes Rückfrage zwischen verschiedenen Erlaubnismodi, die die Desktop-App nicht zeigen
-    kann. Voraussetzung ist das geladene Plugin in der Desktop-App (`CLAUDE_CODE_PLUGIN_DIRS`).
+    kann. Voraussetzung ist das geladene Plugin in der Desktop-App. Einrichten und abschalten:
+    [desktop-verbindung](desktop-verbindung.md).
   - Neue Chats bekommen ihren Auftrag ohne Markerzeile. `chats new` lehnt deshalb einen Auftrag ab, der wie eine
     beginnt. Wann ein Supervisor eine weitergegebene Entscheidung annimmt, regelt der Skill `jarvis`.
   - **Grenzen:** Belegt ist die Desktop-App, nicht der Name: Jeder Desktop-Chat und alles in seinem Prozessbaum

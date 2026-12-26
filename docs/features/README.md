@@ -24,6 +24,7 @@ Features, die quer zu den Säulen liegen und (noch) keinen eigenen Unterordner h
 | Dokument | Inhalt |
 |---|---|
 | [`agent-chats-cli.md`](agent-chats-cli.md) | `whisperm8 chats` — Agent-Sessions aus einem Chat heraus sehen und steuern |
+| [`desktop-verbindung.md`](desktop-verbindung.md) | Direkte Nachrichten zwischen der Claude-Desktop-App und WhisperM8: einrichten, prüfen, abschalten, Eintrag in `keybindings.json` |
 | [`voice-gate.md`](voice-gate.md) | Codewort-Steuerung der Codex-Sprachsitzung („Codex Voice Agent") |
 | [`notch.md`](notch.md) | Statusanzeige an der Notch und an der Kamera-Insel (Dynamic Island): Zähler, „braucht dich", Liste mit Sprung in den Chat |
 | [`image-cli.md`](image-cli.md) | `whisperm8 image`: Bilder und Bildrunden direkt über das ChatGPT-Abo, Ablage unter „Dateien“ |
