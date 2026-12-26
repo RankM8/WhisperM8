@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// Sofort-Zustellung an arbeitende Chats (`MidTurnDelivery`): ab Werk an, ohne
@@ -32,13 +31,6 @@ enum InstantDelivery {
 
     private static let lock = NSLock()
 
-    /// Pfad und Inhalt: Eine andere oder inzwischen geänderte Datei gehört dem User.
-    private static func fingerprint(_ path: String) -> String? {
-        FileManager.default.contents(atPath: path).map {
-            path + "\n" + SHA256.hash(data: $0).map { String(format: "%02x", $0) }.joined()
-        }
-    }
-
     /// Bringt die Tastendatei auf den gewünschten Stand. `nil` = alles in Ordnung.
     /// Dateizugriff: nicht auf dem Main Thread aufrufen.
     @discardableResult
@@ -54,16 +46,14 @@ enum InstantDelivery {
         if let root = AppInstance.testRoot, !file.hasPrefix(root.resolvingSymlinksInPath().path + "/") { return .unreadable }
         do {
             if preferences.isInstantDeliveryEnabled {
-                if try ClaudeQuietSubmitKey.setEnabled(true, configDir: main, backupDir: backupDir) {
-                    preferences.instantDeliveryKeyFile = fingerprint(file)
+                if let written = try ClaudeQuietSubmitKey.setEnabled(true, configDir: main, backupDir: backupDir) {
+                    preferences.instantDeliveryKeyFile = written
                     // Gab es die Datei bisher nicht, fehlt den Profilen noch der Link darauf.
                     _ = profiles.healSharedItems(backupRoot: backupDir, items: ["keybindings.json"])
                 }
             } else if let owned = preferences.instantDeliveryKeyFile {
-                // Gerade kein gültiges JSON: später noch einmal ansehen, nichts vergessen.
-                if let data = FileManager.default.contents(atPath: file),
-                   (try? JSONSerialization.jsonObject(with: data)) == nil { throw ClaudeQuietSubmitKey.WriteError.unreadable }
-                if owned == fingerprint(file) { try ClaudeQuietSubmitKey.setEnabled(false, configDir: main, backupDir: backupDir) }
+                // Lässt sie sich nicht lesen, wirft das, und der Merker bleibt für später.
+                try ClaudeQuietSubmitKey.setEnabled(false, configDir: main, backupDir: backupDir, onlyIfUnchangedSince: owned)
                 preferences.instantDeliveryKeyFile = nil
             }
             return nil

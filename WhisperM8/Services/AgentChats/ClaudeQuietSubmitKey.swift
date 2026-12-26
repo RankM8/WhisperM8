@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Eigene Tastenfolge zum Abschicken, die nur im Eingabefeld von Claude Code
@@ -114,14 +115,21 @@ enum ClaudeQuietSubmitKey {
 
     /// Schreibt die Datei des Hauptkontos (Profile verlinken darauf). Sichert den
     /// Stand davor im App-Ordner und folgt einem Symlink.
-    /// - Returns: Hat die App die Datei geändert? `false` beim Einschalten heißt:
-    ///   Den Eintrag hatte der User schon selbst, er gehört ihm.
+    /// - Parameter onlyIfUnchangedSince: Fingerabdruck von damals. Passt er nicht
+    ///   mehr zu Datei und Inhalt, bleibt alles, wie es ist.
+    /// - Returns: Fingerabdruck des geschriebenen Stands, `nil` = nichts geändert.
+    ///   Beim Einschalten heißt das: Den Eintrag hatte der User schon selbst.
     @discardableResult
-    static func setEnabled(_ enabled: Bool, configDir: URL, backupDir: URL, now: Date = Date()) throws -> Bool {
+    static func setEnabled(
+        _ enabled: Bool, configDir: URL, backupDir: URL, onlyIfUnchangedSince fingerprint: String? = nil, now: Date = Date()
+    ) throws -> String? {
         let url = fileURL(configDir: configDir).resolvingSymlinksInPath()
         let fm = FileManager.default
         let before = fm.fileExists(atPath: url.path) ? try Data(contentsOf: url) : nil
-        guard let after = try updated(before, enabled: enabled) else { return false }
+        let after = try updated(before, enabled: enabled)
+        // Verglichen wird genau der Stand, aus dem `after` entstand.
+        if let fingerprint, before.map({ Self.fingerprint(of: $0, at: url) }) != fingerprint { return nil }
+        guard let after else { return nil }
         if let before {
             try fm.createDirectory(at: backupDir, withIntermediateDirectories: true)
             let stamp = ISO8601DateFormatter().string(from: now).replacingOccurrences(of: ":", with: "-")
@@ -135,7 +143,12 @@ enum ClaudeQuietSubmitKey {
         let mode = (try? fm.attributesOfItem(atPath: url.path))?[.posixPermissions]
         try after.write(to: url, options: .atomic)
         if let mode { try? fm.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path) }
-        return true
+        return Self.fingerprint(of: after, at: url)
+    }
+
+    /// Pfad und Inhalt: Eine andere oder inzwischen geänderte Datei gehört dem User.
+    private static func fingerprint(of data: Data, at url: URL) -> String {
+        url.path + "\n" + SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     private static func parse(_ data: Data) -> [String: Any]? {
