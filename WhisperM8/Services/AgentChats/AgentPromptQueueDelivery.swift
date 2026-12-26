@@ -199,7 +199,9 @@ final class AgentPromptQueueDelivery {
         }
 
         let marked = AgentControlRequestHandler.deliveredPrompt(
-            reserved.prompt, actor: "Warteschlange · \(reserved.enqueuedBy)",
+            // Ging schon an diesen Chat in der Desktop-App, ohne Quittung.
+            reserved.handouts == nil ? reserved.prompt : DesktopInbox.repeatNote + "\n" + reserved.prompt,
+            actor: "Warteschlange · \(reserved.enqueuedBy)",
             desktop: DesktopChatSenderStore.shared.sender(forGrant: reserved.desktopGrant),
             toShell: controller.command.keyboardProfile == .plainShell)
         // Ein Entwurf des Users hält die Zustellung oben an (`draftPending`,

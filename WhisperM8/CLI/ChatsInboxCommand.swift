@@ -4,7 +4,7 @@ import Foundation
 /// Mod `whisperm8` in seiner Sitzung. Antwortet immer mit einer Zeile JSON
 /// (`state`: message · empty · off · notAllowed · acknowledged · rejected · unknown).
 enum ChatsInboxCommand {
-    static let usage = "Usage: whisperm8 chats inbox [--wait | --ack ID | --reject ID]"
+    static let usage = "Usage: whisperm8 chats inbox [--wait | --ack ID | --reject ID] [--session ID]"
 
     struct Environment {
         var perform: ([String: Any]) -> ChatsLiveSupport.PerformResult = {
@@ -23,10 +23,18 @@ enum ChatsInboxCommand {
     }
 
     static func run(_ arguments: [String], environment: Environment = Environment()) -> Int32 {
+        var arguments = arguments
+        var params: [String: Any] = [:]
+        // Die Unterhaltung der Mod; passt sie nicht zu der, die die App sieht, kommt nichts.
+        if arguments.count >= 2, arguments[arguments.count - 2] == "--session" {
+            params["session"] = arguments.removeLast()
+            arguments.removeLast()
+        }
         switch (arguments.first, arguments.count) {
         case (nil, _), ("--wait", 1): break
         case ("--ack", 2), ("--reject", 2):
-            return finish(environment.perform([String(arguments[0].dropFirst(2)): arguments[1]]))
+            params[String(arguments[0].dropFirst(2))] = arguments[1]
+            return finish(environment.perform(params))
         default: CLIIO.err(usage); return ChatsCLIExit.usage
         }
         let waits = arguments.first == "--wait"
@@ -35,7 +43,7 @@ enum ChatsInboxCommand {
             let changed = environment.changedAt()
             if round % environment.recheckEvery == 0 || changed != seen {
                 seen = changed
-                let result = environment.perform([:])
+                let result = environment.perform(params)
                 guard case .ok(let response) = result, response.ok, response.result?["state"]?.stringValue == "empty" else {
                     return finish(result)
                 }

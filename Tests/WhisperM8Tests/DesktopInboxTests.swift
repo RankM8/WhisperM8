@@ -76,6 +76,10 @@ final class DesktopInboxTests: XCTestCase {
         let hint = ask()
         XCTAssertEqual(hint.id, "older")
         XCTAssertTrue(hint.text.contains("140 ältere"))
+        let again = ask()
+        XCTAssertEqual(again.id, "older", "Ohne Quittung kommt der Hinweis wieder")
+        XCTAssertTrue(again.text.contains(DesktopInbox.repeatNote))
+        XCTAssertEqual(ask(["ack": .string("older")]).state, "acknowledged")
         XCTAssertEqual(ask(["ack": .string("older")]).state, "unknown")
         let fresh = ask()
         XCTAssertTrue(fresh.text.contains("> frisch"))
@@ -86,11 +90,67 @@ final class DesktopInboxTests: XCTestCase {
         XCTAssertTrue(ask(at: 1_700).text.contains("> neu"), "Kein zweiter Hinweis, solange er verbunden ist")
     }
 
-    /// Nach einem Neustart von WhisperM8 liegt alles noch da.
-    func testMessagesSurviveARestart() throws {
-        try post("bleibt")
-        inbox = DesktopInbox(store: AgentPromptQueueStore(fileURL: file))
-        XCTAssertTrue(ask().text.contains("> bleibt"))
+    private func restartApp() {
+        store = AgentPromptQueueStore(fileURL: file)
+        store.reconcileOnLaunch(now: start)
+        inbox = DesktopInbox(store: store)
+    }
+
+    /// WhisperM8 startet neu, während eine Nachricht unterwegs ist: Sie kommt wieder,
+    /// mit Hinweis, auch wenn sie inzwischen alt ist. Eine späte Quittung zählt noch.
+    func testMessagesSurviveARestartEvenWhileHandedOut() throws {
+        try post("eins"); try post("zwei")
+        let first = ask()
+        restartApp()
+        let again = ask(at: 3_600)
+        XCTAssertEqual(again.id, "older", "„zwei“ war noch nie draußen und ist jetzt alt")
+        _ = ask(["ack": .string("older")], at: 3_600)
+        let repeated = ask(at: 3_600)
+        XCTAssertEqual(repeated.id, first.id)
+        XCTAssertTrue(repeated.text.contains(DesktopInbox.repeatNote))
+        restartApp()
+        XCTAssertEqual(ask(["ack": .string(first.id ?? "")], at: 3_601).delivered?.prompt, "eins")
+    }
+
+    /// Zwei Abholer derselben Sitzung: Nichts bleibt hängen, Doppeltes ist gekennzeichnet.
+    func testTwoListenersNeverBlockTheQueue() throws {
+        try post("eins"); try post("zwei")
+        let first = ask()
+        XCTAssertTrue(ask().text.contains(DesktopInbox.repeatNote))
+        _ = ask(["ack": .string(first.id ?? "")])
+        let second = ask()
+        XCTAssertEqual(ask(["ack": .string(first.id ?? "")]).state, "unknown", "Späte zweite Quittung stört nicht")
+        XCTAssertEqual(ask().id, second.id)
+        XCTAssertEqual(ask(["ack": .string(second.id ?? "")]).delivered?.prompt, "zwei")
+    }
+
+    func testARepeatedRejectionCountsOnce() throws {
+        try post("eins")
+        let message = ask()
+        for _ in 0..<4 { XCTAssertNil(ask(["reject": .string(message.id ?? "")]).givenUp) }
+        XCTAssertEqual(ask().id, message.id)
+    }
+
+    /// Stand der Text schon im Eingabefeld eines Terminals, kann er bereits angekommen sein.
+    func testWithheldTerminalMessageIsMarkedAsRepeat() throws {
+        let prompt = try post("eins")
+        store.markEnterWithheld(id: prompt.id, error: "Freigabe offen", text: "eins", at: start)
+        XCTAssertTrue(ask().text.contains(DesktopInbox.repeatNote))
+    }
+
+    func testRunningTerminalDeliveryIsLeftAlone() throws {
+        try post("eins")
+        XCTAssertNotNil(store.reserveNext(for: friday))
+        XCTAssertEqual(ask().state, "empty")
+    }
+
+    func testVeryLongMessageDoesNotBlockTheNext() throws {
+        try post(String(repeating: "a\n", count: 200_000)); try post("danach")
+        let long = ask()
+        XCTAssertLessThan(long.text.utf8.count, 1_000)
+        XCTAssertTrue(long.text.contains("chats queue"))
+        _ = ask(["ack": .string(long.id ?? "")])
+        XCTAssertTrue(ask().text.contains("> danach"))
     }
 
     func testSenderIsNamedAndImitatedMarkersStayQuoted() throws {
@@ -117,6 +177,12 @@ final class DesktopInboxTests: XCTestCase {
             XCTAssertEqual(ChatsInboxCommand.run(["--wait"], environment: environment), ChatsCLIExit.ok)
             return (calls, pauses)
         }
+        var sent: [[String: Any]] = []
+        let once = ChatsInboxCommand.Environment(perform: { sent.append($0); return .ok(.success(requestID: "r", result: .object(["state": .string("off")]))) })
+        XCTAssertEqual(ChatsInboxCommand.run(["--wait", "--session", "abc"], environment: once), 0)
+        XCTAssertEqual(ChatsInboxCommand.run(["--ack", "7", "--session", "abc"], environment: once), 0)
+        XCTAssertEqual(sent.map { $0["session"] as? String }, ["abc", "abc"])
+        XCTAssertEqual(sent.last?["ack"] as? String, "7")
         XCTAssertEqual(run(["off"]).pauses, 0)
         XCTAssertEqual(run(["empty", "message"]).pauses, 20)
         XCTAssertEqual(run(["empty"]).calls, 3, "Ohne Änderung nur alle 20 Runden nachsehen")

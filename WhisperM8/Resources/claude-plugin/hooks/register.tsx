@@ -1272,21 +1272,27 @@ const inboxReply = (result: CLIResult): { state?: string; id?: string; text?: st
  *
  * Jede kommt mitten in der Arbeit nach dem laufenden Schritt an (`wait: false`), als
  * Nachricht des Plugins. Sie spricht nie für den User: `asUser` und `consent` bleiben
- * bewusst weg. Die Schleife läuft, solange der Chat läuft, auch über einen Neustart
+ * bewusst weg. Mod und App müssen dieselbe Unterhaltung meinen, sonst bliebe nach
+ * /clear eine Nachricht an die alte in der neuen hängen. Die Schleife läuft, solange der Chat läuft, auch über einen Neustart
  * von WhisperM8 hinweg.
  */
-const startInbox = ($: EngineInterface) => {
+const startInbox = ($: EngineInterface, ended?: string) => {
   if (inboxRunning) return
   inboxRunning = true
   const generation = ++inboxGeneration
   const isCurrent = () => generation === inboxGeneration && !sessionEnded
-  const inbox = async (...args: string[]) => inboxReply(await cli($, ['chats', 'inbox', ...args], 120_000))
+  let conversation = ''
+  const inbox = async (...args: string[]) => inboxReply(await cli($, ['chats', 'inbox', ...args, '--session', conversation], 120_000))
   void (async () => {
+    // Nach /clear oder Wechsel erst weiter, wenn die neue Unterhaltung ihre Kennung hat.
+    for (let round = 0; round < 60 && ended !== undefined && (await $.session.id()) === ended; round += 1) await sleep($, 1_000)
     let failures = 0
     while (isCurrent()) {
+      conversation = await $.session.id()
       const reply = await inbox('--wait')
-      // Gewechselte Unterhaltung: nichts mehr abgeben, die Nachricht war für die alte.
+      // Inzwischen gewechselt: nichts mehr abgeben, die Nachricht war für die alte.
       if (!isCurrent()) return
+      if ((await $.session.id()) !== conversation) continue
       if (reply.state === 'off' || reply.state === 'notAllowed') { failures = 0; await sleep($, INBOX_OFF_MS); continue }
       if (reply.state === 'empty') { failures = 0; continue }
       if (reply.state !== 'message' || reply.id === undefined || reply.text === undefined) {
@@ -1444,10 +1450,9 @@ export const register: Register = (on, options) => {
     sessionEnded = e.reason !== 'clear' && e.reason !== 'resume'
     resetCallout()
     if (isDesktopChat) {
-      // Bei /clear und Wechsel neu ansetzen: Was gerade unterwegs war, galt der
-      // alten Unterhaltung. Erst nach dem Wechsel, dann kennt die App die neue.
+      // Bei /clear und Wechsel neu ansetzen: Was gerade unterwegs war, galt der alten.
       stopInbox()
-      if (!sessionEnded) void sleep($, 5_000).then(() => startInbox($))
+      if (!sessionEnded) startInbox($, e.sessionId)
     }
     if (sessionEnded) stopWatch()
     else loadCallout($)

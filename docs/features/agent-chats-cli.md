@@ -418,9 +418,11 @@ unerreichbar, 6 Ausgang unklar, 124 wait-Timeout, 130 unterbrochen.
   - **An den Desktop-Chat:** `send` und `enqueue` legen die Nachricht in die gewöhnliche Warteschlange. Das Plugin
     `whisperm8` in seiner Sitzung holt sie einzeln ab (`chats inbox --wait`), gibt sie mit
     `$.prompt.submit({ wait: false })` nach dem laufenden Schritt an den Chat und quittiert (`DesktopInbox`). Sie
-    nennt den Absender hinter „von“, sagt, dass sie keine Entscheidung des Users ist, und zitiert den Inhalt. Ohne
-    Quittung kommt sie noch einmal, mit Hinweis; nach drei Ablehnungen gilt sie als gescheitert, und der Absender
-    erfährt es. Beim Verbinden kommt nur, was höchstens zehn Minuten alt ist, für Älteres gibt es einen Hinweis.
+    nennt den Absender hinter „von“, sagt, dass sie keine Entscheidung des Users ist, und zitiert den Inhalt. Bis
+    zur Quittung bleibt sie offen, auch über einen Neustart der App, und kommt noch einmal, mit Hinweis; nach drei
+    Ablehnungen gilt sie als gescheitert, und der Absender erfährt es. Läuft der Chat bei uns im Terminal, holt
+    das Plugin nichts ab. Nach `/clear` gibt die App erst wieder etwas heraus, wenn Plugin und Claudes Registry
+    dieselbe Unterhaltung nennen. Beim Verbinden kommt nur, was höchstens zehn Minuten alt ist, für Älteres gibt es einen Hinweis.
   - Das ersetzt bewusst Claudes Rückfrage zwischen verschiedenen Erlaubnismodi, die die Desktop-App nicht zeigen
     kann. Voraussetzung ist das geladene Plugin in der Desktop-App (`CLAUDE_CODE_PLUGIN_DIRS`).
   - Neue Chats bekommen ihren Auftrag ohne Markerzeile. `chats new` lehnt deshalb einen Auftrag ab, der wie eine

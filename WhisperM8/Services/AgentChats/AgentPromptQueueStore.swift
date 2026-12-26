@@ -76,13 +76,11 @@ final class AgentPromptQueueStore: @unchecked Sendable {
     /// Der Zustand wird VOR dem Paste persistiert: stürzt die App dazwischen
     /// ab, steht `delivering` auf der Platte und wird beim Start zu `unknown`
     /// statt still erneut zugestellt.
-    /// `enqueuedSince`: Älteres überspringen (Desktop-Chats, `DesktopInbox`).
-    func reserveNext(for sessionID: UUID, enqueuedSince: Date? = nil, now: Date = Date()) -> QueuedPrompt? {
+    func reserveNext(for sessionID: UUID, now: Date = Date()) -> QueuedPrompt? {
         lock.lock()
         defer { lock.unlock() }
         loadIfNeeded()
-        guard let next = AgentPromptQueueLogic.nextDeliverable(
-            for: sessionID, in: prompts.filter { prompt in enqueuedSince.map { prompt.enqueuedAt >= $0 } ?? true }),
+        guard let next = AgentPromptQueueLogic.nextDeliverable(for: sessionID, in: prompts),
               let index = prompts.firstIndex(where: { $0.id == next.id }) else {
             return nil
         }
@@ -97,6 +95,40 @@ final class AgentPromptQueueStore: @unchecked Sendable {
             return nil
         }
         return prompts[index]
+    }
+
+    /// Nächster Auftrag für einen Desktop-Chat. Er bleibt offen, bis er quittiert ist;
+    /// ohne gespeicherten Vermerk geht nichts hinaus. Noch nie Ausgegebenes nur, wenn
+    /// es seit `since` vorgemerkt wurde.
+    func handOut(for sessionID: UUID, since: Date) -> (prompt: QueuedPrompt, isRepeat: Bool)? {
+        lock.lock()
+        defer { lock.unlock() }
+        loadIfNeeded()
+        let open = AgentPromptQueueLogic.openPrompts(for: sessionID, in: prompts)
+        guard !open.contains(where: { $0.state == .delivering }),
+              let next = open.first(where: { $0.handouts != nil || $0.enqueuedAt >= since }),
+              let index = prompts.firstIndex(where: { $0.id == next.id }) else { return nil }
+        prompts[index].handouts = (next.handouts ?? 0) + 1
+        do {
+            try persist()
+        } catch {
+            prompts[index].handouts = next.handouts
+            Logger.agentStore.error("queue_handout_persist_failed error=\(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+        return (prompts[index], next.handouts != nil || next.enterWithheld)
+    }
+
+    /// Eine Ausgabe wurde nicht angenommen; dieselbe zählt nur einmal.
+    /// - Returns: so oft insgesamt.
+    func rejectHandout(id: UUID) -> Int {
+        var count = 0
+        mutate { prompts in
+            guard let index = prompts.firstIndex(where: { $0.id == id }), let handouts = prompts[index].handouts else { return }
+            count = min((prompts[index].rejections ?? 0) + 1, handouts)
+            prompts[index].rejections = count
+        }
+        return count
     }
 
     func markDelivered(id: UUID, now: Date = Date()) {

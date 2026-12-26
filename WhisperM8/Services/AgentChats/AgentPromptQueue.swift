@@ -72,10 +72,16 @@ struct QueuedPrompt: Codable, Equatable, Identifiable {
     var enterSent: Bool?
     /// Ungeklärt, im Chat nachgesehen und per ID entfernt; nicht „storniert“.
     var reviewed: Bool?
+    /// So oft an einen Desktop-Chat ausgegeben (`DesktopInbox`), so oft dort nicht
+    /// angenommen. Bis zur Quittung bleibt der Auftrag offen, auch über einen
+    /// Neustart hinweg; jede weitere Ausgabe sagt, dass es eine ist.
+    var handouts: Int?
+    var rejections: Int?
 
     private enum CodingKeys: String, CodingKey {
         case id, sequence, sessionID, prompt, enqueuedAt, enqueuedBy, enqueuedVerified, enqueuedBySessionID
         case state, deliveredAt, lastError, enterWithheld, withheldText, withheldAt, enterSent, reviewed
+        case handouts, rejections
     }
 
     /// Wartet noch auf Zustellung. `unknown` gehört bewusst NICHT dazu — es
@@ -109,6 +115,8 @@ struct QueuedPrompt: Codable, Equatable, Identifiable {
         withheldAt = try container.decodeIfPresent(Date.self, forKey: .withheldAt)
         enterSent = try container.decodeIfPresent(Bool.self, forKey: .enterSent)
         reviewed = try container.decodeIfPresent(Bool.self, forKey: .reviewed)
+        handouts = try container.decodeIfPresent(Int.self, forKey: .handouts)
+        rejections = try container.decodeIfPresent(Int.self, forKey: .rejections)
     }
 
     init(id: UUID = UUID(), sequence: Int = 0, sessionID: UUID, prompt: String,

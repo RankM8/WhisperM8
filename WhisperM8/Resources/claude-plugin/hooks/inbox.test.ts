@@ -4,22 +4,23 @@ import type { On } from 'claude-code'
 // Tests der direkten Nachrichten an Chats der Claude-Desktop-App. Werden nicht ausgeliefert.
 
 type Reply = { state: string; id?: string; text?: string }
-type World = { clock: ReturnType<typeof mock.clock>; argv: string[]; prompts: { text: string; wait?: boolean; asUser?: boolean }[] }
+type World = { id: string; sessions: string[]; clock: ReturnType<typeof mock.clock>; argv: string[]; prompts: { text: string; wait?: boolean; asUser?: boolean }[] }
 
 /** Engine unter der Mod: `chats inbox --wait` liefert der Reihe nach diese Antworten, danach `off`. */
-const world = (on: On, replies: Reply[], opts: { env?: Record<string, string>; drops?: number; onPrompt?: () => void; ackFails?: number } = {}): World => {
+const world = (on: On, replies: Reply[], opts: { env?: Record<string, string>; drops?: number; onPrompt?: () => void; onWait?: () => void; ackFails?: number } = {}): World => {
   const clock = mock.clock(on, { now: 0 })
-  const seen: World = { clock, argv: [], prompts: [] }
+  const seen: World = { id: 'alt', sessions: [], clock, argv: [], prompts: [] }
   let drops = opts.drops ?? 0
   let ackFails = opts.ackFails ?? 0
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('session.end', () => ({}) as never)
+  on('session.id', () => ({ value: seen.id }) as never)
   mock.env(on, { HOME: '/home', CLAUDE_CODE_ENTRYPOINT: 'claude-desktop', ...opts.env })
   on('process.run', (_$, e) => {
-    const args = e.argv.slice(3).join(' ')
+    const args = e.argv.slice(3).join(' ').replace(/ --session (\S*)$/, (_all, id: string) => { seen.sessions.push(id); return '' })
     if (e.argv[2] === 'inbox') seen.argv.push(args)
     let reply: Reply = { state: 'off' }
-    if (args === '--wait') reply = replies.shift() ?? reply
+    if (args === '--wait') { reply = replies.shift() ?? reply; opts.onWait?.() }
     else if (args.startsWith('--ack')) reply = { state: ackFails-- > 0 ? 'fehler' : 'acknowledged' }
     else if (args.startsWith('--reject')) reply = { state: 'rejected' }
     return { value: { exitCode: 0, stdout: JSON.stringify(reply), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
@@ -82,6 +83,16 @@ describe('Direkte Nachrichten an einen Desktop-Chat', () => {
     for (let i = 0; i < 3; i += 1) { await seen.clock.advance(10_000); await settle() }
     expect(seen.prompts.length).toBe(1)
     expect(seen.argv.filter(a => a === '--ack A').length).toBe(3)
+  })
+
+  test('nach /clear geht nichts von der alten Unterhaltung in die neue', async ($, on) => {
+    // Während des Wartens wechselt die Unterhaltung; die Antwort galt noch der alten.
+    const seen: World = world(on, [message('A')], { onWait: () => { seen.id = 'neu' } })
+    await $.session.start(start)
+    await settle()
+    expect(seen.prompts).toEqual([])
+    expect(seen.argv).not.toContain('--ack A')
+    expect(seen.sessions).toEqual(['alt', 'neu'])
   })
 
   test('im Terminal und in Chats von WhisperM8 läuft nichts', async ($, on) => {

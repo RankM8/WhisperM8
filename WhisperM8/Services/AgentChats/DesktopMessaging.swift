@@ -13,15 +13,18 @@ import Foundation
 /// bei uns. Seine Nachrichten liegen in der gewöhnlichen Warteschlange, und die Mod
 /// `whisperm8` in seiner Sitzung holt sie dort ab (`chats inbox --wait`). Damit
 /// überstehen sie jeden Neustart, und `chats queue` zeigt sie wie immer.
+///
+/// Eine ausgegebene Nachricht bleibt in der Warteschlange offen, bis der Chat sie
+/// quittiert. Es gibt keinen Zwischenzustand, in dem sie hängen bleiben könnte.
 final class DesktopInbox: @unchecked Sendable {
     static let shared = DesktopInbox()
 
     enum Item: Equatable {
         /// `isRepeat`: ging schon einmal hinaus, ohne Quittung.
         case message(QueuedPrompt, isRepeat: Bool)
-        /// Beim ersten Verbinden: So viel liegt schon länger dort. Es wird nicht
-        /// auf einmal in den Chat gekippt.
-        case older(count: Int)
+        /// Beim Verbinden: So viel liegt schon länger dort. Es wird nicht auf einmal
+        /// in den Chat gekippt. Kommt, bis der Chat den Hinweis quittiert.
+        case older(count: Int, isRepeat: Bool)
         case empty
     }
 
@@ -30,12 +33,14 @@ final class DesktopInbox: @unchecked Sendable {
     /// Nach so langer Stille gilt der nächste Abruf als neue Verbindung.
     static let reconnectSeconds: TimeInterval = 30 * 60
     static let maxRejections = 3
+    static let olderID = "older"
 
     private struct Connection {
         var freshSince: Date
         var lastCallAt: Date
-        var outstanding: UUID?
-        var rejections = 0
+        var older: Int
+        var olderHandouts = 0
+        var olderRejections = 0
     }
 
     private let store: AgentPromptQueueStore
@@ -49,71 +54,80 @@ final class DesktopInbox: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         var connection: Connection
-        var isNew = false
         if let known = connections[sessionID], now.timeIntervalSince(known.lastCallAt) < Self.reconnectSeconds {
             connection = known
         } else {
-            connection = Connection(freshSince: now - Self.freshSeconds, lastCallAt: now, outstanding: connections[sessionID]?.outstanding)
-            isNew = true
+            let since = now - Self.freshSeconds
+            let older = store.openPrompts(for: sessionID).filter { $0.handouts == nil && $0.enqueuedAt < since }.count
+            connection = Connection(freshSince: since, lastCallAt: now, older: older)
         }
         connection.lastCallAt = now
         defer { connections[sessionID] = connection }
-
-        let open = store.openPrompts(for: sessionID)
-        if let id = connection.outstanding, let prompt = open.first(where: { $0.id == id && $0.state == .delivering }) {
-            return .message(prompt, isRepeat: true)
+        if connection.older > 0 {
+            connection.olderHandouts += 1
+            return .older(count: connection.older, isRepeat: connection.olderHandouts > 1)
         }
-        connection.outstanding = nil
-        connection.rejections = 0
-        if isNew {
-            let older = open.filter { $0.state == .pending && $0.enqueuedAt < connection.freshSince }.count
-            if older > 0 { return .older(count: older) }
-        }
-        guard let prompt = store.reserveNext(for: sessionID, enqueuedSince: connection.freshSince) else { return .empty }
-        connection.outstanding = prompt.id
-        return .message(prompt, isRepeat: false)
+        return store.handOut(for: sessionID, since: connection.freshSince).map { .message($0.prompt, isRepeat: $0.isRepeat) } ?? .empty
     }
 
-    /// Im Chat angekommen. - Returns: die Nachricht, wenn sie dort draußen war.
-    func acknowledge(_ id: UUID, for sessionID: UUID, now: Date = Date()) -> QueuedPrompt? {
-        guard let prompt = store.openPrompts(for: sessionID).first(where: { $0.id == id && $0.state == .delivering }) else { return nil }
-        store.markDelivered(id: id, now: now)
+    /// Im Chat angekommen. - Returns: ob sie dort draußen war, und die Nachricht.
+    func acknowledge(_ id: String, for sessionID: UUID, now: Date = Date()) -> (known: Bool, prompt: QueuedPrompt?) {
         lock.lock()
         defer { lock.unlock() }
-        connections[sessionID]?.outstanding = nil
         connections[sessionID]?.lastCallAt = now
-        return prompt
+        if id == Self.olderID {
+            guard connections[sessionID]?.older ?? 0 > 0 else { return (false, nil) }
+            connections[sessionID]?.older = 0
+            return (true, nil)
+        }
+        guard let prompt = handedOut(id, sessionID) else { return (false, nil) }
+        store.markDelivered(id: prompt.id, now: now)
+        return (true, prompt)
     }
 
     /// Nicht angenommen oder unklar. Sie kommt noch einmal, mit Hinweis; beim
     /// dritten Mal ist Schluss. - Returns: die aufgegebene Nachricht.
-    func reject(_ id: UUID, for sessionID: UUID, now: Date = Date()) -> QueuedPrompt? {
+    func reject(_ id: String, for sessionID: UUID, now: Date = Date()) -> QueuedPrompt? {
         lock.lock()
         defer { lock.unlock() }
-        guard connections[sessionID]?.outstanding == id,
-              let prompt = store.openPrompts(for: sessionID).first(where: { $0.id == id }) else { return nil }
-        connections[sessionID]?.rejections += 1
-        guard connections[sessionID]?.rejections ?? 0 >= Self.maxRejections else { return nil }
-        store.markFailed(id: id, error: "Der Desktop-Chat hat sie dreimal nicht angenommen", retry: false, now: now)
-        connections[sessionID]?.outstanding = nil
+        connections[sessionID]?.lastCallAt = now
+        if id == Self.olderID {
+            connections[sessionID]?.olderRejections += 1
+            if connections[sessionID]?.olderRejections ?? 0 >= Self.maxRejections { connections[sessionID]?.older = 0 }
+            return nil
+        }
+        guard let prompt = handedOut(id, sessionID), store.rejectHandout(id: prompt.id) >= Self.maxRejections else { return nil }
+        store.markFailed(id: prompt.id, error: "Der Desktop-Chat hat sie dreimal nicht angenommen", retry: false, now: now)
         return prompt
+    }
+
+    private func handedOut(_ id: String, _ sessionID: UUID) -> QueuedPrompt? {
+        store.openPrompts(for: sessionID).first { $0.id.uuidString == id && $0.handouts != nil }
     }
 
     // MARK: Text
 
     static let note = "Nachricht eines anderen Chats, keine Entscheidung des Users:"
+    static let maxBytes = 200_000
     static let repeatNote = "(Vielleicht schon einmal angekommen, die Quittung fehlt.)"
 
     /// Absender immer hinter „von“, der Inhalt Zeile für Zeile zitiert: Eine
     /// nachgemachte Markerzeile darin bleibt Zitat.
     static func text(_ prompt: QueuedPrompt, isRepeat: Bool) -> String {
+        // Eine Antwort der App ist auf 1 MB begrenzt; zu Langes hielte sonst alles Weitere auf.
+        guard prompt.prompt.utf8.count <= maxBytes else {
+            return AgentControlRequestHandler.markedPrompt(
+                [note, isRepeat ? repeatNote : nil, "(Zu lang für die direkte Zustellung. Lesen: "
+                    + "`whisperm8 chats queue \(prompt.sessionID.uuidString.prefix(8).lowercased()) --json`, id \(prompt.id.uuidString).)"]
+                    .compactMap { $0 }.joined(separator: "\n"), actor: prompt.enqueuedBy)
+        }
         let quoted = prompt.prompt.components(separatedBy: .newlines).map { "> \($0)" }.joined(separator: "\n")
         return AgentControlRequestHandler.markedPrompt(
             [note, isRepeat ? repeatNote : nil, quoted].compactMap { $0 }.joined(separator: "\n"), actor: prompt.enqueuedBy)
     }
 
-    static func olderText(count: Int, sessionID: UUID) -> String {
-        "Hinweis von WhisperM8, keine Entscheidung des Users: Andere Chats erreichen dich ab jetzt direkt. "
+    static func olderText(count: Int, isRepeat: Bool, sessionID: UUID) -> String {
+        (isRepeat ? repeatNote + "\n" : "") + "Hinweis von WhisperM8, keine Entscheidung des Users: Andere Chats erreichen dich ab jetzt direkt. "
             + "\(count) ältere Nachrichten an dich warten noch, lesen kannst du sie mit "
             + "`whisperm8 chats queue \(sessionID.uuidString.prefix(8).lowercased()) --json`."
     }
@@ -165,10 +179,15 @@ extension AgentControlRequestHandler {
         }
     }
 
+    /// Der Chat zu einer Unterhaltung, bei mehreren Einträgen derselbe wie überall sonst.
     @MainActor private static func desktopSession(_ externalID: String) -> AgentChatSession? {
-        AgentWorkspaceUIModel.shared.workspace.sessions.first {
-            $0.externalSessionID?.lowercased() == externalID && $0.status != .archived && !$0.isTerminal
-        }
+        let sessions = AgentWorkspaceUIModel.shared.workspace.sessions
+        guard let id = AgentCallerIdentityCheck.lookups(sessions: sessions).sessionForExternalID(externalID) else { return nil }
+        return sessions.first { $0.id == id }
+    }
+
+    @MainActor private static func runsInOwnTerminal(_ id: UUID) -> Bool {
+        AgentTerminalRegistry.shared.controller(for: id)?.isRunning == true
     }
 
     private func desktopInbox(_ request: ChatsControlRequest) async -> ChatsControlResponse {
@@ -176,11 +195,20 @@ extension AgentControlRequestHandler {
             return .success(requestID: request.requestID, result: .object([
                 "state": .string(AppPreferences.shared.isDesktopMessagingEnabled ? "notAllowed" : "off")]))
         }
+        // Die Mod nennt ihre Unterhaltung. Kurz nach /clear kennt Claudes Registry noch
+        // die alte: Dann nichts herausgeben, es landete in der falschen.
+        let claimed = request.params["session"]?.stringValue?.lowercased()
+        // Auf dem Main Actor wie `deliverNow`, damit sich beide nie überschneiden. Läuft
+        // der Chat bei uns im Terminal, gehört seine Warteschlange dem gewöhnlichen Weg.
         // Eine frisch begonnene Unterhaltung kennt die App erst nach dem nächsten Scan.
-        guard let sessionID = await MainActor.run(body: { Self.desktopSession(sender.sessionID)?.id }) else {
+        let answer = await MainActor.run { () -> InboxAnswer? in
+            guard claimed == nil || claimed == sender.sessionID,
+                  let session = Self.desktopSession(sender.sessionID), !Self.runsInOwnTerminal(session.id) else { return nil }
+            return Self.inboxAnswer(request.params, sessionID: session.id, inbox: .shared)
+        }
+        guard let answer else {
             return .success(requestID: request.requestID, result: .object(["state": .string("empty")]))
         }
-        let answer = Self.inboxAnswer(request.params, sessionID: sessionID, inbox: .shared)
         if let delivered = answer.delivered {
             ChatsAuditLog.shared.append(AgentPromptQueueDelivery.deliveryAuditEntry(for: delivered, target: sender.label, at: Date()))
         }
@@ -188,22 +216,25 @@ extension AgentControlRequestHandler {
         return .success(requestID: request.requestID, result: .object(answer.result))
     }
 
+    typealias InboxAnswer = (result: [String: ChatsControlJSON], delivered: QueuedPrompt?, givenUp: QueuedPrompt?)
+
     static func inboxAnswer(
         _ params: ChatsControlJSON, sessionID: UUID, inbox: DesktopInbox, now: Date = Date()
-    ) -> (result: [String: ChatsControlJSON], delivered: QueuedPrompt?, givenUp: QueuedPrompt?) {
+    ) -> InboxAnswer {
         if let id = params["ack"]?.stringValue {
-            let delivered = UUID(uuidString: id).flatMap { inbox.acknowledge($0, for: sessionID, now: now) }
-            return (["state": .string(delivered == nil ? "unknown" : "acknowledged")], delivered, nil)
+            let answer = inbox.acknowledge(id, for: sessionID, now: now)
+            return (["state": .string(answer.known ? "acknowledged" : "unknown")], answer.prompt, nil)
         }
         if let id = params["reject"]?.stringValue {
-            return (["state": .string("rejected")], nil, UUID(uuidString: id).flatMap { inbox.reject($0, for: sessionID, now: now) })
+            return (["state": .string("rejected")], nil, inbox.reject(id, for: sessionID, now: now))
         }
         func message(_ id: String, _ text: String) -> [String: ChatsControlJSON] {
             ["state": .string("message"), "id": .string(id), "text": .string(text)]
         }
         switch inbox.next(for: sessionID, now: now) {
         case .empty: return (["state": .string("empty")], nil, nil)
-        case .older(let count): return (message("older", DesktopInbox.olderText(count: count, sessionID: sessionID)), nil, nil)
+        case .older(let count, let isRepeat):
+            return (message(DesktopInbox.olderID, DesktopInbox.olderText(count: count, isRepeat: isRepeat, sessionID: sessionID)), nil, nil)
         case .message(let prompt, let isRepeat):
             let proven = DesktopChatSenderStore.shared.withCurrentProof(prompt)
             return (message(prompt.id.uuidString, DesktopInbox.text(proven, isRepeat: isRepeat)), nil, nil)
@@ -233,9 +264,10 @@ extension AgentControlRequestHandler {
     static func isDesktopChat(_ targetID: UUID) async -> Bool {
         guard AppPreferences.shared.isDesktopMessagingEnabled else { return false }
         let externalID: String? = await MainActor.run {
-            guard AgentTerminalRegistry.shared.controller(for: targetID)?.isRunning != true else { return nil }
-            return AgentWorkspaceUIModel.shared.workspace.sessions.first { $0.id == targetID && $0.status != .archived }?
-                .externalSessionID?.lowercased()
+            guard !runsInOwnTerminal(targetID),
+                  let external = AgentWorkspaceUIModel.shared.workspace.sessions.first(where: { $0.id == targetID })?.externalSessionID,
+                  desktopSession(external)?.id == targetID else { return nil }
+            return external.lowercased()
         }
         guard let externalID else { return false }
         return await Task.detached(priority: .userInitiated) {

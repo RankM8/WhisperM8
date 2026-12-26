@@ -1024,7 +1024,7 @@ enum ChatsCLIHelp {
                                direkt (ab Werk an, ohne Bestätigung). `off` schaltet beide
                                Richtungen ab. An einen Desktop-Chat gehen `send` und
                                `enqueue` wie an jeden anderen.
-      whisperm8 chats inbox [--wait | --ack ID | --reject ID]
+      whisperm8 chats inbox [--wait | --ack ID | --reject ID] [--session ID]
                                Für das Plugin whisperm8 in einem Desktop-Chat: seine
                                Nachrichten abholen.
       whisperm8 chats preview [--json] -- <Dateipfad>    In der Ablage des eigenen Chats zeigen
