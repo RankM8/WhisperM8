@@ -125,7 +125,7 @@ enum ClaudeQuietSubmitKey {
         if let before {
             try fm.createDirectory(at: backupDir, withIntermediateDirectories: true)
             let stamp = ISO8601DateFormatter().string(from: now).replacingOccurrences(of: ":", with: "-")
-            try before.write(to: backupDir.appendingPathComponent("keybindings-\(stamp).json"), options: .atomic)
+            try before.write(to: backupDir.appendingPathComponent("keybindings-\(stamp)-\(UUID().uuidString.prefix(4)).json"), options: .atomic)
         } else {
             try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         }

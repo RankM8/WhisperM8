@@ -64,7 +64,7 @@ erfüllt, teilweise oder nicht, und ob Unverlangtes dazukam.
 ## Melden
 
 **Genau einmal je Prüfung,** an den Supervisor über den Rückweg, den der Auftrag nennt
-(`whisperm8 chats enqueue <Kurz-ID> -- "…"`), nicht an den bauenden Chat, außer der
+(`whisperm8 chats send <Kurz-ID> -- "…"`), nicht an den bauenden Chat, außer der
 User hat das mit dem Auftrag freigegeben. Bei unklarem Ausgang (Exit 5 oder 6) nicht wiederholen,
 erst `whisperm8 chats queue <Kurz-ID>` lesen. Wird dein Kontext knapp, nenn das in
 der Meldung, samt offenen Paketen und laufenden Auflagen.

@@ -34,7 +34,7 @@ enum PreferenceBedienweg {
         Entry(key: "claudeSharedMemoryEnabled", reason: "Notbremse: jedes Claude-Profil nutzt wieder sein eigenes Auto-Memory."),
         Entry(key: "instantDeliveryEnabled", reason: "Notbremse der Sofort-Zustellung; bedienen die Chats selbst mit whisperm8 chats delivery (Entscheidung des Users: kein Schalter)."),
         Entry(key: "instantDeliveryOnly", reason: "Sofort-Zustellung nur für einen Chat, zum Ausprobieren: whisperm8 chats delivery instant --only."),
-        Entry(key: "instantDeliveryOwnsKey", reason: "Merker, keine Einstellung: Der Eintrag in Claudes keybindings.json stammt von der App."),
+        Entry(key: "instantDeliveryKeyFile", reason: "Merker, keine Einstellung: In dieser Datei stammt der Eintrag der Tastenfolge von der App."),
         Entry(key: "accountSwitchAfterTurnEnabled", reason: "Notbremse: Kontowechsel überspringt laufende Chats wieder, statt nach dem Turn zu wechseln."),
         Entry(key: "accountBulkMoveEnabled", reason: "Notbremse: blendet den Mehrfach-Kontowechsel aus; der Einzel-Umzug bleibt."),
         Entry(key: "chatsNewProfileDefaultEnabled", reason: "Notbremse: neue Chats starten wieder im Haupt-Account statt im aktiven Profil."),

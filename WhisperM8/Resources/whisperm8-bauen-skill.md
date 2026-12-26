@@ -52,7 +52,7 @@ der Auftrag einer Projektregel oder fehlt dir etwas, melde dich blockiert, bevor
 ## Abgeben und melden
 
 **Genau eine Meldung** je Auftrag, wenn du fertig oder blockiert bist, über den Rückweg, den
-er nennt (`whisperm8 chats enqueue <Kurz-ID> -- "…"`). Neue Auflagen, eine gelöste Blockade
+er nennt (`whisperm8 chats send <Kurz-ID> -- "…"`). Neue Auflagen, eine gelöste Blockade
 oder eine Frage des Supervisors beantwortest du genauso mit einer Meldung. Bei unklarem Ausgang
 (Exit 5 oder 6) nicht wiederholen, erst `whisperm8 chats queue <Kurz-ID>` lesen.
 Zwischenstände gehören als Kommentar ans Ticket. Die Meldung nennt:

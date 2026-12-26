@@ -27,11 +27,6 @@ final class InstantDeliveryTests: XCTestCase {
         InstantDelivery.syncKey(preferences: preferences, profiles: profiles, backupDir: home.appendingPathComponent("backups"))
     }
 
-    private func request(_ params: [String: ChatsControlJSON]) -> ChatsControlRequest {
-        ChatsControlRequest(actor: ChatsControlActor(sessionID: nil, token: nil),
-                            method: AgentControlRequestHandler.deliveryModeMethod, params: .object(params))
-    }
-
     func testOnFromTheStartAndTheKeyIsAddedNextToForeignOnes() throws {
         XCTAssertTrue(InstantDelivery.isOn(for: UUID(), preferences: preferences))
         try Data(#"{"bindings":[{"context":"Chat","bindings":{"ctrl+e":"chat:externalEditor"}}]}"#.utf8).write(to: file)
@@ -39,7 +34,7 @@ final class InstantDeliveryTests: XCTestCase {
         let text = try String(contentsOf: file, encoding: .utf8)
         XCTAssertTrue(text.contains("chat:externalEditor"))
         XCTAssertTrue(ClaudeQuietSubmitKey.isBound(Data(text.utf8)))
-        XCTAssertTrue(preferences.ownsInstantDeliveryKey)
+        XCTAssertNotNil(preferences.instantDeliveryKeyFile)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: home.appendingPathComponent("backups").path).count, 1)
         XCTAssertNil(sync(), "Der nächste Start ändert nichts mehr")
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), text)
@@ -50,7 +45,7 @@ final class InstantDeliveryTests: XCTestCase {
         preferences.isInstantDeliveryEnabled = false
         XCTAssertNil(sync())
         XCTAssertFalse(ClaudeQuietSubmitKey.isBound(try Data(contentsOf: file)))
-        XCTAssertFalse(preferences.ownsInstantDeliveryKey)
+        XCTAssertNil(preferences.instantDeliveryKeyFile)
 
         let users = Data(#"{"bindings":[{"context":"Chat","bindings":{"ctrl+x ctrl+q":"chat:submit"}}]}"#.utf8)
         try users.write(to: file)
@@ -67,37 +62,52 @@ final class InstantDeliveryTests: XCTestCase {
         try Data("{ kaputt".utf8).write(to: file)
         preferences.isInstantDeliveryEnabled = false
         XCTAssertEqual(sync(), .unreadable)
-        XCTAssertTrue(preferences.ownsInstantDeliveryKey)
+        XCTAssertNotNil(preferences.instantDeliveryKeyFile)
         try good.write(to: file)
         XCTAssertNil(sync())
         XCTAssertFalse(ClaudeQuietSubmitKey.isBound(try Data(contentsOf: file)))
     }
 
-    func testOnlyOneChatForTheFirstTry() async {
+    /// Zeigt `keybindings.json` inzwischen auf eine andere Datei, gehört der App dort nichts.
+    func testTheBrakeLeavesAnotherLinkedFileAlone() throws {
+        let fm = FileManager.default
+        let first = home.appendingPathComponent("a.json"), second = home.appendingPathComponent("b.json")
+        try Data(#"{"bindings":[]}"#.utf8).write(to: first)
+        try fm.createSymbolicLink(at: file, withDestinationURL: first)
+        XCTAssertNil(sync())
+        XCTAssertTrue(ClaudeQuietSubmitKey.isBound(try Data(contentsOf: first)))
+
+        let users = Data(#"{"bindings":[{"context":"Chat","bindings":{"ctrl+x ctrl+q":"chat:submit"}}]}"#.utf8)
+        try users.write(to: second)
+        try fm.removeItem(at: file)
+        try fm.createSymbolicLink(at: file, withDestinationURL: second)
+        preferences.isInstantDeliveryEnabled = false
+        XCTAssertNil(sync())
+        XCTAssertEqual(try Data(contentsOf: second), users)
+    }
+
+    func testOnlyOneChatForTheFirstTry() {
         let chat = UUID()
-        let handler = AgentControlRequestHandler()
-        let on = await handler.deliveryMode(request(["mode": .string("instant"), "only": .string(chat.uuidString)]),
-                                            preferences: preferences, syncKey: { nil })
-        XCTAssertEqual(on.result?["only"]?.stringValue, chat.uuidString)
+        func set(_ mode: String, _ only: String? = nil) -> String? {
+            AgentControlRequestHandler.setDeliveryMode(mode, only: only, preferences: preferences)
+        }
+        XCTAssertNil(set("instant", chat.uuidString))
         XCTAssertTrue(InstantDelivery.isOn(for: chat, preferences: preferences))
         XCTAssertFalse(InstantDelivery.isOn(for: UUID(), preferences: preferences))
-
-        _ = await handler.deliveryMode(request(["mode": .string("instant")]), preferences: preferences, syncKey: { nil })
+        for bad in [("aus", nil), ("queue", chat.uuidString), ("instant", "Titel"), ("instant", "964c5b00")] {
+            XCTAssertNotNil(set(bad.0, bad.1), "\(bad)")
+        }
+        XCTAssertFalse(InstantDelivery.isOn(for: UUID(), preferences: preferences), "Abgelehnt ändert nichts")
+        XCTAssertNil(set("instant"))
         XCTAssertTrue(InstantDelivery.isOn(for: UUID(), preferences: preferences), "Danach für alle")
-        _ = await handler.deliveryMode(request(["mode": .string("queue")]), preferences: preferences, syncKey: { nil })
+        XCTAssertNil(set("queue"))
         XCTAssertFalse(InstantDelivery.isOn(for: chat, preferences: preferences))
     }
 
-    func testAskingChangesNothingAndNonsenseIsRefused() async {
-        let handler = AgentControlRequestHandler()
-        let state = await handler.deliveryMode(request([:]), preferences: preferences, syncKey: { XCTFail("nur fragen"); return nil })
-        XCTAssertEqual(state.result?["mode"]?.stringValue, "instant")
-        for bad: [String: ChatsControlJSON] in [["mode": .string("aus")], ["mode": .string("queue"), "only": .string(UUID().uuidString)],
-                                               ["mode": .string("instant"), "only": .string("Titel")]] {
-            let answer = await handler.deliveryMode(request(bad), preferences: preferences, syncKey: { XCTFail("abgelehnt"); return nil })
-            XCTAssertFalse(answer.ok)
-        }
-        XCTAssertTrue(preferences.isInstantDeliveryEnabled)
+    /// Vor dem Neustart von Hand gesetzt und vertippt: dann für keinen, nie für alle.
+    func testAnUnreadableRestrictionFitsNoChat() {
+        preferences.instantDeliveryOnly = "964c5b00"
+        XCTAssertFalse(InstantDelivery.isOn(for: UUID(), preferences: preferences))
     }
 
     func testCommandLine() {

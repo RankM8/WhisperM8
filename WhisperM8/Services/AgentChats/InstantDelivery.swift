@@ -13,7 +13,7 @@ enum InstantDelivery {
     static func isOn(for sessionID: UUID, preferences: AppPreferences = .shared) -> Bool {
         guard preferences.isInstantDeliveryEnabled else { return false }
         guard let only = preferences.instantDeliveryOnly else { return true }
-        return only == sessionID
+        return UUID(uuidString: only) == sessionID
     }
 
     enum KeyProblem: String {
@@ -40,16 +40,20 @@ enum InstantDelivery {
         lock.lock()
         defer { lock.unlock() }
         let main = profiles.configDir(forProfile: ClaudeAccountProfiles.mainProfileName)
+        let file = ClaudeQuietSubmitKey.fileURL(configDir: main).resolvingSymlinksInPath().path
+        // Eine Test-Instanz schreibt nie durch einen Link nach draußen.
+        if let root = AppInstance.testRoot, !file.hasPrefix(root.resolvingSymlinksInPath().path + "/") { return .unreadable }
         do {
             if preferences.isInstantDeliveryEnabled {
                 if try ClaudeQuietSubmitKey.setEnabled(true, configDir: main, backupDir: backupDir) {
-                    preferences.ownsInstantDeliveryKey = true
+                    preferences.instantDeliveryKeyFile = file
                     // Gab es die Datei bisher nicht, fehlt den Profilen noch der Link darauf.
                     _ = profiles.healSharedItems(backupRoot: backupDir, items: ["keybindings.json"])
                 }
-            } else if preferences.ownsInstantDeliveryKey {
-                try ClaudeQuietSubmitKey.setEnabled(false, configDir: main, backupDir: backupDir)
-                preferences.ownsInstantDeliveryKey = false
+            } else if let owned = preferences.instantDeliveryKeyFile {
+                // Nur in genau der Datei, in der die App ihn angelegt hat.
+                if owned == file { try ClaudeQuietSubmitKey.setEnabled(false, configDir: main, backupDir: backupDir) }
+                preferences.instantDeliveryKeyFile = nil
             }
             return nil
         } catch {
@@ -66,30 +70,39 @@ extension AgentControlRequestHandler {
     /// Ohne `mode` nur der Stand. `only`: Sitzung, für die allein sie gilt.
     static let deliveryModeMethod = "chats.delivery"
 
-    func deliveryMode(
-        _ request: ChatsControlRequest, preferences: AppPreferences = .shared,
-        syncKey: @escaping @Sendable () -> InstantDelivery.KeyProblem? = { InstantDelivery.syncKey() }
-    ) async -> ChatsControlResponse {
+    func deliveryMode(_ request: ChatsControlRequest) async -> ChatsControlResponse {
+        let preferences = AppPreferences.shared
         var problem: InstantDelivery.KeyProblem?
         if let mode = request.params["mode"]?.stringValue {
-            guard ["instant", "queue"].contains(mode) else {
-                return .failure(requestID: request.requestID, code: .invalid, message: "mode ist instant oder queue")
-            }
             let only = request.params["only"]?.stringValue
-            guard only == nil || (mode == "instant" && UUID(uuidString: only ?? "") != nil) else {
-                return .failure(requestID: request.requestID, code: .invalid, message: "--only geht nur mit instant und einem Chat")
+            if let refusal = Self.setDeliveryMode(mode, only: only, preferences: preferences) {
+                return .failure(requestID: request.requestID, code: .invalid, message: refusal)
             }
-            preferences.instantDeliveryOnly = only.flatMap(UUID.init(uuidString:))
-            preferences.isInstantDeliveryEnabled = mode == "instant"
-            problem = await Task.detached(priority: .userInitiated) { syncKey() }.value
+            problem = await Task.detached(priority: .userInitiated) { InstantDelivery.syncKey() }.value
             await audit(request.actor, method: "delivery", target: only, outcome: problem?.rawValue ?? mode, prompt: nil)
         }
         return .success(requestID: request.requestID, result: .object([
             "mode": .string(preferences.isInstantDeliveryEnabled ? "instant" : "queue"),
-            "only": preferences.instantDeliveryOnly.map { .string($0.uuidString) } ?? .null,
+            "only": preferences.instantDeliveryOnly.map { .string($0) } ?? .null,
             "keyReady": .bool(ClaudeQuietSubmitKey.isBound(
                 configDir: ClaudeAccountProfiles().configDir(forProfile: ClaudeAccountProfiles.mainProfileName))),
             "problem": problem.map { .string($0.rawValue) } ?? .null,
         ]))
+    }
+
+    /// Setzt den Wunsch. - Returns: Grund der Ablehnung, dann ist nichts geändert.
+    static func setDeliveryMode(_ mode: String, only: String?, preferences: AppPreferences) -> String? {
+        switch mode {
+        case "queue" where only == nil:
+            // Erst aus, dann die Beschränkung weg: sonst gälte sie kurz für alle.
+            preferences.isInstantDeliveryEnabled = false
+            preferences.instantDeliveryOnly = nil
+        case "instant" where only == nil || UUID(uuidString: only ?? "") != nil:
+            preferences.instantDeliveryOnly = only
+            preferences.isInstantDeliveryEnabled = true
+        case "queue", "instant": return "--only geht nur mit instant und der vollen ID eines Chats"
+        default: return "mode ist instant oder queue"
+        }
+        return nil
     }
 }

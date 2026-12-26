@@ -654,16 +654,18 @@ struct AppPreferences {
         nonmutating set { defaults.set(newValue, forKey: Keys.instantDeliveryEnabled) }
     }
 
-    /// Gilt sie nur für einen Chat (zum Ausprobieren)? `nil` = für alle.
-    var instantDeliveryOnly: UUID? {
-        get { defaults.string(forKey: Keys.instantDeliveryOnly).flatMap(UUID.init(uuidString:)) }
-        nonmutating set { defaults.set(newValue?.uuidString, forKey: Keys.instantDeliveryOnly) }
+    /// Gilt sie nur für einen Chat (zum Ausprobieren)? Dessen ID; `nil` = für alle.
+    /// Ein unlesbarer Wert bleibt stehen und passt auf keinen Chat.
+    var instantDeliveryOnly: String? {
+        get { defaults.string(forKey: Keys.instantDeliveryOnly) }
+        nonmutating set { defaults.set(newValue, forKey: Keys.instantDeliveryOnly) }
     }
 
-    /// Hat die App den Eintrag in Claudes `keybindings.json` selbst angelegt?
-    var ownsInstantDeliveryKey: Bool {
-        get { defaults.bool(forKey: Keys.instantDeliveryOwnsKey) }
-        nonmutating set { defaults.set(newValue, forKey: Keys.instantDeliveryOwnsKey) }
+    /// Datei, in der die App ihre Tastenfolge selbst angelegt hat (Symlinks
+    /// aufgelöst). Zeigt `keybindings.json` später woandershin, gehört ihr dort nichts.
+    var instantDeliveryKeyFile: String? {
+        get { defaults.string(forKey: Keys.instantDeliveryKeyFile) }
+        nonmutating set { defaults.set(newValue, forKey: Keys.instantDeliveryKeyFile) }
     }
 
     /// Kontowechsel ohne Stoppen: laufende Chats wechseln selbst — ruhende
@@ -1289,7 +1291,7 @@ enum PreferenceKeys {
     static let claudeSharedMemoryMigrationDone = "claudeSharedMemoryMigrationDone"
     static let instantDeliveryEnabled = "instantDeliveryEnabled"
     static let instantDeliveryOnly = "instantDeliveryOnly"
-    static let instantDeliveryOwnsKey = "instantDeliveryOwnsKey"
+    static let instantDeliveryKeyFile = "instantDeliveryKeyFile"
     static let accountSwitchAfterTurnEnabled = "accountSwitchAfterTurnEnabled"
     static let restartKeepsChatsEnabled = "restartKeepsChatsEnabled"
     static let ticketBoardEnabled = "ticketBoardEnabled"
